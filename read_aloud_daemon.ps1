@@ -1494,6 +1494,46 @@ $translateScript = {
         Send-TranslateEvent $evento
     }
 
+    function Invoke-ExplainJob {
+        # "Explicar en esta frase": abre Hy-MT2 como una traduccion del nivel
+        # alto (con la misma regla de memoria, y la voz propia cede la tarjeta
+        # si la prioridad lo pide) y le hace las dos preguntas.
+        param([hashtable]$Job)
+
+        $reloj = [Diagnostics.Stopwatch]::StartNew()
+        $instalados = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir)
+        $over = @{ Quality = 'high' }
+        if (-not ([string]$tcfg.Model -like 'hymt2*')) { $over.Model = '' }
+        $opciones = Get-TranslateOptions -Overrides $over
+        $sel = (Select-Combo -Options $opciones -Translators $instalados).Selection
+        $combo = $sel.Combo
+        if ($null -eq $combo -or $combo.Translator.Family -ne 'hymt2') {
+            # Otro modelo (TranslateGemma no responde preguntas): el mejor Hy-MT2 que quepa.
+            foreach ($m in @('hymt2-7b', 'hymt2-1.8b')) {
+                if (-not ($instalados | Where-Object { $_.Id -eq $m })) { continue }
+                $otra = (Select-Combo -Options (Get-TranslateOptions -Overrides @{ Quality = 'high'; Model = $m }) -Translators $instalados).Selection
+                if ($null -ne $otra.Combo -and $otra.Combo.Translator.Family -eq 'hymt2') { $combo = $otra.Combo; break }
+            }
+        }
+        if ($null -eq $combo -or $combo.Translator.Family -ne 'hymt2') { throw 'no hay un modelo Hy-MT2 que quepa ahora' }
+        $combo = Use-Combo -Combo $combo -Options $opciones -Translators $instalados -Number ([int]$Job.Id)
+        if ($combo.Translator.Engine -ne 'llama' -or $null -eq $t.Server) { throw 'no se pudo abrir el modelo' }
+
+        $resp = @{}
+        foreach ($q in (Get-WordExplainRequests -Word ([string]$Job.Word) -Sentence ([string]$Job.Sentence) -Target ([string]$Job.To))) {
+            $r = Invoke-LlamaChat -Port $t.Server.Port -Content $q.Content -MaxTokens $q.MaxTokens
+            $resp[$q.Kind] = [string]$r.Text
+        }
+        $t.Server.LastUse = [DateTime]::Now
+        $t.LastTranslation = [DateTime]::Now
+        $nombre = $(if ($combo.Translator.Id -eq 'hymt2-7b') { 'Hy-MT2 7B' } else { 'Hy-MT2 1.8B' })
+        Write-TranslateLog ('Explicar {0}: {1} en {2:N2} s.' -f $Job.Id, $combo.Id, $reloj.Elapsed.TotalSeconds)
+        Send-TranslateEvent @{
+            Kind = 'explain'; Id = [int]$Job.Id; Model = $nombre; ModelId = [string]$combo.Translator.Id
+            Translation = (Format-ModelWordAnswer -Text $resp.Translation); Explanation = [string]$resp.Explanation; Error = ''
+        }
+    }
+
     function Invoke-DeviceMeasure {
         # "Medir este equipo": cuanto tarda cada traductor que cabe ahora en
         # traducir la primera frase (la mediana de tres, ya cargado), con la
@@ -1661,6 +1701,12 @@ $translateScript = {
             try {
                 switch ([string]$job.Kind) {
                     'translate' { Invoke-TranslateJob -Job $job }
+                    'explain' {
+                        try { Invoke-ExplainJob -Job $job } catch {
+                            Write-TranslateLog ('Explicar {0}: no se pudo ({1}).' -f $job.Id, $_.Exception.Message)
+                            Send-TranslateEvent @{ Kind = 'explain'; Id = [int]$job.Id; Error = $_.Exception.Message }
+                        }
+                    }
                     'dictionary' {
                         try { Invoke-DictionaryJob -Job $job } catch {
                             Write-TranslateLog ('Diccionario {0}: no se pudo ({1}).' -f $job.Id, $_.Exception.Message)
@@ -3337,6 +3383,52 @@ $script:dictPlayer.Add_MediaEnded({
     }
 })
 
+function Test-ExplainAvailable {
+    # "Explicar en esta frase" solo si hay un Hy-MT2 instalado y la
+    # traduccion esta activa.
+    if (-not [bool]$settings.Translate) { return $false }
+    $st = $sync.TranslateStatus
+    if ($null -eq $st -or $null -eq $st.Installed) { return $false }
+    return [bool](@($st.Installed) | Where-Object { [string]$_ -like 'hymt2*' })
+}
+
+function Request-DictionaryExplain {
+    $r = $script:dictRequest
+    if ($null -eq $r -or -not $r.To) { return }
+    $script:dictExplain.Children.Clear()
+    [void]$script:dictExplain.Children.Add((New-DictText -Text (T 'Preguntando al modelo...') -Color '8A8A94' -Size 11 -Top 6))
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'explain'; Id = [int]$r.Id; Word = [string]$r.Word; Sentence = [string]$r.Sentence; From = [string]$r.Lang; To = [string]$r.To })
+    [void]$sync.TranslateSignal.Set()
+    Write-ActionEvent 'diccionario_explicar' ([ordered]@{ idioma = [string]$r.Lang })
+}
+
+function Show-DictionaryExplain {
+    # La respuesta del modelo, marcada como suya. Con el 7B (acerto 32 de 32
+    # en la medida) la traduccion de arriba pasa a ser la suya; con el 1.8B,
+    # no (25 de 32): solo se muestra debajo.
+    param([hashtable]$Evento)
+
+    $r = $script:dictRequest
+    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id -or $null -eq $script:dictExplain) { return }
+    $script:dictExplain.Children.Clear()
+    if ($Evento.Error) {
+        [void]$script:dictExplain.Children.Add((New-DictText -Text ((T 'No se pudo explicar: {0}') -f $Evento.Error) -Color '8A8A94' -Size 11 -Top 6))
+        return
+    }
+    [void]$script:dictExplain.Children.Add((New-DictText -Text ([string]$Evento.Model) -Color '8A8A94' -Size 10 -Top 8))
+    if ($Evento.Translation) {
+        $tb = New-DictText -Text '' -Size 13
+        [void]$tb.Inlines.Add((New-DictRun -Text ([string]$Evento.Translation) -Color '9AE6B4'))
+        [void]$script:dictExplain.Children.Add($tb)
+    }
+    if ($Evento.Explanation) { [void]$script:dictExplain.Children.Add((New-DictText -Text ([string]$Evento.Explanation) -Color 'D8D8DC' -Size 12)) }
+    [void]$script:dictExplain.Children.Add((New-DictText -Text (T 'Respuesta de un modelo de lenguaje: puede equivocarse.') -Color '7C7C84' -Size 9 -Top 2))
+    if ($Evento.ModelId -eq 'hymt2-7b' -and $Evento.Translation -and $null -ne $script:dictInSentence) {
+        $script:dictInSentence.Text = [string]$Evento.Translation
+        if ($null -ne $r.View) { $r.View.InSentence = [string]$Evento.Translation }
+    }
+}
+
 function Show-DictionaryResult {
     # Llega la busqueda: arriba lo de esta frase, abajo "Mas significados",
     # cerrado, y al pie las fuentes.
@@ -3384,6 +3476,7 @@ function Show-DictionaryResult {
         [void]$cuerpo.Children.Add((New-DictText -Text (T 'En esta frase') -Color '8A8A94' -Size 10 -Top 8))
         $tb = New-DictText -Text '' -Size 13
         [void]$tb.Inlines.Add((New-DictRun -Text ([string]$v.InSentence) -Color '9AE6B4'))
+        $script:dictInSentence = $tb.Inlines.LastInline
         $tb.Inlines.LastInline.FontWeight = [Windows.FontWeights]::SemiBold
         if ($v.InSentencePos) { [void]$tb.Inlines.Add((New-DictRun -Text ('  ' + (T ([string]$v.InSentencePos))) -Color '8A8A94')) }
         [void]$cuerpo.Children.Add($tb)
@@ -3402,9 +3495,15 @@ function Show-DictionaryResult {
     $botones.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
     [void]$botones.Children.Add((New-DictButton -Text (T 'Escuchar') -Tag @{ Text = [string]$r.Word; Lang = [string]$r.Lang } -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }))
     [void]$botones.Children.Add((New-DictButton -Text (T 'Guardar') -Tip (T 'Agregar una fila al archivo para Anki') -OnClick { Save-DictionaryWord }))
+    if ((Test-ExplainAvailable) -and $r.To) {
+        [void]$botones.Children.Add((New-DictButton -Text (T 'Explicar en esta frase') -Tip (T 'Lo pregunta a Hy-MT2, que se abre solo para esto') -OnClick { Request-DictionaryExplain }))
+    }
     [void]$cuerpo.Children.Add($botones)
     $script:dictStatus = New-DictText -Text '' -Color '8A8A94' -Size 10 -Top 4
     [void]$cuerpo.Children.Add($script:dictStatus)
+    # Lo que responde Hy-MT2 al pulsar "Explicar en esta frase".
+    $script:dictExplain = New-Object Windows.Controls.StackPanel
+    [void]$cuerpo.Children.Add($script:dictExplain)
 
     # Mas significados, cerrado al abrir (como en DeepL).
     $mas = New-Object Windows.Controls.StackPanel
@@ -4699,6 +4798,12 @@ function Receive-TranslateEvent {
         $script:dictAvailable = [bool]$Evento.Available
         Write-DaemonLog ('Diccionario del panel: {0}.' -f $(if ($script:dictAvailable) { 'listo' } else { 'no instalado' }))
         try { Update-DiccionarioAjuste } catch { }
+        return
+    }
+    if ($tipo -eq 'explain') {
+        try { Show-DictionaryExplain -Evento $Evento } catch {
+            Write-DaemonLog ('Explicar: error al mostrarlo (linea {0}): {1}' -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message)
+        }
         return
     }
     if ($tipo -eq 'dictionary') {

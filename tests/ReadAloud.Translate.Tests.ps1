@@ -1048,3 +1048,31 @@ Describe 'Medir este equipo' {
         $r.Combo.Metrics.Source | Should -Be 'perfil'
     }
 }
+
+Describe 'Explicar en esta frase' {
+    It 'dos preguntas: la traduccion y la explicacion, en el idioma de destino' {
+        $p = @(Get-WordExplainRequests -Word 'bank' -Sentence 'The bank of the river   was covered.' -Target 'es')
+        $p.Count | Should -Be 2
+        $p[0].Kind | Should -Be 'Translation'
+        $p[0].Content | Should -BeLike '*"The bank of the river was covered."*'
+        $p[0].Content | Should -BeLike '*Spanish translation of the word "bank"*'
+        $p[1].Kind | Should -Be 'Explanation'
+        $p[1].Content | Should -BeLike 'Explain in Spanish*'
+        $p[1].MaxTokens | Should -BeGreaterThan $p[0].MaxTokens
+    }
+
+    It 'hacia el ingles, y sin comillas dobles que rompan la pregunta' {
+        $p = @(Get-WordExplainRequests -Word 'orilla' -Sentence 'Dijo "hola" en la orilla.' -Target 'en')
+        $p[1].Content | Should -BeLike 'Explain in English*'
+        $p[0].Content | Should -BeLike "*Dijo 'hola' en la orilla.*"
+    }
+
+    It 'la respuesta corta queda limpia: <Entrada>' -ForEach @(
+        @{ Entrada = 'orilla'; Esperada = 'orilla' }
+        @{ Entrada = '"orilla".'; Esperada = 'orilla' }
+        @{ Entrada = "proyecto de ley`nmas texto"; Esperada = 'proyecto de ley' }
+        @{ Entrada = '  Banco  '; Esperada = 'Banco' }
+    ) {
+        Format-ModelWordAnswer -Text $Entrada | Should -Be $Esperada
+    }
+}

@@ -394,6 +394,38 @@ function Invoke-LlamaTranslate {
     }
 }
 
+function Invoke-LlamaChat {
+    # Una pregunta a Hy-MT2 sin streaming (para "Explicar en esta frase"),
+    # con el muestreo de su ficha. Devuelve Text y Seconds.
+    param(
+        [int]$Port,
+        [string]$Content,
+        [int]$MaxTokens = 64,
+        [int]$TimeoutSeconds = 120
+    )
+
+    $body = [ordered]@{
+        messages = @(@{ role = 'user'; content = $Content }); stream = $false; max_tokens = $MaxTokens
+        seed = 1234; temperature = 0.7; top_p = 0.6; top_k = 20; repeat_penalty = 1.05
+    }
+    $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes((ConvertTo-Json -InputObject $body -Compress -Depth 6))
+    $reloj = [Diagnostics.Stopwatch]::StartNew()
+    $req = New-LocalRequest -Port $Port -Path '/v1/chat/completions' -TimeoutMs ($TimeoutSeconds * 1000)
+    $req.Method = 'POST'
+    $req.ContentType = 'application/json; charset=utf-8'
+    $req.ContentLength = $bytes.Length
+    $cuerpo = $req.GetRequestStream()
+    try { $cuerpo.Write($bytes, 0, $bytes.Length) } finally { $cuerpo.Close() }
+    $resp = $req.GetResponse()
+    try {
+        $json = (New-Object IO.StreamReader($resp.GetResponseStream(), (New-Object Text.UTF8Encoding($false)))).ReadToEnd()
+    } finally {
+        try { $resp.Close() } catch { }
+    }
+    $o = $json | ConvertFrom-Json
+    return @{ Text = ([string]$o.choices[0].message.content).Trim(); Seconds = $reloj.Elapsed.TotalSeconds }
+}
+
 function Stop-OrphanTranslators {
     # Cierra los llama-server.exe y translateLocally.exe de esta carpeta de
     # traductores que quedaron abiertos (de un proceso residente cerrado a la

@@ -877,6 +877,37 @@ function Test-TranslatorIdle {
     return ($Now - $LastUse).TotalMinutes -ge $Minutes
 }
 
+function Get-WordExplainRequests {
+    # "Explicar en esta frase" (ADR 0017, parte 4): las dos preguntas a Hy-MT2,
+    # medidas el 28 nov con 32 frases (la instruccion directa acierta 32 de 32
+    # con el 7B y 25 de 32 con el 1.8B; la plantilla con contexto, menos):
+    #  - Translation: la traduccion de la palabra en esa frase, en su forma de
+    #    diccionario;
+    #  - Explanation: una explicacion corta, en el idioma de la traduccion.
+    # Devuelve una lista de @{ Kind; Content; MaxTokens }.
+    param([string]$Word, [string]$Sentence, [string]$Target)
+
+    $a = $script:RA_LanguageNames[$Target]
+    if (-not $a) { $a = 'Spanish' }
+    $w = ([string]$Word).Trim().Replace('"', "'")
+    $s = (([string]$Sentence) -replace '\s+', ' ').Trim().Replace('"', "'")
+    return @(
+        @{ Kind = 'Translation'; MaxTokens = 24
+           Content = "In the sentence `"$s`", what is the $a translation of the word `"$w`"? Answer with only the $a word or phrase, in its dictionary form, without any additional explanation." }
+        @{ Kind = 'Explanation'; MaxTokens = 96
+           Content = "Explain in $a, in one short sentence, what the word `"$w`" means in this sentence: `"$s`"" }
+    )
+}
+
+function Format-ModelWordAnswer {
+    # La respuesta corta del modelo: una linea, sin comillas ni punto final.
+    param([string]$Text)
+    $t = ((([string]$Text) -split "`r?`n")[0]).Trim()
+    $comillas = [char[]]@([char]34, [char]39, [char]0x201C, [char]0x201D, [char]0xAB, [char]0xBB, [char]0x2018, [char]0x2019)
+    $t = $t.TrimEnd('.').Trim().Trim($comillas).Trim()
+    return $t.TrimEnd('.').Trim()
+}
+
 function Format-PartTranslation {
     # Lo que devuelve el traductor para una parte: sin espacios en los bordes
     # y en una sola linea, porque cada parte es de un solo bloque.
