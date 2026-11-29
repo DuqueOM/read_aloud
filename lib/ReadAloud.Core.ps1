@@ -113,6 +113,7 @@ function Get-ReadAloudSettings {
         TranslateAutoReturn = $true
         TranslateReturnMinutes = 15
         TranslatePractice   = $false
+        TranslateSubtitles  = $false
         TranslateModel      = ''
         TranslateDevice     = 'auto'
         TranslateIdleMinutes = 10
@@ -145,6 +146,12 @@ function Get-ReadAloudSettings {
     $usuario = Get-UserSettings -Paths $Paths
     foreach ($key in @($usuario.Keys)) {
         if ($defaults.ContainsKey($key)) { $defaults[$key] = $usuario[$key] }
+    }
+
+    # El modo practica de la 1.4 pasa a ser el modo subtitulos: quien lo tenia
+    # activo lo sigue teniendo, salvo que ya haya elegido el modo nuevo.
+    if ([bool]$defaults.TranslatePractice -and -not $usuario.ContainsKey('TranslateSubtitles')) {
+        $defaults.TranslateSubtitles = $true
     }
 
     return $defaults

@@ -26,9 +26,14 @@ La etiqueta del idioma del reproductor dice **EN › ES** (o **ES › EN**) mien
 se lee una traducción. Al terminar, el reproductor no se cierra solo, para que
 puedas leer el panel con calma.
 
-**Modo práctica** (Ajustes, Traducción): con un texto en inglés, lee el
-original con la voz inglesa y muestra la traducción debajo, para practicar el
-oído. Un texto en español se traduce y se lee en inglés, como siempre.
+**Modo subtítulos** (Ajustes, Traducción): lee el original con la voz de su
+idioma y muestra debajo la traducción, frase por frase; la frase traducida se
+resalta al mismo tiempo que la original. Sirve en las dos direcciones: un
+texto en inglés se oye en inglés con el español debajo, y uno en español, al
+revés. La traducción de cada párrafo se parte en frases y se empareja con las
+del original; si no tienen el mismo número de frases, se muestra el párrafo
+traducido entero, sin resaltar. Reemplaza al «modo práctica» de la 1.4, que
+solo servía con textos en inglés: si lo tenías activo, sigue activo.
 
 ## Los dos niveles
 
@@ -173,7 +178,7 @@ calidad. Para añadir otra familia hace falta su plantilla en
 | `TranslatePriority` | `'auto'` | `'auto'`, `'voice'` o `'translation'`, cuando la voz propia y el mejor traductor no caben juntos |
 | `TranslateAutoReturn` | `$true` | Volver sola a la voz propia |
 | `TranslateReturnMinutes` | `15` | Minutos sin traducir antes de volver |
-| `TranslatePractice` | `$false` | Modo práctica |
+| `TranslateSubtitles` | `$false` | Modo subtítulos (`TranslatePractice`, el nombre de la 1.4, se sigue leyendo) |
 | `TranslateModel` | `''` | El modelo de la sección avanzada (`'hymt2-1.8b'`, `'hymt2-7b'`, `'translategemma-4b'`) |
 | `TranslateDevice` | `'auto'` | Dónde corre el modelo: `'auto'`, `'gpu'` o `'cpu'` |
 | `TranslateIdleMinutes` | `10` | Minutos sin traducir tras los que se cierra el traductor (salvo el que tiene la tarjeta de la voz propia) |

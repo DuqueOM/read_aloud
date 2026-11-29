@@ -60,8 +60,8 @@ way around, also offline, and reads it with the voice of the other language.
 The panel shows the translation in large type and the original in small type
 below, paragraph by paragraph, and fills up while it translates: the first
 sentence plays right away. There are two levels, a basic one for any computer
-and a high one with a language model, and a practice mode that reads the
-English original with the translation below. See
+and a high one with a language model, and a subtitles mode that reads the
+original with the translation below, sentence by sentence. See
 [docs/traduccion.md](docs/traduccion.md) (in Spanish).
 
 ![The panel with a translation: the Spanish text in large type and the English original below](docs/media/traduccion.png)

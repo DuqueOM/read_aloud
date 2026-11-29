@@ -164,7 +164,11 @@
     # cedio la tarjeta. Nunca a mitad de una lectura.
     TranslateAutoReturn = $true
     TranslateReturnMinutes = 15
-    # Modo practica: lee el original en ingles y muestra la traduccion debajo.
+    # Modo subtitulos: lee el original con la voz de su idioma y muestra
+    # debajo la traduccion, frase por frase, resaltada al mismo tiempo.
+    # TranslatePractice es el nombre de la 1.4 (modo practica): se sigue
+    # leyendo, y si esta en $true activa el modo subtitulos.
+    TranslateSubtitles = $false
     TranslatePractice = $false
     # Seccion avanzada. El modelo: '' (automatico), 'hymt2-1.8b', 'hymt2-7b'
     # o 'translategemma-4b', si esta instalado. Donde corre: 'auto', 'gpu' o

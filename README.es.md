@@ -61,7 +61,7 @@ sin conexión, y lo lee con la voz del otro idioma. El panel muestra la
 traducción en grande y el original en pequeño debajo, párrafo por párrafo, y se
 llena mientras se traduce: la primera frase suena enseguida. Hay dos niveles,
 uno básico para cualquier equipo y uno alto con un modelo de lenguaje, y un modo
-práctica que lee el original en inglés con la traducción debajo. Ver
+subtítulos que lee el original con la traducción debajo, frase por frase. Ver
 [docs/traduccion.md](docs/traduccion.md).
 
 ![El panel con una traducción: el texto en español en grande y el original en inglés debajo](docs/media/traduccion.png)

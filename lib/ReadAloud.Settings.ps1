@@ -404,12 +404,12 @@ $xamlAjustes = @'
                 </StackPanel>
                 <TextBlock Style="{StaticResource Nota}" Text="Nunca vuelve a mitad de una lectura. También se vuelve a mano desde el reproductor o la bandeja."/>
               </StackPanel>
-              <TextBlock Style="{StaticResource Etiqueta}" Text="Modo práctica"/>
+              <TextBlock Style="{StaticResource Etiqueta}" Text="Modo subtítulos"/>
               <WrapPanel>
                 <RadioButton GroupName="TradPractica" Tag="True" Content="Sí"/>
                 <RadioButton GroupName="TradPractica" Tag="False" Content="No"/>
               </WrapPanel>
-              <TextBlock Style="{StaticResource Nota}" Text="Con un texto en inglés, lee el original y muestra la traducción debajo."/>
+              <TextBlock Style="{StaticResource Nota}" Text="Lee el original con la voz de su idioma y muestra debajo la traducción, frase por frase, resaltada al mismo tiempo."/>
               <StackPanel x:Name="TradModeloFila">
                 <TextBlock Style="{StaticResource Etiqueta}" Text="Avanzado: modelo"/>
                 <WrapPanel x:Name="TradModelos">
@@ -735,7 +735,9 @@ $gruposAjustes = @{
     TradPrioridad = @{ Clave = 'TranslatePriority'; Aplicar = { param($v) $translateConfig.Priority = [string]$v } }
     TradVuelta    = @{ Clave = 'TranslateAutoReturn'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.AutoReturn = [bool]$v; Update-TraduccionPanel } }
     TradMinutos   = @{ Clave = 'TranslateReturnMinutes'; Tipo = 'double'; Aplicar = { param($v) $translateConfig.ReturnMinutes = [double]$v } }
-    TradPractica  = @{ Clave = 'TranslatePractice'; Tipo = 'bool' }
+    # El modo subtitulos guarda tambien el ajuste viejo (modo practica), con
+    # el mismo valor, para que una version anterior lo lea igual.
+    TradPractica  = @{ Clave = 'TranslateSubtitles'; Tipo = 'bool'; Tambien = 'TranslatePractice' }
     TradModelo    = @{ Clave = 'TranslateModel'; Aplicar = { param($v) $translateConfig.Model = [string]$v } }
     TradDonde     = @{ Clave = 'TranslateDevice'; Aplicar = { param($v) $translateConfig.Where = [string]$v } }
     DicIdioma   = @{ Clave = ''; Defecto = 'es'; Aplicar = { param($v) $script:dicIdioma = $v; Update-DicLista } }

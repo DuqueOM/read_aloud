@@ -758,10 +758,83 @@ Describe 'La lectura de una traduccion' {
             $m.Requested | Should -Be 'English'
         }
 
-        It 'en el modo practica, un original en espanol se lee traducido al ingles' {
-            $m = Get-TranslationReadingMode -Source 'es' -Target 'en' -Practice $true
+        It 'en el modo subtitulos, un original en espanol se lee en espanol' {
+            $m = Get-TranslationReadingMode -Source 'es' -Target 'en' -Subtitles $true
+            $m.ReadOriginal | Should -BeTrue
+            $m.Lang | Should -Be 'es'
+            $m.Requested | Should -Be 'Spanish'
+        }
+
+        It 'un idioma sin voz conocida no activa el modo subtitulos' {
+            $m = Get-TranslationReadingMode -Source 'fr' -Target 'es' -Subtitles $true
             $m.ReadOriginal | Should -BeFalse
-            $m.Lang | Should -Be 'en'
+            $m.Lang | Should -Be 'es'
+        }
+    }
+
+    Context 'Test-SubtitlesMode' {
+        It '<Nuevo> / <Viejo> da <Esperado>' -ForEach @(
+            @{ Nuevo = $false; Viejo = $false; Esperado = $false }
+            @{ Nuevo = $true; Viejo = $false; Esperado = $true }
+            @{ Nuevo = $false; Viejo = $true; Esperado = $true }
+        ) {
+            Test-SubtitlesMode -Settings @{ TranslateSubtitles = $Nuevo; TranslatePractice = $Viejo } | Should -Be $Esperado
+        }
+
+        It 'sin ajustes, apagado' {
+            Test-SubtitlesMode -Settings $null | Should -BeFalse
+            Test-SubtitlesMode -Settings @{} | Should -BeFalse
+        }
+    }
+
+    Context 'Get-SubtitleSentences' {
+        It 'empareja frase por frase y sabe que fragmentos leen cada una' {
+            $r = @(Get-SubtitleSentences -Original 'The bank is open. It closes at five. See you there.' `
+                -Translation 'El banco esta abierto. Cierra a las cinco. Nos vemos alli.' `
+                -Chunks @('The bank is open. It closes at five.', 'See you there.'))
+            $r.Count | Should -Be 3
+            $r[0].Text | Should -Be 'El banco esta abierto.'
+            $r[0].First | Should -Be 0; $r[0].Last | Should -Be 0
+            $r[1].First | Should -Be 0; $r[1].Last | Should -Be 0
+            $r[2].Text | Should -Be 'Nos vemos alli.'
+            $r[2].First | Should -Be 1; $r[2].Last | Should -Be 1
+        }
+
+        It 'una frase larga partida en dos fragmentos va de uno al otro' {
+            $r = @(Get-SubtitleSentences -Original 'Short one. A very long sentence, which the reader splits in two.' `
+                -Translation 'Una corta. Una frase muy larga, que el lector parte en dos.' `
+                -Chunks @('Short one.', 'A very long sentence,', 'which the reader splits in two.'))
+            $r[1].First | Should -Be 1
+            $r[1].Last | Should -Be 2
+        }
+
+        It 'no importan los saltos de linea ni los espacios de mas' {
+            $r = @(Get-SubtitleSentences -Original "One.`r`n  Two." -Translation 'Uno.  Dos.' -Chunks @('One.', 'Two.'))
+            $r.Count | Should -Be 2
+            $r[1].First | Should -Be 1
+        }
+
+        It 'si no coincide el numero de frases, devuelve nada' {
+            Get-SubtitleSentences -Original 'One. Two.' -Translation 'Uno y dos.' -Chunks @('One. Two.') | Should -BeNullOrEmpty
+        }
+
+        It 'un fragmento que no aparece en el original no rompe la cuenta' {
+            $r = @(Get-SubtitleSentences -Original 'One. Two.' -Translation 'Uno. Dos.' -Chunks @('Uno', 'Two.'))
+            $r.Count | Should -Be 2
+            $r[1].Last | Should -Be 1
+        }
+    }
+
+    Context 'Get-SubtitleState' {
+        It 'frase de los fragmentos <Primero>-<Ultimo> con el <Actual> sonando: <Estado>' -ForEach @(
+            @{ Primero = 1; Ultimo = 2; Actual = 0; Estado = 'pendiente' }
+            @{ Primero = 1; Ultimo = 2; Actual = 1; Estado = 'actual' }
+            @{ Primero = 1; Ultimo = 2; Actual = 2; Estado = 'actual' }
+            @{ Primero = 1; Ultimo = 2; Actual = 3; Estado = 'leido' }
+            @{ Primero = 1; Ultimo = 2; Actual = -1; Estado = 'pendiente' }
+            @{ Primero = -1; Ultimo = -1; Actual = 5; Estado = 'pendiente' }
+        ) {
+            Get-SubtitleState -First $Primero -Last $Ultimo -Current $Actual | Should -Be $Estado
         }
     }
 
