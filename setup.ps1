@@ -69,6 +69,21 @@ $ErrorActionPreference = 'Stop'
 $paths = Get-ReadAloudPaths -PiperBaseDir $PiperBaseDir
 $settings = Get-ReadAloudSettings -Paths $paths
 
+# Sin ninguna opcion de traduccion ni de diccionario (el acceso "Instalar o
+# reparar las voces", o el aviso del lector cuando faltan las voces): lo que
+# se eligio en el asistente, que el instalador guarda en
+# runtime\opciones_instalacion.txt. Solo se aceptan estas cuatro opciones.
+$opcionesElegibles = @('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipDictionary')
+$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
+$archivoOpciones = Join-Path $paths.RuntimeDir 'opciones_instalacion.txt'
+if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
+    $guardadas = @(([IO.File]::ReadAllText($archivoOpciones)).Split(@(' ', "`t", "`r", "`n"), [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.TrimStart('-') })
+    foreach ($o in $guardadas) {
+        if ($opcionesElegibles -contains $o) { Set-Variable -Name $o -Value ([switch]$true) }
+    }
+    if ($guardadas.Count) { Write-Host ('Opciones del asistente: -' + ($guardadas -join ' -')) }
+}
+
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $piperRelease = '2023.11.14-2'

@@ -295,6 +295,13 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
+    // Lo elegido en el asistente queda guardado: setup.ps1 lo usa cuando lo
+    // abren sin opciones ("Instalar o reparar las voces" o el aviso del
+    // lector cuando faltan las voces), para no instalar lo que se desmarco ni
+    // dejar sin reparar lo que se marco.
+    ForceDirectories(ExpandConstant('{app}\read_aloud_piper\runtime'));
+    SaveStringToFile(ExpandConstant('{app}\read_aloud_piper\runtime\opciones_instalacion.txt'),
+      Trim(ArgumentosTraduccion + ArgumentosDiccionario), False);
     WizardForm.StatusLabel.Caption := CustomMessage('StatusVoices');
     Ok := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\setup.ps1') + '" -NoStartupPrompt -PauseOnError' + ArgumentosTraduccion + ArgumentosDiccionario,

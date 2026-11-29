@@ -7,11 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- An offline dictionary for the text panel (its window comes in a later
+  build): Open English WordNet 2025 for English definitions and WikDict
+  English-Spanish and Spanish-English for translations, about 14 MB to
+  download and 50 MB installed. `setup.ps1` installs it by default
+  (`-SkipDictionary` leaves it out, `-OnlyDictionary` installs only it),
+  checks the SHA-256 of each file and builds a Spanish-English reverse
+  index. The installer has a "Dictionary" task, checked, and removes it
+  when uninstalling. The files are listed by language and language pair in
+  `config/idiomas.psd1`.
+- `lib/ReadAloud.Dictionary.ps1`: looking a word up, with the translation
+  that fits its sentence, definitions, irregular forms and a CSV for Anki.
+
 ### Fixed
 
 - When the own voice had given up the graphics card, the reason a translator
   did not fit could read "needs 5,923 MiB and there are -4,524". It now says
   that nothing is left.
+- "Install or repair the voices" in the Start menu, and the offer the reader
+  makes when the voices are missing, ran `setup.ps1` without the choices
+  made in the installer: they installed the basic translation and the
+  dictionary even when they had been unchecked, and did not repair the high
+  translation. The installer now saves those choices and `setup.ps1` uses
+  them when it gets no options.
+- The release workflow built an installer for every release, also for a
+  data release. It now runs only for app versions (`v*` tags).
 
 ## [1.4.1] - 2026-11-28
 
