@@ -342,3 +342,25 @@ Describe 'Get-SynthReloadPlan' {
         (Get-SynthReloadPlan -Before (New-Estado) -After (New-Estado -MotorEn 'piper')).Qwen | Should -BeExactly 'none'
     }
 }
+
+Describe 'Cerrar el reproductor al terminar' {
+    It 'una lectura usa PlayerAutoClose (<Valor>)' -ForEach @(@{ Valor = $true }, @{ Valor = $false }) {
+        Test-PlayerAutoClose -Settings @{ PlayerAutoClose = $Valor; PlayerAutoCloseTranslation = (-not $Valor) } -Translation $false | Should -Be $Valor
+    }
+
+    It 'una traduccion usa PlayerAutoCloseTranslation (<Valor>)' -ForEach @(@{ Valor = $true }, @{ Valor = $false }) {
+        Test-PlayerAutoClose -Settings @{ PlayerAutoClose = (-not $Valor); PlayerAutoCloseTranslation = $Valor } -Translation $true | Should -Be $Valor
+    }
+
+    It 'sin los ajustes, se cierran las lecturas y no las traducciones' {
+        Test-PlayerAutoClose -Settings @{} -Translation $false | Should -BeTrue
+        Test-PlayerAutoClose -Settings @{} -Translation $true | Should -BeFalse
+        Test-PlayerAutoClose -Settings $null -Translation $true | Should -BeFalse
+    }
+
+    It 'la clave de cada caso' {
+        Get-AutoCloseKey -Translation $false | Should -Be 'PlayerAutoClose'
+        Get-AutoCloseKey -Translation $true | Should -Be 'PlayerAutoCloseTranslation'
+    }
+
+}

@@ -1943,6 +1943,15 @@ $xaml = @'
       <Button x:Name="BtnSettings" Content="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="13"
               Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
               BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Ajustes"/>
+      <!-- Cerrar al terminar: arriba las lecturas, abajo las traducciones. -->
+      <StackPanel Orientation="Vertical" VerticalAlignment="Center" Margin="2,0,0,0">
+        <Button x:Name="BtnAutoCloseRead" Content="&#xE8A5;" FontFamily="Segoe MDL2 Assets" FontSize="8"
+                Width="18" Height="13" Padding="0" Foreground="#C8C8CC" Background="Transparent"
+                BorderThickness="0" Cursor="Hand" ToolTip="Cerrar al terminar una lectura"/>
+        <Button x:Name="BtnAutoCloseTranslation" Content="&#xE8C1;" FontFamily="Segoe MDL2 Assets" FontSize="8"
+                Width="18" Height="13" Padding="0" Foreground="#C8C8CC" Background="Transparent"
+                BorderThickness="0" Cursor="Hand" ToolTip="Cerrar al terminar una traduccion"/>
+      </StackPanel>
       <Button x:Name="BtnClose" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12"
               Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
               BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Cerrar"/>
@@ -2013,7 +2022,8 @@ $ui = @{}
 foreach ($name in @('Root','LangBadge','BtnBack','BtnPlay','BtnFwd','BtnSpeed','BufferBar','Seek','TimeLabel','BtnText','BtnClose','TextPanel','TextView','Bar','Bordes',
                     'Asa','Zoom','BtnSettings','SpeedPopup','SpeedList','Escala',
                     'BtnVolume','VolumePopup','VolumeLabel','VolumeFader',
-                    'BtnTranslate','BtnCopyTranslation','VoiceNotice','VoiceNoticeText','BtnVoiceBack')) {
+                    'BtnTranslate','BtnCopyTranslation','VoiceNotice','VoiceNoticeText','BtnVoiceBack',
+                    'BtnAutoCloseRead','BtnAutoCloseTranslation')) {
     $ui[$name] = $window.FindName($name)
 }
 
@@ -3673,12 +3683,16 @@ function Complete-TranslationReading {
     Restore-PlayerCorner
 
     $alFinal = $state.WaitingForNext -and (($state.PlayIndex + 1) -ge $state.Chunks.Count)
+    $cerrar = $false
     if ($state.Chunks.Count -eq 0 -or $alFinal) {
         $state.WaitingForNext = $false
         $state.Finished = $true
         $state.IsPlaying = $false
         Set-PlayIcon -Playing $false
         Write-AudioWaitSummary -Reason 'terminada'
+        # Si ya se habia oido todo, se cierra al final de esta funcion (con el
+        # ajuste de las traducciones), despues de anotar la traduccion.
+        $cerrar = ($state.Chunks.Count -gt 0) -and (Test-PlayerAutoClose -Settings $settings -Translation $true)
     }
     Write-DaemonLog ('Traduccion {0}: {1} -> {2} con {3}; se lee {4}, {5} fragmentos, {6} con audio guardado.' -f
         $t.Id, $t.Source, $t.Target, $Evento.Combo, $(if ($t.ReadOriginal) { 'el original (modo subtitulos)' } else { 'la traduccion' }),
@@ -3696,6 +3710,7 @@ function Complete-TranslationReading {
         caracteres = ([string]$t.Text).Length
         ok         = $true
     })
+    if ($cerrar) { Stop-Playback }
 }
 
 function Show-TranslationError {
@@ -3851,8 +3866,9 @@ foreach ($instancia in $players) {
             Set-PlayIcon -Playing $false
             Write-AudioWaitSummary -Reason 'terminada'
 
-            # El panel de una traduccion queda a la vista para leerlo.
-            if ($settings.PlayerAutoClose -and $null -eq $t) {
+            # El panel de una traduccion queda a la vista para leerlo, salvo
+            # que se haya pedido cerrarlo tambien al terminar una traduccion.
+            if (Test-PlayerAutoClose -Settings $settings -Translation ($null -ne $t)) {
                 Stop-Playback
             }
             return
@@ -3975,6 +3991,39 @@ $ui.BtnVoiceBack.Add_Click({ Request-VoiceReturn })
 $ui.BtnClose.Add_Click({
     Stop-Playback
 })
+
+function Update-AutoCloseButtons {
+    # Los dos botones de cerrar al terminar: encendidos si el ajuste esta
+    # activo, con el estado en su descripcion.
+    foreach ($par in @(@($ui.BtnAutoCloseRead, $false), @($ui.BtnAutoCloseTranslation, $true))) {
+        $boton = $par[0]
+        $activo = Test-PlayerAutoClose -Settings $settings -Translation $par[1]
+        $boton.Foreground = $(if ($activo) { $colores.Encendido } else { $colores.Apagado })
+        $estado = $(if ($activo) { T 'activado' } else { T 'desactivado' })
+        if ($par[1]) {
+            $boton.ToolTip = (T 'Al terminar una traduccion, cerrar el reproductor: {0}. Clic para cambiarlo.') -f $estado
+        } else {
+            $boton.ToolTip = (T 'Al terminar una lectura, cerrar el reproductor: {0}. Clic para cambiarlo.') -f $estado
+        }
+    }
+}
+
+function Switch-AutoClose {
+    # Clic en uno de los dos botones: cambia su ajuste, lo guarda y lo marca
+    # tambien en el panel de ajustes.
+    param([bool]$Translation)
+
+    $clave = Get-AutoCloseKey -Translation $Translation
+    $nuevo = -not (Test-PlayerAutoClose -Settings $settings -Translation $Translation)
+    Save-Ajuste $clave $nuevo
+    Update-AutoCloseButtons
+    try { Sync-OpcionesAjuste -Grupo $(if ($Translation) { 'CerrarTrad' } else { 'Cerrar' }) } catch { }
+    Write-ActionEvent 'cerrar_al_terminar' ([ordered]@{ traduccion = $Translation; activo = $nuevo })
+}
+
+$ui.BtnAutoCloseRead.Add_Click({ Switch-AutoClose -Translation $false })
+$ui.BtnAutoCloseTranslation.Add_Click({ Switch-AutoClose -Translation $true })
+Update-AutoCloseButtons
 
 # El salto se decide por el valor de la barra y no por el evento del raton.
 # Con el raton, un clic sobre la linea movia el control pero no llegaba a
@@ -4498,6 +4547,7 @@ function Set-AppTheme {
     }
     if ($script:panelVisible) { $ui.BtnText.Foreground = $colores.Encendido } else { $ui.BtnText.Foreground = $colores.Apagado }
     Update-Highlight -Force
+    Update-AutoCloseButtons
 
     if ($script:tray) {
         $anterior = $script:tray.Icon

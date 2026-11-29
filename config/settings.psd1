@@ -87,7 +87,10 @@
 
     # Reproductor flotante.
     ShowPlayer = $true
+    # Cerrar el reproductor al terminar una lectura, y al terminar una
+    # traduccion (por defecto no: el panel queda a la vista para leerlo).
     PlayerAutoClose = $true
+    PlayerAutoCloseTranslation = $false
     # Opacidad en reposo, de 0.3 a 1.0. Al hacer clic sobre el reproductor se
     # vuelve opaco del todo, y al hacer clic fuera regresa a este valor.
     PlayerOpacity = 0.75

@@ -73,6 +73,7 @@ function Get-ReadAloudSettings {
         FallbackLanguage    = 'es'
         ShowPlayer          = $true
         PlayerAutoClose     = $true
+        PlayerAutoCloseTranslation = $false
         PlayerOpacity       = 0.8
         Language            = 'auto'
         UpdateCheck         = $true

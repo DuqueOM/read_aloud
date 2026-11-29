@@ -24,7 +24,9 @@ El diseño, las mediciones y las alternativas descartadas están en el
 
 La etiqueta del idioma del reproductor dice **EN › ES** (o **ES › EN**) mientras
 se lee una traducción. Al terminar, el reproductor no se cierra solo, para que
-puedas leer el panel con calma.
+puedas leer el panel con calma, salvo que actives «Cerrar el reproductor al
+terminar una traducción» (en Ajustes o con el botón pequeño de abajo, junto a
+la X).
 
 **Modo subtítulos** (Ajustes, Traducción): lee el original con la voz de su
 idioma y muestra debajo la traducción, frase por frase; la frase traducida se

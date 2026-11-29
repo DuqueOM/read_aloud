@@ -207,7 +207,8 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | Valor | Por defecto | Qué hace |
 |---|---|---|
 | `ShowPlayer` | `$true` | Muestra la ventana flotante durante la lectura |
-| `PlayerAutoClose` | `$true` | La cierra sola al terminar |
+| `PlayerAutoClose` | `$true` | La cierra sola al terminar una lectura |
+| `PlayerAutoCloseTranslation` | `$false` | La cierra sola al terminar una traducción (por defecto, el panel queda a la vista) |
 | `PlayerOpacity` | `0.8` | Opacidad en reposo, de `0.3` a `1.0` |
 | `Language` | `'auto'` | Idioma de la interfaz: `'auto'` (el de Windows), `'es'` o `'en'`. Al cambiarlo desde los ajustes el lector se reinicia solo |
 | `Theme` | `'system'` | Tema de color del reproductor y de los ajustes: `'system'` (el de Windows), `'dark'` o `'light'`. Se aplica al instante |
@@ -218,7 +219,10 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | `PanelOnShow` | `'recordar'` | Panel de texto al aparecer: `'recordar'` (como lo dejaste), `'abierto'` o `'cerrado'` |
 
 Con `PlayerAutoClose = $false` la barra se queda visible al terminar, y el
-botón de reproducir vuelve a leer el mismo texto desde el principio.
+botón de reproducir vuelve a leer el mismo texto desde el principio. Los dos
+botones pequeños junto a la X del reproductor cambian estos dos ajustes: el
+de arriba, el de las lecturas; el de abajo, el de las traducciones. Se ven
+encendidos (con el color de acento) cuando el ajuste está activo.
 
 La ventana aparece translúcida, con la opacidad de `PlayerOpacity`, para no
 tapar del todo lo que tiene detrás. Un clic sobre ella la vuelve opaca

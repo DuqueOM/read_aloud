@@ -324,11 +324,17 @@ $xamlAjustes = @'
 
           <TextBlock Style="{StaticResource Seccion}" Text="LECTURA"/>
 
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Cerrar el reproductor al terminar"/>
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Cerrar el reproductor al terminar una lectura"/>
           <WrapPanel>
             <RadioButton GroupName="Cerrar" Tag="True" Content="Sí"/>
             <RadioButton GroupName="Cerrar" Tag="False" Content="No"/>
           </WrapPanel>
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Cerrar el reproductor al terminar una traducción"/>
+          <WrapPanel>
+            <RadioButton GroupName="CerrarTrad" Tag="True" Content="Sí"/>
+            <RadioButton GroupName="CerrarTrad" Tag="False" Content="No"/>
+          </WrapPanel>
+          <TextBlock Style="{StaticResource Nota}" Text="También se cambian con los dos botones pequeños junto a la X del reproductor."/>
 
           <TextBlock Style="{StaticResource Etiqueta}" Text="Salto de los botones de retroceder y avanzar"/>
           <WrapPanel>
@@ -725,7 +731,8 @@ $gruposAjustes = @{
     AvisoUpdate = @{ Clave = 'UpdateCheck'; Tipo = 'bool' }
     EsperaQwen  = @{ Clave = 'QwenLoadWaitSeconds'; Tipo = 'double'; Aplicar = { param($v) $synthConfig.Qwen.WaitSeconds = [double]$v } }
     Minutos     = @{ Clave = 'SaverIdleMinutes'; Tipo = 'double'; Aplicar = { param($v) Request-SynthApply } }
-    Cerrar      = @{ Clave = 'PlayerAutoClose'; Tipo = 'bool' }
+    Cerrar      = @{ Clave = 'PlayerAutoClose'; Tipo = 'bool'; Aplicar = { param($v) Update-AutoCloseButtons } }
+    CerrarTrad  = @{ Clave = 'PlayerAutoCloseTranslation'; Tipo = 'bool'; Aplicar = { param($v) Update-AutoCloseButtons } }
     Salto       = @{ Clave = 'SkipSeconds'; Tipo = 'double'; Aplicar = { param($v) Update-SkipLabels } }
     Idioma      = @{ Clave = 'FallbackLanguage' }
     # Traduccion (ADR 0016): el hilo de traduccion lee $translateConfig en cada
@@ -742,6 +749,26 @@ $gruposAjustes = @{
     TradDonde     = @{ Clave = 'TranslateDevice'; Aplicar = { param($v) $translateConfig.Where = [string]$v } }
     DicIdioma   = @{ Clave = ''; Defecto = 'es'; Aplicar = { param($v) $script:dicIdioma = $v; Update-DicLista } }
     DicMotor    = @{ Clave = ''; Defecto = 'piper'; Aplicar = { param($v) $script:dicMotor = $v; Update-DicLista } }
+}
+
+function Sync-OpcionesAjuste {
+    # Marca en el panel de ajustes la opcion de un grupo que corresponde al
+    # valor actual, cuando el ajuste cambio desde otro sitio (los botones del
+    # reproductor).
+    param([string]$Grupo)
+
+    $g = $gruposAjustes[$Grupo]
+    if ($null -eq $g -or -not $g.Clave) { return }
+    $script:cargandoAjustes = $true
+    try {
+        foreach ($opcion in @(Get-OpcionesAjuste $ajustesVentana)) {
+            if ($opcion.GroupName -ne $Grupo) { continue }
+            $valor = ConvertTo-ValorAjuste ([string]$opcion.Tag) $g.Tipo
+            $opcion.IsChecked = (Test-MismoValor $settings[$g.Clave] $valor)
+        }
+    } finally {
+        $script:cargandoAjustes = $false
+    }
 }
 
 function ConvertTo-ValorAjuste {

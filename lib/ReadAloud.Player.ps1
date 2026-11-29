@@ -223,3 +223,28 @@ function Get-SynthReloadPlan {
     }
     return @{ Piper = $piper; Qwen = $qwen }
 }
+
+# --------------------------------------------------------------------------
+# Cerrar al terminar: un ajuste para las lecturas y otro para las
+# traducciones (PlayerAutoClose y PlayerAutoCloseTranslation).
+# --------------------------------------------------------------------------
+
+function Get-AutoCloseKey {
+    # El ajuste que decide si se cierra el reproductor al terminar.
+    param([bool]$Translation)
+    if ($Translation) { return 'PlayerAutoCloseTranslation' }
+    return 'PlayerAutoClose'
+}
+
+function Test-PlayerAutoClose {
+    # Si el reproductor se cierra solo al terminar una lectura o una
+    # traduccion. Sin el ajuste de las traducciones (una configuracion
+    # anterior a la 1.5), las traducciones no se cierran: el panel queda a la
+    # vista para leerlo, como antes.
+    param([hashtable]$Settings, [bool]$Translation)
+
+    if ($null -eq $Settings) { return (-not $Translation) }
+    $clave = Get-AutoCloseKey -Translation $Translation
+    if (-not $Settings.ContainsKey($clave)) { return (-not $Translation) }
+    return [bool]$Settings[$clave]
+}
