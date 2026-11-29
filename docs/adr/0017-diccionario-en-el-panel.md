@@ -110,6 +110,41 @@ el alineamiento entre las palabras del original y las de la traducción, pero
 translateLocally `-p` no lo hace: con `alignments = true` en la petición
 responde solo `target.text`.
 
+**Comparación con Hy-MT2 (28 nov, de noche, con la PC libre).** Las mismas
+32 frases, con `llama-server` abierto con `Get-LlamaServerArgs` (4 hilos en el
+procesador; todas las capas en la tarjeta para el 7B). Tres preguntas por
+frase: la traducción de la palabra en esa frase con una instrucción directa
+(A), la plantilla de «traducción con contexto» de Hunyuan-MT con la frase
+como contexto y la palabra como texto (C), y una explicación corta en español
+(B). Script: `pruebas_traduccion\scripts\medir_hymt2_en_frase.ps1`.
+
+| Modelo | Aciertos A | Aciertos C | Tiempo por pregunta (A / B) | Carga | Memoria |
+|---|---|---|---|---|---|
+| Bergamot + WikDict (arriba) | 26 de 32 | — | 0.01 s más la búsqueda | ya abierto | — |
+| Hy-MT2 1.8B, procesador | 25 de 32 | 21 de 32 | 0.31 s / 0.55 s | 1.9 s | 2.1 GB de RAM |
+| Hy-MT2 7B, tarjeta | **32 de 32** | 31 de 32 | 0.11 s / 0.44 s | 5.3 s | 4.9 GB de la tarjeta, 0.6-0.8 GB de RAM |
+
+- El 1.8B falla en los mismos casos difíciles que Bergamot («bank» de río →
+  «banco», «mean» malo → «malvado», «set the table» → «armar», el bate →
+  «pelota») y a veces da media respuesta («proyecto», «ponerse»).
+- El 7B acierta todas, también las que Bergamot traduce mal (el murciélago,
+  la cerilla, «tropezar»).
+- La explicación (B): con el 7B, 28 de 32 explican el sentido («“bank” se
+  refiere a la orilla del río»); las otras 4 traducen la frase, que también
+  deja ver el sentido. Con el 1.8B, unas 11 explican bien, 2 se equivocan
+  («lecho del río», «un encendedor») y el resto solo traduce la frase.
+- La instrucción directa (A) sirve más que la plantilla con contexto (C): C
+  devuelve a veces la frase traducida entera o una forma conjugada.
+- El 7B en la tarjeta no cabe junto a la voz propia (4.8-5.2 GB de los 8 GB):
+  igual que en la 0016, el 7B solo se usa cuando la regla de memoria lo
+  permite.
+
+Conclusión para la parte 4: «Explicar en esta frase» usa la pregunta A para
+la traducción y la B para la explicación. Con el 7B la respuesta es mejor que
+la elección con Bergamot y se puede mostrar en lugar de ella; con el 1.8B,
+no: se muestra la explicación debajo, marcada como del modelo, y la
+traducción de arriba sigue siendo la de WikDict.
+
 **WikDict es-en es chico:** 22 129 entradas, sin «informe» ni «orilla». Las
 dos aparecen como traducciones dentro de en-es, así que para el español se
 usa también el índice inverso de en-es (ver abajo).
