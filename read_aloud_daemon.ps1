@@ -4512,7 +4512,7 @@ function Update-AutoCloseButtons {
         $boton.Foreground = $(if ($activo) { $colores.Encendido } else { $colores.Apagado })
         $estado = $(if ($activo) { T 'activado' } else { T 'desactivado' })
         if ($par[1]) {
-            $boton.ToolTip = (T 'Al terminar una traduccion, cerrar el reproductor: {0}. Clic para cambiarlo.') -f $estado
+            $boton.ToolTip = (T ('Al terminar una traducci' + [char]0xF3 + 'n, cerrar el reproductor: {0}. Clic para cambiarlo.')) -f $estado
         } else {
             $boton.ToolTip = (T 'Al terminar una lectura, cerrar el reproductor: {0}. Clic para cambiarlo.') -f $estado
         }
