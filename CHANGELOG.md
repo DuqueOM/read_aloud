@@ -9,8 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- An offline dictionary for the text panel (its window comes in a later
-  build): Open English WordNet 2025 for English definitions and WikDict
+- A dictionary in the text panel: Ctrl+click a word, or right-click it and
+  choose "Look up", and a small window shows its pronunciation, the
+  translation that fits its sentence, the English definition, "Listen",
+  "Save" (a row in `Documents\Read Aloud\palabras_anki.csv` to import into
+  Anki) and "More meanings", collapsed, with the other senses by part of
+  speech. It works with English and Spanish words, offline. With Hy-MT2
+  installed, "Explain in this sentence" asks the model, which opens only
+  for this. It can be turned off in Settings, Translation.
+- Subtitles mode replaces practice mode: it reads the original with the
+  voice of its language, in both directions, and shows the translation
+  below sentence by sentence, highlighting the translated sentence at the
+  same time as the one being read. If practice mode was on, it stays on.
+- Two settings, and two small buttons next to the X of the player: close
+  the player when a reading ends, and when a translation ends (off by
+  default, as before).
+- The offline dictionary data: Open English WordNet 2025 for English definitions and WikDict
   English-Spanish and Spanish-English for translations, about 14 MB to
   download and 50 MB installed. `setup.ps1` installs it by default
   (`-SkipDictionary` leaves it out, `-OnlyDictionary` installs only it),

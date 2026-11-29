@@ -1,7 +1,8 @@
 # 0017. Diccionario en el panel: WordNet abierto y WikDict, sin conexión
 
-- **Estado:** aceptada el 28 de noviembre de 2026, con medidas. Queda abierto
-  el nombre del modo práctica (ver «Ajustes»).
+- **Estado:** aceptada el 28 de noviembre de 2026, con medidas. El modo
+  práctica pasa a llamarse «Modo subtítulos» y resalta la frase traducida al
+  mismo tiempo (decisión del usuario, 28 nov).
 - **Fecha:** 28 de noviembre de 2026
 
 ## Contexto
@@ -307,6 +308,27 @@ modo y se resalta la frase traducida al mismo tiempo que la original. Con
 Bergamot cuesta 0.01 s por frase; con Hy-MT2, más llamadas al modelo. Sin
 esa sincronía, el nombre exacto es mejor. El ajuste `TranslatePractice` se
 conserva por compatibilidad. Va en la parte de los ajustes.
+
+## Implementación (1.5.0, 28 nov)
+
+- **Catálogo** `config/idiomas.psd1`, por idioma (`Idiomas.en.Definiciones`)
+  y por par (`Pares['en-es'].Bilingue`, `Pares['es-en'].Inverso`), con
+  `Origenes.DatosDiccionario` para la copia de WikDict del release
+  `datos-diccionario-2026-11`. El índice inverso lo arma `setup.ps1` al
+  instalar (21 s en 5.1): no va en el release. Instalado: 49.9 MB.
+- **Biblioteca** `lib/ReadAloud.Dictionary.ps1`: WNDB por bisección, morphy,
+  StarDict, la elección en la frase, el índice inverso, el CSV de Anki, la
+  instalación y, para la ventana, `ConvertTo-DictionaryView`.
+- **En el lector:** el hilo de traducción abre las fuentes en su primer rato
+  libre y atiende las órdenes `dictionary` y `explain`, así que la ventana no
+  se congela. La frase se traduce siempre con Bergamot, que no cambia lo que
+  esté en la tarjeta. La ventana es un `Popup` encima del reproductor.
+- **Modo subtítulos** en lugar del modo práctica (`TranslateSubtitles`; se
+  sigue leyendo `TranslatePractice`): las frases de la traducción de cada
+  bloque se emparejan con las del original por posición en el texto
+  (`Get-SubtitleSentences`); si no coincide el número, el párrafo entero.
+- **Explicar en esta frase:** la instrucción directa (pregunta A de la
+  medida) y la explicación (B). La plantilla con contexto (C) se descartó.
 
 ## Después: paquetes de idiomas (fase 3, no ahora)
 

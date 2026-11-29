@@ -119,7 +119,40 @@ traduccion\
 
 ### El diccionario del panel
 
-`setup.ps1` instala también, por defecto, el diccionario del panel
+**Usarlo:** Ctrl+clic en una palabra del panel de texto, o clic derecho y
+«Buscar «palabra»». El clic normal sigue leyendo desde esa frase. Se abre
+una ventana pequeña encima del reproductor con:
+
+- la palabra, su pronunciación (IPA), «Escuchar» y sus formas irregulares;
+- **En esta frase:** la traducción que aparece en la frase traducida (con
+  Bergamot, el traductor básico), y la frase traducida debajo. Si ninguna
+  aparece, la primera del diccionario, con la nota «No depende de la frase»;
+- **Definición:** la primera acepción de WordNet de esa categoría. Con una
+  palabra en español, la de su traducción al inglés;
+- «Escuchar» (con la voz de Piper de su idioma; si se estaba leyendo, la
+  lectura se pausa y sigue después), «Guardar» (una fila en
+  `Documentos\Read Aloud\palabras_anki.csv`: palabra, frase, traducción,
+  definición y fecha, con las líneas de cabecera que Anki lee al importar; no
+  repite la misma palabra con la misma frase) y, si hay un Hy-MT2 instalado,
+  «Explicar en esta frase»;
+- **Más significados**, cerrado: los demás sentidos por categoría, con un
+  «Escuchar» en cada traducción, las definiciones de WordNet con un ejemplo y
+  las fuentes con su licencia.
+
+«Explicar en esta frase» abre Hy-MT2 solo al pulsarlo (con la misma regla de
+memoria que la traducción del nivel alto) y le pregunta la traducción de la
+palabra en esa frase y una explicación corta. Con el 7B su traducción
+reemplaza a la de arriba (acertó 32 de 32 en la medida del ADR); con el 1.8B
+(25 de 32) solo se muestra debajo, marcada como del modelo.
+
+El diccionario se abre en segundo plano al arrancar (1.6 s). El proceso
+residente de prueba ocupó 301 MB, frente a 239 MB del de la 1.4.1 (una
+comparación aproximada, no una medida aislada). La primera búsqueda tarda 0.6 a 0.8 s
+(abre Bergamot) y las siguientes, unos 0.13 s. Se apaga en Ajustes,
+Traducción, «Diccionario en el panel» (`DictionaryPanel`); el archivo para
+Anki se cambia con `DictionaryAnkiFile`.
+
+**Instalarlo:** `setup.ps1` instala también, por defecto, el diccionario del panel
 ([ADR 0017](adr/0017-diccionario-en-el-panel.md)): Open English WordNet 2025
 (CC BY 4.0) y WikDict en-es y es-en (CC BY-SA 4.0). Son 14 MB de descarga y
 unos 50 MB instalados, con el índice inverso es-en, que setup arma en unos
