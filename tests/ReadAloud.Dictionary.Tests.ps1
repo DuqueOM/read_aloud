@@ -594,3 +594,122 @@ Describe 'Find-DictionaryEntry' {
         Find-DictionaryEntry -Word 'Haus' -From 'de' -To 'es' -Sources $script:Fuentes | Should -BeNullOrEmpty
     }
 }
+
+Describe 'La ventana del panel' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Text.ps1')
+        $script:Fuentes2 = @{
+            Definitions = @{ en = $script:Wn }
+            Bilingual   = @{ 'en-es' = $script:EnEs; 'es-en' = $script:EsEn }
+            Reverse     = @{ 'es-en' = $script:Inverso }
+        }
+    }
+
+    Context 'Get-SentenceAtIndex' {
+        It 'la frase de la posicion <Indice>: <Esperada>' -ForEach @(
+            @{ Indice = 0; Esperada = 'The bank is open.' }
+            @{ Indice = 5; Esperada = 'The bank is open.' }
+            @{ Indice = 20; Esperada = 'It closes at five.' }
+            @{ Indice = 37; Esperada = 'It closes at five.' }
+            @{ Indice = 99; Esperada = 'It closes at five.' }
+        ) {
+            Get-SentenceAtIndex -Text 'The bank is open. It closes at five.' -Index $Indice | Should -Be $Esperada
+        }
+
+        It 'sin texto, nada' {
+            Get-SentenceAtIndex -Text '  ' -Index 0 | Should -Be ''
+        }
+    }
+
+    Context 'Get-DictionaryTargetLang' {
+        It '<De> va a <A>' -ForEach @(
+            @{ De = 'en'; A = 'es' }
+            @{ De = 'es'; A = 'en' }
+            @{ De = 'de'; A = '' }
+        ) {
+            $inst = @{ Bilingual = @{ 'en-es' = @{} }; Reverse = @{ 'es-en' = 'x.tsv' } }
+            Get-DictionaryTargetLang -From $De -Installed $inst | Should -Be $A
+        }
+
+        It 'sin nada instalado, vacio' {
+            Get-DictionaryTargetLang -From 'en' -Installed $null | Should -Be ''
+        }
+    }
+
+    Context 'Get-DictionaryPosLabel' {
+        It '<Pos> es <Nombre>' -ForEach @(
+            @{ Pos = 'noun'; Nombre = 'sustantivo' }
+            @{ Pos = 'Verb'; Nombre = 'verbo' }
+            @{ Pos = 'adjective'; Nombre = 'adjetivo' }
+            @{ Pos = 's'; Nombre = 'adjetivo' }
+            @{ Pos = 'r'; Nombre = 'adverbio' }
+            @{ Pos = 'phrase'; Nombre = 'phrase' }
+            @{ Pos = ''; Nombre = '' }
+        ) {
+            Get-DictionaryPosLabel -Pos $Pos | Should -Be $Nombre
+        }
+    }
+
+    Context 'ConvertTo-DictionaryView' {
+        It 'una palabra con su frase: arriba lo de la frase, abajo los demas sentidos' {
+            $e = Find-DictionaryEntry -Word 'mean' -From 'en' -To 'es' -Sources $script:Fuentes2 -TranslatedSentence 'Que significa esta palabra?'
+            $v = ConvertTo-DictionaryView -Entry $e
+            $v.Word | Should -Be 'mean'
+            $v.InSentence | Should -Be 'significar'
+            $v.InSentencePos | Should -Be 'verbo'
+            $v.FromSentence | Should -BeTrue
+            $v.Definition | Should -Be 'mean or intend to express or convey'
+            $v.DefinitionPos | Should -Be 'verbo'
+            $v.Irregular | Should -Match 'meant'
+            @($v.More).Count | Should -BeGreaterThan 0
+            @($v.More | ForEach-Object { $_.Pos }) | Should -Contain 'verbo'
+            @($v.Definitions).Count | Should -BeGreaterThan 0
+            $v.Definitions[0].Items[0].Definition | Should -Not -BeNullOrEmpty
+        }
+
+        It 'MaxSenses y MaxDefinitions limitan cada categoria' {
+            $e = Find-DictionaryEntry -Word 'mean' -From 'en' -To 'es' -Sources $script:Fuentes2
+            $v = ConvertTo-DictionaryView -Entry $e -MaxSenses 1 -MaxDefinitions 1
+            foreach ($g in $v.More) { @($g.Senses).Count | Should -Be 1 }
+            foreach ($d in $v.Definitions) { @($d.Items).Count | Should -Be 1 }
+        }
+
+        It 'sin entrada, nada' {
+            ConvertTo-DictionaryView -Entry $null | Should -BeNullOrEmpty
+        }
+
+        It 'arma la vista con datos hechos a mano' {
+            $e = @{
+                Word = 'left'; Lookup = 'left'; From = 'en'; To = 'es'; Ipa = @('/left/', '/lEft/'); Irregular = @()
+                InSentence = @{ Translation = 'salir'; Pos = 'verb'; FromSentence = $false }
+                Definition = 'go away'; DefinitionPos = 'v'; DefinitionsLang = 'en'
+                Groups = @(
+                    @{ Lemma = 'left'; Pos = 'adjective'; Senses = @(@{ Glosses = @('the west side'); Translations = @('izquierdo', 'izquierda') }) }
+                    @{ Lemma = 'leave'; Pos = 'verb'; Senses = @(@{ Glosses = @(); Translations = @('salir') }, @{ Glosses = @(); Translations = @() }) }
+                )
+                Definitions = @(@{ Pos = 'v'; Base = 'leave'; Senses = @(@{ Definition = 'go away'; Examples = @('He left') }) })
+            }
+            $v = ConvertTo-DictionaryView -Entry $e
+            $v.Ipa | Should -Be '/left/'
+            $v.FromSentence | Should -BeFalse
+            $v.More.Count | Should -Be 2
+            $v.More[0].Pos | Should -Be 'adjetivo'
+            $v.More[0].Senses[0].Translations | Should -Be 'izquierdo, izquierda'
+            $v.More[0].Senses[0].Gloss | Should -Be 'the west side'
+            $v.More[1].Pos | Should -Be 'verbo (leave)'
+            @($v.More[1].Senses).Count | Should -Be 1
+            $v.Definitions[0].Items[0].Example | Should -Be 'He left'
+        }
+    }
+
+    Context 'Get-DictionaryCredits' {
+        It 'una linea por fuente distinta, con su licencia' {
+            . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Core.ps1')
+            $cat = Read-PowerShellDataFile -Path (Join-Path $PSScriptRoot '..\config\idiomas.psd1')
+            $c = @(Get-DictionaryCredits -Catalog $cat)
+            $c.Count | Should -Be 2
+            ($c -join ' ') | Should -Match 'CC BY 4.0'
+            ($c -join ' ') | Should -Match 'CC BY-SA 4.0'
+        }
+    }
+}

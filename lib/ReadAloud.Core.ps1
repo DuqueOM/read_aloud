@@ -115,6 +115,8 @@ function Get-ReadAloudSettings {
         TranslateReturnMinutes = 15
         TranslatePractice   = $false
         TranslateSubtitles  = $false
+        DictionaryPanel     = $true
+        DictionaryAnkiFile  = ''
         TranslateModel      = ''
         TranslateDevice     = 'auto'
         TranslateIdleMinutes = 10

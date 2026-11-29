@@ -24,6 +24,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translate.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Player.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Cache.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Events.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Hotkeys.ps1')
@@ -989,6 +990,7 @@ $translateScript = {
     . $tcfg.TranslateLib
     . $tcfg.CacheLib
     . $tcfg.TranslatorsLib
+    if ($tcfg.DictionaryLib) { . $tcfg.DictionaryLib }
 
     $cores = Get-PhysicalCoreCount
     $hilos = Get-TranslatorThreads -PhysicalCores $cores
@@ -1008,6 +1010,9 @@ $translateScript = {
         NextCaps        = [DateTime]::UtcNow
         PriorityNeeded  = $false
         Installed       = [string[]]@()
+        # El diccionario del panel, abierto una sola vez (Open-PanelDictionary).
+        Dict            = $null
+        DictTried       = $false
         HasNvidia       = $false
     }
 
@@ -1414,6 +1419,81 @@ $translateScript = {
         }
     }
 
+    function Open-PanelDictionary {
+        # Abre el diccionario del panel una sola vez, en este hilo: la
+        # primera busqueda no espera y la ventana no se congela.
+        if ($t.DictTried) { return $t.Dict }
+        $t.DictTried = $true
+        if (-not $tcfg.DictCatalog) { return $null }
+        try {
+            $t.Dict = Open-DictionarySources -Catalog $tcfg.DictCatalog -DictionaryDir $tcfg.DictionaryDir
+        } catch {
+            Write-TranslateLog ('Diccionario del panel: no se pudo abrir ({0}).' -f $_.Exception.Message)
+            $t.Dict = $null
+        }
+        if ($null -ne $t.Dict) {
+            $piezas = @($t.Dict.Installed.Definitions.Keys) + @($t.Dict.Installed.Bilingual.Keys)
+            Write-TranslateLog ('Diccionario del panel abierto en {0:N2} s: {1}.' -f $t.Dict.Seconds, ($piezas -join ', '))
+        } else {
+            Write-TranslateLog 'Diccionario del panel: no esta instalado.'
+        }
+        Send-TranslateEvent @{ Kind = 'dictionary-ready'; Id = 0; Available = ($null -ne $t.Dict) }
+        return $t.Dict
+    }
+
+    function Get-SentenceForDictionary {
+        # La frase traducida con el traductor basico (Bergamot): es rapido y
+        # no cambia lo que este abierto en la tarjeta. Usa la memoria de
+        # traducciones de la lectura.
+        param([string]$Text, [string]$Source, [string]$Target)
+        if (-not [bool]$tcfg.Enabled -or -not $Text.Trim()) { return '' }
+        $b = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir | Where-Object { $_.Engine -eq 'bergamot' })
+        if ($b.Count -eq 0) { return '' }
+        $minutos = [Math]::Max(1, [double]$tcfg.CacheMinutes)
+        $clave = Get-TranslationCacheKey -Text $Text -Source $Source -Target $Target -Model $b[0].Id
+        $guardada = Get-CachedTranslation -Memory $memoria -Key $clave -Minutes $minutos
+        if ($null -ne $guardada) { return [string]$guardada }
+        if (-not (Test-BergamotAlive)) { Open-Bergamot -Translator $b[0] }
+        try {
+            $texto = Format-PartTranslation -Text (Invoke-BergamotTranslate -Client $t.Bergamot -Text $Text -Source $Source -Target $Target)
+        } catch {
+            Stop-Bergamot -Why ('fallo: {0}' -f $_.Exception.Message)
+            throw
+        }
+        $t.BergamotLastUse = [DateTime]::Now
+        Set-CachedTranslation -Memory $memoria -Key $clave -Text $texto
+        return $texto
+    }
+
+    function Invoke-DictionaryJob {
+        # Una busqueda del panel: la frase traducida, la entrada del
+        # diccionario y lo que muestra la ventana. En el registro, sin la
+        # palabra ni la frase (como el texto de las traducciones).
+        param([hashtable]$Job)
+
+        $reloj = [Diagnostics.Stopwatch]::StartNew()
+        $de = [string]$Job.Lang
+        $evento = @{ Kind = 'dictionary'; Id = [int]$Job.Id; From = $de; To = ''; TranslatedSentence = ''; View = $null; Error = ''; Ms = 0 }
+        $d = Open-PanelDictionary
+        if ($null -eq $d) { $evento.Error = 'no instalado'; Send-TranslateEvent $evento; return }
+        $a = Get-DictionaryTargetLang -From $de -Installed $d.Installed
+        $evento.To = $a
+        $traducirMs = 0
+        if ($a) {
+            $r2 = [Diagnostics.Stopwatch]::StartNew()
+            try { $evento.TranslatedSentence = Get-SentenceForDictionary -Text ([string]$Job.Sentence) -Source $de -Target $a } catch {
+                Write-TranslateLog ('Diccionario {0}: no se pudo traducir la frase ({1}).' -f $Job.Id, $_.Exception.Message)
+            }
+            $traducirMs = [int]$r2.Elapsed.TotalMilliseconds
+        }
+        $entrada = Find-DictionaryEntry -Word ([string]$Job.Word) -From $de -To $a -Sources $d.Sources -TranslatedSentence $evento.TranslatedSentence -MaxSenses 6
+        $evento.View = ConvertTo-DictionaryView -Entry $entrada
+        $evento.Ms = [int]$reloj.Elapsed.TotalMilliseconds
+        Write-TranslateLog ('Diccionario {0}: {1} -> {2}, {3} en {4} ms (la frase, {5} ms).' -f $Job.Id, $de, $(if ($a) { $a } else { '-' }),
+            $(if ($null -ne $evento.View) { 'encontrada' } else { 'sin entrada' }), $evento.Ms, $traducirMs)
+        Send-TranslateEvent $evento
+    }
+
     function Invoke-DeviceMeasure {
         # "Medir este equipo": cuanto tarda cada traductor que cabe ahora en
         # traducir la primera frase (la mediana de tres, ya cargado), con la
@@ -1581,6 +1661,12 @@ $translateScript = {
             try {
                 switch ([string]$job.Kind) {
                     'translate' { Invoke-TranslateJob -Job $job }
+                    'dictionary' {
+                        try { Invoke-DictionaryJob -Job $job } catch {
+                            Write-TranslateLog ('Diccionario {0}: no se pudo ({1}).' -f $job.Id, $_.Exception.Message)
+                            Send-TranslateEvent @{ Kind = 'dictionary'; Id = [int]$job.Id; View = $null; Error = $_.Exception.Message }
+                        }
+                    }
                     'measure' {
                         try { Invoke-DeviceMeasure } catch {
                             Write-TranslateLog ('Medir este equipo: no se pudo ({0}).' -f $_.Exception.Message)
@@ -1604,6 +1690,9 @@ $translateScript = {
             continue
         }
 
+        # El diccionario del panel se abre en el primer rato libre.
+        if (-not $t.DictTried -and $tcfg.DictCatalog -and [bool]$tcfg.DictEnabled) { [void](Open-PanelDictionary) }
+
         if ([DateTime]::UtcNow -ge $t.NextCheck) {
             $t.NextCheck = [DateTime]::UtcNow.AddSeconds(5)
             try { Invoke-TranslateMaintenance } catch { Write-TranslateLog ('Error al revisar los traductores: {0}' -f $_.Exception.Message) }
@@ -1618,11 +1707,22 @@ $translateScript = {
 $sync.TranslatorProcesses = [hashtable]::Synchronized(@{})
 [void](Invoke-LogRotation -Path $paths.LlamaLog -MaxBytes 2097152)
 
+# El catalogo del diccionario del panel (config\idiomas.psd1): que hay
+# para cada idioma y par. Sin el, no hay diccionario.
+$dictCatalog = $null
+try { $dictCatalog = Read-PowerShellDataFile -Path (Join-Path $paths.Root 'config\idiomas.psd1') } catch {
+    Write-DaemonLog ('Diccionario del panel: no pude leer config\idiomas.psd1 ({0}).' -f $_.Exception.Message)
+}
+
 $translateConfig = [hashtable]::Synchronized(@{
     TextLib        = (Join-Path $paths.LibDir 'ReadAloud.Text.ps1')
     TranslateLib   = (Join-Path $paths.LibDir 'ReadAloud.Translate.ps1')
     CacheLib       = (Join-Path $paths.LibDir 'ReadAloud.Cache.ps1')
     TranslatorsLib = (Join-Path $paths.LibDir 'ReadAloud.Translators.ps1')
+    DictionaryLib  = (Join-Path $paths.LibDir 'ReadAloud.Dictionary.ps1')
+    DictionaryDir  = $paths.DictionaryDir
+    DictCatalog    = $dictCatalog
+    DictEnabled    = [bool]$settings.DictionaryPanel
     TranslateDir   = $paths.TranslateDir
     LlamaLog       = $paths.LlamaLog
     LogFile        = $paths.LogFile
@@ -2003,6 +2103,24 @@ $xaml = @'
       </StackPanel>
     </Border>
   </Popup>
+  <!-- El diccionario del panel (ADR 0017), junto a la palabra buscada. Se
+       cierra solo al hacer clic en otra parte. Los textos se ponen por
+       codigo; los TextBlock ocultos dejan los colores del tema a mano. -->
+  <Popup x:Name="DictPopup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+    <Border Background="#F81B1B1F" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="8"
+            Padding="12,10,12,10" Width="340">
+      <ScrollViewer x:Name="DictScroll" MaxHeight="380" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <TextBlock Visibility="Collapsed" Foreground="#E6E6EA" Background="#26FFFFFF"/>
+          <TextBlock Visibility="Collapsed" Foreground="#D8D8DC"/>
+          <TextBlock Visibility="Collapsed" Foreground="#8A8A94"/>
+          <TextBlock Visibility="Collapsed" Foreground="#7C7C84"/>
+          <TextBlock Visibility="Collapsed" Foreground="#9AE6B4"/>
+          <StackPanel x:Name="DictBody"/>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </Popup>
   </Grid>
 </Window>
 '@
@@ -2023,7 +2141,7 @@ foreach ($name in @('Root','LangBadge','BtnBack','BtnPlay','BtnFwd','BtnSpeed','
                     'Asa','Zoom','BtnSettings','SpeedPopup','SpeedList','Escala',
                     'BtnVolume','VolumePopup','VolumeLabel','VolumeFader',
                     'BtnTranslate','BtnCopyTranslation','VoiceNotice','VoiceNoticeText','BtnVoiceBack',
-                    'BtnAutoCloseRead','BtnAutoCloseTranslation')) {
+                    'BtnAutoCloseRead','BtnAutoCloseTranslation','DictPopup','DictScroll','DictBody')) {
     $ui[$name] = $window.FindName($name)
 }
 
@@ -2983,6 +3101,387 @@ function Update-Highlight {
     }
 }
 
+# --------------------------------------------------------------------------
+# El diccionario del panel (ADR 0017): Ctrl+clic en una palabra, o "Buscar"
+# en el menu del clic derecho, abre una ventana pequena junto a la palabra.
+# La busqueda la hace el hilo de traduccion, que tiene el diccionario abierto
+# y el traductor basico para la frase.
+# --------------------------------------------------------------------------
+$script:dictAvailable = $false
+$script:dictCount = 0
+$script:dictRequest = $null
+$script:dictMenuInfo = $null
+$script:dictCredits = @()
+if ($dictCatalog) { try { $script:dictCredits = @(Get-DictionaryCredits -Catalog $dictCatalog) } catch { } }
+$script:dictBuscar = 'Buscar ' + [char]0xAB + '{0}' + [char]0xBB
+$script:dictSpeak = $null
+$script:dictResume = $false
+$script:dictPlayer = New-Object Windows.Media.MediaPlayer
+
+function Test-DictionaryOn {
+    return ($script:dictAvailable -and [bool]$settings.DictionaryPanel)
+}
+
+function Get-PanelRunLang {
+    # El idioma del texto de un trozo del panel: el de su fragmento; en una
+    # traduccion, el texto pequeno es el original (o la traduccion, en el
+    # modo subtitulos); si no, se detecta.
+    param($Run)
+
+    if ($null -ne $Run.Tag) {
+        $k = [int]$Run.Tag
+        if ($k -ge 0 -and $k -lt $state.Chunks.Count -and $state.Chunks[$k].Lang) { return [string]$state.Chunks[$k].Lang }
+    }
+    $t = $state.Translation
+    if ($null -ne $t -and $t.Source -and $null -ne $Run.Parent -and $Run.Parent.Tag -eq 'secundario') {
+        if ($t.ReadOriginal) { return [string]$t.Target }
+        return [string]$t.Source
+    }
+    return (Get-DocumentLanguage -Text ([string]$Run.Text) -Fallback ([string]$settings.FallbackLanguage))
+}
+
+function Get-PanelWordAt {
+    # La palabra del panel bajo un punto (relativo al panel): su texto, su
+    # frase, su idioma y el rectangulo donde esta, para poner la ventana al
+    # lado. $null si ahi no hay una palabra.
+    param([Windows.Point]$Point)
+
+    $pos = $ui.TextView.GetPositionFromPoint($Point, $true)
+    if ($null -eq $pos) { return $null }
+    $run = $pos.Parent
+    if (-not ($run -is [Windows.Documents.Run])) { return $null }
+    $texto = [string]$run.Text
+    $i = $run.ContentStart.GetOffsetToPosition($pos)
+    $p = Get-WordAtIndex -Text $texto -Index $i
+    if ($null -eq $p) { return $null }
+    $rect = [Windows.Rect]::Empty
+    try {
+        $a = $run.ContentStart.GetPositionAtOffset($p.Start).GetCharacterRect([Windows.Documents.LogicalDirection]::Forward)
+        $b = $run.ContentStart.GetPositionAtOffset($p.Start + $p.Length).GetCharacterRect([Windows.Documents.LogicalDirection]::Backward)
+        $rect = New-Object Windows.Rect($a.Left, $a.Top, [Math]::Max(1, $b.Right - $a.Left), $a.Height)
+    } catch { }
+    return @{ Word = $p.Word; Sentence = (Get-SentenceAtIndex -Text $texto -Index $i); Lang = (Get-PanelRunLang -Run $run); Rect = $rect }
+}
+
+function New-DictText {
+    # Un texto de la ventana, con un color del tema (T_...).
+    param([string]$Text, [string]$Color = 'D8D8DC', [double]$Size = 12, [switch]$Bold, [switch]$Italic, [double]$Top = 0)
+
+    $tb = New-Object Windows.Controls.TextBlock
+    $tb.Text = $Text
+    $tb.TextWrapping = 'Wrap'
+    $tb.FontFamily = New-Object Windows.Media.FontFamily('Segoe UI')
+    $tb.FontSize = $Size
+    if ($Bold) { $tb.FontWeight = [Windows.FontWeights]::SemiBold }
+    if ($Italic) { $tb.FontStyle = [Windows.FontStyles]::Italic }
+    $tb.Margin = New-Object Windows.Thickness(0, $Top, 0, 0)
+    $tb.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, ('T_' + $Color))
+    return $tb
+}
+
+function New-DictRun {
+    param([string]$Text, [string]$Color = 'D8D8DC')
+    $r = [Windows.Documents.Run]::new($Text)
+    $r.SetResourceReference([Windows.Documents.TextElement]::ForegroundProperty, ('T_' + $Color))
+    return $r
+}
+
+function New-DictButton {
+    # Un boton de la ventana. Tag lleva lo que necesita el clic.
+    param([string]$Text, [scriptblock]$OnClick, $Tag = $null, [string]$Tip = '', [switch]$Icon)
+
+    $b = New-Object Windows.Controls.Button
+    $b.Content = $Text
+    $b.Tag = $Tag
+    if ($Icon) {
+        $b.FontFamily = New-Object Windows.Media.FontFamily('Segoe MDL2 Assets')
+        $b.FontSize = 11
+        $b.Width = 22
+        $b.Height = 20
+    } else {
+        $b.FontFamily = New-Object Windows.Media.FontFamily('Segoe UI')
+        $b.FontSize = 11
+        $b.Padding = New-Object Windows.Thickness(8, 2, 8, 2)
+        $b.Height = 22
+    }
+    $b.Margin = New-Object Windows.Thickness(0, 0, 6, 0)
+    $b.BorderThickness = New-Object Windows.Thickness(0)
+    $b.Cursor = [Windows.Input.Cursors]::Hand
+    $b.SetResourceReference([Windows.Controls.Control]::BackgroundProperty, 'T_26FFFFFF')
+    $b.SetResourceReference([Windows.Controls.Control]::ForegroundProperty, 'T_E6E6EA')
+    if ($Tip) { $b.ToolTip = $Tip }
+    $b.Add_Click($OnClick)
+    return $b
+}
+
+function Open-DictionaryPopup {
+    # La ventana va encima del reproductor entero (o debajo, si arriba no
+    # cabe), alineada con la palabra. Sobre el panel tapaba el texto y su
+    # borde de abajo quedaba sobre el reproductor, que se llevaba los clics.
+    param([Windows.Rect]$Rect)
+    $x = 0.0
+    if (-not $Rect.IsEmpty) {
+        try { $x = $ui.TextView.TranslatePoint((New-Object Windows.Point($Rect.Left, 0)), $ui.Escala).X } catch { }
+    }
+    $ui.DictPopup.PlacementTarget = $ui.Escala
+    $ui.DictPopup.Placement = [Windows.Controls.Primitives.PlacementMode]::Top
+    $ui.DictPopup.PlacementRectangle = New-Object Windows.Rect([Math]::Max(0, $x - 12), 0, 1, $ui.Escala.ActualHeight)
+    $ui.DictScroll.ScrollToTop()
+    # Con el reproductor sin activar, el primer clic en la ventana solo la
+    # activaba y no llegaba al boton.
+    try { [void]$window.Activate() } catch { }
+    $ui.DictPopup.IsOpen = $true
+}
+
+function Request-PanelDictionary {
+    # Pide la busqueda al hilo de traduccion y abre la ventana con
+    # "Buscando...". Sin el texto de la palabra en el registro.
+    param([hashtable]$Info)
+
+    if ($null -eq $Info -or -not $Info.Word) { return }
+    $script:dictCount++
+    $script:dictRequest = @{ Id = $script:dictCount; Word = [string]$Info.Word; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang; View = $null; To = ''; TranslatedSentence = '' }
+    $ui.DictBody.Children.Clear()
+    [void]$ui.DictBody.Children.Add((New-DictText -Text ([string]$Info.Word) -Color 'E6E6EA' -Size 15 -Bold))
+    [void]$ui.DictBody.Children.Add((New-DictText -Text (T 'Buscando...') -Color '8A8A94' -Size 11 -Top 4))
+    Open-DictionaryPopup -Rect $Info.Rect
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'dictionary'; Id = $script:dictCount; Word = [string]$Info.Word; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang })
+    [void]$sync.TranslateSignal.Set()
+    Write-ActionEvent 'diccionario' ([ordered]@{ idioma = [string]$Info.Lang })
+}
+
+function Get-AnkiFilePath {
+    # El archivo para Anki: el de los ajustes o Documentos\Read Aloud.
+    if ([string]$settings.DictionaryAnkiFile) { return [string]$settings.DictionaryAnkiFile }
+    return (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Read Aloud\palabras_anki.csv')
+}
+
+function Save-DictionaryWord {
+    # "Guardar": una fila para Anki con la palabra, su frase, la traduccion
+    # elegida, la definicion y la fecha.
+    $r = $script:dictRequest
+    if ($null -eq $r -or $null -eq $r.View) { return }
+    $v = $r.View
+    $palabra = $(if ($v.Lookup) { [string]$v.Lookup } else { [string]$r.Word })
+    $ruta = Get-AnkiFilePath
+    try {
+        $res = Add-AnkiCard -Path $ruta -Word $palabra -Sentence $r.Sentence -Translation ([string]$v.InSentence) -Definition ([string]$v.Definition)
+        if ($res -eq 'added') { $script:dictStatus.Text = (T 'Guardada en {0}') -f (Split-Path -Leaf $ruta) } else { $script:dictStatus.Text = T 'Ya estaba guardada.' }
+        $script:dictStatus.ToolTip = $ruta
+        Write-ActionEvent 'diccionario_guardar' ([ordered]@{ resultado = $res })
+    } catch {
+        $script:dictStatus.Text = (T 'No se pudo guardar: {0}') -f $_.Exception.Message
+        Write-DaemonLog ('Diccionario: no se pudo guardar en {0}: {1}' -f $ruta, $_.Exception.Message)
+    }
+}
+
+function Invoke-DictionarySpeak {
+    # "Escuchar": la palabra (o una traduccion) con la voz de Piper de su
+    # idioma, en un archivo aparte, sin tocar la lectura en curso. Si se
+    # estaba leyendo, la lectura se pausa y sigue al terminar.
+    param([string]$Text, [string]$Lang)
+
+    if (-not $Text -or -not $Text.Trim()) { return }
+    $modelo = [string]$models[$Lang]
+    if (-not $modelo) { $modelo = [string]$models['es'] }
+    if (-not $modelo -or -not (Test-Path -LiteralPath $paths.PiperExe)) { return }
+    if ($null -ne $script:dictSpeak) { try { if (-not $script:dictSpeak.Process.HasExited) { $script:dictSpeak.Process.Kill() } } catch { } }
+
+    $wav = Join-Path $paths.TmpDir ('diccionario_{0}.wav' -f [guid]::NewGuid().ToString('n').Substring(0, 8))
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $paths.PiperExe
+    $psi.Arguments = (@('--model', ('"' + $modelo + '"'), '--espeak_data', ('"' + $paths.EspeakData + '"'),
+        '--length_scale', $synthConfig.LengthScale, '--output_file', ('"' + $wav + '"'), '--quiet') -join ' ')
+    $psi.WorkingDirectory = $paths.PiperDir
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    try {
+        $p = [Diagnostics.Process]::Start($psi)
+        $w = New-Object IO.StreamWriter($p.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
+        $w.WriteLine($Text.Trim())
+        $w.Close()
+        $null = $p.StandardOutput.ReadToEndAsync()
+        $null = $p.StandardError.ReadToEndAsync()
+        $script:dictSpeak = @{ Process = $p; Wav = $wav; Started = [DateTime]::UtcNow }
+        $script:dictSpeakTimer.Start()
+    } catch {
+        Write-DaemonLog ('Diccionario: no se pudo generar el audio ({0}).' -f $_.Exception.Message)
+    }
+}
+
+$script:dictSpeakTimer = New-Object Windows.Threading.DispatcherTimer
+$script:dictSpeakTimer.Interval = [timespan]::FromMilliseconds(80)
+$script:dictSpeakTimer.Add_Tick({
+    $s = $script:dictSpeak
+    if ($null -eq $s) { $script:dictSpeakTimer.Stop(); return }
+    if (-not $s.Process.HasExited) {
+        if (([DateTime]::UtcNow - $s.Started).TotalSeconds -gt 15) { try { $s.Process.Kill() } catch { }; $script:dictSpeakTimer.Stop(); $script:dictSpeak = $null }
+        return
+    }
+    $script:dictSpeakTimer.Stop()
+    $script:dictSpeak = $null
+    if ($s.Process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $s.Wav)) { return }
+    if ($state.IsPlaying) { Toggle-Playback; $script:dictResume = $true }
+    $script:dictPlayer.Volume = $script:volume
+    $script:dictPlayer.Open([Uri]$s.Wav)
+    $script:dictPlayer.Play()
+})
+$script:dictPlayer.Add_MediaEnded({
+    $script:dictPlayer.Close()
+    if ($script:dictResume) {
+        $script:dictResume = $false
+        if (-not $state.IsPlaying) { Toggle-Playback }
+    }
+})
+
+function Show-DictionaryResult {
+    # Llega la busqueda: arriba lo de esta frase, abajo "Mas significados",
+    # cerrado, y al pie las fuentes.
+    param([hashtable]$Evento)
+
+    $r = $script:dictRequest
+    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id) { return }
+    $v = $Evento.View
+    $r.View = $v
+    $r.To = [string]$Evento.To
+    $r.TranslatedSentence = [string]$Evento.TranslatedSentence
+    if (-not $ui.DictPopup.IsOpen) { return }
+
+    $cuerpo = $ui.DictBody
+    $cuerpo.Children.Clear()
+
+    $fila = New-Object Windows.Controls.WrapPanel
+    $titulo = New-DictText -Text ([string]$r.Word) -Color 'E6E6EA' -Size 15 -Bold
+    $titulo.Margin = New-Object Windows.Thickness(0, 0, 8, 0)
+    [void]$fila.Children.Add($titulo)
+    if ($null -ne $v) {
+        if ($v.Lookup -and $v.Lookup -ne $r.Word.ToLowerInvariant()) {
+            $base = New-DictText -Text ([string]$v.Lookup) -Color 'D8D8DC' -Size 13
+            $base.Margin = New-Object Windows.Thickness(0, 2, 8, 0)
+            [void]$fila.Children.Add($base)
+        }
+        if ($v.Ipa) {
+            $ipa = New-DictText -Text ([string]$v.Ipa) -Color '8A8A94' -Size 12
+            $ipa.Margin = New-Object Windows.Thickness(0, 3, 8, 0)
+            [void]$fila.Children.Add($ipa)
+        }
+        $oir = New-DictButton -Text ([string][char]0xE767) -Icon -Tag @{ Text = [string]$r.Word; Lang = [string]$r.Lang } -Tip (T 'Escuchar') -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }
+        [void]$fila.Children.Add($oir)
+    }
+    [void]$cuerpo.Children.Add($fila)
+
+    if ($Evento.Error -or $null -eq $v) {
+        $nota = $(if ($Evento.Error -eq 'no instalado') { T 'El diccionario no esta instalado: setup.ps1 -OnlyDictionary lo instala.' } elseif ($Evento.Error) { (T 'No se pudo buscar: {0}') -f $Evento.Error } else { T 'No esta en el diccionario.' })
+        [void]$cuerpo.Children.Add((New-DictText -Text $nota -Color '8A8A94' -Size 11 -Top 6))
+        return
+    }
+    if ($v.Irregular) { [void]$cuerpo.Children.Add((New-DictText -Text ('(' + $v.Irregular + ')') -Color '8A8A94' -Size 11)) }
+
+    if ($v.InSentence) {
+        [void]$cuerpo.Children.Add((New-DictText -Text (T 'En esta frase') -Color '8A8A94' -Size 10 -Top 8))
+        $tb = New-DictText -Text '' -Size 13
+        [void]$tb.Inlines.Add((New-DictRun -Text ([string]$v.InSentence) -Color '9AE6B4'))
+        $tb.Inlines.LastInline.FontWeight = [Windows.FontWeights]::SemiBold
+        if ($v.InSentencePos) { [void]$tb.Inlines.Add((New-DictRun -Text ('  ' + (T ([string]$v.InSentencePos))) -Color '8A8A94')) }
+        [void]$cuerpo.Children.Add($tb)
+        if (-not $v.FromSentence) { [void]$cuerpo.Children.Add((New-DictText -Text (T 'No depende de la frase: es la primera del diccionario.') -Color '8A8A94' -Size 10)) }
+        if ($r.TranslatedSentence) { [void]$cuerpo.Children.Add((New-DictText -Text ([string][char]0xAB + $r.TranslatedSentence + [char]0xBB) -Color '8A8A94' -Size 11 -Italic)) }
+    }
+
+    if ($v.Definition) {
+        $etiqueta = T ('Definici' + [char]0xF3 + 'n')
+        if ($v.DefinitionsLang -and $v.DefinitionsLang -ne $r.Lang -and $v.InSentence) { $etiqueta = '{0} ({1})' -f $etiqueta, $v.InSentence }
+        [void]$cuerpo.Children.Add((New-DictText -Text $etiqueta -Color '8A8A94' -Size 10 -Top 8))
+        [void]$cuerpo.Children.Add((New-DictText -Text ([string]$v.Definition) -Color 'D8D8DC' -Size 12))
+    }
+
+    $botones = New-Object Windows.Controls.WrapPanel
+    $botones.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
+    [void]$botones.Children.Add((New-DictButton -Text (T 'Escuchar') -Tag @{ Text = [string]$r.Word; Lang = [string]$r.Lang } -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }))
+    [void]$botones.Children.Add((New-DictButton -Text (T 'Guardar') -Tip (T 'Agregar una fila al archivo para Anki') -OnClick { Save-DictionaryWord }))
+    [void]$cuerpo.Children.Add($botones)
+    $script:dictStatus = New-DictText -Text '' -Color '8A8A94' -Size 10 -Top 4
+    [void]$cuerpo.Children.Add($script:dictStatus)
+
+    # Mas significados, cerrado al abrir (como en DeepL).
+    $mas = New-Object Windows.Controls.StackPanel
+    $mas.Visibility = 'Collapsed'
+    foreach ($g in @($v.More)) {
+        [void]$mas.Children.Add((New-DictText -Text (T ([string]$g.Pos)) -Color '8A8A94' -Size 10 -Bold -Top 6))
+        foreach ($s in @($g.Senses)) {
+            $linea = New-Object Windows.Controls.DockPanel
+            $linea.Margin = New-Object Windows.Thickness(0, 2, 0, 0)
+            if ($s.Translations -and $r.To) {
+                $primera = ([string]$s.Translations -split ',')[0].Trim()
+                $b = New-DictButton -Text ([string][char]0xE767) -Icon -Tag @{ Text = $primera; Lang = $r.To } -Tip (T 'Escuchar') -OnClick { param($x, $e) Invoke-DictionarySpeak -Text $x.Tag.Text -Lang $x.Tag.Lang }
+                $b.VerticalAlignment = 'Top'
+                [Windows.Controls.DockPanel]::SetDock($b, 'Left')
+                [void]$linea.Children.Add($b)
+            }
+            $tb = New-DictText -Text '' -Size 12
+            if ($s.Translations) { [void]$tb.Inlines.Add((New-DictRun -Text ([string]$s.Translations) -Color 'E6E6EA')) }
+            if ($s.Gloss) { [void]$tb.Inlines.Add((New-DictRun -Text ($(if ($s.Translations) { ' ' + [char]0x2014 + ' ' } else { '' }) + [string]$s.Gloss) -Color '8A8A94')) }
+            [void]$linea.Children.Add($tb)
+            [void]$mas.Children.Add($linea)
+        }
+    }
+    if (@($v.Definitions).Count) {
+        [void]$mas.Children.Add((New-DictText -Text (T 'Definiciones (WordNet)') -Color '8A8A94' -Size 10 -Bold -Top 10))
+        foreach ($d in @($v.Definitions)) {
+            [void]$mas.Children.Add((New-DictText -Text (T ([string]$d.Pos)) -Color '8A8A94' -Size 10 -Top 4))
+            foreach ($it in @($d.Items)) {
+                [void]$mas.Children.Add((New-DictText -Text ([string][char]0x2022 + ' ' + $it.Definition) -Color 'D8D8DC' -Size 12))
+                if ($it.Example) { [void]$mas.Children.Add((New-DictText -Text ('   ' + $it.Example) -Color '8A8A94' -Size 11 -Italic)) }
+            }
+        }
+    }
+    if ($script:dictCredits.Count) {
+        [void]$mas.Children.Add((New-DictText -Text (($script:dictCredits) -join "`n") -Color '7C7C84' -Size 9 -Top 10))
+    }
+    if ($mas.Children.Count) {
+        $abrir = New-DictButton -Text ((T ('M' + [char]0xE1 + 's significados')) + ' ' + [char]0x25BE) -Tag $mas -OnClick {
+            param($boton, $e)
+            try {
+                $abierto = ($boton.Tag.Visibility -eq [Windows.Visibility]::Visible)
+                $boton.Tag.Visibility = $(if ($abierto) { [Windows.Visibility]::Collapsed } else { [Windows.Visibility]::Visible })
+                $boton.Content = (T ('M' + [char]0xE1 + 's significados')) + ' ' + $(if ($abierto) { [char]0x25BE } else { [char]0x25B4 })
+            } catch { Write-DaemonLog ('Diccionario: Mas significados ({0}).' -f $_.Exception.Message) }
+        }
+        $abrir.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
+        $abrir.HorizontalAlignment = 'Left'
+        [void]$cuerpo.Children.Add($abrir)
+        [void]$cuerpo.Children.Add($mas)
+    }
+}
+
+# El clic derecho agrega "Buscar <palabra>" arriba de Copiar y Seleccionar
+# todo, solo si hay una palabra bajo el cursor y el diccionario esta activo.
+$script:dictMenuItem = New-Object Windows.Controls.MenuItem
+$script:dictMenuItem.Visibility = 'Collapsed'
+$script:dictMenuItem.Add_Click({ Request-PanelDictionary -Info $script:dictMenuInfo })
+$script:dictMenuSep = New-Object Windows.Controls.Separator
+$script:dictMenuSep.Visibility = 'Collapsed'
+[void]$ui.TextView.ContextMenu.Items.Insert(0, $script:dictMenuSep)
+[void]$ui.TextView.ContextMenu.Items.Insert(0, $script:dictMenuItem)
+$ui.TextView.Add_ContextMenuOpening({
+    $script:dictMenuInfo = $null
+    $ver = 'Collapsed'
+    if (Test-DictionaryOn) {
+        $info = Get-PanelWordAt -Point ([Windows.Input.Mouse]::GetPosition($ui.TextView))
+        if ($null -ne $info) {
+            $script:dictMenuInfo = $info
+            # Sin "_": en un menu marca la tecla de acceso.
+            $script:dictMenuItem.Header = (T $script:dictBuscar) -f ($info.Word.Replace('_', '__'))
+            $ver = 'Visible'
+        }
+    }
+    $script:dictMenuItem.Visibility = $ver
+    $script:dictMenuSep.Visibility = $ver
+})
+
 # Clic sin arrastrar: salto a la frase. Si al soltar hay seleccion, fue un
 # arrastre para copiar y no se salta.
 #
@@ -2991,6 +3490,18 @@ function Update-Highlight {
 # interlineado, o entre dos palabras de una fila de tabla, no hiciera nada.
 $ui.TextView.Add_PreviewMouseLeftButtonUp({
     param($sender, $e)
+
+    # Ctrl+clic: el diccionario, sin saltar de frase.
+    # No se marca como atendido: el panel tiene que recibir el soltar para
+    # liberar el raton; si no, el primer clic en la ventana solo lo liberaba.
+    # La ventana se abre justo despues, cuando el panel ya lo solto.
+    if (([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) -and (Test-DictionaryOn)) {
+        $script:dictClickInfo = Get-PanelWordAt -Point ($e.GetPosition($sender))
+        if ($null -ne $script:dictClickInfo) {
+            [void]$sender.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Input, [Action]{ Request-PanelDictionary -Info $script:dictClickInfo })
+        }
+        return
+    }
 
     if (-not $sender.Selection.IsEmpty) { return }
 
@@ -4181,6 +4692,20 @@ function Receive-TranslateEvent {
     if ($tipo -eq 'measure') {
         Write-DaemonLog ('Medir este equipo: {0}.' -f $Evento.State)
         Update-MedirNota -Evento $Evento
+        return
+    }
+
+    if ($tipo -eq 'dictionary-ready') {
+        $script:dictAvailable = [bool]$Evento.Available
+        Write-DaemonLog ('Diccionario del panel: {0}.' -f $(if ($script:dictAvailable) { 'listo' } else { 'no instalado' }))
+        try { Update-DiccionarioAjuste } catch { }
+        return
+    }
+    if ($tipo -eq 'dictionary') {
+        if ($null -ne $Evento.View -and -not $script:dictAvailable) { $script:dictAvailable = $true }
+        try { Show-DictionaryResult -Evento $Evento } catch {
+            Write-DaemonLog ('Diccionario: error al mostrarlo (linea {0}): {1}' -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message)
+        }
         return
     }
 

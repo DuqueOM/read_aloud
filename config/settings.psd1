@@ -173,6 +173,12 @@
     # leyendo, y si esta en $true activa el modo subtitulos.
     TranslateSubtitles = $false
     TranslatePractice = $false
+    # Diccionario del panel (ADR 0017): Ctrl+clic en una palabra, o clic
+    # derecho y "Buscar". Se usa si esta instalado (setup.ps1 lo instala
+    # salvo con -SkipDictionary). El archivo para Anki: '' es
+    # Documentos\Read Aloud\palabras_anki.csv.
+    DictionaryPanel = $true
+    DictionaryAnkiFile = ''
     # Seccion avanzada. El modelo: '' (automatico), 'hymt2-1.8b', 'hymt2-7b'
     # o 'translategemma-4b', si esta instalado. Donde corre: 'auto', 'gpu' o
     # 'cpu'.

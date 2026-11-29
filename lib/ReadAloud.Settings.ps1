@@ -416,6 +416,14 @@ $xamlAjustes = @'
                 <RadioButton GroupName="TradPractica" Tag="False" Content="No"/>
               </WrapPanel>
               <TextBlock Style="{StaticResource Nota}" Text="Lee el original con la voz de su idioma y muestra debajo la traducción, frase por frase, resaltada al mismo tiempo."/>
+              <StackPanel x:Name="DicPanelFila" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource Etiqueta}" Text="Diccionario en el panel"/>
+                <WrapPanel>
+                  <RadioButton GroupName="DicPanel" Tag="True" Content="Sí"/>
+                  <RadioButton GroupName="DicPanel" Tag="False" Content="No"/>
+                </WrapPanel>
+                <TextBlock Style="{StaticResource Nota}" Text="Ctrl+clic en una palabra del panel, o clic derecho y «Buscar». «Guardar» la agrega a Documentos\Read Aloud\palabras_anki.csv, para importarla en Anki."/>
+              </StackPanel>
               <StackPanel x:Name="TradModeloFila">
                 <TextBlock Style="{StaticResource Etiqueta}" Text="Avanzado: modelo"/>
                 <WrapPanel x:Name="TradModelos">
@@ -526,7 +534,7 @@ foreach ($nombre in @('Titulo', 'Cerrar', 'Scroll', 'Opacidad', 'OpacidadValor',
                       'TerminoPalabra', 'TerminoDice', 'TerminoDiceEtiqueta', 'BtnTerminoProbar', 'BtnTerminoGuardar',
                       'BtnTerminoQuitar', 'TerminoNota', 'DicMotorNota', 'DicBuscar', 'DicLista', 'DicConteo',
                       'TraduccionNota', 'TraduccionOpciones', 'TraduccionDetalle', 'TradCalidadFila', 'TradBasica', 'TradAlta',
-                      'TradPrioridadFila', 'TradMinutosFila', 'TradModeloFila', 'TradModelos', 'TradDondeFila', 'TradDondeGpu',
+                      'TradPrioridadFila', 'TradMinutosFila', 'TradModeloFila', 'DicPanelFila', 'TradModelos', 'TradDondeFila', 'TradDondeGpu',
                       'BtnMedir', 'MedirNota')) {
     $aj[$nombre] = $ajustesVentana.FindName($nombre)
 }
@@ -745,10 +753,16 @@ $gruposAjustes = @{
     # El modo subtitulos guarda tambien el ajuste viejo (modo practica), con
     # el mismo valor, para que una version anterior lo lea igual.
     TradPractica  = @{ Clave = 'TranslateSubtitles'; Tipo = 'bool'; Tambien = 'TranslatePractice' }
+    DicPanel      = @{ Clave = 'DictionaryPanel'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.DictEnabled = [bool]$v } }
     TradModelo    = @{ Clave = 'TranslateModel'; Aplicar = { param($v) $translateConfig.Model = [string]$v } }
     TradDonde     = @{ Clave = 'TranslateDevice'; Aplicar = { param($v) $translateConfig.Where = [string]$v } }
     DicIdioma   = @{ Clave = ''; Defecto = 'es'; Aplicar = { param($v) $script:dicIdioma = $v; Update-DicLista } }
     DicMotor    = @{ Clave = ''; Defecto = 'piper'; Aplicar = { param($v) $script:dicMotor = $v; Update-DicLista } }
+}
+
+function Update-DiccionarioAjuste {
+    # "Diccionario en el panel" solo se muestra si esta instalado.
+    $aj.DicPanelFila.Visibility = $(if ($script:dictAvailable) { 'Visible' } else { 'Collapsed' })
 }
 
 function Sync-OpcionesAjuste {
@@ -952,6 +966,7 @@ function Show-SettingsWindow {
     Update-MotorNota
     Update-RendimientoNota
     Update-TraduccionPanel
+    Update-DiccionarioAjuste
     Update-AtajosLista
     Update-DicLista
     $aj.AcercaVersion.Text = 'Read Aloud ' + (Get-ReadAloudVersion -Root $paths.Root)

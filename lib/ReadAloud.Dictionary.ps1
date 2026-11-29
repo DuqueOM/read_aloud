@@ -1118,6 +1118,189 @@ function Find-DictionaryEntry {
 }
 
 # --------------------------------------------------------------------------
+# Para la ventana del panel (parte 3): la frase de la palabra, el idioma de
+# la traduccion y lo que se muestra, ya en texto.
+# --------------------------------------------------------------------------
+
+function Get-SentenceAtIndex {
+    # La frase de Text que contiene la posicion Index: la que se traduce para
+    # elegir la traduccion y la que se guarda para Anki. Parte el texto como
+    # el lector (Split-IntoSentences, de ReadAloud.Text.ps1, si esta cargado).
+    param([string]$Text, [int]$Index)
+
+    $t = ([string]$Text -replace '\s+', ' ')
+    if (-not $t.Trim()) { return '' }
+    if (-not (Get-Command Split-IntoSentences -ErrorAction SilentlyContinue)) { return $t.Trim() }
+    $frases = [string[]](Split-IntoSentences -Text $t).ToArray()
+    $cursor = 0
+    foreach ($f in $frases) {
+        $i = $t.IndexOf($f, $cursor, [StringComparison]::Ordinal)
+        if ($i -lt 0) { continue }
+        $fin = $i + $f.Length
+        if ($Index -lt $fin + 1) { return $f }
+        $cursor = $fin
+    }
+    if ($frases.Count) { return $frases[$frases.Count - 1] }
+    return $t.Trim()
+}
+
+function Get-DictionaryTargetLang {
+    # El idioma al que se traducen las palabras de From: el del primer par
+    # instalado que empieza por From ('en' -> 'es' con 'en-es'), mirando los
+    # bilingues y despues los indices inversos. '' si no hay ninguno.
+    param([string]$From, [hashtable]$Installed)
+
+    if ($null -eq $Installed -or -not $From) { return '' }
+    foreach ($tipo in @('Bilingual', 'Reverse')) {
+        $tabla = $Installed[$tipo]
+        if ($null -eq $tabla) { continue }
+        foreach ($par in @($tabla.Keys | Sort-Object)) {
+            if ($par -like "$From-*") { return $par.Substring($From.Length + 1) }
+        }
+    }
+    return ''
+}
+
+function Get-DictionaryPosLabel {
+    # El nombre de una categoria, en espanol sin tildes (la clave de la
+    # traduccion de la interfaz): de WikDict ('noun', 'verb'...) o de WordNet
+    # ('n', 'v', 'a', 's', 'r'). Si no se conoce, el original en minusculas.
+    param([string]$Pos)
+
+    $p = ([string]$Pos).Trim().ToLowerInvariant()
+    $c = $p
+    if ($c -eq 's') { $c = 'a' }
+    if ($c.Length -gt 1) { $c = ConvertTo-WordNetPos -Pos $c }
+    switch ($c) {
+        'n' { return 'sustantivo' }
+        'v' { return 'verbo' }
+        'a' { return 'adjetivo' }
+        'r' { return 'adverbio' }
+    }
+    return $p
+}
+
+function ConvertTo-DictionaryView {
+    # Lo que muestra la ventana, en texto, a partir de Find-DictionaryEntry:
+    #   Word, Lookup, Ipa (la primera), Irregular ('meant, meaning')
+    #   InSentence, InSentencePos, FromSentence: la traduccion de arriba
+    #   Definition, DefinitionPos: la definicion de arriba
+    #   More: por categoria, @{ Pos; Senses = @(@{ Translations; Gloss }) }
+    #   Definitions: por categoria, @{ Pos; Items = @(@{ Definition; Example }) }
+    #   DefinitionsLang: el idioma de esas definiciones
+    # MaxSenses y MaxDefinitions limitan lo de "Mas significados" por
+    # categoria, para que la ventana no sea eterna.
+    param(
+        [hashtable]$Entry,
+        [int]$MaxSenses = 8,
+        [int]$MaxDefinitions = 4
+    )
+
+    if ($null -eq $Entry) { return $null }
+    $ipa = ''
+    if (@($Entry.Ipa).Count) { $ipa = [string]@($Entry.Ipa)[0] }
+    $en = ''
+    $enPos = ''
+    $deLaFrase = $false
+    if ($null -ne $Entry.InSentence) {
+        $en = [string]$Entry.InSentence.Translation
+        $enPos = Get-DictionaryPosLabel -Pos ([string]$Entry.InSentence.Pos)
+        $deLaFrase = [bool]$Entry.InSentence.FromSentence
+    }
+
+    # Mas significados: una categoria por fila, juntando las de varias formas
+    # ("left" y "leave") en el orden en que vienen.
+    $porPos = [ordered]@{}
+    foreach ($g in @($Entry.Groups)) {
+        if ($null -eq $g) { continue }
+        $nombre = Get-DictionaryPosLabel -Pos ([string]$g.Pos)
+        if ($g.Lemma -and $Entry.Lookup -and ([string]$g.Lemma -ne [string]$Entry.Lookup)) { $nombre = ('{0} ({1})' -f $nombre, $g.Lemma).Trim() }
+        if (-not $porPos.Contains($nombre)) { $porPos[$nombre] = New-Object System.Collections.Generic.List[object] }
+        foreach ($s in @($g.Senses)) {
+            if ($porPos[$nombre].Count -ge $MaxSenses) { break }
+            $tr = (@($s.Translations) | Where-Object { $_ }) -join ', '
+            $gl = ''
+            if (@($s.Glosses).Count) { $gl = [string]@($s.Glosses)[0] }
+            if (-not $tr -and -not $gl) { continue }
+            [void]$porPos[$nombre].Add(@{ Translations = $tr; Gloss = $gl })
+        }
+    }
+    $mas = New-Object System.Collections.Generic.List[object]
+    foreach ($k in $porPos.Keys) {
+        if ($porPos[$k].Count) { [void]$mas.Add(@{ Pos = [string]$k; Senses = $porPos[$k].ToArray() }) }
+    }
+
+    $defs = New-Object System.Collections.Generic.List[object]
+    foreach ($d in @($Entry.Definitions)) {
+        if ($null -eq $d) { continue }
+        $items = New-Object System.Collections.Generic.List[object]
+        foreach ($s in @($d.Senses)) {
+            if ($items.Count -ge $MaxDefinitions) { break }
+            $ej = ''
+            if (@($s.Examples).Count) { $ej = [string]@($s.Examples)[0] }
+            [void]$items.Add(@{ Definition = [string]$s.Definition; Example = $ej })
+        }
+        if ($items.Count) { [void]$defs.Add(@{ Pos = (Get-DictionaryPosLabel -Pos ([string]$d.Pos)); Items = $items.ToArray() }) }
+    }
+
+    return @{
+        Word            = [string]$Entry.Word
+        Lookup          = [string]$Entry.Lookup
+        From            = [string]$Entry.From
+        To              = [string]$Entry.To
+        Ipa             = $ipa
+        Irregular       = (@($Entry.Irregular) | Where-Object { $_ }) -join ', '
+        InSentence      = $en
+        InSentencePos   = $enPos
+        FromSentence    = $deLaFrase
+        Definition      = [string]$Entry.Definition
+        DefinitionPos   = Get-DictionaryPosLabel -Pos ([string]$Entry.DefinitionPos)
+        DefinitionsLang = [string]$Entry.DefinitionsLang
+        More            = $mas.ToArray()
+        Definitions     = $defs.ToArray()
+    }
+}
+
+function Open-DictionarySources {
+    # Abre lo instalado (Get-InstalledDictionary) para Find-DictionaryEntry:
+    # WordNet y StarDict segun su formato; los indices inversos ya son rutas.
+    # Devuelve @{ Sources; Installed; Seconds } o $null si no hay nada.
+    param([hashtable]$Catalog, [string]$DictionaryDir)
+
+    $reloj = [Diagnostics.Stopwatch]::StartNew()
+    $inst = Get-InstalledDictionary -Catalog $Catalog -DictionaryDir $DictionaryDir
+    if (-not $inst.Definitions.Count -and -not $inst.Bilingual.Count) { return $null }
+    $defs = @{}
+    foreach ($k in @($inst.Definitions.Keys)) {
+        $i = $inst.Definitions[$k]
+        if ($i.Format -eq 'wndb') { $defs[$k] = Open-WordNet -Dir $i.Dir }
+    }
+    $bil = @{}
+    foreach ($k in @($inst.Bilingual.Keys)) {
+        $i = $inst.Bilingual[$k]
+        if ($i.Format -eq 'stardict') { $bil[$k] = Open-StarDict -Dir $i.Dir }
+    }
+    return @{
+        Sources   = @{ Definitions = $defs; Bilingual = $bil; Reverse = $inst.Reverse }
+        Installed = $inst
+        Seconds   = $reloj.Elapsed.TotalSeconds
+    }
+}
+
+function Get-DictionaryCredits {
+    # Las fuentes del catalogo, para el pie de la ventana: una linea por
+    # fuente distinta ("WikDict by ... (CC BY-SA 4.0)").
+    param([hashtable]$Catalog)
+
+    $vistas = New-Object System.Collections.Generic.List[string]
+    foreach ($p in (Get-DictionaryPieces -Catalog $Catalog)) {
+        $l = ('{0} ({1})' -f [string]$p.Atribucion, [string]$p.Licencia)
+        if ($p.Atribucion -and -not $vistas.Contains($l)) { [void]$vistas.Add($l) }
+    }
+    return $vistas.ToArray()
+}
+
+# --------------------------------------------------------------------------
 # El catalogo (config\idiomas.psd1) y la instalacion de sus piezas. Lo usan
 # setup.ps1 (instalar) y el lector (saber que hay instalado).
 # --------------------------------------------------------------------------
