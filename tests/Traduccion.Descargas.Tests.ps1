@@ -117,7 +117,8 @@ Describe 'El instalador guarda lo elegido en el asistente' {
     It 'escribe opciones_instalacion.txt con los mismos argumentos que pasa a setup.ps1, antes de correrlo' {
         $iss = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\instalador\read_aloud.iss') -Raw
         $paso = [regex]::Match($iss, '(?s)procedure CurStepChanged.*?end;\s*\r?\n\s*end;').Value
-        $paso | Should -Match 'SaveStringToFile\(ExpandConstant\(''\{app\}\\read_aloud_piper\\runtime\\opciones_instalacion\.txt''\)'
+        $paso | Should -Match 'Runtime := ExpandConstant\(''\{app\}\\read_aloud_piper\\runtime''\)'
+        $paso | Should -Match 'SaveStringToFile\(Runtime \+ ''\\opciones_instalacion\.txt'''
         $paso | Should -Match 'ArgumentosTraduccion \+ ArgumentosDiccionario\), False\)'
         $paso.IndexOf('opciones_instalacion.txt') | Should -BeLessThan $paso.IndexOf("ExpandConstant('{app}\setup.ps1')")
     }

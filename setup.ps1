@@ -29,6 +29,9 @@
 #   .\setup.ps1 -LocalSource C:\carpeta   Toma los archivos de esa carpeta (con
 #                                su nombre original) en vez de bajarlos; se
 #                                comprueban igual
+#   .\setup.ps1 -ProgressFile <ruta>       Escribe ahi el avance (paso, MB bajados,
+#                                tiempo): lo lee la pagina del instalador, que
+#                                corre esto sin consola (lib\ReadAloud.Setup.ps1)
 #
 # Se descargan unos 200 MB la primera vez, mas la traduccion y el diccionario.
 # Despues, nada. Todo lo que se ve aqui queda tambien en
@@ -54,6 +57,8 @@ param(
     [switch]$SkipDictionary,
     [switch]$OnlyDictionary,
     [string]$LocalSource = '',
+    # El archivo de avance para el instalador (lib\ReadAloud.Setup.ps1).
+    [string]$ProgressFile = '',
     # Para probar la instalacion en otra carpeta.
     [string]$PiperBaseDir = ''
 )
@@ -65,6 +70,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translate.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translators.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Setup.ps1')
 
 $paths = Get-ReadAloudPaths -PiperBaseDir $PiperBaseDir
 $settings = Get-ReadAloudSettings -Paths $paths
@@ -83,6 +89,15 @@ if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
     }
     if ($guardadas.Count) { Write-Host ('Opciones del asistente: -' + ($guardadas -join ' -')) }
 }
+
+# El avance para la pagina del instalador; sin -ProgressFile no se escribe
+# nada. El plan sirve para decir "paso 3 de 9".
+$planDePasos = Get-SetupStepPlan -Engine (-not $OnlyTranslation -and -not $OnlyDictionary) -English (-not $SkipEnglish) `
+    -Translation (-not $SkipTranslation -and -not $OnlyDictionary) -TranslationHigh ([bool]$TranslationHigh) `
+    -Translation7B ([bool]$Translation7B) -Dictionary (-not $SkipDictionary -and -not $OnlyTranslation)
+$script:avance = New-SetupProgress -Path $ProgressFile -Plan $planDePasos
+# El ultimo motivo de algo que no se instalo, para el aviso del instalador.
+$script:ultimoFallo = ''
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -103,9 +118,12 @@ $voiceCatalog = @{
 $voicesBaseUrl = 'https://huggingface.co/rhasspy/piper-voices/resolve/main'
 
 function Write-Step {
-    param([string]$Message)
+    # Un paso, en la consola y en el archivo de avance (Code es el codigo
+    # que la pagina del instalador traduce a su texto).
+    param([string]$Message, [string]$Code = '')
     Write-Host ''
     Write-Host "==> $Message" -ForegroundColor Cyan
+    if ($Code) { Set-SetupProgressStep -Progress $script:avance -Step $Code }
 }
 
 function Get-RemoteFile {
@@ -117,6 +135,7 @@ function Get-RemoteFile {
     )
 
     $name = Split-Path -Leaf $Destination
+    Set-SetupProgressDetail -Progress $script:avance -Detail $name
 
     $directory = Split-Path -Parent $Destination
     if (-not (Test-Path -LiteralPath $directory)) {
@@ -139,16 +158,18 @@ function Get-RemoteFile {
     $temp = "$Destination.part"
     $last = $null
 
+    # Lo bajado va al archivo de avance: en un equipo lento o con una red
+    # lenta, ver que los MB suben es lo que dice que no se trabo.
+    # Sin GetNewClosure: un cierre no ve las funciones de este script.
+    $avance = $script:avance
+    $alBajar = { param($hecho, $total) Set-SetupProgressBytes -Progress $script:avance -Done $hecho -Total $total }
+
     for ($attempt = 1; $attempt -le 3; $attempt++) {
-        $client = New-Object Net.WebClient
         try {
-            $proxy = [Net.WebRequest]::GetSystemWebProxy()
-            if ($proxy) {
-                $proxy.Credentials = [Net.CredentialCache]::DefaultCredentials
-                $client.Proxy = $proxy
-            }
-            $client.DownloadFile($Url, $temp)
-            if ((Get-Item -LiteralPath $temp).Length -lt 1024) { throw 'El archivo descargado esta vacio.' }
+            [void](Save-UrlToFile -Url $Url -Path $temp -OnProgress $alBajar)
+            $largo = (Get-Item -LiteralPath $temp).Length
+            Set-SetupProgressBytes -Progress $avance -Done $largo -Total $largo -Force
+            if ($largo -lt 1024) { throw 'El archivo descargado esta vacio.' }
             Move-Item -LiteralPath $temp -Destination $Destination -Force
             $last = $null
             break
@@ -159,7 +180,6 @@ function Get-RemoteFile {
                 Start-Sleep -Seconds (3 * $attempt)
             }
         } finally {
-            $client.Dispose()
             if (Test-Path -LiteralPath $temp) {
                 Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
             }
@@ -558,6 +578,7 @@ function Install-TranslationLevel {
         return $true
     } catch {
         Write-Host ("    no se pudo instalar {0}: {1}" -f $Nombre, $_.Exception.Message) -ForegroundColor Yellow
+        $script:ultimoFallo = $_.Exception.Message
         return $false
     }
 }
@@ -568,13 +589,15 @@ function Install-Translation {
     $ok = $true
     if (-not (Test-Path -LiteralPath $paths.TranslateDir)) { New-Item -ItemType Directory -Path $paths.TranslateDir -Force | Out-Null }
 
-    Write-Step 'Traduccion basica (Bergamot, unos 112 MB)'
+    Write-Step 'Traduccion basica (Bergamot, unos 112 MB)' 'trad_basica'
     if (Install-TranslationLevel -Nombre 'la traduccion basica' -Items @($translateCatalog.Basica)) {
         try {
             Initialize-BergamotModels
-            if (-not (Test-BergamotWorks)) { $ok = $false }
+            Set-SetupProgressDetail -Progress $script:avance -Detail 'prueba'
+            if (-not (Test-BergamotWorks)) { $ok = $false; $script:ultimoFallo = 'la prueba de la traduccion fallo' }
         } catch {
             Write-Host ("    no se pudieron preparar los modelos de Bergamot: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
+            $script:ultimoFallo = $_.Exception.Message
             $ok = $false
         }
     } else {
@@ -587,12 +610,12 @@ function Install-Translation {
     $teniaLlama = Test-Path -LiteralPath (Join-Path $paths.TranslateDir 'llama\llama-server.exe')
 
     if ($TranslationHigh -or $Translation7B -or $tenia18 -or $teniaLlama) {
-        Write-Step 'Traduccion alta (Hy-MT2 1.8B y llama.cpp, unos 1.17 GB)'
+        Write-Step 'Traduccion alta (Hy-MT2 1.8B y llama.cpp, unos 1.17 GB)' 'trad_alta'
         Write-Host '    Hy-MT2 de Tencent, licencia Apache 2.0: https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF' -ForegroundColor DarkGray
         if (-not (Install-TranslationLevel -Nombre 'la traduccion alta' -Items @($translateCatalog.Alta))) { $ok = $false }
     }
     if ($Translation7B -or $tenia7) {
-        Write-Step 'Hy-MT2 7B para la tarjeta grafica (unos 4.6 GB)'
+        Write-Step 'Hy-MT2 7B para la tarjeta grafica (unos 4.6 GB)' 'trad_7b'
         Write-Host '    licencia Apache 2.0: https://huggingface.co/tencent/Hy-MT2-7B-GGUF' -ForegroundColor DarkGray
         if (-not (Install-TranslationLevel -Nombre 'Hy-MT2 7B' -Items @($translateCatalog.Modelo7B))) { $ok = $false }
     }
@@ -634,7 +657,7 @@ function Install-Dictionary {
     # Cada pieza por su lado: si una falla, las otras se instalan igual. Al
     # final, los indices inversos cuyo diccionario de origen quedo instalado.
     # Devuelve $true si quedo todo.
-    Write-Step 'Diccionario del panel (Open English WordNet y WikDict, unos 14 MB)'
+    Write-Step 'Diccionario del panel (Open English WordNet y WikDict, unos 14 MB)' 'diccionario'
     Write-Host '    Open English WordNet, licencia CC BY 4.0: https://en-word.net' -ForegroundColor DarkGray
     Write-Host '    WikDict de Karl Bartel, con datos de Wiktionary via DBnary, licencia CC BY-SA 4.0: https://www.wikdict.com' -ForegroundColor DarkGray
     if (-not (Test-Path -LiteralPath $paths.DictionaryDir)) { New-Item -ItemType Directory -Path $paths.DictionaryDir -Force | Out-Null }
@@ -646,9 +669,12 @@ function Install-Dictionary {
             Install-DictionaryItem -Item $p
         } catch {
             Write-Host ("    no se pudo instalar {0}: {1}" -f $p.Id, $_.Exception.Message) -ForegroundColor Yellow
+            $script:ultimoFallo = $_.Exception.Message
             $ok = $false
         }
     }
+
+    Set-SetupProgressStep -Progress $script:avance -Step 'indice'
 
     foreach ($i in @(Get-DictionaryReverseIndexes -Catalog $dictionaryCatalog -DictionaryDir $paths.DictionaryDir)) {
         $origen = @($piezas | Where-Object { $_.Pair -eq $i.From })[0]
@@ -690,22 +716,22 @@ try {
     Write-Host ("Carpeta destino: {0}" -f $paths.BaseDir) -ForegroundColor Gray
 
     if (-not $OnlyTranslation -and -not $OnlyDictionary) {
-        Write-Step 'Motor Piper'
+        Write-Step 'Motor Piper' 'motor'
         Install-Piper
 
-        Write-Step 'Voz en espanol'
+        Write-Step 'Voz en espanol' 'voz_es'
         Install-Voice -Name $settings.VoiceEs
 
         if (-not $SkipEnglish) {
-            Write-Step 'Voz en ingles'
+            Write-Step 'Voz en ingles' 'voz_en'
             Write-Host '    sin esta voz, el texto en ingles se lee con acento espanol' -ForegroundColor DarkGray
             Install-Voice -Name $settings.VoiceEn
         }
 
-        Write-Step 'Visual C++ (lo que necesita Piper para arrancar)'
+        Write-Step 'Visual C++ (lo que necesita Piper para arrancar)' 'vcredist'
         Install-VcRuntime
 
-        Write-Step 'Prueba de funcionamiento'
+        Write-Step 'Prueba de funcionamiento' 'prueba'
         if (-not (Test-Installation)) { throw 'La prueba de funcionamiento no genero audio.' }
     }
 
@@ -741,6 +767,7 @@ try {
     }
 } catch {
     $exitCode = 1
+    $script:ultimoFallo = $_.Exception.Message
     Write-Host ''
     Write-Host 'La instalacion quedo incompleta:' -ForegroundColor Red
     Write-Host ('  ' + $_.Exception.Message) -ForegroundColor Red
@@ -750,6 +777,10 @@ try {
 } finally {
     if ($transcript) { try { Stop-Transcript | Out-Null } catch { } }
 }
+
+# La pagina del instalador termina con esto: el codigo y, si algo fallo, el
+# ultimo motivo, para decirlo en el aviso.
+Complete-SetupProgress -Progress $script:avance -Code $exitCode -ErrorText $(if ($exitCode -ne 0) { $script:ultimoFallo } else { '' })
 
 if ($exitCode -ne 0 -and $PauseOnError) {
     Write-Host ''

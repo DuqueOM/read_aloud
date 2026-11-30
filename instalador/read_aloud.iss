@@ -91,6 +91,50 @@ es.GroupDictionary=Diccionario en el panel de texto, sin conexión (Ctrl+clic en
 en.GroupDictionary=Dictionary in the text panel, offline (Ctrl+click a word):
 es.TaskDictionary=Diccionario: Open English WordNet (licencia CC BY 4.0) y WikDict (licencia CC BY-SA 4.0), 14 MB
 en.TaskDictionary=Dictionary: Open English WordNet (CC BY 4.0 license) and WikDict (CC BY-SA 4.0 license), 14 MB
+; La pagina de avance mientras setup.ps1 corre sin consola. Los pasos son los
+; codigos que escribe setup.ps1 en el archivo de avance (lib\ReadAloud.Setup.ps1).
+es.ProgressTitle=Instalando las voces, la traducción y el diccionario
+en.ProgressTitle=Installing the voices, the translation and the dictionary
+es.ProgressSubtitle=No hace falta hacer nada; puede tardar varios minutos.
+en.ProgressSubtitle=You don't need to do anything; this can take several minutes.
+es.ProgressStarting=Empezando...
+en.ProgressStarting=Starting...
+es.StepOf=Paso %1 de %2: %3
+en.StepOf=Step %1 of %2: %3
+es.Step_motor=descargando el motor de voz (Piper)
+en.Step_motor=downloading the voice engine (Piper)
+es.Step_voz_es=descargando la voz en español
+en.Step_voz_es=downloading the Spanish voice
+es.Step_voz_en=descargando la voz en inglés
+en.Step_voz_en=downloading the English voice
+es.Step_vcredist=comprobando Visual C++ (si falta, Windows pide permiso para instalarlo)
+en.Step_vcredist=checking Visual C++ (if it is missing, Windows asks for permission to install it)
+es.Step_prueba=probando las voces y midiendo su velocidad en este equipo
+en.Step_prueba=testing the voices and measuring their speed on this computer
+es.Step_voz_rapida=este equipo genera una voz más despacio de lo que dura su audio: descargando una más rápida
+en.Step_voz_rapida=this computer makes a voice slower than its audio plays: downloading a faster one
+es.Step_trad_basica=descargando y probando la traducción básica (Bergamot)
+en.Step_trad_basica=downloading and testing the basic translation (Bergamot)
+es.Step_trad_alta=descargando la traducción de mejor calidad (Hy-MT2 1.8B)
+en.Step_trad_alta=downloading the better quality translation (Hy-MT2 1.8B)
+es.Step_trad_7b=descargando Hy-MT2 7B para la tarjeta gráfica
+en.Step_trad_7b=downloading Hy-MT2 7B for the graphics card
+es.Step_diccionario=descargando el diccionario
+en.Step_diccionario=downloading the dictionary
+es.Step_indice=preparando el índice español-inglés del diccionario
+en.Step_indice=preparing the Spanish-English index of the dictionary
+es.StepMeasure=Midiendo este equipo para elegir el traductor (uno o dos minutos)
+en.StepMeasure=Measuring this computer to choose the translator (one or two minutes)
+es.Downloaded=%1 MB de %2 MB
+en.Downloaded=%1 MB of %2 MB
+es.Elapsed=Este paso lleva %1. En total, %2.
+en.Elapsed=This step: %1. Total: %2.
+es.TimeSeconds=%1 s
+en.TimeSeconds=%1 s
+es.TimeMinutes=%1 min %2 s
+en.TimeMinutes=%1 min %2 s
+es.FailReason=Motivo: %1
+en.FailReason=Reason: %1
 
 [Tasks]
 Name: "autostart"; Description: "{cm:TaskAutostart}"
@@ -170,6 +214,8 @@ function GlobalMemoryStatusEx(var Estado: TMemoryStatusEx): BOOL;
   external 'GlobalMemoryStatusEx@kernel32.dll stdcall';
 function IsProcessorFeaturePresent(Funcion: DWORD): BOOL;
   external 'IsProcessorFeaturePresent@kernel32.dll stdcall';
+function GetTickCount: DWORD;
+  external 'GetTickCount@kernel32.dll stdcall';
 
 var
   RamMB: Integer;
@@ -286,12 +332,177 @@ begin
   Result := '';
 end;
 
+// ---------------------------------------------------------------------------
+// La pagina de avance. setup.ps1 corre sin consola (una consola a la vista
+// confundia: no se sabia si habia que hacer algo) y escribe su avance en un
+// archivo (lib\ReadAloud.Setup.ps1): el codigo del paso, lo bajado y el total.
+// Esta pagina lo lee cada cuarto de segundo y lo muestra con el tiempo que
+// lleva cada paso, para que nada parezca trabado. El codigo de salida lo deja
+// cmd.exe en otro archivo al terminar, aunque PowerShell se cierre sin llegar
+// a escribir el avance.
+// ---------------------------------------------------------------------------
+
+// El valor de "clave=valor" en las lineas del archivo de avance.
+function ValorDe(const Lineas: TArrayOfString; const Clave: String): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to GetArrayLength(Lineas) - 1 do
+    if Pos(Clave + '=', Lineas[I]) = 1 then
+    begin
+      Result := Copy(Lineas[I], Length(Clave) + 2, MaxInt);
+      Exit;
+    end;
+end;
+
+function FormatoTiempo(Ms: DWORD): String;
+var
+  S: Integer;
+  Segundos: String;
+begin
+  S := Ms div 1000;
+  if S < 60 then
+    Result := FmtMessage(CustomMessage('TimeSeconds'), [IntToStr(S)])
+  else
+  begin
+    Segundos := IntToStr(S mod 60);
+    if Length(Segundos) < 2 then Segundos := '0' + Segundos;
+    Result := FmtMessage(CustomMessage('TimeMinutes'), [IntToStr(S div 60), Segundos]);
+  end;
+end;
+
+// El texto de un paso; un codigo que esta version no conoce se muestra tal cual.
+function TextoPaso(const Codigo: String): String;
+begin
+  try
+    Result := CustomMessage('Step_' + Codigo);
+  except
+    Result := Codigo;
+  end;
+end;
+
+// Los MB con la coma de los decimales en espanol.
+function TextoMB(const Valor: String): String;
+begin
+  Result := Valor;
+  if ActiveLanguage = 'es' then StringChangeEx(Result, '.', ',', True);
+end;
+
+// Corre powershell.exe con estos parametros, oculto, y muestra el avance de
+// ArchivoAvance hasta que termina (si el archivo no existe, TextoFijo). Devuelve
+// False si no se pudo arrancar. Codigo: el de salida (-1 si no se supo). Motivo:
+// lo que dejo setup.ps1 en "error=".
+function EjecutarConAvance(const Parametros, ArchivoAvance, TextoFijo: String; var Codigo: Integer; var Motivo: String): Boolean;
+var
+  Pagina: TOutputProgressWizardPage;
+  Tiempo: TNewStaticText;
+  Marquesina: TNewProgressBar;
+  ArchivoCodigo, Paso, PasoAnterior, Texto, Detalle: String;
+  Lineas: TArrayOfString;
+  Contenido: AnsiString;
+  Inicio, InicioPaso: DWORD;
+  BajadoKB, TotalKB, Nada, Intento: Integer;
+begin
+  Codigo := -1;
+  Motivo := '';
+  ArchivoCodigo := ArchivoAvance + '.codigo';
+  DeleteFile(ArchivoAvance);
+  DeleteFile(ArchivoCodigo);
+  // cmd /c quita las comillas de fuera. "call echo %^ERRORLEVEL%" lee el codigo
+  // despues de que PowerShell termina (sin call, cmd lo leeria antes de empezar).
+  Result := Exec(ExpandConstant('{cmd}'),
+    '/c ""' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe') + '" ' + Parametros +
+    ' & call echo %^ERRORLEVEL%>"' + ArchivoCodigo + '""',
+    ExpandConstant('{app}'), SW_HIDE, ewNoWait, Nada);
+  if not Result then Exit;
+
+  Pagina := CreateOutputProgressPage(CustomMessage('ProgressTitle'), CustomMessage('ProgressSubtitle'));
+  // Una barra que se mueve sola para los pasos que no son descargas.
+  Marquesina := TNewProgressBar.Create(Pagina);
+  Marquesina.Parent := Pagina.Surface;
+  Marquesina.Left := Pagina.ProgressBar.Left;
+  Marquesina.Top := Pagina.ProgressBar.Top;
+  Marquesina.Width := Pagina.ProgressBar.Width;
+  Marquesina.Height := Pagina.ProgressBar.Height;
+  Marquesina.Style := npbstMarquee;
+  Tiempo := TNewStaticText.Create(Pagina);
+  Tiempo.Parent := Pagina.Surface;
+  Tiempo.Left := 0;
+  Tiempo.Top := Pagina.ProgressBar.Top + Pagina.ProgressBar.Height + ScaleY(12);
+  Tiempo.Caption := '';
+  Pagina.SetText(TextoFijo, '');
+  Pagina.SetProgress(0, 0);
+  Pagina.Show;
+  try
+    Inicio := GetTickCount;
+    InicioPaso := Inicio;
+    PasoAnterior := '';
+    while not FileExists(ArchivoCodigo) do
+    begin
+      Texto := TextoFijo;
+      Detalle := '';
+      BajadoKB := 0;
+      TotalKB := 0;
+      if LoadStringsFromFile(ArchivoAvance, Lineas) then
+      begin
+        Paso := ValorDe(Lineas, 'paso');
+        if Paso <> PasoAnterior then
+        begin
+          PasoAnterior := Paso;
+          InicioPaso := GetTickCount;
+        end;
+        if (Paso <> '') and (Paso <> 'inicio') then
+          Texto := FmtMessage(CustomMessage('StepOf'), [ValorDe(Lineas, 'numero'), ValorDe(Lineas, 'pasos'), TextoPaso(Paso)]);
+        BajadoKB := StrToIntDef(ValorDe(Lineas, 'bajado_kb'), 0);
+        TotalKB := StrToIntDef(ValorDe(Lineas, 'total_kb'), 0);
+        Detalle := ValorDe(Lineas, 'detalle');
+        if TotalKB > 0 then
+          Detalle := Detalle + '   ' + FmtMessage(CustomMessage('Downloaded'), [TextoMB(ValorDe(Lineas, 'bajado_mb')), TextoMB(ValorDe(Lineas, 'total_mb'))]);
+      end;
+      Pagina.Msg1Label.Caption := Texto;
+      Pagina.Msg2Label.Caption := Detalle;
+      Tiempo.Caption := FmtMessage(CustomMessage('Elapsed'), [FormatoTiempo(GetTickCount - InicioPaso), FormatoTiempo(GetTickCount - Inicio)]);
+      // SetProgress tambien atiende la ventana (se puede mover, no se "congela").
+      Marquesina.Visible := TotalKB <= 0;
+      if TotalKB > 0 then
+        Pagina.SetProgress(BajadoKB, TotalKB)
+      else
+        Pagina.SetProgress(0, 0);
+      Sleep(250);
+    end;
+    // cmd escribe el codigo al terminar; se espera un momento por si aun no lo cerro.
+    for Intento := 1 to 20 do
+    begin
+      if LoadStringFromFile(ArchivoCodigo, Contenido) and (Trim(String(Contenido)) <> '') then
+      begin
+        Codigo := StrToIntDef(Trim(String(Contenido)), -1);
+        Break;
+      end;
+      Sleep(100);
+    end;
+    if LoadStringsFromFile(ArchivoAvance, Lineas) then
+      Motivo := ValorDe(Lineas, 'error');
+  finally
+    Pagina.Hide;
+  end;
+end;
+
+// El aviso de un fallo, con el motivo si setup.ps1 lo dejo.
+function ConMotivo(const Aviso, Motivo: String): String;
+begin
+  Result := Aviso;
+  if Motivo <> '' then
+    Result := Result + #13#10#13#10 + FmtMessage(CustomMessage('FailReason'), [Motivo]);
+end;
+
 // Despues de copiar los archivos se baja el motor de voz y las voces. Si falla,
 // la instalacion no se da por buena en silencio: se avisa y se dice como seguir.
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Codigo: Integer;
   Ok: Boolean;
+  Motivo, Runtime: String;
 begin
   if CurStep = ssPostInstall then
   begin
@@ -299,25 +510,28 @@ begin
     // abren sin opciones ("Instalar o reparar las voces" o el aviso del
     // lector cuando faltan las voces), para no instalar lo que se desmarco ni
     // dejar sin reparar lo que se marco.
-    ForceDirectories(ExpandConstant('{app}\read_aloud_piper\runtime'));
-    SaveStringToFile(ExpandConstant('{app}\read_aloud_piper\runtime\opciones_instalacion.txt'),
+    Runtime := ExpandConstant('{app}\read_aloud_piper\runtime');
+    ForceDirectories(Runtime);
+    SaveStringToFile(Runtime + '\opciones_instalacion.txt',
       Trim(ArgumentosTraduccion + ArgumentosDiccionario), False);
     WizardForm.StatusLabel.Caption := CustomMessage('StatusVoices');
-    Ok := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-      '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\setup.ps1') + '" -NoStartupPrompt -PauseOnError' + ArgumentosTraduccion + ArgumentosDiccionario,
-      ExpandConstant('{app}'), SW_SHOWNORMAL, ewWaitUntilTerminated, Codigo);
+    // Sin la pausa al fallar: sin consola no hay donde pulsar Enter. El motivo
+    // de un fallo llega por el archivo de avance y se dice en el aviso.
+    Ok := EjecutarConAvance('-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\setup.ps1') + '" -NoStartupPrompt' +
+      ' -ProgressFile "' + Runtime + '\progreso_instalacion.txt"' + ArgumentosTraduccion + ArgumentosDiccionario,
+      Runtime + '\progreso_instalacion.txt', CustomMessage('ProgressStarting'), Codigo, Motivo);
     // 2: las voces estan, pero alguna parte de la traduccion o del diccionario no.
     if Ok and (Codigo = 2) then
-      SuppressibleMsgBox(CustomMessage('TranslationFailed'), mbInformation, MB_OK, IDOK)
+      SuppressibleMsgBox(ConMotivo(CustomMessage('TranslationFailed'), Motivo), mbInformation, MB_OK, IDOK)
     else if (not Ok) or (Codigo <> 0) then
-      SuppressibleMsgBox(CustomMessage('VoicesFailed'), mbError, MB_OK, IDOK);
+      SuppressibleMsgBox(ConMotivo(CustomMessage('VoicesFailed'), Motivo), mbError, MB_OK, IDOK);
 
     // Medir este equipo: el proceso residente arranca oculto y mide en segundo
-    // plano; el resultado lo usa la traduccion Automatica.
+    // plano; el resultado lo usa la traduccion Automatica. Con la misma pagina,
+    // para que no parezca trabado.
     if Ok and (Codigo <> 1) and WizardIsTaskSelected('measure') then
-      Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-        '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\read_aloud.ps1') + '" -MeasureDevice',
-        ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Codigo);
+      EjecutarConAvance('-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\read_aloud.ps1') + '" -MeasureDevice',
+        Runtime + '\progreso_medir.txt', CustomMessage('StepMeasure'), Codigo, Motivo);
   end;
 end;
 
@@ -355,6 +569,10 @@ begin
     // del usuario (su archivo de Anki esta en Documentos).
     DelTree(ExpandConstant('{app}\read_aloud_piper\diccionario'), True, True, True);
     DelTree(ExpandConstant('{app}\copia_de_config_anterior'), True, True, True);
+    // Los archivos de la pagina de avance de la instalacion.
+    DeleteFile(ExpandConstant('{app}\read_aloud_piper\runtime\progreso_instalacion.txt'));
+    DeleteFile(ExpandConstant('{app}\read_aloud_piper\runtime\progreso_instalacion.txt.codigo'));
+    DeleteFile(ExpandConstant('{app}\read_aloud_piper\runtime\progreso_medir.txt.codigo'));
     if not Conservar then
     begin
       DelTree(ExpandConstant('{app}\read_aloud_piper'), True, True, True);
