@@ -225,7 +225,7 @@ viendo: en una lectura, `PlayerAutoClose`; en una traducción,
 `PlayerAutoCloseTranslation`. Clavado (con el color de acento) quiere decir
 «no cerrar al terminar», y su descripción dice a qué modo se aplica. La
 etiqueta de la izquierda del reproductor dice el modo: **Lectura · auto** (o
-el idioma forzado, como **Lectura · EN**) y **Traducción · EN › ES**.
+el idioma forzado, como **Lectura · EN**; con voz de un solo idioma, ese idioma) y **Traducción · auto › ES**: el origen se detecta y el destino es el otro idioma.
 
 La ventana aparece translúcida, con la opacidad de `PlayerOpacity`, para no
 tapar del todo lo que tiene detrás. Un clic sobre ella la vuelve opaca

@@ -928,6 +928,9 @@ $synthScript = {
 $models = @{}
 if ($voiceEs.Ready) { $models['es'] = $voiceEs.Model }
 if ($voiceEn.Ready) { $models['en'] = $voiceEn.Model } elseif ($voiceEs.Ready) { $models['en'] = $voiceEs.Model }
+# Los idiomas con voz propia de Piper, para la etiqueta del modo (con uno
+# solo, la lectura no detecta: dice ese idioma).
+$script:idiomasConVoz = Get-VoiceLanguages -Voices @{ es = [bool]$voiceEs.Ready; en = [bool]$voiceEn.Ready }
 
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 
@@ -1829,6 +1832,7 @@ function Update-SynthSettings {
     $vEn = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang 'en'
     if ($vEs.Ready) { $models['es'] = $vEs.Model }
     if ($vEn.Ready) { $models['en'] = $vEn.Model } elseif ($vEs.Ready) { $models['en'] = $vEs.Model }
+    $script:idiomasConVoz = Get-VoiceLanguages -Voices @{ es = [bool]$vEs.Ready; en = [bool]$vEn.Ready }
 
     foreach ($par in @(@{ Lang = 'es'; Ajuste = 'EngineEs' }, @{ Lang = 'en'; Ajuste = 'EngineEn' })) {
         $resolved = Resolve-VoiceEngine -Requested $settings[$par.Ajuste] -QwenVoice $qwenVoice `
@@ -2855,10 +2859,14 @@ function Update-ModeBadge {
     if ($null -ne $t) {
         $origen = $(if ($t.Started) { [string]$t.Source } else { '' })
         $destino = $(if ($t.Started) { [string]$t.Target } else { '' })
-        $detalle = Get-ModeBadgeDetail -Translation $true -Source $origen -Target $destino
+        # Hoy los traductores van entre ingles y espanol en los dos sentidos:
+        # el origen siempre se detecta.
+        $detalle = Get-ModeBadgeDetail -Translation $true -Source $origen -Target $destino -Languages @('en', 'es')
         $ui.LangBadge.Text = (T ('Traducci' + [char]0xF3 + 'n ' + [char]0xB7 + ' {0}')) -f $detalle
     } else {
-        $ui.LangBadge.Text = (T ('Lectura ' + [char]0xB7 + ' {0}')) -f (Get-ModeBadgeDetail -Translation $false -Requested ([string]$state.Requested))
+        # Con voz de un solo idioma (setup.ps1 -SkipEnglish), la lectura no
+        # detecta nada: la etiqueta dice ese idioma.
+        $ui.LangBadge.Text = (T ('Lectura ' + [char]0xB7 + ' {0}')) -f (Get-ModeBadgeDetail -Translation $false -Requested ([string]$state.Requested) -Languages $script:idiomasConVoz)
     }
     Update-PinButton
 }
@@ -3887,6 +3895,7 @@ function Start-Speaking {
 
     $state.LastText = $Text
     $state.LastTextAt = Get-Date
+    Register-SupportUse
     # La espera del primer audio cuenta desde que llega la orden.
     $relojArranque = [Diagnostics.Stopwatch]::StartNew()
     $inicio = [Diagnostics.Stopwatch]::GetTimestamp()
@@ -4212,6 +4221,7 @@ function Start-TranslationRequest {
         Write-DaemonLog 'Traducir: el mismo texto otra vez mientras se prepara; sigue la que estaba.'
         return
     }
+    Register-SupportUse
 
     $reloj = [Diagnostics.Stopwatch]::StartNew()
     $inicio = [Diagnostics.Stopwatch]::GetTimestamp()
@@ -4978,6 +4988,7 @@ $sync.Dispatcher = [Windows.Threading.Dispatcher]::CurrentDispatcher
 
 $timer.Add_Tick({
     Step-UpdateCheck
+    Step-SupportPrompt
 
     # 1. Ordenes que llegaron por la tuberia.
     $line = $null
@@ -5312,7 +5323,15 @@ $itemSalir.Add_Click({
 })
 $script:tray.ContextMenuStrip = $trayMenu
 $script:tray.Add_DoubleClick({ Show-SettingsWindow })
+$script:ultimoGlobo = ''
+$script:tray.Add_BalloonTipClosed({ $script:ultimoGlobo = '' })
 $script:tray.Add_BalloonTipClicked({
+    if ($script:ultimoGlobo -eq 'apoyo') {
+        $script:ultimoGlobo = ''
+        Write-DaemonLog 'Apoyo: se abrio la pagina de GitHub.'
+        try { Start-Process (Get-RepoUrl) } catch { }
+        return
+    }
     if ($script:avisoActualizacion) {
         Show-SettingsWindow -Mostrar
         Search-Updates
@@ -5348,6 +5367,36 @@ if (-not (Test-UpdateCheckDue -LastCheckUtc $script:estadoActualizaciones.LastCh
     $script:proximaRevision = ([datetime]$script:estadoActualizaciones.LastCheckUtc).AddHours(24)
 }
 
+# Una estrella en GitHub, ofrecida una sola vez despues de un uso minimo
+# (lib\ReadAloud.Update.ps1, runtime\apoyo.json). El clic abre la pagina del
+# repositorio; no se envia nada.
+$script:apoyo = Read-SupportState -Path $paths.SupportStateFile
+$script:apoyoPendiente = $false
+
+function Register-SupportUse {
+    # Cada lectura o traduccion cuenta. Cuando toca, el aviso espera a que no
+    # suene nada (Step-SupportPrompt).
+    if ([bool]$script:apoyo.Shown) { return }
+    try {
+        [void](Add-SupportUse -State $script:apoyo)
+        Write-SupportState -Path $paths.SupportStateFile -State $script:apoyo
+    } catch { }
+    if (Test-SupportPromptDue -State $script:apoyo) { $script:apoyoPendiente = $true }
+}
+
+function Step-SupportPrompt {
+    # En el pulso: con el aviso pendiente y sin nada sonando, el globo de la
+    # bandeja, una sola vez.
+    if (-not $script:apoyoPendiente -or $state.IsPlaying -or $null -eq $script:tray) { return }
+    $script:apoyoPendiente = $false
+    $script:apoyo.Shown = $true
+    try { Write-SupportState -Path $paths.SupportStateFile -State $script:apoyo } catch { }
+    $script:ultimoGlobo = 'apoyo'
+    Write-DaemonLog ('Apoyo: se ofrece una estrella en GitHub, una sola vez ({0} lecturas en {1} dias).' -f $script:apoyo.Uses, @($script:apoyo.Days).Count)
+    $texto = T ([string][char]0xBF + 'Te sirve Read Aloud? Si quieres apoyarlo, haz clic aqu' + [char]0xED + ' y dale una estrella en GitHub. Este aviso no vuelve a salir.')
+    try { $script:tray.ShowBalloonTip(15000, 'Read Aloud', $texto, [Windows.Forms.ToolTipIcon]::Info) } catch { }
+}
+
 function Step-UpdateCheck {
     # Se llama en cada pulso: arranca la consulta cuando toca y recoge su resultado.
     if ($null -eq $script:revisionActual) {
@@ -5376,6 +5425,7 @@ function Step-UpdateCheck {
     if ((Test-NewerVersion -Current $actual -Latest $release.tag_name) -and $script:estadoActualizaciones.NotifiedVersion -ne $release.tag_name) {
         $script:estadoActualizaciones.NotifiedVersion = [string]$release.tag_name
         $script:avisoActualizacion = $true
+        $script:ultimoGlobo = ''
         Write-DaemonLog ('Hay una version nueva: {0} (esta es la {1}).' -f $release.tag_name, $actual)
         $script:tray.ShowBalloonTip(15000, 'Read Aloud', ((T 'Hay una version nueva de Read Aloud: {0}. Haz clic para verla e instalarla.') -f $release.tag_name), [Windows.Forms.ToolTipIcon]::Info)
     }

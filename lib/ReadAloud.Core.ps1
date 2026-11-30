@@ -48,6 +48,8 @@ function Get-ReadAloudPaths {
         TermsFileEn = Join-Path $root 'config\terms_en.tsv'
         UserTermsFileEs = Join-Path $runtimeDir 'terminos_usuario_es.tsv'
         UpdateStateFile = Join-Path $runtimeDir 'actualizaciones.json'
+        # El uso minimo para ofrecer una estrella en GitHub, una vez.
+        SupportStateFile = Join-Path $runtimeDir 'apoyo.json'
         UserTermsFileEn = Join-Path $runtimeDir 'terminos_usuario_en.tsv'
         SettingsFile= Join-Path $root 'config\settings.psd1'
         LocalSettingsFile = Join-Path $root 'config\settings.local.psd1'

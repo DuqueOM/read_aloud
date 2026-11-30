@@ -30,8 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   player changes the one of the mode on screen; pinned means "keep open",
   and its tooltip says which mode it applies to.
 - The label at the left of the player shows the mode instead of the
-  language: "Reading · auto" (or the forced language, "Reading · EN") and
-  "Translation · EN › ES".
+  language: "Reading · auto" (or the forced language, "Reading · EN", or the
+  only language with a voice) and "Translation · auto › ES" (the source
+  language is detected).
+- After a minimum of use (20 readings on 3 different days), a one-time
+  notice in the notification area offers to support the project with a star
+  on GitHub; clicking it opens the repository page. It never appears again
+  and sends nothing (`read_aloud_piper\runtime\apoyo.json`).
 - The offline dictionary data: Open English WordNet 2025 for English definitions and WikDict
   English-Spanish and Spanish-English for translations, about 15 MB to
   download and 50 MB installed. `setup.ps1` installs it by default

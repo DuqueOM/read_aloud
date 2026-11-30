@@ -307,16 +307,43 @@ function Get-RequestedLangCode {
 
 function Get-ModeBadgeDetail {
     # Lo que va despues del modo en la etiqueta del reproductor, que ocupa
-    # el lugar de la del idioma: "auto" o el idioma forzado en una lectura;
-    # "EN > ES" en una traduccion (con el angulo de comillas), o "..."
-    # mientras aun no se sabe la direccion.
+    # el lugar de la del idioma. Dice como se elige el idioma, no el que se
+    # detecto (decision del usuario, 30 nov):
+    #   - Lectura: "auto" si hay voz de mas de un idioma (Languages) y se
+    #     detecta; el idioma si solo hay uno ("ES") o si se forzo.
+    #   - Traduccion: el origen es "auto" si el traductor acepta mas de un
+    #     idioma (Languages), o ese idioma si solo uno; despues, el destino
+    #     cuando se sabe: "auto > ES" (con el angulo de comillas). Antes de
+    #     saberlo, solo el origen, salvo que el destino sea uno solo.
     param(
         [bool]$Translation,
         [string]$Requested = 'Auto',
         [string]$Source = '',
-        [string]$Target = ''
+        [string]$Target = '',
+        [string[]]$Languages = @('es', 'en'),
+        [string[]]$Targets = @()
     )
-    if (-not $Translation) { return (Get-RequestedLangCode -Requested $Requested) }
-    if (-not $Source -or -not $Target) { return '...' }
-    return ('{0} {1} {2}' -f $Source.ToUpperInvariant(), [char]0x203A, $Target.ToUpperInvariant())
+    $idiomas = @($Languages | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique)
+    if (-not $Translation) {
+        $pedido = Get-RequestedLangCode -Requested $Requested
+        if ($pedido -ne 'auto') { return $pedido }
+        if ($idiomas.Count -eq 1) { return $idiomas[0].ToUpperInvariant() }
+        return 'auto'
+    }
+    $origen = $(if ($idiomas.Count -eq 1) { $idiomas[0].ToUpperInvariant() } else { 'auto' })
+    $destino = ''
+    if ($Target) { $destino = $Target.ToUpperInvariant() }
+    else {
+        $destinos = @($Targets | Where-Object { $_ } | Select-Object -Unique)
+        if ($destinos.Count -eq 1) { $destino = ([string]$destinos[0]).ToUpperInvariant() }
+    }
+    if (-not $destino) { return $origen }
+    return ('{0} {1} {2}' -f $origen, [char]0x203A, $destino)
+}
+
+function Get-VoiceLanguages {
+    # Los idiomas que tienen su propia voz instalada (Ready de
+    # Get-VoiceModelPath): con uno solo, la lectura no detecta nada.
+    param([hashtable]$Voices)
+    return @(foreach ($k in @('es', 'en')) { if ($Voices.ContainsKey($k) -and $Voices[$k]) { $k } })
 }

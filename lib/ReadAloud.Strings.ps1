@@ -193,6 +193,7 @@ $script:RA_En = @{
     'Usar la voz más rápida' = 'Use the faster voice'
     'Preparando el audio...' = 'Preparing the audio...'
     'No cerrar al terminar' = 'Keep open when it ends'
+    '¿Te sirve Read Aloud? Si quieres apoyarlo, haz clic aquí y dale una estrella en GitHub. Este aviso no vuelve a salir.' = 'Is Read Aloud useful to you? To support it, click here and give it a star on GitHub. This notice will not appear again.'
     'No cerrar al terminar ({0}): {1}. Clic para cambiarlo.' = 'Keep open when it ends ({0}): {1}. Click to change it.'
     'modo lectura' = 'reading mode'
     'modo traducción' = 'translation mode'

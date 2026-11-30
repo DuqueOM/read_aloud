@@ -346,8 +346,9 @@ conserva por compatibilidad. Va en la parte de los ajustes.
   en horizontal (aprobado el 30 nov).
 - **El reproductor (30 nov):** un solo alfiler cambia «no cerrar al terminar»
   del modo que se ve; los dos ajustes siguen en Ajustes. La etiqueta del
-  idioma pasa a ser la del modo: «Lectura · auto» (o el idioma forzado) y
-  «Traducción · EN › ES».
+  idioma pasa a ser la del modo: «Lectura · auto» (o el idioma forzado, o el
+  único con voz) y «Traducción · auto › ES» (el origen se detecta; con un
+  solo idioma de origen, ese idioma).
 
 ## Después: paquetes de idiomas (fase 3, no ahora)
 

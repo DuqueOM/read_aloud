@@ -22,9 +22,10 @@ El diseño, las mediciones y las alternativas descartadas están en el
 | Copiar la traducción | El botón de copiar del reproductor, mientras se lee una traducción |
 | Desde la consola | `.\read_aloud.ps1 -Translate` traduce el portapapeles |
 
-La etiqueta del modo del reproductor dice **Traducción · EN › ES** (o
-**ES › EN**) mientras se lee una traducción, y **Lectura · auto** en una
-lectura. Al terminar, el reproductor no se cierra solo, para que puedas leer
+La etiqueta del modo del reproductor dice **Traducción · auto › ES** (o
+**auto › EN**) mientras se lee una traducción: el idioma de origen se detecta,
+y el de destino es el otro. En una lectura dice **Lectura · auto** (o el
+idioma, si solo hay voz de uno). Al terminar, el reproductor no se cierra solo, para que puedas leer
 el panel con calma, salvo que actives «Cerrar el reproductor al terminar una
 traducción» (en Ajustes, o con el alfiler junto a la X mientras se ve una
 traducción: clavado es «no cerrar al terminar»).

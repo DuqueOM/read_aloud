@@ -113,3 +113,71 @@ Describe 'Calendario del aviso de versiones' {
         (Read-UpdateState -Path $f).NotifiedVersion | Should -BeExactly ''
     }
 }
+
+Describe 'Una estrella en GitHub, una sola vez' {
+    BeforeEach {
+        $script:archivoApoyo = Join-Path $TestDrive ('apoyo_' + [guid]::NewGuid().ToString('n') + '.json')
+    }
+
+    It 'sin archivo, nada de uso y nunca se mostro' {
+        $e = Read-SupportState -Path $script:archivoApoyo
+        $e.Uses | Should -Be 0
+        @($e.Days).Count | Should -Be 0
+        $e.Shown | Should -BeFalse
+        Test-SupportPromptDue -State $e | Should -BeFalse
+    }
+
+    It 'no toca con muchas lecturas en un solo dia' {
+        $e = Read-SupportState -Path $script:archivoApoyo
+        $dia = [DateTime]'2026-11-30T10:00:00'
+        for ($i = 0; $i -lt 40; $i++) { [void](Add-SupportUse -State $e -Now $dia) }
+        $e.Uses | Should -Be 40
+        @($e.Days).Count | Should -Be 1
+        Test-SupportPromptDue -State $e | Should -BeFalse
+    }
+
+    It 'toca con 20 lecturas en 3 dias, y se guarda y se lee igual' {
+        $e = Read-SupportState -Path $script:archivoApoyo
+        foreach ($d in 0..2) { for ($i = 0; $i -lt 7; $i++) { [void](Add-SupportUse -State $e -Now ([DateTime]'2026-11-28').AddDays($d)) } }
+        Test-SupportPromptDue -State $e | Should -BeTrue
+        Write-SupportState -Path $script:archivoApoyo -State $e
+        $otra = Read-SupportState -Path $script:archivoApoyo
+        $otra.Uses | Should -Be 21
+        @($otra.Days) | Should -Be @('2026-11-28', '2026-11-29', '2026-11-30')
+        Test-SupportPromptDue -State $otra | Should -BeTrue
+    }
+
+    It 'despues de mostrarse no vuelve a tocar' {
+        $e = @{ Uses = 100; Days = @('a', 'b', 'c'); Shown = $true }
+        Test-SupportPromptDue -State $e | Should -BeFalse
+        Write-SupportState -Path $script:archivoApoyo -State $e
+        (Read-SupportState -Path $script:archivoApoyo).Shown | Should -BeTrue
+    }
+
+    It 'guarda como mucho diez dias' {
+        $e = @{ Uses = 0; Days = @(); Shown = $false }
+        foreach ($d in 0..14) { [void](Add-SupportUse -State $e -Now ([DateTime]'2026-11-01').AddDays($d)) }
+        @($e.Days).Count | Should -Be 10
+        @($e.Days)[9] | Should -Be '2026-11-15'
+    }
+
+    It 'un archivo roto se ignora' {
+        [IO.File]::WriteAllText($script:archivoApoyo, '{ roto')
+        (Read-SupportState -Path $script:archivoApoyo).Uses | Should -Be 0
+    }
+
+    It 'el clic abre la pagina del repositorio, el globo sale sin nada sonando y cada lectura cuenta' {
+        Get-RepoUrl | Should -Be 'https://github.com/DuqueOM/read_aloud'
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $p = [regex]::Match($d, '(?s)function Step-SupportPrompt \{.*?\n\}').Value
+        $p | Should -Match '\$state\.IsPlaying'
+        $p | Should -Match '\$script:apoyo\.Shown = \$true'
+        $p.IndexOf('Write-SupportState') | Should -BeLessThan $p.IndexOf('ShowBalloonTip')
+        $d | Should -Match "(?s)Add_BalloonTipClicked\(\{\s+if \(\`$script:ultimoGlobo -eq 'apoyo'\) \{.*?Start-Process \(Get-RepoUrl\)"
+        $s = [regex]::Match($d, '(?s)function Start-Speaking \{.*?\n\}').Value
+        $s | Should -Match 'Register-SupportUse'
+        $t = [regex]::Match($d, '(?s)function Start-TranslationRequest \{.*?\n\}').Value
+        $t | Should -Match 'Register-SupportUse'
+        $d | Should -Match '(?s)\$timer\.Add_Tick\(\{\s+Step-UpdateCheck\s+Step-SupportPrompt'
+    }
+}

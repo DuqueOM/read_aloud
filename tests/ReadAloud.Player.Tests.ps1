@@ -430,9 +430,22 @@ Describe 'El alfiler y la etiqueta del modo' {
         Get-ModeBadgeDetail -Translation $false -Requested 'es' | Should -Be 'ES'
     }
 
-    It 'la traduccion dice la direccion, o ... mientras no se sabe' {
-        Get-ModeBadgeDetail -Translation $true -Source 'en' -Target 'es' | Should -Be ('EN ' + [char]0x203A + ' ES')
-        Get-ModeBadgeDetail -Translation $true | Should -Be '...'
+    It 'con voz de un solo idioma, la lectura dice ese idioma; con dos, auto' {
+        Get-ModeBadgeDetail -Translation $false -Languages @('es') | Should -Be 'ES'
+        Get-ModeBadgeDetail -Translation $false -Languages @('es', 'en') | Should -Be 'auto'
+        Get-ModeBadgeDetail -Translation $false -Requested 'English' -Languages @('es') | Should -Be 'EN'
+        Get-VoiceLanguages -Voices @{ es = $true; en = $false } | Should -Be @('es')
+        Get-VoiceLanguages -Voices @{ es = $true; en = $true } | Should -Be @('es', 'en')
+    }
+
+    It 'la traduccion dice auto y el destino, porque el origen se detecta' {
+        Get-ModeBadgeDetail -Translation $true -Source 'en' -Target 'es' -Languages @('en', 'es') | Should -Be ('auto ' + [char]0x203A + ' ES')
+        Get-ModeBadgeDetail -Translation $true -Languages @('en', 'es') | Should -Be 'auto'
+    }
+
+    It 'con un solo idioma de origen, la traduccion lo dice; con un solo destino, se sabe antes' {
+        Get-ModeBadgeDetail -Translation $true -Source 'en' -Target 'es' -Languages @('en') | Should -Be ('EN ' + [char]0x203A + ' ES')
+        Get-ModeBadgeDetail -Translation $true -Languages @('en', 'fr') -Targets @('es') | Should -Be ('auto ' + [char]0x203A + ' ES')
     }
 
     It 'el reproductor tiene un solo alfiler en lugar de los dos botones, y la etiqueta del modo en lugar de la del idioma' {
