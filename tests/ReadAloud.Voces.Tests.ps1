@@ -48,6 +48,29 @@ Describe 'setup.ps1' {
         $catalogo -contains 'en_US-lessac-medium' | Should -BeTrue
     }
 
+    It 'baja las voces de una version fija (no de main), con tamano y sha256 de cada archivo' {
+        $texto | Should -Match "\`$voicesCommit = '[0-9a-f]{40}'"
+        $texto | Should -Match '\$voicesBaseUrl = "https://huggingface\.co/rhasspy/piper-voices/resolve/\$voicesCommit"'
+        $texto | Should -Not -Match 'piper-voices/resolve/main'
+        $filas = [regex]::Matches($texto, "(?m)^\s*'((?:es|en)_[A-Z]{2}-[a-z]+-(?:x_low|low|medium|high))'\s*=\s*@\{ Ruta = '([^']+)'; Bytes = (\d+); Sha256 = '([0-9a-f]{64})'; JsonSha256 = '([0-9a-f]{64})' \}")
+        $filas.Count | Should -Be $catalogo.Count
+        foreach ($f in $filas) {
+            $f.Groups[2].Value | Should -Match ('/' + [regex]::Escape($f.Groups[1].Value) + '$') -Because $f.Groups[1].Value
+            [long]$f.Groups[3].Value | Should -BeGreaterThan 10MB -Because $f.Groups[1].Value
+        }
+    }
+
+    It 'comprueba el sha256 antes de poner la voz, y vuelve a bajar una copia que no es la de la version' {
+        $f = [regex]::Match($texto, '(?s)function Install-Voice \{.*?\n\}').Value
+        $f.IndexOf('Test-VoiceFiles') | Should -BeGreaterThan 0
+        $f.IndexOf('Test-VoiceFiles') | Should -BeLessThan $f.IndexOf('ya estaba instalada')
+        $f.IndexOf('Get-FileSha256') | Should -BeLessThan $f.IndexOf('Move-Item')
+        $f | Should -Match 'No se instala'
+        $g = [regex]::Match($texto, '(?s)function Test-VoiceFiles \{.*?\n\}').Value
+        $g | Should -Match 'JsonSha256'
+        $g | Should -Match '\.Bytes'
+    }
+
     It 'sabe instalar la voz mas rapida de cada voz que la tiene' {
         . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Voices.ps1')
         foreach ($k in @($script:RA_FasterVoices.Keys)) {
@@ -273,6 +296,11 @@ Describe 'Ajustes y Medir este equipo con las voces' {
         $script:ajV | Should -Match '(?s)function Show-SettingsWindow.*?Update-VozAviso'
         $script:ajV | Should -Match "(?s)function Update-MedirNota.*?Update-VozAviso"
         $script:ajV | Should -Match "'-AddVoice', \`$c\.Faster"
+    }
+
+    It 'solo elige al momento una voz mas rapida ya medida; la que no se midio pasa por -AddVoice' {
+        $f = [regex]::Match($script:ajV, '(?s)function Start-VozRapida \{.*?\n\}').Value
+        $f | Should -Match 'if \(\$c\.FasterInstalled -and \[double\]\$c\.FasterFactor -ge 0\) \{'
     }
 
     It 'Medir este equipo lleva las voces elegidas y el hilo las mide antes que los traductores' {

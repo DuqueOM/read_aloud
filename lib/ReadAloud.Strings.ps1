@@ -201,6 +201,7 @@ $script:RA_En = @{
     'Traducción · {0}' = 'Translation · {0}'
     'En este equipo, la voz {0} tarda {1:N1} veces lo que dura su audio: la lectura espera entre frases. La más rápida es {2}.' = 'On this computer, the voice {0} takes {1:N1} times as long as its audio: reading waits between sentences. The faster one is {2}.'
     'No se pudo bajar la voz: {0}' = 'Could not download the voice: {0}'
+    'Comprobando y midiendo la voz {0}...' = 'Checking and measuring the voice {0}...'
     'Bajando la voz {0} (unos 60 MB) y midiéndola...' = 'Downloading the voice {0} (about 60 MB) and measuring it...'
     'No se pudo bajar la voz: el detalle queda en read_aloud_piper\runtime\setup.log.' = 'Could not download the voice: the details are in read_aloud_piper\runtime\setup.log.'
     'No hay ningún traductor instalado. «Instalar o reparar las voces», en el menú Inicio, también instala la traducción.' = 'No translator is installed. "Install or repair the voices", in the Start menu, also installs translation.'

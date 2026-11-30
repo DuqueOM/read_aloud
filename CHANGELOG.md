@@ -77,6 +77,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Since 9 November, the official Piper voices repository has retrained many
+  medium voices with two-letter phonemes, and the Piper engine Read Aloud
+  installs (2023.11.14-2) cannot load them: among them `es_MX-ald-medium`,
+  `es_ES-davefx-medium`, `en_US-amy-medium` and `en_GB-alba-medium`.
+  `setup.ps1` now downloads the voices from a fixed version of that
+  repository (2 November) and checks the SHA-256 of both files of each
+  voice; a copy that does not match is downloaded again. The default voices
+  did not change.
 - When the own voice had given up the graphics card, the reason a translator
   did not fit could read "needs 5,923 MiB and there are -4,524". It now says
   that nothing is left.

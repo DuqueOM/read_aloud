@@ -931,10 +931,13 @@ function Set-VozElegida {
 }
 
 function Start-VozRapida {
-    # El boton: cada voz lenta pasa a la mas rapida. La que falta se baja
-    # primero (una a la vez); al terminar, se elige y se sigue con el resto.
+    # El boton: cada voz lenta pasa a la mas rapida. Solo se elige al momento
+    # una que ya se midio aqui (asi se sabe que carga): la que falta, o la que
+    # esta pero nunca se midio, pasa antes por setup.ps1 -AddVoice, que la
+    # comprueba (sha256), la mide y sale con 1 si no genera audio. Una a la
+    # vez; al terminar, se elige y se sigue con el resto.
     foreach ($c in @($script:vozConsejos)) {
-        if ($c.FasterInstalled) {
+        if ($c.FasterInstalled -and [double]$c.FasterFactor -ge 0) {
             Set-VozElegida -Lang $c.Lang -Nombre $c.Faster
             continue
         }
@@ -948,7 +951,7 @@ function Start-VozRapida {
         }
         $script:vozBajando = @{ Proceso = $proceso; Consejo = $c }
         $aj.BtnVozRapida.IsEnabled = $false
-        $aj.VozLentaNota.Text = (T 'Bajando la voz {0} (unos 60 MB) y midiéndola...') -f $c.Faster
+        $aj.VozLentaNota.Text = $(if ($c.FasterInstalled) { (T 'Comprobando y midiendo la voz {0}...') -f $c.Faster } else { (T 'Bajando la voz {0} (unos 60 MB) y midiéndola...') -f $c.Faster })
         Write-DaemonLog ('Voz mas rapida: se baja {0}.' -f $c.Faster)
         $script:vozBajandoTimer.Start()
         return

@@ -161,6 +161,12 @@ Mira las que tienes instaladas:
 Cambia `VoiceEs` o `VoiceEn` en `config/settings.psd1`, ejecuta `setup.ps1` y
 reinicia el proceso residente.
 
+`setup.ps1` las baja de una versión fija del repositorio de voces (la del
+2 nov 2026) y comprueba el sha256 de sus dos archivos. Desde el 9 nov ese
+repositorio reentrenó muchas voces medias con fonemas de dos letras, y el
+motor que se instala (Piper 2023.11.14-2) no las carga. Si bajas una voz a
+mano, toma la de esa versión o una anterior.
+
 ### En un equipo lento
 
 `setup.ps1` mide cada voz al instalarla: cuánto tarda en generar su audio

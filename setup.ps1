@@ -115,20 +115,29 @@ $piperRelease = '2023.11.14-2'
 $piperUrl = "https://github.com/rhasspy/piper/releases/download/$piperRelease/piper_windows_amd64.zip"
 $vcRedistUrl = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'
 
-# Cada voz apunta a su ruta en el repositorio oficial de voces de Piper.
+# Las voces se bajan de una version fija del repositorio oficial de voces de
+# Piper, el commit del 2 nov 2026, y se comprueba el sha256 de los dos
+# archivos. Desde el 9 nov ese repositorio reentreno muchas voces medias con
+# fonemas de dos letras en phoneme_id_map, y piper.exe 2023.11.14-2 no las
+# carga ("Phonemes must be one codepoint"): entre ellas es_MX-ald-medium, la
+# mas rapida en espanol. Las de esta version son piper_version 1.0.0, como las
+# que ya funcionan. Bytes y Sha256 son los del .onnx (los da la API de Hugging
+# Face sin bajarlo); JsonSha256, el del .onnx.json.
+$voicesCommit = 'e7229f7d33a10e145e109b886d661984201ac3c4'
 $voiceCatalog = @{
-    'es_MX-claude-high'     = 'es/es_MX/claude/high/es_MX-claude-high'
-    'es_MX-ald-medium'      = 'es/es_MX/ald/medium/es_MX-ald-medium'
-    'es_ES-davefx-medium'   = 'es/es_ES/davefx/medium/es_ES-davefx-medium'
-    'en_US-lessac-high'     = 'en/en_US/lessac/high/en_US-lessac-high'
-    # La mas rapida de la inglesa (lib\ReadAloud.Voices.ps1): se instala si
-    # en este equipo la alta tarda mas que su audio.
-    'en_US-lessac-medium'   = 'en/en_US/lessac/medium/en_US-lessac-medium'
-    'en_US-amy-medium'      = 'en/en_US/amy/medium/en_US-amy-medium'
-    'en_GB-alba-medium'     = 'en/en_GB/alba/medium/en_GB-alba-medium'
+    'es_MX-claude-high'   = @{ Ruta = 'es/es_MX/claude/high/es_MX-claude-high'; Bytes = 63122309; Sha256 = '3ef40a71ea63852cd8ab7e6fa7d2ecdcfa67a0b47c9c48e3f10e02ee02083ea0'; JsonSha256 = '1afc81f703c0e4cb3b4d7c0dca096b8b54a98806807f0170cf5eb5557723c12d' }
+    # La mas rapida de la espanola alta (lib\ReadAloud.Voices.ps1).
+    'es_MX-ald-medium'    = @{ Ruta = 'es/es_MX/ald/medium/es_MX-ald-medium'; Bytes = 63201294; Sha256 = '019b3803293c93e34a206dd2e53a3889209a514e786fd7144f7b70196c579b63'; JsonSha256 = '5a71498158e04afc8099bfd019c7e87c68eb9d042505a2b1a87e5c1ac2b1a61d' }
+    'es_ES-davefx-medium' = @{ Ruta = 'es/es_ES/davefx/medium/es_ES-davefx-medium'; Bytes = 63201294; Sha256 = '6658b03b1a6c316ee4c265a9896abc1393353c2d9e1bca7d66c2c442e222a917'; JsonSha256 = '0e0dda87c732f6f38771ff274a6380d9252f327dca77aa2963d5fbdf9ec54842' }
+    'en_US-lessac-high'   = @{ Ruta = 'en/en_US/lessac/high/en_US-lessac-high'; Bytes = 113895201; Sha256 = '4cabf7c3a638017137f34a1516522032d4fe3f38228a843cc9b764ddcbcd9e09'; JsonSha256 = 'db42b97d9859f257bc1561b8ed980e7fb2398402050a74ddd6cbec931a92412f' }
+    # La mas rapida de la inglesa: se instala si en este equipo la alta tarda
+    # mas que su audio.
+    'en_US-lessac-medium' = @{ Ruta = 'en/en_US/lessac/medium/en_US-lessac-medium'; Bytes = 63201294; Sha256 = '5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f'; JsonSha256 = 'efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0' }
+    'en_US-amy-medium'    = @{ Ruta = 'en/en_US/amy/medium/en_US-amy-medium'; Bytes = 63201294; Sha256 = 'b3a6e47b57b8c7fbe6a0ce2518161a50f59a9cdd8a50835c02cb02bdd6206c18'; JsonSha256 = '95a23eb4d42909d38df73bb9ac7f45f597dbfcde2d1bf9526fdeaf5466977d77' }
+    'en_GB-alba-medium'   = @{ Ruta = 'en/en_GB/alba/medium/en_GB-alba-medium'; Bytes = 63201294; Sha256 = '401369c4a81d09fdd86c32c5c864440811dbdcc66466cde2d64f7133a66ad03b'; JsonSha256 = 'aa965a2f02ecced632c2694e1fc72bbff6d65f265fab567ca945918c73dd89f4' }
 }
 
-$voicesBaseUrl = 'https://huggingface.co/rhasspy/piper-voices/resolve/main'
+$voicesBaseUrl = "https://huggingface.co/rhasspy/piper-voices/resolve/$voicesCommit"
 
 function Write-Step {
     # Un paso, en la consola y en el archivo de avance (Code es el codigo
@@ -298,15 +307,52 @@ function Install-Voice {
 
     $model = Join-Path $paths.VoicesDir ($Name + '.onnx')
     $config = $model + '.json'
+    $v = $voiceCatalog[$Name]
 
     if ((Test-Path -LiteralPath $model) -and (Test-Path -LiteralPath $config) -and -not $Force) {
-        Write-Host ("    {0} ya estaba instalada" -f $Name) -ForegroundColor DarkGray
-        return
+        if (Test-VoiceFiles -Name $Name) {
+            Write-Host ("    {0} ya estaba instalada" -f $Name) -ForegroundColor DarkGray
+            return
+        }
+        # Otra copia (una reentrenada que piper.exe no carga) o una a medias.
+        Write-Host ("    {0} no es la de la version que usa Read Aloud: se baja otra vez" -f $Name) -ForegroundColor Yellow
     }
 
-    $remote = $voiceCatalog[$Name]
-    Get-RemoteFile -Url "$voicesBaseUrl/$remote.onnx" -Destination $model
-    Get-RemoteFile -Url "$voicesBaseUrl/$remote.onnx.json" -Destination $config
+    # Se baja aparte y se comprueba antes de reemplazar nada.
+    $trabajo = Join-Path $paths.VoicesDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
+    try {
+        $nuevoModelo = Join-Path $trabajo ($Name + '.onnx')
+        $nuevaConfig = $nuevoModelo + '.json'
+        Get-RemoteFile -Url "$voicesBaseUrl/$($v.Ruta).onnx" -Destination $nuevoModelo
+        Get-RemoteFile -Url "$voicesBaseUrl/$($v.Ruta).onnx.json" -Destination $nuevaConfig
+        Write-Host '    comprobando el sha256' -ForegroundColor Gray
+        foreach ($par in @(@($nuevoModelo, $v.Sha256), @($nuevaConfig, $v.JsonSha256))) {
+            $hash = Get-FileSha256 -Path $par[0]
+            if ($hash -ne ([string]$par[1]).ToLowerInvariant()) {
+                throw ("{0} no es el archivo esperado (sha256 {1}, se esperaba {2}). No se instala." -f (Split-Path -Leaf $par[0]), $hash, $par[1])
+            }
+        }
+        if (-not (Test-Path -LiteralPath $paths.VoicesDir)) { New-Item -ItemType Directory -Path $paths.VoicesDir -Force | Out-Null }
+        Move-Item -LiteralPath $nuevoModelo -Destination $model -Force
+        Move-Item -LiteralPath $nuevaConfig -Destination $config -Force
+    } finally {
+        if (Test-Path -LiteralPath $trabajo) { Remove-Item -LiteralPath $trabajo -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Test-VoiceFiles {
+    # Si los dos archivos instalados de la voz son los del catalogo: el
+    # tamano y el sha256 del .onnx y el sha256 del .onnx.json.
+    param([string]$Name)
+
+    $v = $voiceCatalog[$Name]
+    $model = Join-Path $paths.VoicesDir ($Name + '.onnx')
+    $config = $model + '.json'
+    if (-not (Test-Path -LiteralPath $model) -or -not (Test-Path -LiteralPath $config)) { return $false }
+    if ((Get-Item -LiteralPath $model).Length -ne [long]$v.Bytes) { return $false }
+    if ((Get-FileSha256 -Path $config) -ne ([string]$v.JsonSha256).ToLowerInvariant()) { return $false }
+    return (Get-FileSha256 -Path $model) -eq ([string]$v.Sha256).ToLowerInvariant()
 }
 
 function Install-VcRuntime {
