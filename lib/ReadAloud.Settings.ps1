@@ -430,7 +430,13 @@ $xamlAjustes = @'
                   <RadioButton GroupName="DicPanel" Tag="True" Content="Sí"/>
                   <RadioButton GroupName="DicPanel" Tag="False" Content="No"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Nota}" Text="Ctrl+clic en una palabra del panel, o clic derecho y «Buscar». «Guardar» la agrega a Documentos\Read Aloud\palabras_anki.csv, para importarla en Anki."/>
+                <TextBlock Style="{StaticResource Nota}" Text="Ctrl+clic en una palabra del panel, o clic derecho y «Buscar». «Guardar» la agrega a un archivo CSV para importarla en Anki."/>
+                <TextBlock Style="{StaticResource Etiqueta}" Text="Archivo para Anki"/>
+                <TextBlock x:Name="AnkiRuta" Style="{StaticResource Nota}"/>
+                <WrapPanel Margin="0,4,0,0">
+                  <Button x:Name="BtnAnkiCambiar" Content="Cambiar..." Padding="12,5" Margin="0,0,6,6" Background="#14FFFFFF"/>
+                  <Button x:Name="BtnAnkiAbrir" Content="Abrir la carpeta" Padding="12,5" Margin="0,0,6,6" Background="#14FFFFFF"/>
+                </WrapPanel>
               </StackPanel>
               <StackPanel x:Name="TradModeloFila">
                 <TextBlock Style="{StaticResource Etiqueta}" Text="Avanzado: modelo"/>
@@ -496,6 +502,12 @@ $xamlAjustes = @'
           <TextBlock x:Name="AcercaVersion" Style="{StaticResource Etiqueta}" Margin="0,2,0,4"/>
           <TextBlock Style="{StaticResource Nota}"
                      Text="Gratis y de código abierto. ¿Encontraste un error o tienes una idea? Abre una incidencia en GitHub o escribe a duqueortegamutis@gmail.com."/>
+          <!-- Las fuentes de terceros que se instalan, con su licencia: las del
+               diccionario salen del catalogo (config\idiomas.psd1). -->
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Hecho con"/>
+          <TextBlock x:Name="AcercaCreditos" Style="{StaticResource Nota}"/>
+          <Button x:Name="BtnNotice" Content="Ver todas las licencias (NOTICE)" Padding="12,5" Margin="0,4,0,0"
+                  HorizontalAlignment="Left" Background="#14FFFFFF"/>
           <TextBlock Style="{StaticResource Etiqueta}" Text="Avisarme cuando haya una versión nueva"/>
           <WrapPanel>
             <RadioButton GroupName="AvisoUpdate" Tag="True" Content="Sí"/>
@@ -543,7 +555,8 @@ foreach ($nombre in @('Titulo', 'Cerrar', 'Scroll', 'Opacidad', 'OpacidadValor',
                       'BtnTerminoQuitar', 'TerminoNota', 'DicMotorNota', 'DicBuscar', 'DicLista', 'DicConteo',
                       'TraduccionNota', 'TraduccionOpciones', 'TraduccionDetalle', 'TradCalidadFila', 'TradBasica', 'TradAlta',
                       'TradPrioridadFila', 'TradMinutosFila', 'TradModeloFila', 'DicPanelFila', 'TradModelos', 'TradDondeFila', 'TradDondeGpu',
-                      'BtnMedir', 'MedirNota', 'VozLentaFila', 'VozLentaNota', 'BtnVozRapida')) {
+                      'BtnMedir', 'MedirNota', 'VozLentaFila', 'VozLentaNota', 'BtnVozRapida',
+                      'AnkiRuta', 'BtnAnkiCambiar', 'BtnAnkiAbrir', 'AcercaCreditos', 'BtnNotice')) {
     $aj[$nombre] = $ajustesVentana.FindName($nombre)
 }
 
@@ -1102,6 +1115,8 @@ function Show-SettingsWindow {
     Update-VozAviso
     Update-TraduccionPanel
     Update-DiccionarioAjuste
+    Update-AnkiRuta
+    Update-AcercaCreditos
     Update-AtajosLista
     Update-DicLista
     $aj.AcercaVersion.Text = 'Read Aloud ' + (Get-ReadAloudVersion -Root $paths.Root)
@@ -1459,6 +1474,62 @@ $aj.BtnDiagnostico.Add_Click({
 })
 
 $aj.BtnGitHub.Add_Click({ Start-Process 'https://github.com/DuqueOM/read_aloud' })
+
+# --------------------------------------------------------------------------
+# El archivo para Anki del diccionario del panel (DictionaryAnkiFile): donde
+# esta, cambiarlo y abrir su carpeta.
+# --------------------------------------------------------------------------
+function Update-AnkiRuta {
+    $aj.AnkiRuta.Text = Get-AnkiFilePath
+}
+
+$aj.BtnAnkiCambiar.Add_Click({
+    $dialogo = New-Object Microsoft.Win32.SaveFileDialog
+    $actual = Get-AnkiFilePath
+    $dialogo.FileName = Split-Path -Leaf $actual
+    $carpeta = Split-Path -Parent $actual
+    if ($carpeta -and (Test-Path -LiteralPath $carpeta)) { $dialogo.InitialDirectory = $carpeta }
+    $dialogo.Filter = (T 'Archivo CSV') + ' (*.csv)|*.csv'
+    $dialogo.DefaultExt = '.csv'
+    # "Guardar" agrega filas: elegir un archivo que ya existe no lo borra.
+    $dialogo.OverwritePrompt = $false
+    $dialogo.Title = T 'Archivo para Anki'
+    if ($dialogo.ShowDialog($ajustesVentana) -eq $true) {
+        Save-Ajuste 'DictionaryAnkiFile' $dialogo.FileName
+        Update-AnkiRuta
+        Write-DaemonLog 'Diccionario: cambiado el archivo para Anki.'
+    }
+})
+
+$aj.BtnAnkiAbrir.Add_Click({
+    $ruta = Get-AnkiFilePath
+    try {
+        if (Test-Path -LiteralPath $ruta) {
+            Start-Process -FilePath 'explorer.exe' -ArgumentList ('/select,"' + $ruta + '"')
+        } else {
+            $carpeta = Split-Path -Parent $ruta
+            if (-not (Test-Path -LiteralPath $carpeta)) { New-Item -ItemType Directory -Path $carpeta -Force | Out-Null }
+            Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $carpeta + '"')
+        }
+    } catch { Write-DaemonLog ('Diccionario: no se pudo abrir la carpeta de Anki ({0}).' -f $_.Exception.Message) }
+})
+
+# --------------------------------------------------------------------------
+# "Hecho con": lo de terceros que se instala, con su licencia. Lo del
+# diccionario sale del catalogo; el resto, como en NOTICE.
+# --------------------------------------------------------------------------
+function Update-AcercaCreditos {
+    $lineas = New-Object System.Collections.Generic.List[string]
+    $lineas.Add((T 'Voz: Piper (MIT, con espeak-ng, GPL-3.0) y sus voces, cada una con su licencia.'))
+    $lineas.Add((T 'Traducción: translateLocally (MIT) con los modelos Bergamot de Mozilla (MPL 2.0), y llama.cpp (MIT) con Hy-MT2 de Tencent (Apache 2.0).'))
+    foreach ($c in @($script:dictCredits)) { $lineas.Add(((T 'Diccionario: {0}.') -f $c)) }
+    $aj.AcercaCreditos.Text = ($lineas -join "`n")
+}
+
+$aj.BtnNotice.Add_Click({
+    $notice = Join-Path $paths.Root 'NOTICE'
+    try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $notice + '"') } catch { Write-DaemonLog ('No se pudo abrir NOTICE ({0}).' -f $_.Exception.Message) }
+})
 
 function Search-Updates {
     # Consulta el ultimo release y deja el resultado en la seccion Acerca de.

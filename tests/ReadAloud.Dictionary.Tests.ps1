@@ -768,3 +768,35 @@ Describe 'Mas significados sin el 7B y Explicar solo con el 7B' {
         $t | Should -Match 'Test-WordExplainAvailable'
     }
 }
+
+Describe 'Los ejemplos de Mas significados, traducidos' {
+    It 'toma los ejemplos de las definiciones en orden, sin repetir y como mucho Max' {
+        $v = @{ Definitions = @(
+            @{ Pos = 'sustantivo'; Items = @(@{ Definition = 'a'; Example = 'he sat on the bank' }, @{ Definition = 'b'; Example = '' }, @{ Definition = 'c'; Example = 'he sat on the bank' }) }
+            @{ Pos = 'verbo'; Items = @(@{ Definition = 'd'; Example = 'bank on me' }, @{ Definition = 'e'; Example = 'bank the fire' }) }
+        ) }
+        Get-DictionaryExamples -View $v | Should -Be @('he sat on the bank', 'bank on me', 'bank the fire')
+        Get-DictionaryExamples -View $v -Max 2 | Should -Be @('he sat on the bank', 'bank on me')
+        @(Get-DictionaryExamples -View $null).Count | Should -Be 0
+    }
+
+    It 'una palabra inglesa los traduce al espanol; una espanola, a su idioma' {
+        Get-ExampleTargetLang -WordLang 'en' -DefinitionsLang 'en' -TranslationLang 'es' | Should -Be 'es'
+        Get-ExampleTargetLang -WordLang 'es' -DefinitionsLang 'en' -TranslationLang 'en' | Should -Be 'es'
+    }
+
+    It 'sin traduccion o sin definiciones no hay nada que traducir' {
+        Get-ExampleTargetLang -WordLang 'en' -DefinitionsLang 'en' -TranslationLang '' | Should -Be ''
+        Get-ExampleTargetLang -WordLang 'en' -DefinitionsLang '' -TranslationLang 'es' | Should -Be ''
+    }
+
+    It 'el hilo los manda despues de la busqueda, y la ventana los pone debajo de cada ejemplo' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $j = [regex]::Match($d, '(?s)function Invoke-DictionaryJob \{.*?\n    \}').Value
+        $j.IndexOf("Kind = 'dictionary-examples'") | Should -BeGreaterThan $j.IndexOf('Send-TranslateEvent $evento')
+        $j | Should -Match 'Get-ExampleTargetLang'
+        $d | Should -Match "if \(\`$tipo -eq 'dictionary-examples'\) \{"
+        $s = [regex]::Match($d, '(?s)function Show-DictionaryExamples \{.*?\n\}').Value
+        $s | Should -Match '\[int\]\$Evento\.Id -ne \[int\]\$r\.Id'
+    }
+}

@@ -108,7 +108,19 @@ The detailed documentation in [docs/](docs/) is in Spanish.
   sentence is translated on its own and plays while the rest is translated.
   Quality was measured with two blind judges on 20 texts, and the time to the
   first sound and the voice slowdown for each combination
-  ([ADR 0016](docs/adr/0016-traduccion-local.md)).
+  ([ADR 0016](docs/adr/0016-traduccion-local.md)). In subtitles mode it reads
+  the original with the voice of its language and shows the translation
+  below, sentence by sentence, highlighted at the same time.
+- **A dictionary in the text panel, offline.** Ctrl+click a word: its
+  pronunciation, the translation that fits its sentence, the definition and
+  the other meanings, with "Listen" and "Save" (a CSV file for Anki). Open
+  English WordNet and WikDict, about 15 MB
+  ([ADR 0017](docs/adr/0017-diccionario-en-el-panel.md)).
+- **Made to fit the computer.** The installer measures how fast each voice
+  speaks on that computer and uses a lighter one if the high-quality voice
+  would make the reading wait, and shows its progress without a console
+  window. Everything is downloaded from fixed versions and checked with
+  SHA-256.
 - **Nothing is generated twice.** The audio of each sentence and each
   translation are kept for a few minutes: reading a text again, or part of it,
   copies the audio instead of generating it again.
@@ -394,6 +406,15 @@ The custom voice uses [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) and
 [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR), by Qwen, under Apache-2.0.
 The other tools of the pipeline are listed in
 [docs/voz-personalizada.md](docs/voz-personalizada.md#herramientas).
+
+Translation uses [translateLocally](https://github.com/XapaJIaMnu/translateLocally)
+(MIT) with Mozilla's [Bergamot models](https://github.com/mozilla/firefox-translations-models)
+(MPL 2.0), and [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with
+Tencent's Hy-MT2 (Apache-2.0). The dictionary uses
+[Open English WordNet](https://en-word.net) (CC BY 4.0; Open English Wordnet
+is derived from Princeton WordNet by the Open English Wordnet Community) and
+[WikDict](https://www.wikdict.com) by Karl Bartel, from Wiktionary data via
+DBnary (CC BY-SA 4.0).
 
 This repository contains only the scripts that orchestrate all of that,
 under the [Apache 2.0](LICENSE) license. The licenses of what is downloaded

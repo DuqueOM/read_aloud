@@ -105,7 +105,18 @@ cómo se dice en cada idioma y con cada voz, y probarla. Ver
   primera frase se traduce sola y suena mientras se traduce el resto. La
   calidad se midió con dos jueces a ciegas sobre 20 textos, y el tiempo hasta
   el primer sonido y el freno de la voz en cada combinación
-  ([ADR 0016](docs/adr/0016-traduccion-local.md)).
+  ([ADR 0016](docs/adr/0016-traduccion-local.md)). En el modo subtítulos lee
+  el original con la voz de su idioma y muestra debajo la traducción, frase
+  por frase, resaltada al mismo tiempo.
+- **Un diccionario en el panel de texto, sin conexión.** Ctrl+clic en una
+  palabra: su pronunciación, la traducción que le corresponde en su frase, la
+  definición y los demás significados, con «Escuchar» y «Guardar» (un archivo
+  CSV para Anki). Open English WordNet y WikDict, unos 15 MB
+  ([ADR 0017](docs/adr/0017-diccionario-en-el-panel.md)).
+- **Hecho a la medida del equipo.** El instalador mide qué tan rápido habla
+  cada voz en ese equipo y usa una más ligera si la de calidad alta haría
+  esperar la lectura, y muestra su avance sin abrir una consola. Todo se baja
+  de versiones fijas y se comprueba con SHA-256.
 - **Lo ya leído no se genera dos veces.** El audio de cada frase y cada
   traducción se guardan unos minutos: releer un texto, o una parte, copia el
   audio en vez de volver a generarlo.
@@ -388,6 +399,15 @@ La voz propia usa [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) y
 [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR), de Qwen, con licencia
 Apache-2.0. Las demás herramientas del proceso están en
 [docs/voz-personalizada.md](docs/voz-personalizada.md#herramientas).
+
+La traducción usa [translateLocally](https://github.com/XapaJIaMnu/translateLocally)
+(MIT) con los [modelos Bergamot](https://github.com/mozilla/firefox-translations-models)
+de Mozilla (MPL 2.0), y [llama.cpp](https://github.com/ggml-org/llama.cpp)
+(MIT) con Hy-MT2 de Tencent (Apache-2.0). El diccionario usa
+[Open English WordNet](https://en-word.net) (CC BY 4.0; Open English Wordnet
+is derived from Princeton WordNet by the Open English Wordnet Community) y
+[WikDict](https://www.wikdict.com) de Karl Bartel, con datos de Wiktionary
+vía DBnary (CC BY-SA 4.0).
 
 Este repositorio contiene únicamente los scripts que orquestan todo eso, con
 licencia [Apache 2.0](LICENSE). Las licencias de lo que se descarga al

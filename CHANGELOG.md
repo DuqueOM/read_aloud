@@ -25,6 +25,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   voice of its language, in both directions, and shows the translation
   below sentence by sentence, highlighting the translated sentence at the
   same time as the one being read. If practice mode was on, it stays on.
+  The original starts right away, without waiting for the translator to
+  load.
+- In "More meanings", the English examples of the definitions are also
+  shown translated (with Bergamot, after the window opens, so it does not
+  wait for them).
+- Settings, Translation: the file for Anki, with "Change..." and "Open the
+  folder". Settings, About: what Read Aloud is made with and its licenses,
+  and a button that opens NOTICE, which now also lists the translation
+  components (translateLocally, the Bergamot models, llama.cpp and Hy-MT2).
 - Two settings: close the player when a reading ends, and when a
   translation ends (off by default, as before). A pin next to the X of the
   player changes the one of the mode on screen; pinned means "keep open",

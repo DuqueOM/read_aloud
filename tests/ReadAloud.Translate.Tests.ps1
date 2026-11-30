@@ -1076,3 +1076,21 @@ Describe 'Explicar en esta frase' {
         Format-ModelWordAnswer -Text $Entrada | Should -Be $Esperada
     }
 }
+
+Describe 'El modo subtitulos no espera al traductor' {
+    It 'avisa el comienzo antes de abrir el traductor solo si se lee el original' {
+        Test-EarlyTranslationStart -Source 'en' -Target 'es' -Subtitles $true | Should -BeTrue
+        Test-EarlyTranslationStart -Source 'es' -Target 'en' -Subtitles $true | Should -BeTrue
+        Test-EarlyTranslationStart -Source 'en' -Target 'es' -Subtitles $false | Should -BeFalse
+        Test-EarlyTranslationStart -Source 'fr' -Target 'es' -Subtitles $true | Should -BeFalse
+    }
+
+    It 'el hilo manda el comienzo antes de Use-Combo, una sola vez, y el lector le pasa el modo' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $f = [regex]::Match($d, '(?s)function Invoke-TranslateJob \{.*?\n    \}').Value
+        $f.IndexOf("if (`$temprano) {") | Should -BeLessThan $f.IndexOf('Use-Combo -Combo $combo')
+        $f | Should -Match "if \(-not \`$temprano\) \{\s+Send-TranslateEvent @\{ Kind = 'start'"
+        $f | Should -Match 'FirstSentence:\(\(-not \$temprano\) -and'
+        $d | Should -Match "Kind = 'translate'; Id = \`$id; Text = \`$Text; Options = @\{\}; LogText = \`$false; Subtitles = \(Test-SubtitlesMode -Settings \`$settings\)"
+    }
+}

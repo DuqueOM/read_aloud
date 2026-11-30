@@ -1294,6 +1294,36 @@ function Find-InSentenceSense {
     return $null
 }
 
+function Get-DictionaryExamples {
+    # Los ejemplos de las definiciones de la vista (ConvertTo-DictionaryView),
+    # en orden y sin repetir, como mucho Max: los que se traducen.
+    param([hashtable]$View, [int]$Max = 8)
+
+    $salida = New-Object System.Collections.Generic.List[string]
+    if ($null -eq $View) { return $salida.ToArray() }
+    foreach ($d in @($View.Definitions)) {
+        foreach ($it in @($d.Items)) {
+            $e = [string]$it.Example
+            if ($e -and -not $salida.Contains($e)) { $salida.Add($e) }
+            if ($salida.Count -ge $Max) { return $salida.ToArray() }
+        }
+    }
+    return $salida.ToArray()
+}
+
+function Get-ExampleTargetLang {
+    # A que idioma se traducen los ejemplos de las definiciones: al de la
+    # palabra si las definiciones son de otro (una palabra en espanol
+    # muestra las de su traduccion inglesa); si no, al de la traduccion de la
+    # palabra. '' si no hay a que traducir.
+    param([string]$WordLang, [string]$DefinitionsLang, [string]$TranslationLang)
+
+    if (-not $DefinitionsLang) { return '' }
+    $destino = $(if ($WordLang -and $WordLang -ne $DefinitionsLang) { $WordLang } else { $TranslationLang })
+    if (-not $destino -or $destino -eq $DefinitionsLang) { return '' }
+    return $destino
+}
+
 function Test-WordExplainAvailable {
     # "Explicar en esta frase" solo con Hy-MT2 7B instalado y una tarjeta
     # NVIDIA (el instalador lo ofrece con 8 GB o mas): en la medida, el 7B

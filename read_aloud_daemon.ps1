@@ -1346,10 +1346,18 @@ $translateScript = {
         $combo = $sel.Combo
         Write-TranslateLog ('Traduccion {0}: se elige {1} (nota {2:N2}, medidas {3}).' -f $n, $combo.Id, $combo.Score, $combo.Metrics.Source)
 
-        $partes = Split-TranslationParts -Text $texto -FirstSentence:($combo.Translator.Engine -eq 'llama')
+        # En el modo subtitulos se lee el original: el comienzo se avisa ya,
+        # sin esperar a que el traductor se abra (Test-EarlyTranslationStart).
+        $temprano = Test-EarlyTranslationStart -Source $dir.Source -Target $dir.Target -Subtitles ([bool]$Job.Subtitles)
+        $partes = Split-TranslationParts -Text $texto -FirstSentence:((-not $temprano) -and $combo.Translator.Engine -eq 'llama')
         $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir
         $faltan = 0
         foreach ($g in $guardadas) { if ($null -eq $g) { $faltan++ } }
+        $bloquesDeParte = [int[]]@($partes.Parts | ForEach-Object { [int]$_.Block })
+        if ($temprano) {
+            Send-TranslateEvent @{ Kind = 'start'; Id = $n; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id; Blocks = $partes.Blocks.ToArray(); PartBlocks = $bloquesDeParte }
+            Write-TranslateLog ('Traduccion {0}: modo subtitulos, el original se lee sin esperar al traductor.' -f $n)
+        }
         # Si todo estaba guardado no hace falta abrir ningun traductor.
         if ($faltan -gt 0) {
             $antes = $combo.Translator.Id
@@ -1362,7 +1370,9 @@ $translateScript = {
                 $combo = Use-Combo -Combo $basico -Options $opciones -Translators $instalados -Number $n
             }
             if ($combo.Translator.Id -ne $antes) {
-                $partes = Split-TranslationParts -Text $texto -FirstSentence:($combo.Translator.Engine -eq 'llama')
+                # Con el comienzo ya avisado, las partes no cambian (no
+                # dependen del traductor); solo lo guardado de otro modelo.
+                if (-not $temprano) { $partes = Split-TranslationParts -Text $texto -FirstSentence:($combo.Translator.Engine -eq 'llama') }
                 $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir
             }
         }
@@ -1372,7 +1382,9 @@ $translateScript = {
         $bloquesDeParte = [int[]]@($partes.Parts | ForEach-Object { [int]$_.Block })
         # Blocks va como arreglo: @() sobre una List creada en otro hilo falla
         # en el hilo de la interfaz ("Argument types do not match").
-        Send-TranslateEvent @{ Kind = 'start'; Id = $n; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id; Blocks = $partes.Blocks.ToArray(); PartBlocks = $bloquesDeParte }
+        if (-not $temprano) {
+            Send-TranslateEvent @{ Kind = 'start'; Id = $n; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id; Blocks = $partes.Blocks.ToArray(); PartBlocks = $bloquesDeParte }
+        }
 
         $porBloque = @{}
         $primera = -1.0
@@ -1497,6 +1509,26 @@ $translateScript = {
         Write-TranslateLog ('Diccionario {0}: {1} -> {2}, {3} en {4} ms (la frase, {5} ms).' -f $Job.Id, $de, $(if ($a) { $a } else { '-' }),
             $(if ($null -ne $evento.View) { 'encontrada' } else { 'sin entrada' }), $evento.Ms, $traducirMs)
         Send-TranslateEvent $evento
+
+        # Despues, los ejemplos de "Mas significados" traducidos con Bergamot
+        # (y la memoria de traducciones), en un aviso aparte: la ventana no los
+        # espera. Al idioma de la palabra si las definiciones son de otro (una
+        # palabra en espanol muestra las de su traduccion inglesa); si no, al
+        # de la traduccion.
+        $v = $evento.View
+        if ($null -eq $v -or -not @($v.Definitions).Count) { return }
+        $origenEj = [string]$v.DefinitionsLang
+        $destinoEj = Get-ExampleTargetLang -WordLang $de -DefinitionsLang $origenEj -TranslationLang $a
+        if (-not $destinoEj) { return }
+        $r3 = [Diagnostics.Stopwatch]::StartNew()
+        $traducidos = @{}
+        foreach ($ej in @(Get-DictionaryExamples -View $v -Max 8)) {
+            try { $traducidos[$ej] = Get-SentenceForDictionary -Text $ej -Source $origenEj -Target $destinoEj } catch { break }
+        }
+        if ($traducidos.Count) {
+            Send-TranslateEvent @{ Kind = 'dictionary-examples'; Id = [int]$Job.Id; Examples = $traducidos }
+            Write-TranslateLog ('Diccionario {0}: {1} ejemplos traducidos en {2} ms.' -f $Job.Id, $traducidos.Count, [int]$r3.Elapsed.TotalMilliseconds)
+        }
     }
 
     function Invoke-ExplainJob {
@@ -3494,6 +3526,23 @@ function Show-DictionaryExplain {
     }
 }
 
+$script:dictEjemplos = @{}
+
+function Show-DictionaryExamples {
+    # Los ejemplos de "Mas significados" traducidos (los de WordNet estan en
+    # ingles), debajo de cada uno, cuando llegan del hilo de traduccion.
+    param([hashtable]$Evento)
+
+    $r = $script:dictRequest
+    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id -or $null -eq $Evento.Examples) { return }
+    foreach ($k in @($Evento.Examples.Keys)) {
+        $tb = $script:dictEjemplos[[string]$k]
+        $traduccion = [string]$Evento.Examples[$k]
+        if ($null -eq $tb -or -not $traduccion) { continue }
+        [void]$tb.Inlines.Add((New-DictRun -Text ("`n   " + $traduccion) -Color '7C7C84'))
+    }
+}
+
 function Show-DictionaryResult {
     # Llega la busqueda: arriba lo de esta frase, abajo "Mas significados",
     # cerrado, y al pie las fuentes.
@@ -3503,6 +3552,7 @@ function Show-DictionaryResult {
     if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id) { return }
     $v = $Evento.View
     $r.View = $v
+    $script:dictEjemplos = @{}
     $r.To = [string]$Evento.To
     $r.TranslatedSentence = [string]$Evento.TranslatedSentence
     if (-not $ui.DictPopup.IsOpen) { return }
@@ -3620,7 +3670,12 @@ function Show-DictionaryResult {
             [void]$mas.Children.Add((New-DictText -Text (T ([string]$d.Pos)) -Color '8A8A94' -Size 10 -Top 4))
             foreach ($it in @($d.Items)) {
                 [void]$mas.Children.Add((New-DictText -Text ([string][char]0x2022 + ' ' + $it.Definition) -Color 'D8D8DC' -Size 12))
-                if ($it.Example) { [void]$mas.Children.Add((New-DictText -Text ('   ' + $it.Example) -Color '8A8A94' -Size 11 -Italic)) }
+                if ($it.Example) {
+                    $ej = New-DictText -Text ('   ' + $it.Example) -Color '8A8A94' -Size 11 -Italic
+                    # Su traduccion llega despues (Show-DictionaryExamples).
+                    $script:dictEjemplos[[string]$it.Example] = $ej
+                    [void]$mas.Children.Add($ej)
+                }
             }
         }
     }
@@ -4254,7 +4309,7 @@ function Start-TranslationRequest {
         Clock        = $reloj
     }
     $sync.TranslateWanted = $id
-    $sync.TranslateJobs.Enqueue(@{ Kind = 'translate'; Id = $id; Text = $Text; Options = @{}; LogText = $false })
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'translate'; Id = $id; Text = $Text; Options = @{}; LogText = $false; Subtitles = (Test-SubtitlesMode -Settings $settings) })
     [void]$sync.TranslateSignal.Set()
     Start-AudioWait -Index 0 -Kind 'arranque' -Clock $reloj
 
@@ -4901,6 +4956,12 @@ function Receive-TranslateEvent {
     if ($tipo -eq 'explain') {
         try { Show-DictionaryExplain -Evento $Evento } catch {
             Write-DaemonLog ('Explicar: error al mostrarlo (linea {0}): {1}' -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message)
+        }
+        return
+    }
+    if ($tipo -eq 'dictionary-examples') {
+        try { Show-DictionaryExamples -Evento $Evento } catch {
+            Write-DaemonLog ('Diccionario: error al mostrar los ejemplos (linea {0}): {1}' -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message)
         }
         return
     }

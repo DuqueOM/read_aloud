@@ -41,6 +41,19 @@ Piper voices, https://huggingface.co/rhasspy/piper-voices
 Dictionary in the text panel (installed by setup.ps1, config/idiomas.psd1)
 ---------------------------------------------------------------------------
 
+Offline translation (installed by setup.ps1, see config/traduccion.psd1)
+  translateLocally, https://github.com/XapaJIaMnu/translateLocally
+    MIT License.
+  Bergamot / Firefox Translations models en-es and es-en (base-memory),
+    https://github.com/mozilla/firefox-translations-models
+    MPL 2.0 (Mozilla Public License 2.0).
+  llama.cpp b12780 (Vulkan), https://github.com/ggml-org/llama.cpp
+    MIT License.
+  Hy-MT2 1.8B and 7B (GGUF) by Tencent,
+    https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF and
+    https://huggingface.co/tencent/Hy-MT2-7B-GGUF
+    Apache-2.0.
+
 Open English WordNet 2025, https://en-word.net
   CC BY 4.0. Open English Wordnet is derived from Princeton WordNet by the
   Open English Wordnet Community. Downloaded from en-word.net; installed

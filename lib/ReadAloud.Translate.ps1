@@ -963,6 +963,20 @@ function Get-TranslationReadingMode {
     return @{ ReadOriginal = $false; Lang = $Target; Requested = $pedido }
 }
 
+function Test-EarlyTranslationStart {
+    # Si el comienzo de la traduccion se avisa antes de abrir el traductor:
+    # en el modo subtitulos se lee el original, que no espera a nada (antes
+    # esperaba a que el traductor estuviera listo: 3.4 s con el 1.8B en la
+    # tarjeta). Entonces las partes no dependen del traductor (sin la primera
+    # frase aparte), para que no cambien si al abrirlo se pasa al basico.
+    param(
+        [string]$Source,
+        [string]$Target,
+        [bool]$Subtitles
+    )
+    return [bool](Get-TranslationReadingMode -Source $Source -Target $Target -Subtitles $Subtitles).ReadOriginal
+}
+
 function Test-SubtitlesMode {
     # Si el modo subtitulos esta activo. TranslateSubtitles es el ajuste
     # nuevo; TranslatePractice (el modo practica de la 1.4) se sigue leyendo,

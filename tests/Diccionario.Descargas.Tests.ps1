@@ -639,4 +639,21 @@ Describe 'Rutas, repositorio y atribucion' {
         $notice | Should -Match 'WikDict by Karl Bartel'
         $notice | Should -Match 'datos-diccionario-2026-11'
     }
+
+    It 'NOTICE da tambien la licencia de lo que instala la traduccion' {
+        $notice = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\NOTICE') -Raw
+        foreach ($x in 'translateLocally', 'firefox-translations-models', 'MPL 2.0', 'llama.cpp', 'Hy-MT2', 'Apache-2.0') {
+            $notice | Should -Match ([regex]::Escape($x)) -Because $x
+        }
+    }
+
+    It 'Ajustes muestra el archivo para Anki, deja cambiarlo y abrir su carpeta, y Acerca de da las fuentes' {
+        $aj = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\lib\ReadAloud.Settings.ps1'), [Text.Encoding]::UTF8)
+        $aj | Should -Match 'x:Name="AnkiRuta"'
+        $aj | Should -Match "(?s)BtnAnkiCambiar\.Add_Click\(\{.*?SaveFileDialog.*?OverwritePrompt = \`$false.*?Save-Ajuste 'DictionaryAnkiFile'"
+        $aj | Should -Match 'BtnAnkiAbrir\.Add_Click'
+        $f = [regex]::Match($aj, '(?s)function Update-AcercaCreditos \{.*?\n\}').Value
+        $f | Should -Match '\$script:dictCredits'
+        $aj | Should -Match '(?s)function Show-SettingsWindow.*?Update-AnkiRuta.*?Update-AcercaCreditos'
+    }
 }
