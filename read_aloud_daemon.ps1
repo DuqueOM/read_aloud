@@ -2099,11 +2099,16 @@ $xaml = @'
               BorderThickness="0" Cursor="Hand" Margin="2,0,0,0"
               ToolTip="Volumen. Clic: ajustar. Rueda: subir o bajar."/>
       <Grid Width="170" Height="26" Margin="8,0,8,0" VerticalAlignment="Center">
-        <Border Height="4" CornerRadius="2" Background="#3AFFFFFF" VerticalAlignment="Center"/>
+        <Border x:Name="SeekTrack" Height="4" CornerRadius="2" Background="#3AFFFFFF" VerticalAlignment="Center"/>
         <Border x:Name="BufferBar" Height="4" CornerRadius="2" Background="#55FFFFFF"
                 HorizontalAlignment="Left" VerticalAlignment="Center" Width="0"/>
         <Slider x:Name="Seek" AutomationProperties.Name="Posicion de la lectura" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center"
                 Background="Transparent" IsMoveToPointEnabled="True"/>
+        <!-- En lugar de la barra, mientras la primera frase tarda mas de 1 s
+             (Update-PrepNotice): que se vea que la orden llego. -->
+        <TextBlock x:Name="PrepNotice" Text="Preparando el audio..." Visibility="Collapsed" Foreground="#9AE6B4"
+                   FontFamily="Segoe UI" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   IsHitTestVisible="False"/>
       </Grid>
       <TextBlock x:Name="TimeLabel" Text="0:00 / 0:00" Foreground="#D8D8DC" FontFamily="Segoe UI"
                  FontSize="11" VerticalAlignment="Center" Width="86" TextAlignment="Right"/>
@@ -2220,7 +2225,7 @@ foreach ($name in @('Root','LangBadge','BtnBack','BtnPlay','BtnFwd','BtnSpeed','
                     'Asa','Zoom','BtnSettings','SpeedPopup','SpeedList','Escala',
                     'BtnVolume','VolumePopup','VolumeLabel','VolumeFader',
                     'BtnTranslate','BtnCopyTranslation','VoiceNotice','VoiceNoticeText','BtnVoiceBack',
-                    'BtnAutoCloseRead','BtnAutoCloseTranslation','DictPopup','DictScroll','DictBody')) {
+                    'BtnAutoCloseRead','BtnAutoCloseTranslation','DictPopup','DictScroll','DictBody','PrepNotice','SeekTrack')) {
     $ui[$name] = $window.FindName($name)
 }
 
@@ -2648,6 +2653,31 @@ function Complete-AudioWait {
         $cuentas.Seconds += $seconds
         if ($seconds -gt $cuentas.Longest) { $cuentas.Longest = $seconds }
     }
+}
+
+$script:prepVisible = $false
+
+function Update-PrepNotice {
+    # Mientras la primera frase de una lectura tarda mas de un segundo en
+    # llegar, la barra de avance (vacia todavia) dice "Preparando el
+    # audio...": que se vea que la orden llego, para no volver a pulsar el
+    # atajo. En la beta.1, en un equipo lento, se leyo tres veces seguidas el
+    # mismo texto. Una traduccion que aun no empezo dice "Traduciendo...".
+    $w = $state.AudioWait
+    $ver = ($null -ne $w) -and ($w.Kind -eq 'arranque') -and (Test-PrepNoticeDue -Elapsed $w.Clock.Elapsed)
+    if ($ver) {
+        $t = $state.Translation
+        $texto = $(if ($null -ne $t -and -not $t.Started) { T 'Traduciendo...' } else { T 'Preparando el audio...' })
+        if ($ui.PrepNotice.Text -ne $texto) { $ui.PrepNotice.Text = $texto }
+    }
+    if ($ver -eq $script:prepVisible) { return }
+    $script:prepVisible = $ver
+    $ui.PrepNotice.Visibility = $(if ($ver) { 'Visible' } else { 'Collapsed' })
+    # Hidden y no Collapsed: la barra conserva su sitio y nada se mueve.
+    $barra = $(if ($ver) { 'Hidden' } else { 'Visible' })
+    $ui.Seek.Visibility = $barra
+    $ui.BufferBar.Visibility = $barra
+    $ui.SeekTrack.Visibility = $barra
 }
 
 function New-AudioWaitCounts {
@@ -3830,6 +3860,13 @@ function Start-Speaking {
     if (($Text -eq $state.LastText) -and ($sinceLast.TotalMilliseconds -lt 1500)) {
         return
     }
+    # Tampoco mientras su primera frase se prepara: el reproductor ya dice
+    # "Preparando el audio..." y empezar de nuevo solo haria esperar mas.
+    $espera = $(if ($null -ne $state.AudioWait) { [string]$state.AudioWait.Kind } else { '' })
+    if (Test-RepeatWhilePreparing -Text $Text -CurrentText $state.LastText -WaitKind $espera -SameKind ($null -eq $state.Translation)) {
+        Write-DaemonLog 'Lectura: el mismo texto otra vez mientras se prepara su audio; sigue la que estaba.'
+        return
+    }
 
     $state.LastText = $Text
     $state.LastTextAt = Get-Date
@@ -4148,6 +4185,13 @@ function Start-TranslationRequest {
     if (-not [bool]$settings.Translate) {
         Write-DaemonLog 'Traducir: la traduccion esta desactivada en los ajustes.'
         try { $script:tray.ShowBalloonTip(5000, 'Read Aloud', (T 'La traduccion esta desactivada en los ajustes.'), [Windows.Forms.ToolTipIcon]::Info) } catch { }
+        return
+    }
+    # El mismo texto mientras la traduccion se prepara: sigue la que estaba.
+    $espera = $(if ($null -ne $state.AudioWait) { [string]$state.AudioWait.Kind } else { '' })
+    $actual = $(if ($null -ne $state.Translation) { [string]$state.Translation.Original } else { '' })
+    if (Test-RepeatWhilePreparing -Text $Text -CurrentText $actual -WaitKind $espera -SameKind ($null -ne $state.Translation)) {
+        Write-DaemonLog 'Traducir: el mismo texto otra vez mientras se prepara; sigue la que estaba.'
         return
     }
 
@@ -5108,6 +5152,9 @@ $timer.Add_Tick({
             $ui.BufferBar.Width = 170.0 * [Math]::Min(1.0, $readyDuration / $state.Total)
         }
     }
+
+    # 4b. "Preparando el audio..." si la primera frase se hace esperar.
+    Update-PrepNotice
 
     # 5. Ritmo del pulso.
     $idle = (-not $window.IsVisible) -and (-not $state.IsPlaying) -and

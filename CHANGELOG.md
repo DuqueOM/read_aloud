@@ -46,6 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Settings warns when the chosen voice is slower than its audio, with a "Use
   the faster voice" button that downloads it if needed (`setup.ps1
   -AddVoice`). The results are in `read_aloud_piper\runtime\voces_equipo.json`.
+- "Preparing the audio..." in the player, in place of the progress bar, when
+  the first sentence takes more than a second ("Translating..." while a
+  translation has not started), and pressing the shortcut again with the
+  same text while it is being prepared no longer starts it over. On a slow
+  computer the same text was read three times in a row because nothing
+  showed that the shortcut had worked.
 - The installer runs `setup.ps1` without a console window, which made people
   wonder whether they had to do something, and shows its own progress page:
   the step ("Step 3 of 8: downloading the English voice"), the MB downloaded,

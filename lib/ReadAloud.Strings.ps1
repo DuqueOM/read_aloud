@@ -191,6 +191,7 @@ $script:RA_En = @{
     'Medir este equipo' = 'Measure this computer'
     'Prueba de uno o dos minutos que mide cuánto tardan las voces de Piper frente a lo que dura su audio, y cada traductor que cabe en este equipo, para que Automática elija mejor. Usa el procesador y la tarjeta mientras tanto.' = 'A one or two minute test that measures how long the Piper voices take compared with how long their audio lasts, and each translator that fits in this computer, so Automatic can choose better. It uses the processor and the graphics card meanwhile.'
     'Usar la voz más rápida' = 'Use the faster voice'
+    'Preparando el audio...' = 'Preparing the audio...'
     'En este equipo, la voz {0} tarda {1:N1} veces lo que dura su audio: la lectura espera entre frases. La más rápida es {2}.' = 'On this computer, the voice {0} takes {1:N1} times as long as its audio: reading waits between sentences. The faster one is {2}.'
     'No se pudo bajar la voz: {0}' = 'Could not download the voice: {0}'
     'Bajando la voz {0} (unos 60 MB) y midiéndola...' = 'Downloading the voice {0} (about 60 MB) and measuring it...'

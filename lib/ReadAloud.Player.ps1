@@ -248,3 +248,31 @@ function Test-PlayerAutoClose {
     if (-not $Settings.ContainsKey($clave)) { return (-not $Translation) }
     return [bool]$Settings[$clave]
 }
+
+# --------------------------------------------------------------------------
+# "Preparando el audio...": la primera frase se hace esperar.
+# --------------------------------------------------------------------------
+
+# Desde cuantos segundos sin el primer audio se avisa en el reproductor.
+$script:RA_PrepNoticeSeconds = 1.0
+
+function Test-PrepNoticeDue {
+    # Si ya paso el tiempo para decir "Preparando el audio...".
+    param([TimeSpan]$Elapsed)
+    return $Elapsed.TotalSeconds -gt $script:RA_PrepNoticeSeconds
+}
+
+function Test-RepeatWhilePreparing {
+    # Una orden de leer (o traducir) el mismo texto mientras su primera frase
+    # todavia se prepara: se ignora. Empezar de nuevo tiraria lo que ya se
+    # esta generando y la espera seria mas larga. En la beta.1, en un equipo
+    # lento, se pulso tres veces el atajo porque no se veia que habia llegado.
+    param(
+        [string]$Text,
+        [string]$CurrentText,
+        [string]$WaitKind,
+        [bool]$SameKind
+    )
+    if (-not $SameKind -or -not $Text -or $Text -ne $CurrentText) { return $false }
+    return $WaitKind -eq 'arranque'
+}

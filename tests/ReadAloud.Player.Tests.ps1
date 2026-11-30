@@ -364,3 +364,45 @@ Describe 'Cerrar el reproductor al terminar' {
     }
 
 }
+
+Describe 'Preparando el audio' {
+    It 'se avisa pasado un segundo sin el primer audio, no antes' {
+        Test-PrepNoticeDue -Elapsed ([TimeSpan]::FromMilliseconds(400)) | Should -BeFalse
+        Test-PrepNoticeDue -Elapsed ([TimeSpan]::FromMilliseconds(1000)) | Should -BeFalse
+        Test-PrepNoticeDue -Elapsed ([TimeSpan]::FromMilliseconds(1200)) | Should -BeTrue
+        Test-PrepNoticeDue -Elapsed ([TimeSpan]::FromSeconds(50)) | Should -BeTrue
+    }
+
+    It 'el mismo texto mientras se prepara su primera frase se ignora' {
+        Test-RepeatWhilePreparing -Text 'hola' -CurrentText 'hola' -WaitKind 'arranque' -SameKind $true | Should -BeTrue
+    }
+
+    It 'otro texto, una lectura que ya suena o una espera de otra clase empiezan de nuevo' {
+        Test-RepeatWhilePreparing -Text 'otro' -CurrentText 'hola' -WaitKind 'arranque' -SameKind $true | Should -BeFalse
+        Test-RepeatWhilePreparing -Text 'hola' -CurrentText 'hola' -WaitKind '' -SameKind $true | Should -BeFalse
+        Test-RepeatWhilePreparing -Text 'hola' -CurrentText 'hola' -WaitKind 'frase' -SameKind $true | Should -BeFalse
+        Test-RepeatWhilePreparing -Text 'hola' -CurrentText 'hola' -WaitKind 'salto' -SameKind $true | Should -BeFalse
+    }
+
+    It 'leer lo que se esta traduciendo (o al reves) no cuenta como repetir' {
+        Test-RepeatWhilePreparing -Text 'hola' -CurrentText 'hola' -WaitKind 'arranque' -SameKind $false | Should -BeFalse
+    }
+
+    It 'el reproductor lo muestra en lugar de la barra, lo revisa en cada pulso y no repite la lectura' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $d | Should -Match '<TextBlock x:Name="PrepNotice" Text="Preparando el audio\.\.\." Visibility="Collapsed"'
+        $d | Should -Match "'PrepNotice','SeekTrack'"
+        $f = [regex]::Match($d, '(?s)function Update-PrepNotice \{.*?\n\}').Value
+        $f | Should -Match "Kind -eq 'arranque'"
+        $f | Should -Match 'Test-PrepNoticeDue'
+        $f | Should -Match "T 'Traduciendo\.\.\.'"
+        $f | Should -Match "'Hidden'"
+        $d | Should -Match '(?s)\$timer\.Add_Tick\(\{.*Update-PrepNotice.*# 5\. Ritmo del pulso'
+        $s = [regex]::Match($d, '(?s)function Start-Speaking \{.*?\n\}').Value
+        $s.IndexOf('Test-RepeatWhilePreparing') | Should -BeGreaterThan 0
+        $s.IndexOf('Test-RepeatWhilePreparing') | Should -BeLessThan $s.IndexOf('Stop-Playback')
+        $t = [regex]::Match($d, '(?s)function Start-TranslationRequest \{.*?\n\}').Value
+        $t.IndexOf('Test-RepeatWhilePreparing') | Should -BeGreaterThan 0
+        $t.IndexOf('Test-RepeatWhilePreparing') | Should -BeLessThan $t.IndexOf('Stop-Playback')
+    }
+}
