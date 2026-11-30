@@ -299,6 +299,14 @@ $xamlAjustes = @'
           <WrapPanel x:Name="VocesEn"/>
           <TextBlock Style="{StaticResource Nota}"
                      Text="Piper lee cuando no hay voz propia y mientras otro paso ocupa la tarjeta gráfica."/>
+          <!-- Una voz que en este equipo tarda mas que su audio
+               (runtime\voces_equipo.json, de la instalacion o de Medir este
+               equipo): la lectura espera entre frases. -->
+          <StackPanel x:Name="VozLentaFila" Visibility="Collapsed" Margin="0,6,0,0">
+            <TextBlock x:Name="VozLentaNota" Style="{StaticResource Nota}" Foreground="#E6E6EA"/>
+            <Button x:Name="BtnVozRapida" Content="Usar la voz más rápida" Padding="12,5" Margin="0,6,0,0"
+                    HorizontalAlignment="Left" Background="#14FFFFFF"/>
+          </StackPanel>
 
           <TextBlock Style="{StaticResource Etiqueta}" Text="Rendimiento"/>
           <WrapPanel>
@@ -439,7 +447,7 @@ $xamlAjustes = @'
                 </WrapPanel>
               </StackPanel>
               <TextBlock Style="{StaticResource Etiqueta}" Text="Medir este equipo"/>
-              <TextBlock Style="{StaticResource Nota}" Text="Prueba de uno o dos minutos que mide cuánto tarda cada traductor que cabe en este equipo, para que Automática elija mejor. Usa el procesador y la tarjeta mientras tanto."/>
+              <TextBlock Style="{StaticResource Nota}" Text="Prueba de uno o dos minutos que mide cuánto tardan las voces de Piper frente a lo que dura su audio, y cada traductor que cabe en este equipo, para que Automática elija mejor. Usa el procesador y la tarjeta mientras tanto."/>
               <Button x:Name="BtnMedir" Content="Medir este equipo" Padding="12,5" Margin="0,6,0,0" HorizontalAlignment="Left" Background="#14FFFFFF"/>
               <TextBlock x:Name="MedirNota" Style="{StaticResource Nota}"/>
             </StackPanel>
@@ -535,7 +543,7 @@ foreach ($nombre in @('Titulo', 'Cerrar', 'Scroll', 'Opacidad', 'OpacidadValor',
                       'BtnTerminoQuitar', 'TerminoNota', 'DicMotorNota', 'DicBuscar', 'DicLista', 'DicConteo',
                       'TraduccionNota', 'TraduccionOpciones', 'TraduccionDetalle', 'TradCalidadFila', 'TradBasica', 'TradAlta',
                       'TradPrioridadFila', 'TradMinutosFila', 'TradModeloFila', 'DicPanelFila', 'TradModelos', 'TradDondeFila', 'TradDondeGpu',
-                      'BtnMedir', 'MedirNota')) {
+                      'BtnMedir', 'MedirNota', 'VozLentaFila', 'VozLentaNota', 'BtnVozRapida')) {
     $aj[$nombre] = $ajustesVentana.FindName($nombre)
 }
 
@@ -674,6 +682,8 @@ function Update-MedirNota {
             'done'  { $script:midiendo = $false }
             'error' { $script:midiendo = $false; $script:medirError = [string]$Evento.Error }
         }
+        # Las voces se miden primero: al terminar (bien o mal), el aviso.
+        if ([string]$Evento.State -ne 'start') { try { Update-VozAviso } catch { } }
     }
     $aj.BtnMedir.IsEnabled = -not $script:midiendo
     if ($script:midiendo) {
@@ -698,11 +708,24 @@ function Update-MedirNota {
     }
 }
 
+function Get-VocesPiper {
+    # La voz de Piper elegida para cada idioma, si esta instalada: idioma ->
+    # modelo.
+    $voces = @{}
+    foreach ($lang in @('es', 'en')) {
+        $v = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $lang
+        if ($v.Ready) { $voces[$lang] = $v.Model }
+    }
+    return $voces
+}
+
 function Start-DeviceMeasure {
-    # El boton de los ajustes y la orden "measure" de la tuberia.
+    # El boton de los ajustes y la orden "measure" de la tuberia. Lleva las
+    # voces de Piper elegidas, que se miden primero.
     if ($script:midiendo) { return }
     $script:midiendo = $true
-    $sync.TranslateJobs.Enqueue(@{ Kind = 'measure'; Id = 0 })
+    $sintesis = @{ LengthScale = $settings.LengthScale; SentenceSilence = $settings.SentenceSilence; NoiseScale = $settings.NoiseScale; NoiseW = $settings.NoiseW }
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'measure'; Id = 0; Voices = (Get-VocesPiper); Synth = $sintesis })
     [void]$sync.TranslateSignal.Set()
     Write-DaemonLog 'Medir este equipo: pedido.'
     Update-MedirNota
@@ -817,26 +840,142 @@ $calidades = @{ x_low = (T 'muy baja'); low = (T 'baja'); medium = (T 'media'); 
 $instaladas = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | Sort-Object Name |
     Where-Object { Test-Path -LiteralPath ($_.FullName + '.json') })
 $visibles = @(Select-VisibleVoice -Names @($instaladas | ForEach-Object { $_.BaseName }) -Configured @($settings.VoiceEs, $settings.VoiceEn))
-foreach ($modelo in $instaladas) {
-    if ($visibles -notcontains $modelo.BaseName) { continue }
-    $nombreVoz = $modelo.BaseName
+
+function Add-VozOpcion {
+    # La pastilla de una voz en su idioma. Devuelve la pastilla, o $null si
+    # la voz no es de espanol ni de ingles.
+    param([string]$Nombre)
+
     $caja = $null
     $grupo = ''
-    if ($nombreVoz -like 'es_*') { $caja = $aj.VocesEs; $grupo = 'VozEs' }
-    elseif ($nombreVoz -like 'en_*') { $caja = $aj.VocesEn; $grupo = 'VozEn' }
-    if ($null -eq $caja) { continue }
+    if ($Nombre -like 'es_*') { $caja = $aj.VocesEs; $grupo = 'VozEs' }
+    elseif ($Nombre -like 'en_*') { $caja = $aj.VocesEn; $grupo = 'VozEn' }
+    if ($null -eq $caja) { return $null }
 
-    $etiqueta = $nombreVoz
-    if ($nombreVoz -match '^[a-z]{2}_([A-Z]{2})-(.+)-(x_low|low|medium|high)$') {
+    $etiqueta = $Nombre
+    if ($Nombre -match '^[a-z]{2}_([A-Z]{2})-(.+)-(x_low|low|medium|high)$') {
         $etiqueta = '{0} · {1} · {2}' -f $Matches[2], $Matches[1], $calidades[$Matches[3]]
     }
     $opcion = New-Object Windows.Controls.RadioButton
     $opcion.GroupName = $grupo
-    $opcion.Tag = $nombreVoz
+    $opcion.Tag = $Nombre
     $opcion.Content = $etiqueta
-    $opcion.ToolTip = $nombreVoz
+    $opcion.ToolTip = $Nombre
     [void]$caja.Children.Add($opcion)
+    return $opcion
 }
+
+foreach ($modelo in $instaladas) {
+    if ($visibles -notcontains $modelo.BaseName) { continue }
+    [void](Add-VozOpcion -Nombre $modelo.BaseName)
+}
+
+# Al elegir una pastilla: guarda su ajuste y lo aplica. Tambien para las que
+# se agregan despues (la voz mas rapida, abajo).
+$script:alElegirOpcion = {
+    param($sender, $e)
+    if ($script:cargandoAjustes) { return }
+    $g = $gruposAjustes[$sender.GroupName]
+    $v = ConvertTo-ValorAjuste ([string]$sender.Tag) $g.Tipo
+    if ($g.Clave -ne '') { Save-Ajuste $g.Clave $v }
+    if ($g.Tambien) { Save-Ajuste $g.Tambien $v }
+    if ($g.Aplicar) { & $g.Aplicar $v }
+}
+
+# --------------------------------------------------------------------------
+# Una voz que en este equipo tarda mas que su audio (lib\ReadAloud.Voices.ps1):
+# el aviso y "Usar la voz mas rapida". Si la mas rapida no esta instalada, la
+# baja setup.ps1 -AddVoice en segundo plano (unos 60 MB) y la mide.
+# --------------------------------------------------------------------------
+$script:vozConsejos = @()
+$script:vozBajando = $null
+$script:vozBajandoTimer = New-Object Windows.Threading.DispatcherTimer
+$script:vozBajandoTimer.Interval = [timespan]::FromSeconds(1)
+
+function Update-VozAviso {
+    if ($null -ne $script:vozBajando) { return }
+    $voces = @{ es = [string]$settings.VoiceEs; en = [string]$settings.VoiceEn }
+    $nombres = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
+    $script:vozConsejos = @(Get-SlowVoiceAdvice -Voices $voces -Speeds (Read-VoiceSpeeds -Path $paths.VoiceSpeedFile) -Installed $nombres)
+    if ($script:vozConsejos.Count -eq 0) {
+        $aj.VozLentaFila.Visibility = 'Collapsed'
+        return
+    }
+    $lineas = foreach ($c in $script:vozConsejos) {
+        (T 'En este equipo, la voz {0} tarda {1:N1} veces lo que dura su audio: la lectura espera entre frases. La más rápida es {2}.') -f $c.Voice, [double]$c.Factor, $c.Faster
+    }
+    $aj.VozLentaNota.Text = ($lineas -join "`n")
+    $aj.BtnVozRapida.IsEnabled = $true
+    $aj.VozLentaFila.Visibility = 'Visible'
+}
+
+function Set-VozElegida {
+    # Pasa un idioma a otra voz (ya instalada): el ajuste, su pastilla y los
+    # procesos de voz.
+    param([string]$Lang, [string]$Nombre)
+
+    $clave = $(if ($Lang -eq 'en') { 'VoiceEn' } else { 'VoiceEs' })
+    Save-Ajuste $clave $Nombre
+    $caja = $(if ($Lang -eq 'en') { $aj.VocesEn } else { $aj.VocesEs })
+    $opcion = @($caja.Children | Where-Object { [string]$_.Tag -eq $Nombre })[0]
+    if ($null -eq $opcion) {
+        $opcion = Add-VozOpcion -Nombre $Nombre
+        if ($null -ne $opcion) { $opcion.Add_Checked($script:alElegirOpcion) }
+    }
+    if ($null -ne $opcion) {
+        $script:cargandoAjustes = $true
+        try { $opcion.IsChecked = $true } finally { $script:cargandoAjustes = $false }
+    }
+    Request-SynthApply
+    Write-DaemonLog ('Voz mas rapida: {0} pasa a {1}.' -f $Lang, $Nombre)
+}
+
+function Start-VozRapida {
+    # El boton: cada voz lenta pasa a la mas rapida. La que falta se baja
+    # primero (una a la vez); al terminar, se elige y se sigue con el resto.
+    foreach ($c in @($script:vozConsejos)) {
+        if ($c.FasterInstalled) {
+            Set-VozElegida -Lang $c.Lang -Nombre $c.Faster
+            continue
+        }
+        $setup = Join-Path $paths.Root 'setup.ps1'
+        try {
+            $proceso = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList @(
+                '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $setup + '"'), '-NoStartupPrompt', '-AddVoice', $c.Faster)
+        } catch {
+            $aj.VozLentaNota.Text = (T 'No se pudo bajar la voz: {0}') -f $_.Exception.Message
+            return
+        }
+        $script:vozBajando = @{ Proceso = $proceso; Consejo = $c }
+        $aj.BtnVozRapida.IsEnabled = $false
+        $aj.VozLentaNota.Text = (T 'Bajando la voz {0} (unos 60 MB) y midiéndola...') -f $c.Faster
+        Write-DaemonLog ('Voz mas rapida: se baja {0}.' -f $c.Faster)
+        $script:vozBajandoTimer.Start()
+        return
+    }
+    Update-VozAviso
+}
+
+$script:vozBajandoTimer.Add_Tick({
+    $b = $script:vozBajando
+    if ($null -eq $b) { $script:vozBajandoTimer.Stop(); return }
+    if (-not $b.Proceso.HasExited) { return }
+    $script:vozBajandoTimer.Stop()
+    $script:vozBajando = $null
+    $codigo = $b.Proceso.ExitCode
+    Write-DaemonLog ('Voz mas rapida: setup.ps1 -AddVoice {0} termino con {1}.' -f $b.Consejo.Faster, $codigo)
+    if ($codigo -eq 0) {
+        Set-VozElegida -Lang $b.Consejo.Lang -Nombre $b.Consejo.Faster
+        Update-VozAviso
+        # Quedaba otra voz lenta: sigue con esa.
+        if ($script:vozConsejos.Count -gt 0) { Start-VozRapida }
+    } else {
+        Update-VozAviso
+        $aj.VozLentaNota.Text = (T 'No se pudo bajar la voz: el detalle queda en read_aloud_piper\runtime\setup.log.')
+    }
+})
+
+$aj.BtnVozRapida.Add_Click({ Start-VozRapida })
 
 # "Alta" comparte clave con "alta" (la calidad de las voces de Piper, en
 # minuscula) en la tabla de textos, que no distingue mayusculas.
@@ -862,15 +1001,7 @@ foreach ($opcion in @(Get-OpcionesAjuste $ajustesVentana)) {
         if ([string]$opcion.Tag -eq $grupo.Defecto) { $opcion.IsChecked = $true }
     } elseif (Test-MismoValor $settings[$grupo.Clave] $valor) { $opcion.IsChecked = $true }
 
-    $opcion.Add_Checked({
-        param($sender, $e)
-        if ($script:cargandoAjustes) { return }
-        $g = $gruposAjustes[$sender.GroupName]
-        $v = ConvertTo-ValorAjuste ([string]$sender.Tag) $g.Tipo
-        if ($g.Clave -ne '') { Save-Ajuste $g.Clave $v }
-        if ($g.Tambien) { Save-Ajuste $g.Tambien $v }
-        if ($g.Aplicar) { & $g.Aplicar $v }
-    })
+    $opcion.Add_Checked($script:alElegirOpcion)
 }
 
 # --------------------------------------------------------------------------
@@ -965,6 +1096,7 @@ function Show-SettingsWindow {
     }
     Update-MotorNota
     Update-RendimientoNota
+    Update-VozAviso
     Update-TraduccionPanel
     Update-DiccionarioAjuste
     Update-AtajosLista

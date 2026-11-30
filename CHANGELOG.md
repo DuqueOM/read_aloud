@@ -35,6 +35,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   uninstalling. The files are listed by language and language pair in
   `config/idiomas.psd1`; `tools/armar_indice_inverso.ps1` builds the index
   for a new copy of WikDict.
+- Voices that fit the computer. `setup.ps1` measures how long each Piper
+  voice takes to make its audio compared with how long the audio lasts. If a
+  high-quality voice is slower than its audio (the English one took 4 to 8
+  times as long on a slow test computer, so reading waited up to a minute
+  between sentences), it installs the lighter voice of that language
+  (`en_US-lessac-medium`, new in the catalog), measures it and uses it,
+  unless a voice was already chosen in Settings. "Measure this computer" now
+  measures the voices too, and its Piper figure replaces the reference one.
+  Settings warns when the chosen voice is slower than its audio, with a "Use
+  the faster voice" button that downloads it if needed (`setup.ps1
+  -AddVoice`). The results are in `read_aloud_piper\runtime\voces_equipo.json`.
 - The installer runs `setup.ps1` without a console window, which made people
   wonder whether they had to do something, and shows its own progress page:
   the step ("Step 3 of 8: downloading the English voice"), the MB downloaded,

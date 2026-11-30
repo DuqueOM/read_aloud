@@ -77,11 +77,14 @@ lee con Piper.
 ## Medir este equipo
 
 El botón **Medir este equipo** de los ajustes (o `.\read_aloud.ps1
--MeasureDevice`, o la tarea del instalador) mide cuánto tarda cada traductor que
-cabe en tu equipo en traducir una frase, y lo guarda en
+-MeasureDevice`, o la tarea del instalador) mide primero las voces de Piper
+elegidas (cuánto tardan frente a lo que dura su audio, en
+`read_aloud_piper\runtime\voces_equipo.json`; ver «En un equipo lento» en
+[idiomas.md](idiomas.md)) y después cuánto tarda cada traductor que cabe en tu
+equipo en traducir una frase, y lo guarda en
 `read_aloud_piper\runtime\perfil_equipo.json`. Automática usa esas cifras en vez
-de las de un equipo de referencia. Tarda unos segundos por traductor y no hace
-ceder la voz propia.
+de las de un equipo de referencia, también el primer sonido de Piper medido.
+Tarda unos segundos por voz y por traductor y no hace ceder la voz propia.
 
 ## Instalación
 

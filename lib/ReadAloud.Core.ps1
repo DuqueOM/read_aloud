@@ -42,6 +42,8 @@ function Get-ReadAloudPaths {
         LogFile     = Join-Path $runtimeDir 'daemon.log'
         StateFile   = Join-Path $runtimeDir 'player.json'
         UserSettingsFile = Join-Path $runtimeDir 'ajustes.json'
+        # Cuanto tarda cada voz de Piper en este equipo (lib\ReadAloud.Voices.ps1).
+        VoiceSpeedFile = Join-Path $runtimeDir 'voces_equipo.json'
         TermsFile   = Join-Path $root 'config\terms_es.tsv'
         TermsFileEn = Join-Path $root 'config\terms_en.tsv'
         UserTermsFileEs = Join-Path $runtimeDir 'terminos_usuario_es.tsv'

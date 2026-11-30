@@ -59,6 +59,9 @@ param(
     [string]$LocalSource = '',
     # El archivo de avance para el instalador (lib\ReadAloud.Setup.ps1).
     [string]$ProgressFile = '',
+    # Solo esta voz del catalogo, y la mide (el boton "Usar la voz mas
+    # rapida" de Ajustes, si no esta instalada).
+    [string]$AddVoice = '',
     # Para probar la instalacion en otra carpeta.
     [string]$PiperBaseDir = ''
 )
@@ -71,6 +74,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translators.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Setup.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
 
 $paths = Get-ReadAloudPaths -PiperBaseDir $PiperBaseDir
 $settings = Get-ReadAloudSettings -Paths $paths
@@ -80,7 +84,7 @@ $settings = Get-ReadAloudSettings -Paths $paths
 # se eligio en el asistente, que el instalador guarda en
 # runtime\opciones_instalacion.txt. Solo se aceptan estas cuatro opciones.
 $opcionesElegibles = @('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipDictionary')
-$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
+$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
 $archivoOpciones = Join-Path $paths.RuntimeDir 'opciones_instalacion.txt'
 if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
     $guardadas = @(([IO.File]::ReadAllText($archivoOpciones)).Split(@(' ', "`t", "`r", "`n"), [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.TrimStart('-') })
@@ -95,6 +99,12 @@ if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
 $planDePasos = Get-SetupStepPlan -Engine (-not $OnlyTranslation -and -not $OnlyDictionary) -English (-not $SkipEnglish) `
     -Translation (-not $SkipTranslation -and -not $OnlyDictionary) -TranslationHigh ([bool]$TranslationHigh) `
     -Translation7B ([bool]$Translation7B) -Dictionary (-not $SkipDictionary -and -not $OnlyTranslation)
+# -AddVoice instala solo esa voz: ni la traduccion ni el diccionario.
+if ($AddVoice) {
+    $planDePasos = @('voz_rapida')
+    $SkipTranslation = [switch]$true
+    $SkipDictionary = [switch]$true
+}
 $script:avance = New-SetupProgress -Path $ProgressFile -Plan $planDePasos
 # El ultimo motivo de algo que no se instalo, para el aviso del instalador.
 $script:ultimoFallo = ''
@@ -111,6 +121,9 @@ $voiceCatalog = @{
     'es_MX-ald-medium'      = 'es/es_MX/ald/medium/es_MX-ald-medium'
     'es_ES-davefx-medium'   = 'es/es_ES/davefx/medium/es_ES-davefx-medium'
     'en_US-lessac-high'     = 'en/en_US/lessac/high/en_US-lessac-high'
+    # La mas rapida de la inglesa (lib\ReadAloud.Voices.ps1): se instala si
+    # en este equipo la alta tarda mas que su audio.
+    'en_US-lessac-medium'   = 'en/en_US/lessac/medium/en_US-lessac-medium'
     'en_US-amy-medium'      = 'en/en_US/amy/medium/en_US-amy-medium'
     'en_GB-alba-medium'     = 'en/en_GB/alba/medium/en_GB-alba-medium'
 }
@@ -335,59 +348,91 @@ function Install-VcRuntime {
 }
 
 function Test-Installation {
-    $probe = Join-Path $paths.TmpDir 'setup_probe.wav'
-
+    # La prueba de funcionamiento: cada voz instalada genera audio y se mide
+    # cuanto tarda frente a lo que dura (lib\ReadAloud.Voices.ps1; queda en
+    # runtime\voces_equipo.json para Ajustes). La voz en espanol tiene que
+    # funcionar. Despues, la que tarde mas que su audio pasa a la mas rapida
+    # de su idioma.
     if (-not (Test-Path -LiteralPath $paths.TmpDir)) {
         New-Item -ItemType Directory -Path $paths.TmpDir -Force | Out-Null
     }
 
-    $voice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang 'es'
-    if (-not $voice.Ready) {
-        Write-Host '    no puedo probar: falta la voz en espanol' -ForegroundColor Yellow
-        return $false
+    $idiomas = @('es')
+    if (-not $SkipEnglish) { $idiomas += 'en' }
+    $lentas = New-Object System.Collections.Generic.List[object]
+    foreach ($lang in $idiomas) {
+        $voice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $lang
+        if (-not $voice.Ready) {
+            if ($lang -eq 'es') {
+                Write-Host '    no puedo probar: falta la voz en espanol' -ForegroundColor Yellow
+                return $false
+            }
+            continue
+        }
+        $r = Test-VoiceSpeed -Name $voice.Name -Model $voice.Model -Lang $lang
+        if ($lang -eq 'es' -and -not $r.Ok) { return $false }
+        if ($r.Ok -and (Test-VoiceTooSlow -Factor $r.Factor)) { $lentas.Add(@{ Lang = $lang; Result = $r }) }
     }
+    foreach ($l in $lentas) { Use-FasterVoice -Lang $l.Lang -Slow $l.Result }
+    return $true
+}
 
-    $arguments = @(
-        '--model', ('"' + $voice.Model + '"')
-        '--espeak_data', ('"' + $paths.EspeakData + '"')
-        '--output_file', ('"' + $probe + '"')
-        '--quiet'
-    ) -join ' '
+function Get-SetupSynth {
+    # Las opciones de Piper que usa el lector, para medir como suena de verdad.
+    return @{ LengthScale = $settings.LengthScale; SentenceSilence = $settings.SentenceSilence; NoiseScale = $settings.NoiseScale; NoiseW = $settings.NoiseW }
+}
 
-    $psi = New-Object Diagnostics.ProcessStartInfo
-    $psi.FileName = $paths.PiperExe
-    $psi.Arguments = $arguments
-    $psi.WorkingDirectory = $paths.PiperDir
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardInput = $true
-    $psi.RedirectStandardOutput = $true
-    $psi.CreateNoWindow = $true
+function Test-VoiceSpeed {
+    # Genera con una voz y la mide; lo guarda en voces_equipo.json. Devuelve
+    # lo de Measure-PiperVoice.
+    param([string]$Name, [string]$Model, [string]$Lang)
 
-    try {
-        $process = [Diagnostics.Process]::Start($psi)
-        $process.StandardInput.WriteLine('Instalacion completa.')
-        $process.StandardInput.Close()
-        [void]$process.StandardOutput.ReadToEnd()
-        [void]$process.WaitForExit(30000)
-    } catch {
-        Write-Host ("    piper.exe no arranco: {0}" -f $_.Exception.Message) -ForegroundColor Red
-        return $false
-    }
-
-    $ok = (Test-Path -LiteralPath $probe) -and ((Get-Item -LiteralPath $probe).Length -gt 1000)
-
-    if ($ok) {
-        $duration = Get-WavDuration -Path $probe
-        Write-Host ("    prueba correcta: {0:N1} segundos de audio" -f $duration) -ForegroundColor Green
+    Set-SetupProgressDetail -Progress $script:avance -Detail $Name
+    $r = Measure-PiperVoice -PiperExe $paths.PiperExe -EspeakData $paths.EspeakData -Model $Model -Lang $Lang -WorkDir $paths.TmpDir -Synth (Get-SetupSynth)
+    if ($r.Ok) {
+        Write-Host ("    {0}: {1:N1} s de audio en {2:N1} s (factor {3:N2})" -f $Name, $r.Audio, $r.Generate, $r.Factor) -ForegroundColor Green
+        if (Test-VoiceTooSlow -Factor $r.Factor) {
+            Write-Host '    en este equipo tarda mas que su audio: la lectura esperaria entre frases' -ForegroundColor Yellow
+        }
+        try { Save-VoiceSpeed -Path $paths.VoiceSpeedFile -Result $r -Source 'instalacion' } catch { Write-Host ("    no pude guardar la medida: {0}" -f $_.Exception.Message) -ForegroundColor Yellow }
     } else {
-        Write-Host '    la prueba no genero audio' -ForegroundColor Red
+        Write-Host ("    {0}: la prueba no genero audio ({1})" -f $Name, $r.Error) -ForegroundColor Red
         if (-not (Test-VcRuntime)) {
             Write-Host '    probable causa: falta el Visual C++ Redistributable (https://aka.ms/vs/17/release/vc_redist.x64.exe)' -ForegroundColor Yellow
         }
     }
+    return $r
+}
 
-    Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
-    return $ok
+function Use-FasterVoice {
+    # La voz de Lang tarda mas que su audio en este equipo: se instala la mas
+    # rapida de su idioma, se mide y, si de verdad es mas rapida, pasa a ser
+    # la de ese idioma (runtime\ajustes.json). La otra queda instalada. Si la
+    # persona ya eligio la voz en Ajustes no se cambia: Ajustes avisa con el
+    # boton "Usar la voz mas rapida". Si algo falla, sigue la que estaba.
+    param([string]$Lang, [hashtable]$Slow)
+
+    $rapida = Get-FasterVoice -Name $Slow.Voice
+    if (-not $rapida) { return }
+    $clave = $(if ($Lang -eq 'en') { 'VoiceEn' } else { 'VoiceEs' })
+    if ((Get-UserSettings -Paths $paths).ContainsKey($clave)) {
+        Write-Host ("    esa voz se eligio en Ajustes: no la cambio (Ajustes ofrece {0})" -f $rapida) -ForegroundColor Gray
+        return
+    }
+    Write-Step ("Voz mas rapida para este equipo: {0}" -f $rapida) 'voz_rapida'
+    try {
+        Install-Voice -Name $rapida
+        $r = Test-VoiceSpeed -Name $rapida -Model (Join-Path $paths.VoicesDir ($rapida + '.onnx')) -Lang $Lang
+        if ($r.Ok -and $r.Factor -lt $Slow.Factor) {
+            Save-UserSetting -Paths $paths -Name $clave -Value $rapida
+            $settings[$clave] = $rapida
+            Write-Host ("    desde ahora lee con {0}; {1} sigue instalada (Ajustes, Voz)" -f $rapida, $Slow.Voice) -ForegroundColor Green
+        } else {
+            Write-Host ("    {0} no resulto mas rapida: sigue {1}" -f $rapida, $Slow.Voice) -ForegroundColor Yellow
+        }
+    } catch {
+        Write-Host ("    no se pudo instalar la voz mas rapida: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
+    }
 }
 
 # --------------------------------------------------------------------------
@@ -745,7 +790,14 @@ try {
     Write-Host 'Read Aloud - instalacion' -ForegroundColor White
     Write-Host ("Carpeta destino: {0}" -f $paths.BaseDir) -ForegroundColor Gray
 
-    if (-not $OnlyTranslation -and -not $OnlyDictionary) {
+    if ($AddVoice) {
+        # Solo esa voz, medida (el boton "Usar la voz mas rapida" de Ajustes).
+        Write-Step ("Voz {0}" -f $AddVoice) 'voz_rapida'
+        if (-not $voiceCatalog.ContainsKey($AddVoice)) { throw ("No conozco la voz '{0}'." -f $AddVoice) }
+        Install-Voice -Name $AddVoice
+        $medida = Test-VoiceSpeed -Name $AddVoice -Model (Join-Path $paths.VoicesDir ($AddVoice + '.onnx')) -Lang (Get-VoiceLang -Name $AddVoice)
+        if (-not $medida.Ok) { throw ("La voz {0} no genero audio: {1}" -f $AddVoice, $medida.Error) }
+    } elseif (-not $OnlyTranslation -and -not $OnlyDictionary) {
         Write-Step 'Motor Piper' 'motor'
         Install-Piper
 

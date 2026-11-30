@@ -25,6 +25,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translate.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Player.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Cache.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Events.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Hotkeys.ps1')
@@ -991,6 +992,7 @@ $translateScript = {
     . $tcfg.CacheLib
     . $tcfg.TranslatorsLib
     if ($tcfg.DictionaryLib) { . $tcfg.DictionaryLib }
+    if ($tcfg.VoicesLib) { . $tcfg.VoicesLib }
 
     $cores = Get-PhysicalCoreCount
     $hilos = Get-TranslatorThreads -PhysicalCores $cores
@@ -1535,15 +1537,35 @@ $translateScript = {
     }
 
     function Invoke-DeviceMeasure {
-        # "Medir este equipo": cuanto tarda cada traductor que cabe ahora en
-        # traducir la primera frase (la mediana de tres, ya cargado), con la
-        # voz que haya, sin hacerla ceder. El primer sonido de la voz sale de
-        # las lecturas normales de daemon.log. El resultado va a
-        # runtime\perfil_equipo.json, que Automatica usa en vez de las cifras
-        # del ADR 0016.
+        # "Medir este equipo": primero las voces de Piper de cada idioma
+        # (Job.Voices: idioma -> modelo), cuanto tardan frente a lo que dura
+        # su audio, en runtime\voces_equipo.json (el aviso de Ajustes); lo
+        # que tarda la frase corta es el primer sonido de Piper. Despues,
+        # cuanto tarda cada traductor que cabe ahora en traducir la primera
+        # frase (la mediana de tres, ya cargado), con la voz que haya, sin
+        # hacerla ceder. El resultado va a runtime\perfil_equipo.json, que
+        # Automatica usa en vez de las cifras del ADR 0016.
+        param([hashtable]$Job = @{})
+
         $reloj = [Diagnostics.Stopwatch]::StartNew()
         Write-TranslateLog 'Medir este equipo: empieza.'
         Send-TranslateEvent @{ Kind = 'measure'; State = 'start' }
+
+        $primerPiper = $null
+        $vocesMedidas = New-Object System.Collections.Generic.List[object]
+        foreach ($lang in @('es', 'en')) {
+            if ($null -eq $Job.Voices -or -not $Job.Voices.ContainsKey($lang) -or -not $tcfg.VoicesLib) { continue }
+            $sintesis = $(if ($null -ne $Job.Synth) { $Job.Synth } else { @{} })
+            $r = Measure-PiperVoice -PiperExe $tcfg.PiperExe -EspeakData $tcfg.EspeakData -Model ([string]$Job.Voices[$lang]) -Lang $lang -WorkDir $tcfg.TmpDir -Synth $sintesis
+            if (-not $r.Ok) {
+                Write-TranslateLog ('Medir este equipo: la voz {0} fallo ({1}).' -f $r.Voice, $r.Error)
+                continue
+            }
+            try { Save-VoiceSpeed -Path $tcfg.VoiceSpeedFile -Result $r -Source 'medir' } catch { Write-TranslateLog ('Medir este equipo: no pude guardar la voz ({0}).' -f $_.Exception.Message) }
+            Write-TranslateLog ('Medir este equipo: la voz {0} genera {1:N1} s de audio en {2:N1} s (factor {3:N2}); la primera frase, {4:N2} s.' -f $r.Voice, $r.Audio, $r.Generate, $r.Factor, $r.First)
+            [void]$vocesMedidas.Add(@{ Lang = $lang; Voice = $r.Voice; Factor = $r.Factor })
+            if ($null -eq $primerPiper -or $r.First -gt $primerPiper) { $primerPiper = [double]$r.First }
+        }
 
         $instalados = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir)
         if ($instalados.Count -eq 0) { throw 'no hay ningun traductor instalado' }
@@ -1586,14 +1608,19 @@ $translateScript = {
 
         $lineas = [string[]]@()
         try { $lineas = [IO.File]::ReadAllLines($tcfg.LogFile) } catch { }
-        # La voz cuenta con su cifra de referencia; lo que tarda en el uso
-        # diario queda en el perfil como dato (ver Get-ReferenceVoiceFirstSound).
+        # La voz propia cuenta con su cifra de referencia; lo que tarda en el
+        # uso diario queda en el perfil como dato (ver
+        # Get-ReferenceVoiceFirstSound). Piper, con lo que se acaba de medir
+        # en las mismas condiciones que la referencia (el proceso ya
+        # cargado): la voz mas lenta de las dos, la que mas espera.
         $diario = Get-VoiceFirstSoundFromLog -Lines $lineas
-        $perfil = New-DeviceProfile -Measured $medidos.ToArray() -VoiceFirstSound (Get-ReferenceVoiceFirstSound) -ObservedVoice $diario -QwenAvailable ([bool](Get-VoiceSnapshot).QwenAvailable)
+        $primerSonido = Get-ReferenceVoiceFirstSound
+        if ($null -ne $primerPiper) { $primerSonido.piper = @{ Seconds = $primerPiper; Samples = $vocesMedidas.Count; Source = 'medido' } }
+        $perfil = New-DeviceProfile -Measured $medidos.ToArray() -VoiceFirstSound $primerSonido -ObservedVoice $diario -QwenAvailable ([bool](Get-VoiceSnapshot).QwenAvailable)
         [IO.File]::WriteAllText($tcfg.ProfileFile, (ConvertTo-Json -InputObject $perfil -Depth 6), (New-Object Text.UTF8Encoding($false)))
         Write-TranslateLog ('Medir este equipo: {0} combinaciones en {1:N0} s. En el uso diario el primer sonido tarda {2:N2} s con la voz propia ({3} lecturas) y {4:N2} s con Piper ({5}). Guardado en perfil_equipo.json.' -f
             $perfil.combinaciones.Count, $reloj.Elapsed.TotalSeconds, $diario.qwen.Seconds, $diario.qwen.Samples, $diario.piper.Seconds, $diario.piper.Samples)
-        Send-TranslateEvent @{ Kind = 'measure'; State = 'done'; Count = $perfil.combinaciones.Count; Seconds = $reloj.Elapsed.TotalSeconds }
+        Send-TranslateEvent @{ Kind = 'measure'; State = 'done'; Count = $perfil.combinaciones.Count; Seconds = $reloj.Elapsed.TotalSeconds; Voices = $vocesMedidas.ToArray() }
     }
 
     function Invoke-TranslateMaintenance {
@@ -1714,7 +1741,7 @@ $translateScript = {
                         }
                     }
                     'measure' {
-                        try { Invoke-DeviceMeasure } catch {
+                        try { Invoke-DeviceMeasure -Job $job } catch {
                             Write-TranslateLog ('Medir este equipo: no se pudo ({0}).' -f $_.Exception.Message)
                             Send-TranslateEvent @{ Kind = 'measure'; State = 'error'; Error = $_.Exception.Message }
                         }
@@ -1766,6 +1793,12 @@ $translateConfig = [hashtable]::Synchronized(@{
     CacheLib       = (Join-Path $paths.LibDir 'ReadAloud.Cache.ps1')
     TranslatorsLib = (Join-Path $paths.LibDir 'ReadAloud.Translators.ps1')
     DictionaryLib  = (Join-Path $paths.LibDir 'ReadAloud.Dictionary.ps1')
+    # "Medir este equipo" mide tambien las voces de Piper.
+    VoicesLib      = (Join-Path $paths.LibDir 'ReadAloud.Voices.ps1')
+    PiperExe       = $paths.PiperExe
+    EspeakData     = $paths.EspeakData
+    TmpDir         = $paths.TmpDir
+    VoiceSpeedFile = $paths.VoiceSpeedFile
     DictionaryDir  = $paths.DictionaryDir
     DictCatalog    = $dictCatalog
     DictEnabled    = [bool]$settings.DictionaryPanel

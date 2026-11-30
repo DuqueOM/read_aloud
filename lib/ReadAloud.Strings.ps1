@@ -189,7 +189,12 @@ $script:RA_En = @{
     'Tarjeta gráfica' = 'Graphics card'
     'Procesador' = 'Processor'
     'Medir este equipo' = 'Measure this computer'
-    'Prueba de uno o dos minutos que mide cuánto tarda cada traductor que cabe en este equipo, para que Automática elija mejor. Usa el procesador y la tarjeta mientras tanto.' = 'A one or two minute test that measures how long each translator that fits in this computer takes, so Automatic can choose better. It uses the processor and the graphics card meanwhile.'
+    'Prueba de uno o dos minutos que mide cuánto tardan las voces de Piper frente a lo que dura su audio, y cada traductor que cabe en este equipo, para que Automática elija mejor. Usa el procesador y la tarjeta mientras tanto.' = 'A one or two minute test that measures how long the Piper voices take compared with how long their audio lasts, and each translator that fits in this computer, so Automatic can choose better. It uses the processor and the graphics card meanwhile.'
+    'Usar la voz más rápida' = 'Use the faster voice'
+    'En este equipo, la voz {0} tarda {1:N1} veces lo que dura su audio: la lectura espera entre frases. La más rápida es {2}.' = 'On this computer, the voice {0} takes {1:N1} times as long as its audio: reading waits between sentences. The faster one is {2}.'
+    'No se pudo bajar la voz: {0}' = 'Could not download the voice: {0}'
+    'Bajando la voz {0} (unos 60 MB) y midiéndola...' = 'Downloading the voice {0} (about 60 MB) and measuring it...'
+    'No se pudo bajar la voz: el detalle queda en read_aloud_piper\runtime\setup.log.' = 'Could not download the voice: the details are in read_aloud_piper\runtime\setup.log.'
     'No hay ningún traductor instalado. «Instalar o reparar las voces», en el menú Inicio, también instala la traducción.' = 'No translator is installed. "Install or repair the voices", in the Start menu, also installs translation.'
     'Selecciona un texto en inglés o en español y pulsa {0}: se traduce al otro idioma y se lee. Funciona sin conexión.' = 'Select a text in English or Spanish and press {0}: it is translated into the other language and read aloud. It works offline.'
     'El atajo de traducir está desactivado: ponle uno en Atajos de teclado.' = 'The translate shortcut is disabled: set one in Keyboard shortcuts.'
@@ -293,10 +298,12 @@ function Convert-XamlLanguage {
 
     if ($script:RA_UiLang -ne 'en') { return $Xaml }
 
+    # La traduccion va escapada para XML: unas comillas dentro ("Look up")
+    # cerraban el atributo y el XAML entero dejaba de cargar.
     return [regex]::Replace($Xaml, '\b(Text|Content|ToolTip|Header|Title|AutomationProperties\.Name)="([^"{][^"]*)"', [Text.RegularExpressions.MatchEvaluator]{
         param($m)
         $value = $m.Groups[2].Value
-        if ($script:RA_En.ContainsKey($value)) { return $m.Groups[1].Value + '="' + $script:RA_En[$value] + '"' }
+        if ($script:RA_En.ContainsKey($value)) { return $m.Groups[1].Value + '="' + [Security.SecurityElement]::Escape([string]$script:RA_En[$value]) + '"' }
         return $m.Value
     })
 }

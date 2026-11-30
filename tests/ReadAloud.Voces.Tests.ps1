@@ -43,8 +43,246 @@ Describe 'setup.ps1' {
         $catalogo -contains $ajustes.VoiceEn | Should -BeTrue
     }
 
-    It 'ya no ofrece la voz inglesa media: la inglesa por defecto es la alta' {
-        $catalogo -contains 'en_US-lessac-medium' | Should -BeFalse
+    It 'la inglesa por defecto es la alta, y la media esta para un equipo lento' {
         $catalogo -contains 'en_US-lessac-high' | Should -BeTrue
+        $catalogo -contains 'en_US-lessac-medium' | Should -BeTrue
+    }
+
+    It 'sabe instalar la voz mas rapida de cada voz que la tiene' {
+        . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Voices.ps1')
+        foreach ($k in @($script:RA_FasterVoices.Keys)) {
+            $catalogo -contains $k | Should -BeTrue -Because $k
+            $catalogo -contains $script:RA_FasterVoices[$k] | Should -BeTrue -Because $script:RA_FasterVoices[$k]
+        }
+    }
+}
+
+Describe 'La voz mas rapida' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Voices.ps1')
+    }
+
+    It 'la inglesa alta pasa a la media, la espanola alta a la media mexicana, y otra no tiene' {
+        Get-FasterVoice -Name 'en_US-lessac-high' | Should -Be 'en_US-lessac-medium'
+        Get-FasterVoice -Name 'es_MX-claude-high' | Should -Be 'es_MX-ald-medium'
+        Get-FasterVoice -Name 'en_GB-cori-high' | Should -Be ''
+        Get-FasterVoice -Name '' | Should -Be ''
+    }
+
+    It 'es lenta si tarda mas que su audio' {
+        Test-VoiceTooSlow -Factor 6.9 | Should -BeTrue
+        Test-VoiceTooSlow -Factor 1.01 | Should -BeTrue
+        Test-VoiceTooSlow -Factor 1.0 | Should -BeFalse
+        Test-VoiceTooSlow -Factor 0.18 | Should -BeFalse
+    }
+
+    It 'el idioma sale del nombre' {
+        Get-VoiceLang -Name 'en_US-lessac-medium' | Should -Be 'en'
+        Get-VoiceLang -Name 'es_MX-ald-medium' | Should -Be 'es'
+        Get-VoiceLang -Name 'raro' | Should -Be ''
+    }
+
+    It 'hay una frase corta y una larga para cada idioma, en ASCII' {
+        foreach ($l in 'es', 'en') {
+            $t = Get-VoiceMeasureTexts -Lang $l
+            $t.Short.Length | Should -BeLessThan 80
+            $t.Long.Length | Should -BeGreaterThan 120
+            ($t.Short + $t.Long) | Should -Match '^[\x20-\x7E]+$'
+        }
+    }
+}
+
+Describe 'Get-WavSeconds' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Voices.ps1')
+        function New-TestWav {
+            # Un WAV PCM de 16 bits mono, con Seconds de silencio.
+            param([string]$Path, [int]$Rate, [double]$Seconds)
+            $datos = [int]($Rate * $Seconds) * 2
+            $ms = New-Object IO.MemoryStream
+            $w = New-Object IO.BinaryWriter($ms)
+            $w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([int](36 + $datos)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVE'))
+            $w.Write([Text.Encoding]::ASCII.GetBytes('fmt ')); $w.Write([int]16); $w.Write([int16]1); $w.Write([int16]1)
+            $w.Write([int]$Rate); $w.Write([int]($Rate * 2)); $w.Write([int16]2); $w.Write([int16]16)
+            $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([int]$datos); $w.Write((New-Object byte[] $datos))
+            $w.Flush()
+            [IO.File]::WriteAllBytes($Path, $ms.ToArray())
+        }
+    }
+
+    It 'lee lo que dura por la cabecera' {
+        $p = Join-Path $TestDrive 'a.wav'
+        New-TestWav -Path $p -Rate 22050 -Seconds 2.5
+        Get-WavSeconds -Path $p | Should -Be 2.5
+    }
+
+    It 'un archivo que no esta o no es un WAV da 0' {
+        Get-WavSeconds -Path (Join-Path $TestDrive 'no.wav') | Should -Be 0
+        $p = Join-Path $TestDrive 'b.wav'
+        [IO.File]::WriteAllText($p, 'hola')
+        Get-WavSeconds -Path $p | Should -Be 0
+    }
+}
+
+Describe 'Lo medido de cada voz' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Voices.ps1')
+    }
+
+    BeforeEach {
+        $script:archivoVoces = Join-Path $TestDrive ('voces_' + [guid]::NewGuid().ToString('n') + '.json')
+    }
+
+    It 'sin archivo no hay nada' {
+        (Read-VoiceSpeeds -Path $script:archivoVoces).Count | Should -Be 0
+    }
+
+    It 'se guarda cada voz sin borrar las demas, y una medida que fallo no se guarda' {
+        Save-VoiceSpeed -Path $script:archivoVoces -Result @{ Ok = $true; Voice = 'en_US-lessac-high'; Factor = 6.9; First = 3.1; Generate = 52.0; Audio = 7.5 } -Source 'instalacion'
+        Save-VoiceSpeed -Path $script:archivoVoces -Result @{ Ok = $true; Voice = 'es_MX-claude-high'; Factor = 0.9; First = 0.8; Generate = 9.0; Audio = 10.0 } -Source 'medir'
+        Save-VoiceSpeed -Path $script:archivoVoces -Result @{ Ok = $false; Voice = 'en_US-lessac-medium'; Error = 'x' } -Source 'medir'
+        $v = Read-VoiceSpeeds -Path $script:archivoVoces
+        $v.Count | Should -Be 2
+        [double]$v['en_US-lessac-high'].factor | Should -Be 6.9
+        $v['en_US-lessac-high'].fuente | Should -Be 'instalacion'
+        $v['es_MX-claude-high'].fuente | Should -Be 'medir'
+    }
+
+    It 'medir otra vez una voz la reemplaza' {
+        Save-VoiceSpeed -Path $script:archivoVoces -Result @{ Ok = $true; Voice = 'en_US-lessac-high'; Factor = 6.9; First = 3; Generate = 52; Audio = 7.5 } -Source 'instalacion'
+        Save-VoiceSpeed -Path $script:archivoVoces -Result @{ Ok = $true; Voice = 'en_US-lessac-high'; Factor = 0.2; First = 0.5; Generate = 2; Audio = 10 } -Source 'medir'
+        [double](Read-VoiceSpeeds -Path $script:archivoVoces)['en_US-lessac-high'].factor | Should -Be 0.2
+    }
+
+    It 'un archivo roto se ignora' {
+        [IO.File]::WriteAllText($script:archivoVoces, '{ no es json')
+        (Read-VoiceSpeeds -Path $script:archivoVoces).Count | Should -Be 0
+    }
+}
+
+Describe 'Get-SlowVoiceAdvice' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Voices.ps1')
+        $script:voces = @{ es = 'es_MX-claude-high'; en = 'en_US-lessac-high' }
+    }
+
+    It 'la inglesa lenta, con la media instalada: aviso con la media' {
+        $s = @{ 'en_US-lessac-high' = @{ factor = 6.9 }; 'es_MX-claude-high' = @{ factor = 0.9 } }
+        $a = @(Get-SlowVoiceAdvice -Voices $script:voces -Speeds $s -Installed @('en_US-lessac-high', 'en_US-lessac-medium'))
+        $a.Count | Should -Be 1
+        $a[0].Lang | Should -Be 'en'
+        $a[0].Faster | Should -Be 'en_US-lessac-medium'
+        $a[0].FasterInstalled | Should -BeTrue
+        $a[0].FasterFactor | Should -Be -1
+    }
+
+    It 'sin la media instalada, el aviso dice que hay que bajarla' {
+        $s = @{ 'en_US-lessac-high' = @{ factor = 6.9 } }
+        (@(Get-SlowVoiceAdvice -Voices $script:voces -Speeds $s -Installed @('en_US-lessac-high'))[0]).FasterInstalled | Should -BeFalse
+    }
+
+    It 'si la media se midio y no es mas rapida, no hay aviso' {
+        $s = @{ 'en_US-lessac-high' = @{ factor = 1.2 }; 'en_US-lessac-medium' = @{ factor = 1.3 } }
+        @(Get-SlowVoiceAdvice -Voices $script:voces -Speeds $s).Count | Should -Be 0
+    }
+
+    It 'una voz rapida, sin medir o sin una mas rapida no tiene aviso' {
+        @(Get-SlowVoiceAdvice -Voices $script:voces -Speeds @{ 'en_US-lessac-high' = @{ factor = 0.18 } }).Count | Should -Be 0
+        @(Get-SlowVoiceAdvice -Voices $script:voces -Speeds @{}).Count | Should -Be 0
+        @(Get-SlowVoiceAdvice -Voices @{ en = 'en_GB-cori-high' } -Speeds @{ 'en_GB-cori-high' = @{ factor = 5 } }).Count | Should -Be 0
+    }
+
+    It 'las dos lentas: dos avisos, primero el espanol' {
+        $s = @{ 'en_US-lessac-high' = @{ factor = 6.9 }; 'es_MX-claude-high' = @{ factor = 1.4 } }
+        @(Get-SlowVoiceAdvice -Voices $script:voces -Speeds $s | ForEach-Object { $_.Lang }) | Should -Be @('es', 'en')
+    }
+}
+
+Describe 'Measure-PiperVoice' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Voices.ps1')
+        $script:piperDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'read_aloud_piper'
+        $script:hayPiper = (Test-Path -LiteralPath (Join-Path $script:piperDir 'bin\piper\piper.exe')) -and (Test-Path -LiteralPath (Join-Path $script:piperDir 'voices\es_MX-claude-high.onnx'))
+    }
+
+    It 'sin piper.exe no lanza: devuelve el error' {
+        $r = Measure-PiperVoice -PiperExe (Join-Path $TestDrive 'no\piper.exe') -EspeakData 'x' -Model (Join-Path $TestDrive 'v.onnx') -Lang 'es' -WorkDir $TestDrive
+        $r.Ok | Should -BeFalse
+        $r.Error | Should -Not -BeNullOrEmpty
+    }
+
+    It 'con Piper instalado junto al repositorio, mide la voz espanola y no deja archivos' -Skip:(-not (Test-Path -LiteralPath (Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'read_aloud_piper') 'bin\piper\piper.exe'))) {
+        $dir = Join-Path $TestDrive 'medir'
+        $r = Measure-PiperVoice -PiperExe (Join-Path $script:piperDir 'bin\piper\piper.exe') -EspeakData (Join-Path $script:piperDir 'bin\piper\espeak-ng-data') `
+            -Model (Join-Path $script:piperDir 'voices\es_MX-claude-high.onnx') -Lang 'es' -WorkDir $dir
+        $r.Ok | Should -BeTrue -Because $r.Error
+        $r.Audio | Should -BeGreaterThan 2
+        $r.Factor | Should -BeGreaterThan 0
+        @(Get-ChildItem -LiteralPath $dir).Count | Should -Be 0
+    }
+}
+
+Describe 'setup.ps1 mide las voces y pasa a la mas rapida' {
+    BeforeAll {
+        $script:setupV = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\setup.ps1') -Raw
+        $script:pruebaV = [regex]::Match($script:setupV, '(?s)function Test-Installation \{.*?\n\}').Value
+        $script:rapidaV = [regex]::Match($script:setupV, '(?s)function Use-FasterVoice \{.*?\n\}').Value
+    }
+
+    It 'la prueba de funcionamiento mide cada voz y guarda lo medido' {
+        $script:setupV | Should -Match "lib\\ReadAloud\.Voices\.ps1"
+        $script:pruebaV | Should -Match 'Test-VoiceSpeed'
+        $script:setupV | Should -Match 'Measure-PiperVoice'
+        $script:setupV | Should -Match "Save-VoiceSpeed -Path \`$paths\.VoiceSpeedFile -Result \`$r -Source 'instalacion'"
+    }
+
+    It 'la espanola tiene que funcionar; las lentas pasan a la mas rapida despues de medir todas' {
+        $script:pruebaV | Should -Match "if \(\`$lang -eq 'es' -and -not \`$r\.Ok\) \{ return \`$false \}"
+        $script:pruebaV.IndexOf('Use-FasterVoice') | Should -BeGreaterThan $script:pruebaV.IndexOf('foreach ($lang in $idiomas)')
+        $script:pruebaV | Should -Match 'Test-VoiceTooSlow'
+    }
+
+    It 'no cambia una voz que la persona eligio en Ajustes, y solo la cambia si de verdad es mas rapida' {
+        $script:rapidaV.IndexOf('ContainsKey($clave)') | Should -BeGreaterThan 0
+        $script:rapidaV.IndexOf('ContainsKey($clave)') | Should -BeLessThan $script:rapidaV.IndexOf('Install-Voice')
+        $script:rapidaV | Should -Match '\$r\.Factor -lt \$Slow\.Factor'
+        $script:rapidaV | Should -Match 'Save-UserSetting -Paths \$paths -Name \$clave -Value \$rapida'
+    }
+
+    It 'si falla la voz mas rapida, sigue la que estaba sin romper la instalacion' {
+        $script:rapidaV | Should -Match '(?s)try \{.*Install-Voice.*\} catch \{'
+    }
+
+    It '-AddVoice instala y mide solo esa voz, sin la traduccion ni el diccionario' {
+        $script:setupV | Should -Match '\[string\]\$AddVoice'
+        $script:setupV | Should -Match '(?s)if \(\$AddVoice\) \{\s+\$planDePasos = @\(''voz_rapida''\)\s+\$SkipTranslation = \[switch\]\$true\s+\$SkipDictionary = \[switch\]\$true'
+        $script:setupV | Should -Match '(?s)if \(\$AddVoice\) \{\s+# Solo esa voz.*?Install-Voice -Name \$AddVoice.*?Test-VoiceSpeed'
+    }
+}
+
+Describe 'Ajustes y Medir este equipo con las voces' {
+    BeforeAll {
+        $raiz = Split-Path -Parent $PSScriptRoot
+        $script:ajV = [IO.File]::ReadAllText((Join-Path $raiz 'lib\ReadAloud.Settings.ps1'), [Text.Encoding]::UTF8)
+        $script:daemonV = [IO.File]::ReadAllText((Join-Path $raiz 'read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+    }
+
+    It 'Ajustes tiene el aviso y el boton Usar la voz mas rapida, y lo revisa al abrirse y al medir' {
+        $script:ajV | Should -Match 'x:Name="VozLentaFila"'
+        $script:ajV | Should -Match 'x:Name="BtnVozRapida" Content="Usar la voz m'
+        $script:ajV | Should -Match '(?s)function Show-SettingsWindow.*?Update-VozAviso'
+        $script:ajV | Should -Match "(?s)function Update-MedirNota.*?Update-VozAviso"
+        $script:ajV | Should -Match "'-AddVoice', \`$c\.Faster"
+    }
+
+    It 'Medir este equipo lleva las voces elegidas y el hilo las mide antes que los traductores' {
+        $script:ajV | Should -Match "Kind = 'measure'; Id = 0; Voices = \(Get-VocesPiper\)"
+        $f = [regex]::Match($script:daemonV, '(?s)function Invoke-DeviceMeasure \{.*?\n    \}').Value
+        $f.IndexOf('Measure-PiperVoice') | Should -BeGreaterThan 0
+        $f.IndexOf('Measure-PiperVoice') | Should -BeLessThan $f.IndexOf('Get-InstalledTranslators')
+        $f | Should -Match "Save-VoiceSpeed -Path \`$tcfg\.VoiceSpeedFile -Result \`$r -Source 'medir'"
+        $f | Should -Match "Source = 'medido'"
+        $script:daemonV | Should -Match "VoicesLib\s+= \(Join-Path \`$paths\.LibDir 'ReadAloud\.Voices\.ps1'\)"
+        $script:daemonV | Should -Match 'if \(\$tcfg\.VoicesLib\) \{ \. \$tcfg\.VoicesLib \}'
     }
 }

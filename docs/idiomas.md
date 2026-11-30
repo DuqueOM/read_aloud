@@ -154,11 +154,26 @@ Mira las que tienes instaladas:
 | `es_MX-ald-medium` | español de México, más ligera |
 | `es_ES-davefx-medium` | español de España |
 | `en_US-lessac-high` | inglés de Estados Unidos, calidad alta (la que se instala) |
+| `en_US-lessac-medium` | la misma voz, más ligera |
 | `en_US-amy-medium` | inglés de Estados Unidos |
 | `en_GB-alba-medium` | inglés británico |
 
 Cambia `VoiceEs` o `VoiceEn` en `config/settings.psd1`, ejecuta `setup.ps1` y
 reinicia el proceso residente.
+
+### En un equipo lento
+
+`setup.ps1` mide cada voz al instalarla: cuánto tarda en generar su audio
+frente a lo que dura. Si una voz alta tarda más que su audio, la lectura
+esperaría entre frases, así que instala la más ligera de ese idioma
+(`en_US-lessac-medium` para el inglés, `es_MX-ald-medium` para el español), la
+mide y, si de verdad es más rápida, la deja elegida. La alta sigue instalada.
+No lo hace si ya elegiste la voz en los ajustes: entonces los ajustes avisan,
+en Voz, con el botón **Usar la voz más rápida** (si falta, la baja,
+unos 60 MB). Lo medido queda en `read_aloud_piper\runtime\voces_equipo.json`, y
+**Medir este equipo** lo vuelve a medir. En el equipo de prueba con pocos
+recursos (un i3-2375M sin AVX2), `en_US-lessac-high` tardaba de 4 a 8 veces lo
+que dura su audio; en uno normal, menos de 0.2.
 
 Hay muchas más en
 [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices). Para usar

@@ -42,6 +42,25 @@ Describe 'T y Convert-XamlLanguage' {
         $x = '<TextBlock Text="{Binding Foo}"/><TextBlock Text="Read Aloud"/>'
         Convert-XamlLanguage $x | Should -BeExactly $x
     }
+
+    It 'una traduccion con comillas no rompe el XAML: va escapada' {
+        Set-UiLanguage 'en'
+        $clave = @((Get-EnglishTable).Keys | Where-Object { (Get-EnglishTable)[$_] -match '"' })[0]
+        $clave | Should -Not -BeNullOrEmpty -Because 'hay traducciones con comillas, como "Look up"'
+        $x = Convert-XamlLanguage ('<TextBlock xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Text="' + $clave + '"/>')
+        $x | Should -Match '&quot;'
+        ([xml]$x).TextBlock.Text | Should -BeExactly ((Get-EnglishTable)[$clave])
+    }
+
+    It 'todo el XAML del reproductor y de los ajustes sigue siendo XML valido en ingles' {
+        Set-UiLanguage 'en'
+        foreach ($f in @(@('read_aloud_daemon.ps1', '\$xaml = @'''), @('lib\ReadAloud.Settings.ps1', '\$xamlAjustes = @'''))) {
+            $t = [IO.File]::ReadAllText((Join-Path $script:raiz $f[0]), [Text.Encoding]::UTF8)
+            $m = [regex]::Match($t, '(?s)' + $f[1] + '\r?\n(.*?)\r?\n''@')
+            $m.Success | Should -BeTrue -Because $f[0]
+            { [void]([xml](Add-AutomationNames (Convert-XamlLanguage $m.Groups[1].Value))) } | Should -Not -Throw -Because $f[0]
+        }
+    }
 }
 
 Describe 'Add-AutomationNames' {
