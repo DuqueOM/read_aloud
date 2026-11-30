@@ -82,9 +82,30 @@
                 Fuente     = 'https://www.wikdict.com'
             }
             # es-en es chico (22 129 entradas, sin "orilla" ni "informe"): se
-            # completa con el indice inverso del diccionario de en-es, que
-            # setup.ps1 arma al instalar en diccionario\inverso\es-en.tsv.
+            # completa con el indice inverso del diccionario de en-es, en
+            # diccionario\inverso\es-en.tsv.
             Inverso = 'en-es'
+            # El indice ya armado (tools\armar_indice_inverso.ps1 con el
+            # wikdict-en-es.zip de arriba), comprimido, en el release de
+            # datos: armarlo tarda 21 s en un equipo normal y 6.5 min en uno
+            # lento. setup.ps1 lo baja si sirve (el mismo formato,
+            # Version = $script:RA_DictReverseVersion, y el mismo
+            # wikdict-en-es.zip, DesdeSha256); si no, o si la descarga falla,
+            # lo arma. Es una obra derivada de WikDict: CC BY-SA 4.0.
+            InversoArmado = @{
+                Id          = 'inverso-es-en'
+                Url         = '{DatosDiccionario}/es-en.tsv.gz'
+                Bytes       = 931057
+                Sha256      = 'b94ce2ad97824e4edb69787f46bef697fce07d1cd7c42cb64d828d9c1cfb49f6'
+                Tipo        = 'gz'
+                Version     = 1
+                DesdeSha256 = 'd9ca6c453f286d7458a93465bb5caff5e515610647437467934c308dcc92b083'
+                Claves      = 92206
+                Sha256Tsv   = 'c9dd01bd6bec227ff24c526e9a78ad2c99b9e68c3d84e1ad644c299d6f04a0a2'
+                Licencia    = 'CC BY-SA 4.0'
+                Atribucion  = 'Index derived from WikDict by Karl Bartel, from Wiktionary data via DBnary'
+                Fuente      = 'https://www.wikdict.com'
+            }
         }
     }
 }

@@ -28,10 +28,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   English-Spanish and Spanish-English for translations, about 14 MB to
   download and 50 MB installed. `setup.ps1` installs it by default
   (`-SkipDictionary` leaves it out, `-OnlyDictionary` installs only it),
-  checks the SHA-256 of each file and builds a Spanish-English reverse
-  index. The installer has a "Dictionary" task, checked, and removes it
-  when uninstalling. The files are listed by language and language pair in
-  `config/idiomas.psd1`.
+  checks the SHA-256 of each file and downloads a Spanish-English reverse
+  index, already built (0.9 MB); it builds the index on the computer only if
+  that download fails (20 seconds, several minutes on a slow computer). The
+  installer has a "Dictionary" task, checked, and removes it when
+  uninstalling. The files are listed by language and language pair in
+  `config/idiomas.psd1`; `tools/armar_indice_inverso.ps1` builds the index
+  for a new copy of WikDict.
+- The installer runs `setup.ps1` without a console window, which made people
+  wonder whether they had to do something, and shows its own progress page:
+  the step ("Step 3 of 8: downloading the English voice"), the MB downloaded,
+  how long the step and the whole installation have taken, and "You don't
+  need to do anything; this can take several minutes". If something fails,
+  the message says how to continue and why it failed. `setup.ps1
+  -ProgressFile` writes that progress.
 - `lib/ReadAloud.Dictionary.ps1`: looking a word up, with the translation
   that fits its sentence, definitions, irregular forms and a CSV for Anki.
 

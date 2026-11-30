@@ -89,8 +89,8 @@ es.TranslationFailed=La lectura quedó lista, pero alguna parte de la traducció
 en.TranslationFailed=Reading is ready, but some part of the translation or the dictionary could not be installed.%n%nOpen "Install or repair the voices" in the Start menu to retry. The details are in read_aloud_piper\runtime\setup.log.
 es.GroupDictionary=Diccionario en el panel de texto, sin conexión (Ctrl+clic en una palabra):
 en.GroupDictionary=Dictionary in the text panel, offline (Ctrl+click a word):
-es.TaskDictionary=Diccionario: Open English WordNet (licencia CC BY 4.0) y WikDict (licencia CC BY-SA 4.0), 14 MB
-en.TaskDictionary=Dictionary: Open English WordNet (CC BY 4.0 license) and WikDict (CC BY-SA 4.0 license), 14 MB
+es.TaskDictionary=Diccionario: Open English WordNet (licencia CC BY 4.0) y WikDict (licencia CC BY-SA 4.0), 15 MB
+en.TaskDictionary=Dictionary: Open English WordNet (CC BY 4.0 license) and WikDict (CC BY-SA 4.0 license), 15 MB
 ; La pagina de avance mientras setup.ps1 corre sin consola. Los pasos son los
 ; codigos que escribe setup.ps1 en el archivo de avance (lib\ReadAloud.Setup.ps1).
 es.ProgressTitle=Instalando las voces, la traducción y el diccionario
@@ -123,6 +123,8 @@ es.Step_diccionario=descargando el diccionario
 en.Step_diccionario=downloading the dictionary
 es.Step_indice=preparando el índice español-inglés del diccionario
 en.Step_indice=preparing the Spanish-English index of the dictionary
+es.Step_indice_armar=armando el índice español-inglés en este equipo (en un equipo lento, varios minutos)
+en.Step_indice_armar=building the Spanish-English index on this computer (several minutes on a slow computer)
 es.StepMeasure=Midiendo este equipo para elegir el traductor (uno o dos minutos)
 en.StepMeasure=Measuring this computer to choose the translator (one or two minutes)
 es.Downloaded=%1 MB de %2 MB

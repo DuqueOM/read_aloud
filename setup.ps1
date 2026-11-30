@@ -22,7 +22,7 @@
 # Diccionario del panel (docs\adr\0017-diccionario-en-el-panel.md), lo que
 # baja config\idiomas.psd1:
 #   (sin nada)                   Open English WordNet y WikDict en-es y es-en
-#                                (14 MB), y arma el indice inverso es-en
+#                                (15 MB), con el indice inverso es-en ya armado
 #   .\setup.ps1 -SkipDictionary  Sin diccionario
 #   .\setup.ps1 -OnlyDictionary  Solo el diccionario
 #
@@ -657,7 +657,7 @@ function Install-Dictionary {
     # Cada pieza por su lado: si una falla, las otras se instalan igual. Al
     # final, los indices inversos cuyo diccionario de origen quedo instalado.
     # Devuelve $true si quedo todo.
-    Write-Step 'Diccionario del panel (Open English WordNet y WikDict, unos 14 MB)' 'diccionario'
+    Write-Step 'Diccionario del panel (Open English WordNet y WikDict, unos 15 MB)' 'diccionario'
     Write-Host '    Open English WordNet, licencia CC BY 4.0: https://en-word.net' -ForegroundColor DarkGray
     Write-Host '    WikDict de Karl Bartel, con datos de Wiktionary via DBnary, licencia CC BY-SA 4.0: https://www.wikdict.com' -ForegroundColor DarkGray
     if (-not (Test-Path -LiteralPath $paths.DictionaryDir)) { New-Item -ItemType Directory -Path $paths.DictionaryDir -Force | Out-Null }
@@ -687,17 +687,47 @@ function Install-Dictionary {
             Write-Host ("    el indice inverso {0} ya estaba" -f $i.Pair) -ForegroundColor DarkGray
             continue
         }
-        Write-Host ("    armando el indice inverso {0} con {1} (unos 20 segundos)" -f $i.Pair, $i.From) -ForegroundColor Gray
+        # Primero el ya armado del release de datos (menos de 1 MB): armarlo
+        # aqui tarda 21 s en un equipo normal y 6.5 min en uno lento.
+        if (Test-DictionaryReversePrebuilt -Index $i -Source $origen) {
+            if (Install-DictionaryReverseDownload -Index $i -Source $origen) { continue }
+        }
+        Set-SetupProgressStep -Progress $script:avance -Step 'indice_armar' -Replace
+        Write-Host ("    armando el indice inverso {0} con {1} (unos 20 segundos; en un equipo lento, varios minutos)" -f $i.Pair, $i.From) -ForegroundColor Gray
         try {
             $reloj = [Diagnostics.Stopwatch]::StartNew()
             $claves = Install-DictionaryReverseIndex -Index $i -Source $origen -DictionaryDir $paths.DictionaryDir
             Write-Host ("    indice inverso {0}: {1} palabras en {2:N1} s" -f $i.Pair, $claves, $reloj.Elapsed.TotalSeconds) -ForegroundColor DarkGray
         } catch {
             Write-Host ("    no se pudo armar el indice inverso {0}: {1}" -f $i.Pair, $_.Exception.Message) -ForegroundColor Yellow
+            $script:ultimoFallo = $_.Exception.Message
             $ok = $false
         }
     }
     return $ok
+}
+
+function Install-DictionaryReverseDownload {
+    # Baja el indice ya armado y lo instala (Install-DictionaryReverseIndexFile
+    # comprueba el sha256). Devuelve $false si algo falla: entonces se arma aqui.
+    param([hashtable]$Index, [hashtable]$Source)
+
+    $nombre = ([Uri]$Index.Prebuilt.Url).Segments[-1]
+    $trabajo = Join-Path $paths.DictionaryDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
+    try {
+        $bajado = Join-Path $trabajo $nombre
+        Get-RemoteFile -Url $Index.Prebuilt.Url -Destination $bajado
+        Write-Host '    comprobando el sha256 y descomprimiendo' -ForegroundColor Gray
+        $claves = Install-DictionaryReverseIndexFile -Index $Index -Source $Source -GzPath $bajado
+        Write-Host ("    indice inverso {0} instalado ya armado: {1} palabras" -f $Index.Pair, $claves) -ForegroundColor DarkGray
+        return $true
+    } catch {
+        Write-Host ("    no se pudo usar el indice inverso ya armado ({0}); se arma en este equipo" -f $_.Exception.Message) -ForegroundColor Yellow
+        return $false
+    } finally {
+        if (Test-Path -LiteralPath $trabajo) { Remove-Item -LiteralPath $trabajo -Recurse -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 # Lo que se ve aqui queda tambien en un archivo, para poder ver despues que fallo

@@ -154,9 +154,11 @@ Anki se cambia con `DictionaryAnkiFile`.
 
 **Instalarlo:** `setup.ps1` instala también, por defecto, el diccionario del panel
 ([ADR 0017](adr/0017-diccionario-en-el-panel.md)): Open English WordNet 2025
-(CC BY 4.0) y WikDict en-es y es-en (CC BY-SA 4.0). Son 14 MB de descarga y
-unos 50 MB instalados, con el índice inverso es-en, que setup arma en unos
-20 segundos. En el instalador es la tarea «Diccionario», marcada.
+(CC BY 4.0) y WikDict en-es y es-en (CC BY-SA 4.0). Son 15 MB de descarga y
+unos 50 MB instalados, con el índice inverso es-en, que se baja ya armado
+(0.9 MB) del mismo release que la copia de WikDict. Si esa descarga falla,
+setup lo arma en el equipo: unos 20 segundos, y 6.5 minutos en uno lento.
+En el instalador es la tarea «Diccionario», marcada.
 
 ```powershell
 .\setup.ps1 -SkipDictionary     # sin diccionario

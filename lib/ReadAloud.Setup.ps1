@@ -119,15 +119,22 @@ function New-SetupProgress {
 }
 
 function Set-SetupProgressStep {
-    # Empieza un paso. Si no estaba en el plan, entra despues del que va.
+    # Empieza un paso. Si no estaba en el plan, entra despues del que va. Con
+    # -Replace toma el lugar del que va (el mismo numero): "preparar el
+    # indice" que pasa a "armar el indice".
     param(
         [hashtable]$Progress,
         [string]$Step,
-        [string]$Detail = ''
+        [string]$Detail = '',
+        [switch]$Replace
     )
 
     if ($null -eq $Progress) { return }
     $i = $Progress.Plan.IndexOf($Step)
+    if ($i -lt 0 -and $Replace -and $Progress.Number -ge 1 -and $Progress.Number -le $Progress.Plan.Count) {
+        $i = $Progress.Number - 1
+        $Progress.Plan[$i] = $Step
+    }
     if ($i -lt 0) {
         $i = [Math]::Min($Progress.Number, $Progress.Plan.Count)
         $Progress.Plan.Insert($i, $Step)
@@ -167,7 +174,8 @@ function Set-SetupProgressBytes {
     )
 
     if ($null -eq $Progress) { return }
-    $Progress.DoneKB = [long][Math]::Floor($Done / 1024)
+    # Los dos redondeados igual: al terminar dicen lo mismo.
+    $Progress.DoneKB = [long][Math]::Ceiling($Done / 1024)
     $Progress.TotalKB = $(if ($Total -gt 0) { [long][Math]::Ceiling($Total / 1024) } else { 0L })
     $ahora = $Progress.Clock.ElapsedMilliseconds
     if (-not $Force -and ($ahora - $Progress.LastMs) -lt $IntervalMs) { return }

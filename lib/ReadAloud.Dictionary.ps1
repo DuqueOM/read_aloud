@@ -1354,7 +1354,8 @@ function Get-DictionaryPieces {
 
 function Get-DictionaryReverseIndexes {
     # Los indices inversos que pide el catalogo: @{ Pair = 'es-en'; From =
-    # 'en-es'; Path = <DictionaryDir>\inverso\es-en.tsv }.
+    # 'en-es'; Path = <DictionaryDir>\inverso\es-en.tsv; Prebuilt }. Prebuilt
+    # es una copia de InversoArmado con la Url resuelta, o $null si no hay.
     param(
         [hashtable]$Catalog,
         [string]$DictionaryDir
@@ -1364,9 +1365,77 @@ function Get-DictionaryReverseIndexes {
     foreach ($par in @($Catalog.Pares.Keys | Sort-Object)) {
         $desde = [string]$Catalog.Pares[$par].Inverso
         if (-not $desde) { continue }
-        $salida.Add(@{ Pair = $par; From = $desde; Path = (Join-Path $DictionaryDir "inverso\$par.tsv") })
+        $armado = $null
+        $a = $Catalog.Pares[$par].InversoArmado
+        if ($null -ne $a) {
+            $armado = @{}
+            foreach ($k in $a.Keys) { $armado[$k] = $a[$k] }
+            $armado.Url = Resolve-DictionaryUrl -Url ([string]$a.Url) -Origins $Catalog.Origenes
+        }
+        $salida.Add(@{ Pair = $par; From = $desde; Path = (Join-Path $DictionaryDir "inverso\$par.tsv"); Prebuilt = $armado })
     }
     return $salida.ToArray()
+}
+
+function Test-DictionaryReversePrebuilt {
+    # Si el indice ya armado del catalogo sirve para este equipo: tiene el
+    # formato de esta version del codigo y se armo con el mismo diccionario
+    # de origen que esta en el catalogo.
+    param(
+        [hashtable]$Index,
+        [hashtable]$Source
+    )
+    $a = $Index.Prebuilt
+    if ($null -eq $a -or -not $a.Url -or -not $a.Sha256) { return $false }
+    if ([string]$a.Version -ne [string]$script:RA_DictReverseVersion) { return $false }
+    return ([string]$a.DesdeSha256).ToLowerInvariant() -eq ([string]$Source.Sha256).ToLowerInvariant()
+}
+
+function Install-DictionaryReverseIndexFile {
+    # Instala el indice ya armado desde su .gz bajado: comprueba el sha256
+    # del .gz (y el del indice, si el catalogo lo trae), lo descomprime en un
+    # .part, lo pone de golpe y deja la misma marca que si se hubiera armado
+    # aqui. Lo que no coincide no se instala. Devuelve cuantas claves tiene.
+    param(
+        [hashtable]$Index,
+        [hashtable]$Source,
+        [string]$GzPath
+    )
+    $a = $Index.Prebuilt
+    if (-not (Test-DictionaryReversePrebuilt -Index $Index -Source $Source)) { throw ('El indice ya armado {0} no sirve para esta version.' -f $Index.Pair) }
+    $nombre = Split-Path -Leaf $GzPath
+    $hash = (Get-FileHash -LiteralPath $GzPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($hash -ne ([string]$a.Sha256).ToLowerInvariant()) {
+        throw ('{0} no es el archivo esperado (sha256 {1}, se esperaba {2}). No se instala.' -f $nombre, $hash, $a.Sha256)
+    }
+
+    $dir = Split-Path -Parent $Index.Path
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $parcial = $Index.Path + '.part'
+    try {
+        $entrada = [IO.File]::OpenRead($GzPath)
+        try {
+            $gz = New-Object IO.Compression.GZipStream($entrada, [IO.Compression.CompressionMode]::Decompress)
+            $salida = [IO.File]::Create($parcial)
+            try { $gz.CopyTo($salida) } finally { $salida.Dispose(); $gz.Dispose() }
+        } finally {
+            $entrada.Dispose()
+        }
+        if ($a.Sha256Tsv) {
+            $hashTsv = (Get-FileHash -LiteralPath $parcial -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hashTsv -ne ([string]$a.Sha256Tsv).ToLowerInvariant()) { throw ('El indice de {0} no es el esperado (sha256 {1}). No se instala.' -f $nombre, $hashTsv) }
+        }
+        $claves = 0
+        $lector = New-Object IO.StreamReader($parcial, $script:RA_DictUtf8)
+        try { while ($null -ne $lector.ReadLine()) { $claves++ } } finally { $lector.Dispose() }
+        if ($claves -eq 0) { throw ('{0} no trae ningun indice. No se instala.' -f $nombre) }
+        Move-Item -LiteralPath $parcial -Destination $Index.Path -Force
+    } finally {
+        if (Test-Path -LiteralPath $parcial) { Remove-Item -LiteralPath $parcial -Force -ErrorAction SilentlyContinue }
+    }
+    $marca = [ordered]@{ Desde = $Index.From; Sha256 = ([string]$Source.Sha256).ToLowerInvariant(); Version = $script:RA_DictReverseVersion; Claves = $claves; Armado = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Origen = [string]$a.Url }
+    Write-DictionaryMarker -Path ([IO.Path]::ChangeExtension($Index.Path, '.txt')) -Values $marca
+    return $claves
 }
 
 function Read-DictionaryMarker {

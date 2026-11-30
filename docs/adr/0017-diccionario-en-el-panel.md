@@ -314,8 +314,16 @@ conserva por compatibilidad. Va en la parte de los ajustes.
 - **Catálogo** `config/idiomas.psd1`, por idioma (`Idiomas.en.Definiciones`)
   y por par (`Pares['en-es'].Bilingue`, `Pares['es-en'].Inverso`), con
   `Origenes.DatosDiccionario` para la copia de WikDict del release
-  `datos-diccionario-2026-11`. El índice inverso lo arma `setup.ps1` al
-  instalar (21 s en 5.1): no va en el release. Instalado: 49.9 MB.
+  `datos-diccionario-2026-11`. El índice inverso lo armaba `setup.ps1` al
+  instalar (21 s en 5.1). **Cambio del 30 nov:** en el equipo lento de la
+  beta.1 tardó 6.5 min, así que va ya armado en el mismo release
+  (`es-en.tsv.gz`, 0.9 MB, `Pares['es-en'].InversoArmado`, hecho con
+  `tools/armar_indice_inverso.ps1`). Es una obra derivada de WikDict y lleva
+  su licencia, CC BY-SA 4.0, y su atribución en las notas del release y en
+  NOTICE. `setup.ps1` lo baja si es del formato de esta versión y del mismo
+  `wikdict-en-es.zip` (`Version`, `DesdeSha256`), comprueba el sha256 del
+  `.gz` y el del índice, y lo arma en el equipo solo si eso falla.
+  Instalado: 49.9 MB.
 - **Biblioteca** `lib/ReadAloud.Dictionary.ps1`: WNDB por bisección, morphy,
   StarDict, la elección en la frase, el índice inverso, el CSV de Anki, la
   instalación y, para la ventana, `ConvertTo-DictionaryView`.

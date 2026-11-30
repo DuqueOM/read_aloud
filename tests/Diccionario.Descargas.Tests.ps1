@@ -389,6 +389,89 @@ Describe 'El indice inverso' {
     }
 }
 
+Describe 'El indice inverso ya armado' {
+    BeforeAll {
+        $script:dirArm = New-TestDir
+        $script:tsvArm = "banco`tbank`norilla`tbank|shore`n"
+        $script:gzArm = Join-Path $script:dirArm 'es-en.tsv.gz'
+        $salida = [IO.File]::Create($script:gzArm)
+        try {
+            $gz = New-Object IO.Compression.GZipStream($salida, [IO.Compression.CompressionMode]::Compress)
+            $b = $script:utf8.GetBytes($script:tsvArm)
+            try { $gz.Write($b, 0, $b.Length) } finally { $gz.Dispose() }
+        } finally {
+            $salida.Dispose()
+        }
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $script:shaTsvArm = (($sha.ComputeHash($script:utf8.GetBytes($script:tsvArm)) | ForEach-Object { $_.ToString('x2') }) -join '')
+        $script:fuenteArm = @{ Id = 'wikdict-en-es'; Sha256 = ('d' * 64); Formato = 'stardict' }
+        $script:armado = @{
+            Url = 'https://example.org/es-en.tsv.gz'; Sha256 = (Get-FileHash -LiteralPath $script:gzArm -Algorithm SHA256).Hash.ToLowerInvariant()
+            Tipo = 'gz'; Version = 1; DesdeSha256 = ('d' * 64); Sha256Tsv = $script:shaTsvArm
+        }
+    }
+
+    BeforeEach {
+        $script:dicArm = Join-Path $script:dirArm ('dic' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+        $script:indArm = @{ Pair = 'es-en'; From = 'en-es'; Path = (Join-Path $script:dicArm 'inverso\es-en.tsv'); Prebuilt = $script:armado.Clone() }
+    }
+
+    It 'el catalogo lo trae en el release de datos, con el formato de hoy y armado con el wikdict-en-es del catalogo' {
+        $i = @(Get-DictionaryReverseIndexes -Catalog $script:catalogo -DictionaryDir 'C:\d') | Where-Object { $_.Pair -eq 'es-en' }
+        $a = $i.Prebuilt
+        $a | Should -Not -BeNullOrEmpty
+        $a.Url | Should -Be ($script:catalogo.Origenes.DatosDiccionario + '/es-en.tsv.gz')
+        $a.Tipo | Should -Be 'gz'
+        $a.Sha256 | Should -Match '^[0-9a-f]{64}$'
+        $a.Sha256Tsv | Should -Match '^[0-9a-f]{64}$'
+        [long]$a.Bytes | Should -BeGreaterThan 100000
+        [long]$a.Bytes | Should -BeLessThan 2MB
+        [int]$a.Version | Should -Be $script:RA_DictReverseVersion
+        $enEs = @($script:piezas | Where-Object { $_.Pair -eq 'en-es' })[0]
+        $a.DesdeSha256 | Should -Be $enEs.Sha256
+        $a.Licencia | Should -Be 'CC BY-SA 4.0'
+        $a.Atribucion | Should -Match 'WikDict by Karl Bartel'
+        Test-DictionaryReversePrebuilt -Index $i -Source $enEs | Should -BeTrue
+    }
+
+    It 'no sirve si es de otro formato o de otro diccionario de origen' {
+        Test-DictionaryReversePrebuilt -Index $script:indArm -Source $script:fuenteArm | Should -BeTrue
+        $otro = $script:indArm.Clone(); $otro.Prebuilt = $script:armado.Clone(); $otro.Prebuilt.Version = 99
+        Test-DictionaryReversePrebuilt -Index $otro -Source $script:fuenteArm | Should -BeFalse
+        Test-DictionaryReversePrebuilt -Index $script:indArm -Source @{ Sha256 = ('e' * 64) } | Should -BeFalse
+        Test-DictionaryReversePrebuilt -Index @{ Pair = 'es-en'; Prebuilt = $null } -Source $script:fuenteArm | Should -BeFalse
+    }
+
+    It 'se instala desde el .gz con la misma marca que si se armara aqui, y se busca' {
+        $claves = Install-DictionaryReverseIndexFile -Index $script:indArm -Source $script:fuenteArm -GzPath $script:gzArm
+        $claves | Should -Be 2
+        Test-DictionaryReverseIndex -Index $script:indArm -Source $script:fuenteArm | Should -BeTrue
+        @(Find-ReverseTranslations -Path $script:indArm.Path -Word 'orilla') | Should -Be @('bank', 'shore')
+        (Read-DictionaryMarker -Path (Join-Path $script:dicArm 'inverso\es-en.txt')).Origen | Should -Be 'https://example.org/es-en.tsv.gz'
+        Test-Path -LiteralPath ($script:indArm.Path + '.part') | Should -BeFalse
+    }
+
+    It 'un .gz con otro sha256 no se instala' {
+        $script:indArm.Prebuilt.Sha256 = 'a' * 64
+        { Install-DictionaryReverseIndexFile -Index $script:indArm -Source $script:fuenteArm -GzPath $script:gzArm } | Should -Throw '*no es el archivo esperado*'
+        Test-Path -LiteralPath $script:indArm.Path | Should -BeFalse
+    }
+
+    It 'si el indice de adentro no es el esperado, no se instala ni deja el .part' {
+        $script:indArm.Prebuilt.Sha256Tsv = 'b' * 64
+        { Install-DictionaryReverseIndexFile -Index $script:indArm -Source $script:fuenteArm -GzPath $script:gzArm } | Should -Throw '*no es el esperado*'
+        Test-Path -LiteralPath $script:indArm.Path | Should -BeFalse
+        Test-Path -LiteralPath ($script:indArm.Path + '.part') | Should -BeFalse
+    }
+
+    It 'el archivo que se subio al release es el del catalogo (si esta en la carpeta de pruebas)' -Skip:(-not (Test-Path -LiteralPath 'C:\WOM\Tools\pruebas_traduccion\descargas\diccionario\inverso_armado\es-en.tsv.gz')) {
+        $a = (@(Get-DictionaryReverseIndexes -Catalog $script:catalogo -DictionaryDir 'C:\d') | Where-Object { $_.Pair -eq 'es-en' }).Prebuilt
+        $f = 'C:\WOM\Tools\pruebas_traduccion\descargas\diccionario\inverso_armado\es-en.tsv.gz'
+        (Get-Item -LiteralPath $f).Length | Should -Be ([long]$a.Bytes)
+        (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant() | Should -Be $a.Sha256
+    }
+}
+
 Describe 'Get-InstalledDictionary' {
     BeforeAll {
         $script:dirIn = New-TestDir
@@ -487,6 +570,17 @@ Describe 'setup.ps1 y el diccionario' {
         $g.IndexOf('Get-FileHash') | Should -BeLessThan $g.IndexOf('Expand-DictionaryZip')
     }
 
+    It 'el indice inverso se baja ya armado antes de armarlo, y solo se arma si eso falla' {
+        $f = [regex]::Match($script:setupD, '(?s)function Install-Dictionary \{.*?\n\}').Value
+        $f.IndexOf('Install-DictionaryReverseDownload') | Should -BeGreaterThan 0
+        $f.IndexOf('Install-DictionaryReverseDownload') | Should -BeLessThan $f.IndexOf('Install-DictionaryReverseIndex -Index')
+        $f | Should -Match 'if \(Install-DictionaryReverseDownload -Index \$i -Source \$origen\) \{ continue \}'
+        $g = [regex]::Match($script:setupD, '(?s)function Install-DictionaryReverseDownload \{.*?\n\}').Value
+        $g | Should -Match 'Get-RemoteFile -Url \$Index\.Prebuilt\.Url'
+        $g | Should -Match 'Install-DictionaryReverseIndexFile'
+        $g | Should -Match 'return \$false'
+    }
+
     It 'si falla el diccionario sale con 2, como la traduccion' {
         $f = [regex]::Match($script:setupD, '(?s)if \(-not \(Install-Dictionary\)\) \{.*?\n        \}').Value
         $f | Should -Match '\$exitCode = 2'
@@ -505,10 +599,10 @@ Describe 'El asistente de instalacion y el diccionario' {
         $tarea | Should -Match '\{cm:TaskDictionary\}'
     }
 
-    It 'dice 14 MB y las licencias, en espanol y en ingles' {
+    It 'dice 15 MB (14 de las piezas y 1 del indice ya armado) y las licencias, en espanol y en ingles' {
         foreach ($idioma in 'es', 'en') {
             $texto = [regex]::Match($script:iss, "(?m)^$idioma\.TaskDictionary=.*$").Value
-            $texto | Should -Match '14 MB' -Because $idioma
+            $texto | Should -Match '15 MB' -Because $idioma
             $texto | Should -Match 'CC BY 4\.0' -Because $idioma
             $texto | Should -Match 'CC BY-SA 4\.0' -Because $idioma
         }

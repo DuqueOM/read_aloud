@@ -8,7 +8,8 @@ third-party software, models, voice data or dictionary data listed below:
 setup.ps1 and the scripts in voz_personalizada/ download them, and each one
 keeps its own license. They come from their official sources, except the
 WikDict dictionaries, which come from an unmodified copy attached to a
-release of this repository (see below). It does not include any voice
+release of this repository, and an index derived from them, attached to the
+same release (see below). It does not include any voice
 recordings or trained voice models either.
 
 Licenses as stated by each project at its source in November 2026.
@@ -51,8 +52,15 @@ WikDict en-es and es-en (StarDict), https://www.wikdict.com
   (http://kaiko.getalp.org/about-dbnary/). WikDict rebuilds its files every
   month, so setup.ps1 downloads an unmodified copy of the 2026-11-26 build
   from the release datos-diccionario-2026-11 of this repository, to check a
-  fixed sha256. setup.ps1 also builds, on each computer, an index from the
-  en-es translations back to their English words.
+  fixed sha256.
+
+Spanish-English reverse index (es-en.tsv.gz), derived from WikDict en-es
+  CC BY-SA 4.0, like WikDict, by Karl Bartel, from Wiktionary data via
+  DBnary. Every Spanish translation in WikDict en-es, lowercased, with the
+  English words it translates; built with tools/armar_indice_inverso.ps1 and
+  attached to the release datos-diccionario-2026-11. setup.ps1 downloads it,
+  checks its sha256, and builds the same index on the computer if the
+  download fails.
 
 
 Custom voice (voz_personalizada/, optional)
