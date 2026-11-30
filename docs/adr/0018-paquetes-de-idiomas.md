@@ -1,7 +1,8 @@
 # 0018. Paquetes de idiomas: más idiomas para la voz, la traducción y el diccionario
 
-- **Estado:** Propuesta (borrador del 30 de noviembre de 2026). Es la fase 3 y
-  va después de publicar la 1.5.0.
+- **Estado:** Propuesta (borrador del 30 de noviembre de 2026, con las
+  decisiones del usuario del mismo día). Es la fase 3 y va después de publicar
+  la 1.5.0.
 - **Fecha:** 30 de noviembre de 2026
 
 ## Contexto
@@ -35,6 +36,7 @@ propuesta. Todo se sacó de páginas y catálogos oficiales, sin bajar modelos.
 | Definiciones | [Open Multilingual Wordnet](https://omwn.org/omw1.html) y su [release v2.0](https://github.com/omwn/omw-data/releases/tag/v2.0) (`index.toml`); [kaikki.org](https://kaikki.org/) (wiktextract) | OMW 2.0: 1 feb 2026; kaikki: extracción del 2 nov 2026 |
 | Qwen3-TTS | ficha de [`Qwen/Qwen3-TTS-12Hz-1.7B-Base`](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | 23 ene 2026 |
 | Inno Setup | [sección `[Components]`](https://jrsoftware.org/ishelp/topic_componentssection.htm) | 30 nov 2026 |
+| Grabaciones de referencia para las pruebas | [`google/fleurs`](https://huggingface.co/datasets/google/fleurs) en Hugging Face, CC BY 4.0, sin acceso restringido | 15 may 2026 |
 
 Los tamaños van en MB de 1 000 000 de bytes, como los da el servidor.
 
@@ -72,7 +74,8 @@ de las 190 voces**; en la revisión del 2 de noviembre eran 18 de 178.
 - El commit `e7229f7d33a10e145e109b886d661984201ac3c4` (2 nov 2026, «Update
   rdh») es el último antes del cambio. Ahí esas voces son las de antes
   (`piper_version` 1.0.0 o 1.3.0, sin claves de dos letras). Bajar de
-  `resolve/e7229f7d.../` en vez de `resolve/main/` lo arregla.
+  `resolve/e7229f7d.../` en vez de `resolve/main/` lo arregla. Ese arreglo va
+  en la 1.5.0, no en esta fase.
 - En este equipo las cinco voces instaladas son anteriores al cambio y cargan
   bien.
 
@@ -336,13 +339,55 @@ las de la 0016 y la 0017.
   compiten los idiomas instalados, quien no instala el portugués no tiene
   confusiones entre portugués y español. Punto de partida para las listas:
   stopwords-iso (MIT), recortadas a mano.
-- **Traducción:** se traduce al idioma principal (el español, por defecto); si
-  el texto ya está en él, al segundo (el inglés). Son dos ajustes nuevos
-  (`TranslateTarget`, `TranslateTargetAlt`). La etiqueta del reproductor
-  («Traducción · auto › ES») ya muestra el destino.
+- **Traducción:** al idioma principal (ver abajo); si el texto ya está en él,
+  al segundo idioma. La etiqueta del reproductor («Traducción · auto › ES»)
+  ya muestra el destino.
 - **La voz propia** sigue solo en es y en. Probarla en otro idioma es fácil
   (`IDIOMAS` en `servidor_qwen.py`), pero se juzga de oído y queda para
   después.
+
+### El idioma principal
+
+Es el idioma al que se traduce y en el que el diccionario da la traducción de
+una palabra. El usuario pidió (30 nov) que sea el que se elige al empezar el
+instalador, y que se pueda cambiar en Ajustes.
+
+**Cómo está hoy:**
+
+- El instalador pregunta su idioma al empezar (`[Languages]`: español o
+  inglés), pero no se lo pasa a la app. Solo lo usa para sus propios textos.
+- Ajustes tiene «Idioma de la aplicación» (`Language`: `auto`, `es` o `en`).
+  `auto` sigue el idioma de Windows.
+- La interfaz solo existe en español y en inglés (`lib/ReadAloud.Strings.ps1`
+  y los dos `.isl` del instalador).
+
+**Opciones:**
+
+- **A. Un solo ajuste:** el idioma principal es el de la aplicación. Es lo más
+  simple, pero solo puede ser es o en, porque la interfaz no existe en otros
+  idiomas. Quien hable portugués no podría traducir al portugués.
+- **B. Dos ajustes, unidos por defecto:** `Language` sigue siendo el de la
+  interfaz, y `MainLanguage` es el de la traducción. Por defecto
+  `MainLanguage = 'auto'`, que quiere decir «el mismo que la aplicación».
+  Puede ser cualquier idioma instalado, también uno beta.
+
+**Recomendación: B.** Para casi todos es una sola elección, la del
+instalador. Y deja traducir a un idioma en el que todavía no está la interfaz.
+
+- **En el instalador:** el idioma que se elige al empezar llega a `setup.ps1`
+  (`ActiveLanguage` en `[Code]`, como `-UiLanguage es`) y se guarda en
+  `ajustes.json` como `Language`, en vez de `auto`. La página «Idiomas» dice
+  «Idioma principal: Español (el de este asistente; se cambia en Ajustes)».
+- **En Ajustes:** debajo de «Idioma de la aplicación», «Idioma principal
+  (traducción y diccionario)», con «Como la aplicación» y la lista de los
+  idiomas instalados. Cambiar la interfaz reinicia el lector, como hoy;
+  cambiar el idioma principal no lo reinicia.
+- **El segundo idioma:** si el texto ya está en el idioma principal, se
+  traduce al inglés; si el principal es el inglés, al español.
+  `SecondLanguage = 'auto'`, con la misma lista en Ajustes.
+- El diccionario da la traducción en el idioma principal. Las definiciones
+  salen en ese idioma si hay fuente; si no, en inglés (WordNet).
+- Traducir la interfaz a más idiomas es otra cosa: no entra en esta fase.
 
 ### Elegir los idiomas en el asistente de Inno Setup
 
@@ -355,6 +400,7 @@ idiomas elegidos:
 Idiomas
 Elige los idiomas que Read Aloud lee, traduce y busca en el diccionario.
 Puedes agregar o quitar idiomas después en Ajustes > Idiomas.
+Idioma principal: Español (el de este asistente; se cambia en Ajustes).
 
  [x] Español (siempre)          voz 63 MB
  [x] English                    voz 114 MB
@@ -377,7 +423,7 @@ Puedes agregar o quitar idiomas después en Ajustes > Idiomas.
 - Lo elegido llega a `setup.ps1` como `-Languages es,en,fr` (una función
   `{code:...}` con `WizardIsComponentSelected`).
 
-### La alternativa: agregar idiomas después, en Ajustes
+### En Ajustes: agregar y quitar idiomas después
 
 Una sección **Idiomas** en Ajustes, con la misma lista:
 
@@ -398,29 +444,39 @@ plano `setup.ps1 -AddLanguage fr`, como ya hace «Usar la voz más rápida» con
 `-AddVoice`. Al terminar, el idioma aparece en las voces, en la traducción y en
 el diccionario. «Quitar» borra sus archivos.
 
-### Recomendación: agregar desde Ajustes
+### Decisión: en el instalador y en Ajustes
 
-Recomiendo hacer solo la sección de Ajustes en la fase 3 y dejar el asistente
-como está (es y en), con una línea que diga que hay más idiomas en Ajustes.
-Es distinto de lo que pidió el usuario el 28 de noviembre, por esto:
+El borrador recomendaba solo Ajustes. El 30 de noviembre el usuario decidió
+tener las dos: la página «Idiomas» del instalador y la sección de Ajustes. Es
+práctico: quien ya sabe qué idiomas quiere los elige una vez al instalar, y
+quien no, los agrega después. Para que no sea el doble de trabajo:
 
-- Ajustes hace falta de todos modos: para quitar un idioma, para reintentar
-  una descarga que falló y para quien ya tiene instalada la 1.5. El asistente
-  sería una segunda puerta a lo mismo.
-- Un idioma «beta» se prueba mejor cuando se necesita. Al instalar, cuesta
-  elegir uno a ciegas, y cada uno son 120 a 190 MB más de espera.
-- La lógica queda en PowerShell, con pruebas de Pester. El código del
-  instalador (Pascal) no tiene pruebas automáticas.
-- Agregar un idioma al catálogo no obliga a cambiar el instalador.
+- **Toda la lógica va en `setup.ps1`** (`-Languages`, `-AddLanguage`,
+  `-RemoveLanguage`), con pruebas de Pester. El instalador solo junta lo
+  elegido y se lo pasa; Ajustes, lo mismo. El código del instalador (Pascal)
+  no tiene pruebas automáticas, así que conviene que haga lo mínimo.
+- **Primero Ajustes, después el instalador,** en la misma fase. Ajustes hace
+  falta de todos modos (para quitar un idioma, reintentar una descarga que
+  falló y para quien ya tiene la 1.5), y el instalador reusa lo mismo.
+- **Las casillas beta van desmarcadas** en el instalador: cada una son 120 a
+  190 MB más de espera.
+- **Los tamaños salen del catálogo** al compilar el instalador: agregar un
+  idioma al catálogo no obliga a escribir a mano su casilla.
 
-Si se prefiere la página del asistente, cuesta poco más, porque usa el mismo
-catálogo y el mismo `setup.ps1 -Languages`.
+### Plan de pruebas: la calidad mínima para ofrecer un idioma en beta
 
-### Plan de pruebas para que un idioma deje de ser «beta»
+**Decisión del usuario (30 nov):** no hay quien hable estos idiomas como
+nativo. Por eso se hacen las mismas pruebas que para es-en, que son
+automáticas, para garantizar una calidad mínima, y el idioma se queda en beta.
+Un idioma que no las pasa no se ofrece.
 
-Las mismas pruebas que se hicieron para es-en, con los mismos criterios. Los
-scripts irían en `pruebas_traduccion\scripts`, fuera del repositorio, como los
-de la 0016 y la 0017.
+Lo que en es-en se juzgó de oído (si la voz se entiende y si lee bien las
+cifras) se mide aquí con reconocimiento de voz: Whisper large-v3, el mismo de
+la [0008](0008-transcripcion.md), transcribe lo que dijo Piper y se compara con
+el texto. Eso mide si se entiende, no si suena natural.
+
+Los scripts irían en `pruebas_traduccion\scripts`, fuera del repositorio, como
+los de la 0016 y la 0017.
 
 1. **Velocidad de la voz.** `Measure-PiperVoice`
    (`lib/ReadAloud.Voices.ps1`) con dos textos del idioma, uno corto y uno
@@ -428,18 +484,22 @@ de la 0016 y la 0017.
    i3-2375M). El factor es el tiempo de generar entre la duración del audio.
    **Pasa** si la voz por defecto o la rápida tiene un factor de 1.0 o menos
    en el equipo lento (como `$script:RA_SlowVoiceFactor`).
-2. **Página de escucha.** Como las de la voz propia: 10 frases (noticia, texto
-   técnico con cifras, unidades y siglas, conversación y nombres propios),
-   cada una con 2 o 3 voces candidatas, en orden al azar, y una grabación
-   humana de licencia libre como referencia (por ejemplo, de Common Voice,
-   CC0). Una persona que hable el idioma pone una nota del 1 al 5 a cuánto se
-   entiende y a cuán natural suena. **Pasa** con una mediana de 4 o más en
-   «se entiende» y ninguna frase con cifras por debajo de 3.
+2. **Si la voz se entiende.** 30 frases de FLEURS (Google, CC BY 4.0): son
+   las mismas frases en todos los idiomas, leídas por personas. Piper lee las
+   30 con cada voz candidata, y Whisper transcribe la voz de Piper y la
+   grabación humana. Se calcula el porcentaje de palabras mal reconocidas (la
+   tasa de error, WER) de cada una. Whisper reconoce mejor unos idiomas que
+   otros, así que lo que cuenta es la relación entre las dos: WER de Piper
+   entre WER de la grabación humana. Se calibra igual con `es_MX-claude-high`
+   y `en_US-lessac-high`, que ya se aceptaron. **Pasa** si esa relación no es
+   más de un 25 % peor que la peor de las dos voces de es y en. Además se
+   arma la página de escucha (las candidatas y la grabación humana, en orden al
+   azar), para quien hable el idioma y quiera opinar.
 3. **Traducción, 30 frases.** 15 escritas en el idioma y 15 en español (los
    10 textos en español de la 0016 y 5 más), con modismos, nombres de código (`config.ejemplo.toml`) y
    cifras, en los dos sentidos. Bergamot en cadena, Hy-MT2 1.8B y 7B. Dos
    jueces automáticos a ciegas con la rúbrica de la 0016 (exactitud, fluidez,
-   formato y registro, del 1 al 5), y la persona del punto 2 en 10 de ellas.
+   formato y registro, del 1 al 5).
    **Pasa** si cada motor llega a lo que sacó en es-en (la nota más baja de
    los dos jueces de la 0016, redondeada): Bergamot 2.4, Hy-MT2 1.8B 3.5 y el
    7B 4.3. Las traducciones que invierten el sentido de la frase se cuentan
@@ -454,14 +514,17 @@ de la 0016 y la 0017.
    idioma con términos en inglés), con todos los idiomas del paquete
    activos. **Pasa** con un 95 % de aciertos en las frases de 5 palabras o
    más, y si ninguna frase corta cambia la voz.
-6. **Normalización.** 20 frases con fechas, horas, porcentajes, unidades
-   (MB, GB, ms), siglas y rutas, oídas con la voz elegida. **Pasa** si la
-   persona del punto 2 las entiende todas.
+6. **Cifras, unidades y siglas.** 20 frases con fechas, horas, porcentajes,
+   unidades (MB, GB, ms), siglas y rutas, pasadas por la normalización del
+   idioma y leídas con la voz elegida. Whisper las transcribe y se comprueba
+   cada cifra y cada unidad (las cifras se comparan como números, escritas
+   con dígitos o con palabras). **Pasa** con el 90 % bien dichas, y se
+   comparan con las mismas 20 frases en español.
 
 Los resultados van a este ADR (o a uno nuevo por idioma) y a
-`docs/idiomas.md`, y el catálogo pasa a `Estado = 'estable'`. Sin una persona
-que hable el idioma, los puntos 2 y 6 no se pueden cerrar: ese idioma sigue
-en beta aunque pase los demás.
+`docs/idiomas.md`. Un idioma que pasa todo se ofrece con `Estado = 'beta'`.
+Pasa a `'estable'` solo si alguien que lo hable revisa la página de escucha y
+las frases del punto 6, por ejemplo una persona que lo pida en GitHub.
 
 ### Los primeros idiomas
 
@@ -514,6 +577,10 @@ Recomiendo cuatro, en este orden: **francés, alemán, portugués e italiano.**
   sería la 1.6.0.
 - Cada idioma son 120 a 190 MB de descarga en el nivel básico. El nivel alto
   no agrega nada.
+- Los idiomas nuevos se ofrecen en beta, con una calidad mínima medida sin
+  oídos nativos: que se entienda y que traduzca como es-en, no que suene
+  natural.
+- La interfaz sigue en español e inglés; el idioma principal puede ser otro.
 - Más atribuciones en NOTICE, en «Acerca de» y en la ventana del diccionario:
   CC BY y CC BY-SA piden citar a los autores de cada voz y de cada WikDict.
 - Fijar la revisión de las voces evita sorpresas como la de noviembre, pero
@@ -521,13 +588,19 @@ Recomiendo cuatro, en este orden: **francés, alemán, portugués e italiano.**
 - Este ADR enlaza a la 0017, que está en la rama `v1.5.0`: el enlace funciona
   cuando esa rama llegue a `main`.
 
+## Decisiones del usuario (30 nov)
+
+1. **Dónde se eligen los idiomas:** en el instalador y en Ajustes, con la
+   misma lógica en `setup.ps1` (ver «Decisión: en el instalador y en Ajustes»).
+2. **Calidad:** no hay quien hable estos idiomas como nativo. Se hacen las
+   pruebas automáticas de es-en como calidad mínima, y los idiomas se quedan
+   en beta (ver el plan de pruebas).
+3. **Idioma principal:** el que se elige al empezar el instalador, y se cambia
+   en Ajustes. Este ADR propone la opción B (ver «El idioma principal»).
+4. **Las voces de Piper:** el arreglo (revisión fija y sha256) lo hace la
+   sesión de la 1.5.0, antes de publicarla.
+
 ## Preguntas abiertas
 
-1. ¿Ajustes solo (la recomendación) o también la página del asistente?
-2. ¿Quién escucha y juzga cada idioma? Sin una persona que lo hable, queda en
-   beta.
-3. ¿El idioma principal para traducir es siempre el español, o se elige al
-   instalar?
-4. El arreglo de las voces (bajar de la revisión fija, con sha256) no es de
-   esta fase: afecta a la voz rápida en español de la 1.5.0 y a las voces que
-   se instalen a mano en la 1.4.1. ¿Va en la 1.5.0 antes de publicarla?
+1. ¿La opción B del idioma principal (un ajuste propio, que por defecto sigue
+   al de la aplicación), o la A (el mismo ajuste)?
