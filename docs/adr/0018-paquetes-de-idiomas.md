@@ -371,8 +371,9 @@ instalador, y que se pueda cambiar en Ajustes.
   `MainLanguage = 'auto'`, que quiere decir «el mismo que la aplicación».
   Puede ser cualquier idioma instalado, también uno beta.
 
-**Recomendación: B.** Para casi todos es una sola elección, la del
-instalador. Y deja traducir a un idioma en el que todavía no está la interfaz.
+**Decisión: B** (recomendada, y elegida por el usuario el 30 nov). Para casi
+todos es una sola elección, la del instalador. Y deja traducir a un idioma en
+el que todavía no está la interfaz.
 
 - **En el instalador:** el idioma que se elige al empezar llega a `setup.ps1`
   (`ActiveLanguage` en `[Code]`, como `-UiLanguage es`) y se guarda en
@@ -596,11 +597,11 @@ Recomiendo cuatro, en este orden: **francés, alemán, portugués e italiano.**
    pruebas automáticas de es-en como calidad mínima, y los idiomas se quedan
    en beta (ver el plan de pruebas).
 3. **Idioma principal:** el que se elige al empezar el instalador, y se cambia
-   en Ajustes. Este ADR propone la opción B (ver «El idioma principal»).
+   en Ajustes. Con la opción B: un ajuste propio, `MainLanguage`, que por
+   defecto sigue al de la aplicación (ver «El idioma principal»).
 4. **Las voces de Piper:** el arreglo (revisión fija y sha256) lo hace la
    sesión de la 1.5.0, antes de publicarla.
 
 ## Preguntas abiertas
 
-1. ¿La opción B del idioma principal (un ajuste propio, que por defecto sigue
-   al de la aplicación), o la A (el mismo ajuste)?
+Ninguna por ahora. Lo que falta saber sale de las pruebas de cada idioma.
