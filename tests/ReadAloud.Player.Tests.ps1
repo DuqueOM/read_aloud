@@ -406,3 +406,50 @@ Describe 'Preparando el audio' {
         $t.IndexOf('Test-RepeatWhilePreparing') | Should -BeLessThan $t.IndexOf('Stop-Playback')
     }
 }
+
+Describe 'El alfiler y la etiqueta del modo' {
+    It 'el alfiler esta clavado si el modo que se ve no se cierra al terminar' {
+        $s = @{ PlayerAutoClose = $true; PlayerAutoCloseTranslation = $false }
+        $l = Get-PinState -Settings $s -Translation $false
+        $l.Pinned | Should -BeFalse
+        $l.Key | Should -Be 'PlayerAutoClose'
+        $t = Get-PinState -Settings $s -Translation $true
+        $t.Pinned | Should -BeTrue
+        $t.Key | Should -Be 'PlayerAutoCloseTranslation'
+    }
+
+    It 'sin el ajuste de las traducciones (antes de la 1.5) se ven clavadas, como se comportaban' {
+        (Get-PinState -Settings @{ PlayerAutoClose = $true } -Translation $true).Pinned | Should -BeTrue
+    }
+
+    It 'la lectura dice auto, o el idioma forzado' {
+        Get-ModeBadgeDetail -Translation $false -Requested 'Auto' | Should -Be 'auto'
+        Get-ModeBadgeDetail -Translation $false -Requested '' | Should -Be 'auto'
+        Get-ModeBadgeDetail -Translation $false -Requested 'English' | Should -Be 'EN'
+        Get-ModeBadgeDetail -Translation $false -Requested 'Spanish' | Should -Be 'ES'
+        Get-ModeBadgeDetail -Translation $false -Requested 'es' | Should -Be 'ES'
+    }
+
+    It 'la traduccion dice la direccion, o ... mientras no se sabe' {
+        Get-ModeBadgeDetail -Translation $true -Source 'en' -Target 'es' | Should -Be ('EN ' + [char]0x203A + ' ES')
+        Get-ModeBadgeDetail -Translation $true | Should -Be '...'
+    }
+
+    It 'el reproductor tiene un solo alfiler en lugar de los dos botones, y la etiqueta del modo en lugar de la del idioma' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $d | Should -Match '<Button x:Name="BtnPin" Content="&#xE718;"'
+        $d | Should -Not -Match 'BtnAutoCloseRead'
+        $d | Should -Not -Match 'BtnAutoCloseTranslation'
+        $d | Should -Match '\$ui\.BtnPin\.Add_Click\(\{ Switch-PinButton \}\)'
+        $p = [regex]::Match($d, '(?s)function Update-PinButton \{.*?\n\}').Value
+        $p | Should -Match 'Get-PinState -Settings \$settings -Translation \(\$null -ne \$state\.Translation\)'
+        $p | Should -Match "T 'No cerrar al terminar \(\{0\}\): \{1\}\. Clic para cambiarlo\.'"
+        $m = [regex]::Match($d, '(?s)function Update-ModeBadge \{.*?\n\}').Value
+        $m | Should -Match 'Get-ModeBadgeDetail'
+        $m | Should -Match 'Update-PinButton'
+        $d | Should -Not -Match 'LangBadge\.Text = \$plan\.DocumentLang'
+        $d | Should -Not -Match 'Set-ChunkBadge'
+        $s = [regex]::Match($d, '(?s)function Start-Speaking \{.*?\n\}').Value
+        $s | Should -Match '\$state\.Requested = \$Requested\s+Update-ModeBadge'
+    }
+}

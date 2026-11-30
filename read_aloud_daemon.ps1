@@ -1504,20 +1504,10 @@ $translateScript = {
 
         $reloj = [Diagnostics.Stopwatch]::StartNew()
         $instalados = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir)
-        $over = @{ Quality = 'high' }
-        if (-not ([string]$tcfg.Model -like 'hymt2*')) { $over.Model = '' }
-        $opciones = Get-TranslateOptions -Overrides $over
-        $sel = (Select-Combo -Options $opciones -Translators $instalados).Selection
-        $combo = $sel.Combo
-        if ($null -eq $combo -or $combo.Translator.Family -ne 'hymt2') {
-            # Otro modelo (TranslateGemma no responde preguntas): el mejor Hy-MT2 que quepa.
-            foreach ($m in @('hymt2-7b', 'hymt2-1.8b')) {
-                if (-not ($instalados | Where-Object { $_.Id -eq $m })) { continue }
-                $otra = (Select-Combo -Options (Get-TranslateOptions -Overrides @{ Quality = 'high'; Model = $m }) -Translators $instalados).Selection
-                if ($null -ne $otra.Combo -and $otra.Combo.Translator.Family -eq 'hymt2') { $combo = $otra.Combo; break }
-            }
-        }
-        if ($null -eq $combo -or $combo.Translator.Family -ne 'hymt2') { throw 'no hay un modelo Hy-MT2 que quepa ahora' }
+        # Solo el 7B (decision del 30 nov): el 1.8B se equivocaba a menudo.
+        $opciones = Get-TranslateOptions -Overrides @{ Quality = 'high'; Model = 'hymt2-7b' }
+        $combo = (Select-Combo -Options $opciones -Translators $instalados).Selection.Combo
+        if ($null -eq $combo -or [string]$combo.Translator.Id -ne 'hymt2-7b') { throw 'Hy-MT2 7B no cabe ahora' }
         $combo = Use-Combo -Combo $combo -Options $opciones -Translators $instalados -Number ([int]$Job.Id)
         if ($combo.Translator.Engine -ne 'llama' -or $null -eq $t.Server) { throw 'no se pudo abrir el modelo' }
 
@@ -2127,15 +2117,12 @@ $xaml = @'
       <Button x:Name="BtnSettings" Content="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="13"
               Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
               BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Ajustes"/>
-      <!-- Cerrar al terminar: arriba las lecturas, abajo las traducciones. -->
-      <StackPanel Orientation="Vertical" VerticalAlignment="Center" Margin="2,0,0,0">
-        <Button x:Name="BtnAutoCloseRead" Content="&#xE8A5;" FontFamily="Segoe MDL2 Assets" FontSize="8"
-                Width="18" Height="13" Padding="0" Foreground="#C8C8CC" Background="Transparent"
-                BorderThickness="0" Cursor="Hand" ToolTip="Cerrar al terminar una lectura"/>
-        <Button x:Name="BtnAutoCloseTranslation" Content="&#xE8C1;" FontFamily="Segoe MDL2 Assets" FontSize="8"
-                Width="18" Height="13" Padding="0" Foreground="#C8C8CC" Background="Transparent"
-                BorderThickness="0" Cursor="Hand" ToolTip="Cerrar al terminar una traduccion"/>
-      </StackPanel>
+      <!-- El alfiler: no cerrar al terminar, para el modo que se esta viendo
+           (lectura o traduccion; la descripcion dice cual). Los dos ajustes
+           siguen en Ajustes. -->
+      <Button x:Name="BtnPin" Content="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
+              BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="No cerrar al terminar"/>
       <Button x:Name="BtnClose" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12"
               Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
               BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Cerrar"/>
@@ -2225,7 +2212,7 @@ foreach ($name in @('Root','LangBadge','BtnBack','BtnPlay','BtnFwd','BtnSpeed','
                     'Asa','Zoom','BtnSettings','SpeedPopup','SpeedList','Escala',
                     'BtnVolume','VolumePopup','VolumeLabel','VolumeFader',
                     'BtnTranslate','BtnCopyTranslation','VoiceNotice','VoiceNoticeText','BtnVoiceBack',
-                    'BtnAutoCloseRead','BtnAutoCloseTranslation','DictPopup','DictScroll','DictBody','PrepNotice','SeekTrack')) {
+                    'BtnPin','DictPopup','DictScroll','DictBody','PrepNotice','SeekTrack')) {
     $ui[$name] = $window.FindName($name)
 }
 
@@ -2536,6 +2523,9 @@ $state = [pscustomobject]@{
     Total         = 0.0
     LastText      = ''
     LastTextAt    = [datetime]::MinValue
+    # El idioma pedido para la lectura ('Auto', o el forzado), para la
+    # etiqueta del modo.
+    Requested     = 'Auto'
     Finished      = $true
     WaitingForNext = $false
     # Fragmento al que se salto y que aun no tiene audio (-1: ninguno). Mientras
@@ -2855,17 +2845,22 @@ function Stop-Playback {
     if (-not $KeepWindow) { Hide-PlayerWindow }
 }
 
-function Set-ChunkBadge {
-    # La etiqueta del idioma de la frase que suena. Una traduccion conserva la
-    # de los dos idiomas ("EN > ES").
-    param([string]$Lang)
-
+function Update-ModeBadge {
+    # La etiqueta del modo, en el lugar de la del idioma (diseno de la
+    # beta.2): "Lectura ? auto", o el idioma forzado ("Lectura ? EN"), porque
+    # una lectura detecta el idioma de cada frase; y "Traduccion ? EN > ES"
+    # ("Traduccion ? ..." mientras no se sabe la direccion). El alfiler va
+    # con el modo.
     $t = $state.Translation
-    if ($null -ne $t -and $t.Started) {
-        $ui.LangBadge.Text = Format-TranslationBadge -Source $t.Source -Target $t.Target
+    if ($null -ne $t) {
+        $origen = $(if ($t.Started) { [string]$t.Source } else { '' })
+        $destino = $(if ($t.Started) { [string]$t.Target } else { '' })
+        $detalle = Get-ModeBadgeDetail -Translation $true -Source $origen -Target $destino
+        $ui.LangBadge.Text = (T ('Traducci' + [char]0xF3 + 'n ' + [char]0xB7 + ' {0}')) -f $detalle
     } else {
-        $ui.LangBadge.Text = $Lang.ToUpperInvariant()
+        $ui.LangBadge.Text = (T ('Lectura ' + [char]0xB7 + ' {0}')) -f (Get-ModeBadgeDetail -Translation $false -Requested ([string]$state.Requested))
     }
+    Update-PinButton
 }
 
 function Start-Chunk {
@@ -2893,7 +2888,7 @@ function Start-Chunk {
     $state.PreloadIndex = -1
     (Get-IdlePlayer).Stop()
 
-    Set-ChunkBadge -Lang $chunk.Lang
+    Update-ModeBadge
     (Get-ActivePlayer).Open([uri]$chunk.Wav)
 }
 
@@ -2931,7 +2926,7 @@ function Switch-ToPreloaded {
     $state.WaitTarget = -1
 
     $nuevo = Get-ActivePlayer
-    Set-ChunkBadge -Lang $state.Chunks[$next].Lang
+    Update-ModeBadge
 
     try { $nuevo.Position = [timespan]::FromSeconds($Offset) } catch { }
     $nuevo.Volume = $script:volume
@@ -3447,12 +3442,11 @@ $script:dictPlayer.Add_MediaEnded({
 })
 
 function Test-ExplainAvailable {
-    # "Explicar en esta frase" solo si hay un Hy-MT2 instalado y la
-    # traduccion esta activa.
-    if (-not [bool]$settings.Translate) { return $false }
+    # "Explicar en esta frase" solo con Hy-MT2 7B y una tarjeta NVIDIA, y la
+    # traduccion activa (Test-WordExplainAvailable).
     $st = $sync.TranslateStatus
     if ($null -eq $st -or $null -eq $st.Installed) { return $false }
-    return [bool](@($st.Installed) | Where-Object { [string]$_ -like 'hymt2*' })
+    return Test-WordExplainAvailable -Installed ([string[]]@($st.Installed)) -HasNvidia ([bool]$st.HasNvidia) -TranslateOn ([bool]$settings.Translate)
 }
 
 function Request-DictionaryExplain {
@@ -3558,7 +3552,8 @@ function Show-DictionaryResult {
     $botones.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
     [void]$botones.Children.Add((New-DictButton -Text (T 'Escuchar') -Tag @{ Text = [string]$r.Word; Lang = [string]$r.Lang } -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }))
     [void]$botones.Children.Add((New-DictButton -Text (T 'Guardar') -Tip (T 'Agregar una fila al archivo para Anki') -OnClick { Save-DictionaryWord }))
-    if ((Test-ExplainAvailable) -and $r.To) {
+    $explicar = (Test-ExplainAvailable) -and [bool]$r.To
+    if ($explicar) {
         [void]$botones.Children.Add((New-DictButton -Text (T 'Explicar en esta frase') -Tip (T 'Lo pregunta a Hy-MT2, que se abre solo para esto') -OnClick { Request-DictionaryExplain }))
     }
     [void]$cuerpo.Children.Add($botones)
@@ -3568,14 +3563,26 @@ function Show-DictionaryResult {
     $script:dictExplain = New-Object Windows.Controls.StackPanel
     [void]$cuerpo.Children.Add($script:dictExplain)
 
-    # Mas significados, cerrado al abrir (como en DeepL).
+    # Mas significados. Con "Explicar en esta frase" (el 7B), cerrado al
+    # abrir, como en DeepL. Sin el 7B, abierto desde el comienzo (decision
+    # del 30 nov): quien no conoce la palabra ve todos los sentidos y
+    # encuentra el que da sentido a la frase. La traduccion de arriba va
+    # resaltada en su sentido si salio de la frase; si no, nada.
+    $marcado = $null
+    if ($v.FromSentence -and $v.InSentence) { $marcado = Find-InSentenceSense -More @($v.More) -Translation ([string]$v.InSentence) -Pos ([string]$v.InSentencePos) }
     $mas = New-Object Windows.Controls.StackPanel
-    $mas.Visibility = 'Collapsed'
+    $mas.Visibility = $(if ($explicar) { 'Collapsed' } else { 'Visible' })
+    $gi = -1
     foreach ($g in @($v.More)) {
+        $gi++
         [void]$mas.Children.Add((New-DictText -Text (T ([string]$g.Pos)) -Color '8A8A94' -Size 10 -Bold -Top 6))
+        $si = -1
         foreach ($s in @($g.Senses)) {
+            $si++
+            $esta = ($null -ne $marcado -and $marcado.Group -eq $gi -and $marcado.Sense -eq $si)
             $linea = New-Object Windows.Controls.DockPanel
             $linea.Margin = New-Object Windows.Thickness(0, 2, 0, 0)
+            if ($esta) { $linea.SetResourceReference([Windows.Controls.Panel]::BackgroundProperty, 'T_26FFFFFF') }
             if ($s.Translations -and $r.To) {
                 $primera = ([string]$s.Translations -split ',')[0].Trim()
                 $b = New-DictButton -Text ([string][char]0xE767) -Icon -Tag @{ Text = $primera; Lang = $r.To } -Tip (T 'Escuchar') -OnClick { param($x, $e) Invoke-DictionarySpeak -Text $x.Tag.Text -Lang $x.Tag.Lang }
@@ -3584,7 +3591,16 @@ function Show-DictionaryResult {
                 [void]$linea.Children.Add($b)
             }
             $tb = New-DictText -Text '' -Size 12
-            if ($s.Translations) { [void]$tb.Inlines.Add((New-DictRun -Text ([string]$s.Translations) -Color 'E6E6EA')) }
+            if ($s.Translations -and $esta) {
+                # La de la frase en el color de acento, las demas como siempre.
+                $partes = @(([string]$s.Translations) -split ',')
+                for ($pi = 0; $pi -lt $partes.Count; $pi++) {
+                    $texto = $(if ($pi -gt 0) { ',' } else { '' }) + $partes[$pi]
+                    $run = New-DictRun -Text $texto -Color $(if ($pi -eq $marcado.Part) { '9AE6B4' } else { 'E6E6EA' })
+                    if ($pi -eq $marcado.Part) { $run.FontWeight = [Windows.FontWeights]::SemiBold }
+                    [void]$tb.Inlines.Add($run)
+                }
+            } elseif ($s.Translations) { [void]$tb.Inlines.Add((New-DictRun -Text ([string]$s.Translations) -Color 'E6E6EA')) }
             if ($s.Gloss) { [void]$tb.Inlines.Add((New-DictRun -Text ($(if ($s.Translations) { ' ' + [char]0x2014 + ' ' } else { '' }) + [string]$s.Gloss) -Color '8A8A94')) }
             [void]$linea.Children.Add($tb)
             [void]$mas.Children.Add($linea)
@@ -3604,7 +3620,8 @@ function Show-DictionaryResult {
         [void]$mas.Children.Add((New-DictText -Text (($script:dictCredits) -join "`n") -Color '7C7C84' -Size 9 -Top 10))
     }
     if ($mas.Children.Count) {
-        $abrir = New-DictButton -Text ((T ('M' + [char]0xE1 + 's significados')) + ' ' + [char]0x25BE) -Tag $mas -OnClick {
+        $flecha = $(if ($mas.Visibility -eq [Windows.Visibility]::Visible) { [char]0x25B4 } else { [char]0x25BE })
+        $abrir = New-DictButton -Text ((T ('M' + [char]0xE1 + 's significados')) + ' ' + $flecha) -Tag $mas -OnClick {
             param($boton, $e)
             try {
                 $abierto = ($boton.Tag.Visibility -eq [Windows.Visibility]::Visible)
@@ -3901,7 +3918,8 @@ function Start-Speaking {
 
     Update-Offsets
     Build-TextPanel
-    $ui.LangBadge.Text = $plan.DocumentLang.ToUpperInvariant()
+    $state.Requested = $Requested
+    Update-ModeBadge
     Reset-ReadingBar
     Update-TranslateButtons
     Show-ReadingWindow
@@ -4240,7 +4258,7 @@ function Start-TranslationRequest {
     $espera.Inlines.Add($r)
     $documento.Blocks.Add($espera)
 
-    $ui.LangBadge.Text = '...'
+    Update-ModeBadge
     Update-Offsets
     Reset-ReadingBar
     Update-TranslateButtons
@@ -4267,7 +4285,7 @@ function Start-TranslationPanel {
     $modo = Get-TranslationReadingMode -Source $t.Source -Target $t.Target -Subtitles (Test-SubtitlesMode -Settings $settings)
     $t.ReadOriginal = [bool]$modo.ReadOriginal
     $t.Requested = [string]$modo.Requested
-    $ui.LangBadge.Text = Format-TranslationBadge -Source $t.Source -Target $t.Target
+    Update-ModeBadge
 
     $documento = $ui.TextView.Document
     $documento.Blocks.Clear()
@@ -4679,38 +4697,31 @@ $ui.BtnClose.Add_Click({
     Stop-Playback
 })
 
-function Update-AutoCloseButtons {
-    # Los dos botones de cerrar al terminar: encendidos si el ajuste esta
-    # activo, con el estado en su descripcion.
-    foreach ($par in @(@($ui.BtnAutoCloseRead, $false), @($ui.BtnAutoCloseTranslation, $true))) {
-        $boton = $par[0]
-        $activo = Test-PlayerAutoClose -Settings $settings -Translation $par[1]
-        $boton.Foreground = $(if ($activo) { $colores.Encendido } else { $colores.Apagado })
-        $estado = $(if ($activo) { T 'activado' } else { T 'desactivado' })
-        if ($par[1]) {
-            $boton.ToolTip = (T ('Al terminar una traducci' + [char]0xF3 + 'n, cerrar el reproductor: {0}. Clic para cambiarlo.')) -f $estado
-        } else {
-            $boton.ToolTip = (T 'Al terminar una lectura, cerrar el reproductor: {0}. Clic para cambiarlo.') -f $estado
-        }
-    }
+function Update-PinButton {
+    # El alfiler: clavado (y encendido) si el modo que se esta viendo no se
+    # cierra al terminar. La descripcion dice a que modo se aplica.
+    $p = Get-PinState -Settings $settings -Translation ($null -ne $state.Translation)
+    $ui.BtnPin.Content = $(if ($p.Pinned) { [string][char]0xE840 } else { [string][char]0xE718 })
+    $ui.BtnPin.Foreground = $(if ($p.Pinned) { $colores.Encendido } else { $colores.Apagado })
+    $modo = $(if ($p.Translation) { T ('modo traducci' + [char]0xF3 + 'n') } else { T 'modo lectura' })
+    $estado = $(if ($p.Pinned) { T 'activado' } else { T 'desactivado' })
+    $ui.BtnPin.ToolTip = (T 'No cerrar al terminar ({0}): {1}. Clic para cambiarlo.') -f $modo, $estado
 }
 
-function Switch-AutoClose {
-    # Clic en uno de los dos botones: cambia su ajuste, lo guarda y lo marca
-    # tambien en el panel de ajustes.
-    param([bool]$Translation)
-
-    $clave = Get-AutoCloseKey -Translation $Translation
-    $nuevo = -not (Test-PlayerAutoClose -Settings $settings -Translation $Translation)
-    Save-Ajuste $clave $nuevo
-    Update-AutoCloseButtons
-    try { Sync-OpcionesAjuste -Grupo $(if ($Translation) { 'CerrarTrad' } else { 'Cerrar' }) } catch { }
-    Write-ActionEvent 'cerrar_al_terminar' ([ordered]@{ traduccion = $Translation; activo = $nuevo })
+function Switch-PinButton {
+    # Clic en el alfiler: cambia "cerrar al terminar" del modo que se esta
+    # viendo, lo guarda y lo marca tambien en el panel de ajustes.
+    $p = Get-PinState -Settings $settings -Translation ($null -ne $state.Translation)
+    # Clavarlo es no cerrar al terminar.
+    $cerrar = $p.Pinned
+    Save-Ajuste $p.Key $cerrar
+    Update-PinButton
+    try { Sync-OpcionesAjuste -Grupo $(if ($p.Translation) { 'CerrarTrad' } else { 'Cerrar' }) } catch { }
+    Write-ActionEvent 'cerrar_al_terminar' ([ordered]@{ traduccion = $p.Translation; activo = $cerrar })
 }
 
-$ui.BtnAutoCloseRead.Add_Click({ Switch-AutoClose -Translation $false })
-$ui.BtnAutoCloseTranslation.Add_Click({ Switch-AutoClose -Translation $true })
-Update-AutoCloseButtons
+$ui.BtnPin.Add_Click({ Switch-PinButton })
+Update-PinButton
 
 # El salto se decide por el valor de la barra y no por el evento del raton.
 # Con el raton, un clic sobre la linea movia el control pero no llegaba a
@@ -5257,7 +5268,7 @@ function Set-AppTheme {
     }
     if ($script:panelVisible) { $ui.BtnText.Foreground = $colores.Encendido } else { $ui.BtnText.Foreground = $colores.Apagado }
     Update-Highlight -Force
-    Update-AutoCloseButtons
+    Update-PinButton
 
     if ($script:tray) {
         $anterior = $script:tray.Icon

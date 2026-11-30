@@ -276,3 +276,47 @@ function Test-RepeatWhilePreparing {
     if (-not $SameKind -or -not $Text -or $Text -ne $CurrentText) { return $false }
     return $WaitKind -eq 'arranque'
 }
+
+# --------------------------------------------------------------------------
+# El alfiler y la etiqueta del modo (diseno de la beta.2, 30 nov).
+# --------------------------------------------------------------------------
+
+function Get-PinState {
+    # El alfiler del reproductor: "no cerrar al terminar" del modo que se
+    # esta viendo. Clavado = ese modo no se cierra al terminar. Key es el
+    # ajuste que cambia el clic.
+    param([hashtable]$Settings, [bool]$Translation)
+    return @{
+        Pinned      = -not (Test-PlayerAutoClose -Settings $Settings -Translation $Translation)
+        Key         = Get-AutoCloseKey -Translation $Translation
+        Translation = $Translation
+    }
+}
+
+function Get-RequestedLangCode {
+    # El idioma pedido para una lectura, para la etiqueta: 'auto' si se
+    # detecta, o el codigo en mayusculas si se forzo (-Language English).
+    param([string]$Requested)
+    $r = ([string]$Requested).Trim().ToLowerInvariant()
+    if (-not $r -or $r -eq 'auto') { return 'auto' }
+    if ($r -eq 'english' -or $r -eq 'ingles' -or $r -like 'en-*' -or $r -eq 'en') { return 'EN' }
+    if ($r -eq 'spanish' -or $r -eq 'espanol' -or $r -like 'es-*' -or $r -eq 'es') { return 'ES' }
+    if ($r.Length -ge 2) { return $r.Substring(0, 2).ToUpperInvariant() }
+    return 'auto'
+}
+
+function Get-ModeBadgeDetail {
+    # Lo que va despues del modo en la etiqueta del reproductor, que ocupa
+    # el lugar de la del idioma: "auto" o el idioma forzado en una lectura;
+    # "EN > ES" en una traduccion (con el angulo de comillas), o "..."
+    # mientras aun no se sabe la direccion.
+    param(
+        [bool]$Translation,
+        [string]$Requested = 'Auto',
+        [string]$Source = '',
+        [string]$Target = ''
+    )
+    if (-not $Translation) { return (Get-RequestedLangCode -Requested $Requested) }
+    if (-not $Source -or -not $Target) { return '...' }
+    return ('{0} {1} {2}' -f $Source.ToUpperInvariant(), [char]0x203A, $Target.ToUpperInvariant())
+}

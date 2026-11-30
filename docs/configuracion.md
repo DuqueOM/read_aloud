@@ -219,10 +219,13 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | `PanelOnShow` | `'recordar'` | Panel de texto al aparecer: `'recordar'` (como lo dejaste), `'abierto'` o `'cerrado'` |
 
 Con `PlayerAutoClose = $false` la barra se queda visible al terminar, y el
-botón de reproducir vuelve a leer el mismo texto desde el principio. Los dos
-botones pequeños junto a la X del reproductor cambian estos dos ajustes: el
-de arriba, el de las lecturas; el de abajo, el de las traducciones. Se ven
-encendidos (con el color de acento) cuando el ajuste está activo.
+botón de reproducir vuelve a leer el mismo texto desde el principio. El
+alfiler junto a la X del reproductor cambia el ajuste del modo que se está
+viendo: en una lectura, `PlayerAutoClose`; en una traducción,
+`PlayerAutoCloseTranslation`. Clavado (con el color de acento) quiere decir
+«no cerrar al terminar», y su descripción dice a qué modo se aplica. La
+etiqueta de la izquierda del reproductor dice el modo: **Lectura · auto** (o
+el idioma forzado, como **Lectura · EN**) y **Traducción · EN › ES**.
 
 La ventana aparece translúcida, con la opacidad de `PlayerOpacity`, para no
 tapar del todo lo que tiene detrás. Un clic sobre ella la vuelve opaca

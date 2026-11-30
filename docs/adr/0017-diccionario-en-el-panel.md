@@ -337,6 +337,17 @@ conserva por compatibilidad. Va en la parte de los ajustes.
   (`Get-SubtitleSentences`); si no coincide el número, el párrafo entero.
 - **Explicar en esta frase:** la instrucción directa (pregunta A de la
   medida) y la explicación (B). La plantilla con contexto (C) se descartó.
+  **Cambio del 30 nov (decisión del usuario):** solo con Hy-MT2 7B y una
+  tarjeta NVIDIA (`Test-WordExplainAvailable`); sin el 7B, «Más
+  significados» se abre desplegado, con la traducción elegida en la frase
+  resaltada en su sentido (`Find-InSentenceSense`), o nada resaltado si no
+  salió de la frase.
+- **La ventana** va encima del reproductor entero, a la altura de la palabra
+  en horizontal (aprobado el 30 nov).
+- **El reproductor (30 nov):** un solo alfiler cambia «no cerrar al terminar»
+  del modo que se ve; los dos ajustes siguen en Ajustes. La etiqueta del
+  idioma pasa a ser la del modo: «Lectura · auto» (o el idioma forzado) y
+  «Traducción · EN › ES».
 
 ## Después: paquetes de idiomas (fase 3, no ahora)
 

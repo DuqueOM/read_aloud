@@ -713,3 +713,58 @@ Describe 'La ventana del panel' {
         }
     }
 }
+
+Describe 'Mas significados sin el 7B y Explicar solo con el 7B' {
+    BeforeAll {
+        $script:more = @(
+            @{ Pos = 'sustantivo'; Senses = @(@{ Translations = 'banco'; Gloss = 'institution' }, @{ Translations = 'orilla, ribera'; Gloss = 'sloping land' }) }
+            @{ Pos = 'verbo'; Senses = @(@{ Translations = 'depositar'; Gloss = 'put money in a bank' }, @{ Translations = 'ladear/inclinar'; Gloss = 'tip laterally' }) }
+            @{ Pos = 'sustantivo (banks)'; Senses = @(@{ Translations = 'bancos'; Gloss = '' }) }
+        )
+    }
+
+    It 'encuentra la traduccion de la frase en su sentido y su lugar entre las comas' {
+        $m = Find-InSentenceSense -More $script:more -Translation 'ribera' -Pos 'sustantivo'
+        $m.Group | Should -Be 0
+        $m.Sense | Should -Be 1
+        $m.Part | Should -Be 1
+    }
+
+    It 'sin distinguir mayusculas, y una de dos con barra tambien cuenta' {
+        (Find-InSentenceSense -More $script:more -Translation 'Orilla' -Pos 'sustantivo').Part | Should -Be 0
+        $m = Find-InSentenceSense -More $script:more -Translation 'inclinar' -Pos 'verbo'
+        $m.Group | Should -Be 1
+        $m.Sense | Should -Be 1
+    }
+
+    It 'busca primero en la categoria de arriba (tambien la de otra forma) y despues en las demas' {
+        (Find-InSentenceSense -More $script:more -Translation 'bancos' -Pos 'sustantivo').Group | Should -Be 2
+        (Find-InSentenceSense -More $script:more -Translation 'depositar' -Pos 'sustantivo').Group | Should -Be 1
+    }
+
+    It 'si no esta, o no hay traduccion, no resalta nada' {
+        Find-InSentenceSense -More $script:more -Translation 'costa' -Pos 'sustantivo' | Should -BeNullOrEmpty
+        Find-InSentenceSense -More $script:more -Translation '' | Should -BeNullOrEmpty
+        Find-InSentenceSense -More @() -Translation 'banco' | Should -BeNullOrEmpty
+    }
+
+    It 'Explicar en esta frase solo con Hy-MT2 7B, una tarjeta NVIDIA y la traduccion activa' {
+        Test-WordExplainAvailable -Installed @('bergamot', 'hymt2-1.8b', 'hymt2-7b') -HasNvidia $true | Should -BeTrue
+        Test-WordExplainAvailable -Installed @('bergamot', 'hymt2-1.8b') -HasNvidia $true | Should -BeFalse
+        Test-WordExplainAvailable -Installed @('hymt2-7b') -HasNvidia $false | Should -BeFalse
+        Test-WordExplainAvailable -Installed @('hymt2-7b') -HasNvidia $true -TranslateOn $false | Should -BeFalse
+    }
+
+    It 'la ventana abre Mas significados desplegado sin el 7B, con lo de la frase resaltado, y Explicar usa solo el 7B' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $f = [regex]::Match($d, '(?s)function Show-DictionaryResult \{.*?\n\}').Value
+        $f | Should -Match '\$explicar = \(Test-ExplainAvailable\) -and \[bool\]\$r\.To'
+        $f | Should -Match "\`$mas\.Visibility = \`$\(if \(\`$explicar\) \{ 'Collapsed' \} else \{ 'Visible' \}\)"
+        $f | Should -Match 'if \(\$v\.FromSentence -and \$v\.InSentence\) \{ \$marcado = Find-InSentenceSense'
+        $e = [regex]::Match($d, '(?s)function Invoke-ExplainJob \{.*?\n    \}').Value
+        $e | Should -Match "Model = 'hymt2-7b'"
+        $e | Should -Not -Match "'hymt2-1\.8b'"
+        $t = [regex]::Match($d, '(?s)function Test-ExplainAvailable \{.*?\n\}').Value
+        $t | Should -Match 'Test-WordExplainAvailable'
+    }
+}

@@ -13,19 +13,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   choose "Look up", and a small window shows its pronunciation, the
   translation that fits its sentence, the English definition, "Listen",
   "Save" (a row in `Documents\Read Aloud\palabras_anki.csv` to import into
-  Anki) and "More meanings", collapsed, with the other senses by part of
-  speech. It works with English and Spanish words, offline. With Hy-MT2
-  installed, "Explain in this sentence" asks the model, which opens only
-  for this. It can be turned off in Settings, Translation.
+  Anki) and "More meanings", with the other senses by part of speech. It
+  works with English and Spanish words, offline. With Hy-MT2 7B and an
+  NVIDIA card, "Explain in this sentence" asks the model, which opens only
+  for this, and "More meanings" starts collapsed, as in DeepL. Without the
+  7B (the 1.8B was often wrong), "More meanings" starts open, with the
+  translation chosen for the sentence highlighted in its sense. The window
+  opens above the player, in line with the word. It can be turned off in
+  Settings, Translation.
 - Subtitles mode replaces practice mode: it reads the original with the
   voice of its language, in both directions, and shows the translation
   below sentence by sentence, highlighting the translated sentence at the
   same time as the one being read. If practice mode was on, it stays on.
-- Two settings, and two small buttons next to the X of the player: close
-  the player when a reading ends, and when a translation ends (off by
-  default, as before).
+- Two settings: close the player when a reading ends, and when a
+  translation ends (off by default, as before). A pin next to the X of the
+  player changes the one of the mode on screen; pinned means "keep open",
+  and its tooltip says which mode it applies to.
+- The label at the left of the player shows the mode instead of the
+  language: "Reading · auto" (or the forced language, "Reading · EN") and
+  "Translation · EN › ES".
 - The offline dictionary data: Open English WordNet 2025 for English definitions and WikDict
-  English-Spanish and Spanish-English for translations, about 14 MB to
+  English-Spanish and Spanish-English for translations, about 15 MB to
   download and 50 MB installed. `setup.ps1` installs it by default
   (`-SkipDictionary` leaves it out, `-OnlyDictionary` installs only it),
   checks the SHA-256 of each file and downloads a Spanish-English reverse

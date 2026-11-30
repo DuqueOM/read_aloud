@@ -342,7 +342,7 @@ $xamlAjustes = @'
             <RadioButton GroupName="CerrarTrad" Tag="True" Content="Sí"/>
             <RadioButton GroupName="CerrarTrad" Tag="False" Content="No"/>
           </WrapPanel>
-          <TextBlock Style="{StaticResource Nota}" Text="También se cambian con los dos botones pequeños junto a la X del reproductor."/>
+          <TextBlock Style="{StaticResource Nota}" Text="También se cambia con el alfiler del reproductor, para el modo que se está viendo: lectura o traducción."/>
 
           <TextBlock Style="{StaticResource Etiqueta}" Text="Salto de los botones de retroceder y avanzar"/>
           <WrapPanel>
@@ -762,8 +762,8 @@ $gruposAjustes = @{
     AvisoUpdate = @{ Clave = 'UpdateCheck'; Tipo = 'bool' }
     EsperaQwen  = @{ Clave = 'QwenLoadWaitSeconds'; Tipo = 'double'; Aplicar = { param($v) $synthConfig.Qwen.WaitSeconds = [double]$v } }
     Minutos     = @{ Clave = 'SaverIdleMinutes'; Tipo = 'double'; Aplicar = { param($v) Request-SynthApply } }
-    Cerrar      = @{ Clave = 'PlayerAutoClose'; Tipo = 'bool'; Aplicar = { param($v) Update-AutoCloseButtons } }
-    CerrarTrad  = @{ Clave = 'PlayerAutoCloseTranslation'; Tipo = 'bool'; Aplicar = { param($v) Update-AutoCloseButtons } }
+    Cerrar      = @{ Clave = 'PlayerAutoClose'; Tipo = 'bool'; Aplicar = { param($v) Update-PinButton } }
+    CerrarTrad  = @{ Clave = 'PlayerAutoCloseTranslation'; Tipo = 'bool'; Aplicar = { param($v) Update-PinButton } }
     Salto       = @{ Clave = 'SkipSeconds'; Tipo = 'double'; Aplicar = { param($v) Update-SkipLabels } }
     Idioma      = @{ Clave = 'FallbackLanguage' }
     # Traduccion (ADR 0016): el hilo de traduccion lee $translateConfig en cada

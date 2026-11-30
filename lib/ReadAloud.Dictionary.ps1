@@ -1261,6 +1261,53 @@ function ConvertTo-DictionaryView {
     }
 }
 
+function Find-InSentenceSense {
+    # Donde esta, en "Mas significados" (More de ConvertTo-DictionaryView),
+    # la traduccion elegida en la frase: @{ Group; Sense; Part } (el indice
+    # de la categoria, del sentido y de la traduccion entre las separadas por
+    # comas), o $null si no esta. Primero en la categoria de la de arriba
+    # (Pos, la etiqueta); si no, en cualquiera. Para resaltarla en la lista.
+    param(
+        [object[]]$More,
+        [string]$Translation,
+        [string]$Pos = ''
+    )
+
+    if (-not $Translation -or $null -eq $More) { return $null }
+    $buscadas = @(Get-TranslationAlternatives -Translation $Translation | ForEach-Object { $_.ToLowerInvariant() })
+    $grupos = @(for ($g = 0; $g -lt @($More).Count; $g++) { $g })
+    if ($Pos) {
+        $deEsa = @($grupos | Where-Object { $p = [string]@($More)[$_].Pos; $p -eq $Pos -or $p.StartsWith($Pos + ' (') })
+        $grupos = @($deEsa) + @($grupos | Where-Object { $deEsa -notcontains $_ })
+    }
+    foreach ($g in $grupos) {
+        $sentidos = @(@($More)[$g].Senses)
+        for ($s = 0; $s -lt $sentidos.Count; $s++) {
+            $partes = @(([string]$sentidos[$s].Translations) -split ',')
+            for ($p = 0; $p -lt $partes.Count; $p++) {
+                foreach ($alt in @(Get-TranslationAlternatives -Translation $partes[$p].Trim())) {
+                    if ($buscadas -contains $alt.ToLowerInvariant()) { return @{ Group = $g; Sense = $s; Part = $p } }
+                }
+            }
+        }
+    }
+    return $null
+}
+
+function Test-WordExplainAvailable {
+    # "Explicar en esta frase" solo con Hy-MT2 7B instalado y una tarjeta
+    # NVIDIA (el instalador lo ofrece con 8 GB o mas): en la medida, el 7B
+    # acerto 32 de 32 y el 1.8B 25 de 32, asi que con el 1.8B se equivocaba
+    # a menudo (decision del 30 nov). Sin el 7B, la ventana abre "Mas
+    # significados" desplegado.
+    param(
+        [string[]]$Installed = @(),
+        [bool]$HasNvidia,
+        [bool]$TranslateOn = $true
+    )
+    return $TranslateOn -and $HasNvidia -and (@($Installed) -contains 'hymt2-7b')
+}
+
 function Open-DictionarySources {
     # Abre lo instalado (Get-InstalledDictionary) para Find-DictionaryEntry:
     # WordNet y StarDict segun su formato; los indices inversos ya son rutas.
