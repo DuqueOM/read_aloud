@@ -137,6 +137,10 @@
     # esta diciendo. Se estima por lo que dura el audio: puede ir una palabra
     # por delante o por detras.
     HighlightWord = $true
+    # El panel de ajustes muestra tambien las opciones tecnicas: el motor y el
+    # rendimiento de la voz propia, la tarjeta grafica y el modelo del
+    # traductor.
+    ShowAdvancedSettings = $false
 
     # Pausas, en segundos, que se agregan donde el texto cambia de bloque.
     # Van encima del silencio normal de fin de frase, asi que valores

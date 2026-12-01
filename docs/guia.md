@@ -1,0 +1,187 @@
+# Guía de uso
+
+Cómo se usa Read Aloud, paso a paso, sin nada técnico. Lo más detallado está
+en [configuracion.md](configuracion.md) (todos los ajustes),
+[traduccion.md](traduccion.md) (la traducción) y
+[problemas.md](problemas.md) (qué hacer si algo falla).
+
+## 1. Instalarlo
+
+Baja `ReadAloud-Setup-<versión>.exe` de la
+[página de versiones](https://github.com/DuqueOM/read_aloud/releases/latest)
+y ábrelo. Funciona en Windows 10 y 11 de 64 bits, sin permisos de
+administrador. El asistente baja las voces (unos 200 MB), la traducción y el
+diccionario si los marcas, y al terminar abre Read Aloud.
+
+Windows SmartScreen puede avisar la primera vez, porque el instalador no está
+firmado: pulsa «Más información» y después «Ejecutar de todas formas». Junto
+al instalador está su suma `.sha256`, para comprobar la descarga.
+
+Read Aloud queda en la bandeja del sistema, junto al reloj. Si marcaste
+«Abrir al iniciar Windows», arranca solo cada vez.
+
+## 2. Leer un texto
+
+1. Selecciona el texto en cualquier programa: el navegador, Word, un PDF, el
+   correo. No hace falta copiarlo.
+2. Pulsa **Ctrl+Alt+V**.
+
+La primera frase suena en uno o dos segundos y las siguientes se preparan
+mientras tanto. Read Aloud distingue el español del inglés frase por frase y
+lee cada una con la voz de su idioma, y dice los términos técnicos como los
+diría una persona («GitHub», «pull request»).
+
+### Los atajos
+
+| Atajo | Qué hace |
+|---|---|
+| `Ctrl+Alt+V` | Leer lo seleccionado |
+| `Ctrl+Alt+X` | Detener |
+| `Ctrl+Alt+P` | Pausar o continuar |
+| `Ctrl+Alt+,` y `Ctrl+Alt+.` | Retroceder o avanzar 10 segundos |
+| `Ctrl+Alt+R` y `Ctrl+Alt+L` | Más rápido o más lento |
+| `Ctrl+Alt+T` | Traducir lo seleccionado y leer la traducción |
+
+Cada atajo se cambia en **Ajustes, Atajos de teclado**: haz clic en el atajo y
+pulsa la combinación nueva. En los teclados en español Ctrl+Alt es lo mismo
+que AltGr; si eliges una combinación que con AltGr escribe algo (como la @),
+Read Aloud no la activa y te dice por qué.
+
+## 3. El reproductor
+
+Mientras lee aparece una barra pequeña sobre las demás ventanas.
+
+![La barra flotante mientras lee](media/player.png)
+
+De izquierda a derecha:
+
+| Botón | Qué hace |
+|---|---|
+| `-10` y `+10` | Retroceder o avanzar 10 segundos (el salto se cambia en Ajustes, Lectura) |
+| Reproducir | Pausar o continuar; al terminar, vuelve a leer desde el principio |
+| `1x` | La velocidad: clic para elegir, o la rueda del ratón sobre él |
+| Altavoz | El volumen: clic para ajustarlo, o la rueda del ratón |
+| La barra | Por dónde va la lectura; un clic o arrastrar salta a ese punto |
+| Traducir | Traduce lo que se está leyendo (si hay traducción instalada) |
+| Copiar | Mientras se lee una traducción, la copia |
+| Subtítulos | Mientras se lee una traducción, cambia el modo subtítulos (ver la sección 5) |
+| `≡` | Abre o cierra el panel con el texto |
+| Tuerca | Abre los ajustes |
+| Alfiler | «No cerrar al terminar», para la lectura o para la traducción |
+| `X` | Detiene y cierra la barra |
+
+La etiqueta de la izquierda dice el modo: **Lectura · auto** (o el idioma, si
+solo hay voz de uno) o **Traducción · auto › ES**. La barra se mueve con la
+pestaña de arriba; doble clic en ella la devuelve a la esquina.
+
+## 4. El panel de texto
+
+El botón `≡` despliega el texto que se está leyendo.
+
+![El panel de texto: la frase que suena resaltada y lo ya leído atenuado](media/panel.png)
+
+- La frase que suena va resaltada, y dentro de ella la palabra que se está
+  diciendo, un poco más fuerte. Lo ya leído queda atenuado. La palabra se
+  calcula por lo que dura el audio: puede ir una por delante o por detrás (se
+  apaga en Ajustes, Apariencia, «Resaltar la palabra que se lee»).
+- **Un clic en una frase** salta a ella.
+- **Arrastrar** selecciona texto; el clic derecho lo copia.
+- **Ctrl+clic en una palabra** abre el diccionario (ver la sección 6).
+- El panel cambia de tamaño desde cualquiera de sus lados y esquinas.
+
+## 5. Traducir
+
+Selecciona un texto en inglés o en español y pulsa **Ctrl+Alt+T** (o el botón
+Traducir del reproductor mientras lees). Read Aloud traduce al otro idioma,
+sin conexión, y lee la traducción. En el panel, cada frase traducida va en
+grande con su original en pequeño justo debajo, y los dos se resaltan al mismo
+tiempo, así puedes seguirlos a la vez.
+
+El **modo subtítulos** hace lo contrario: lee el original, con la voz de su
+idioma, y pone la traducción debajo de cada frase. Sirve para practicar un
+idioma: oyes el inglés y lees el español debajo, o al revés. Se activa en
+Ajustes, Traducción, o con el botón de subtítulos del reproductor mientras se
+lee una traducción: la lectura sigue en la misma frase, en el otro modo.
+
+Hay dos niveles: **Básica**, para cualquier equipo, al instante y literal; y
+**Alta**, con un modelo de lenguaje, más natural, si el equipo tiene memoria
+para él. Con **Automática** (Ajustes, Traducción, «Calidad de la
+traducción»), Read Aloud elige la mejor que cabe en cada momento. Más detalle
+en [traduccion.md](traduccion.md).
+
+## 6. El diccionario
+
+En el panel de texto, **Ctrl+clic en una palabra** (o clic derecho y
+«Buscar») abre una ventana pequeña con:
+
+- su pronunciación y «Escuchar»;
+- la traducción que le corresponde en esa frase;
+- la definición y «Más significados»;
+- «Guardar», que la agrega a un archivo para estudiar con
+  [Anki](https://apps.ankiweb.net/) (por defecto
+  `Documentos\Read Aloud\palabras_anki.csv`; se cambia en Ajustes,
+  Traducción).
+
+Funciona con palabras en inglés y en español, sin conexión.
+
+## 7. Los ajustes
+
+La tuerca del reproductor, doble clic en el icono de la bandeja o el acceso
+«Read Aloud» del escritorio abren los ajustes. Todo se guarda y se aplica al
+instante.
+
+| Sección | Qué hay |
+|---|---|
+| Apariencia | Idioma de la aplicación, tema y color, opacidad, tamaño del reproductor y de la letra, el panel al aparecer, la palabra resaltada y las opciones avanzadas |
+| Voz | La voz de Piper de cada idioma y, si una tarda más que su audio en este equipo, «Usar la voz más rápida»; la guía para crear tu propia voz |
+| Lectura | Cerrar al terminar, el salto de los botones, el idioma de los textos cortos y las pausas |
+| Traducción | Activarla, la calidad, el modo subtítulos y el diccionario |
+| Pronunciación | Cómo se dice cada palabra: busca una, cámbiala, pruébala y guárdala |
+| Atajos de teclado | Cambiar cada atajo |
+| Acerca de | La versión, las licencias, buscar actualizaciones, copiar el diagnóstico, esta guía y «Reiniciar Read Aloud» |
+
+**Mostrar las opciones avanzadas** (Apariencia) añade lo técnico: el motor y
+el rendimiento de la voz propia, la prioridad de la tarjeta gráfica, el
+modelo del traductor, dónde corre y «Medir este equipo». Sin ellas, Read
+Aloud elige solo lo mejor para tu equipo.
+
+<p align="center">
+  <img src="media/ajustes.png" width="31%" alt="El panel de ajustes: apariencia y voz">
+  <img src="media/ajustes_pronunciacion.png" width="31%" alt="El panel de ajustes: lectura y pronunciación">
+  <img src="media/ajustes_atajos.png" width="31%" alt="El panel de ajustes: diccionario, atajos de teclado y Acerca de">
+</p>
+
+## 8. El icono de la bandeja
+
+El icono junto al reloj dice que Read Aloud está activo. Su menú (clic
+derecho):
+
+- **Ajustes**.
+- **Volver a la voz propia**: solo aparece si la voz propia le dejó la
+  tarjeta gráfica al traductor.
+- **Guía de uso**: esta página.
+- **Reiniciar Read Aloud**: lo cierra y lo vuelve a abrir. Sirve si algo se
+  traba (una voz que no suena, un atajo que no responde).
+- **Salir de Read Aloud**: lo cierra del todo, con sus atajos.
+
+## 9. Actualizar
+
+En **Ajustes, Acerca de**, «Buscar actualizaciones» consulta GitHub (solo
+cuando lo pulsas, o una vez al día si dejas activo el aviso). Si hay una
+versión nueva, «Descargar e instalar» baja el instalador, comprueba su suma y
+lo abre: Read Aloud se cierra, se actualiza y se vuelve a abrir. Tus ajustes y
+tus cambios de pronunciación se conservan.
+
+Si después de actualizar algo se ve como antes, usa «Reiniciar Read Aloud»
+(en Acerca de o en el menú de la bandeja). Si sigue igual, mira
+[problemas.md](problemas.md) o abre una incidencia en
+[GitHub](https://github.com/DuqueOM/read_aloud/issues) con «Copiar
+diagnóstico».
+
+## 10. Tu propia voz
+
+Read Aloud puede leer con una voz entrenada por ti con Qwen3-TTS, si tienes
+una tarjeta NVIDIA de 8 GB o más. Es un proceso para quien se maneja con la
+consola: [voz-personalizada.md](voz-personalizada.md) explica cómo preparar
+las grabaciones, entrenar la voz y dejarla leyendo aquí. En Ajustes, Voz,
+«Crea tu propia voz» abre esa guía.

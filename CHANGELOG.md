@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A simpler settings panel, a user guide, and a way to restart Read Aloud.
+
+### Added
+
+- "Show the advanced options" (Settings, Appearance), off by default: the
+  engine and performance of the custom voice, the graphics card priority,
+  the translator model, where it runs and "Measure this computer" are hidden
+  until it is turned on, so the panel is easier for non-technical users.
+  Without them, Read Aloud keeps choosing on its own.
+- "Restart Read Aloud" in the tray icon's menu and in Settings, About: it
+  closes and reopens Read Aloud with the installed version, for when
+  something gets stuck or after updating a copy of the repository.
+- A user guide, `docs/guia.md` (in Spanish), opened from Settings, About,
+  and from the tray icon's menu.
+- "Create your own voice" in Settings, Voice, which opens the developer
+  guide. The guide now has a step-by-step checklist to get a trained voice
+  reading in Read Aloud: what the app needs in the work folder, where
+  `settings.local.psd1` goes with the installer, how to check that it is in
+  use, and the settings that matter for it.
+- "Problems": what to do if, after updating, Read Aloud looks like the old
+  version or the translation is missing.
+
+### Fixed
+
+- Restarting from Settings (changing the interface language or "Reset
+  everything") no longer leaves a dead tray icon until the mouse passes over
+  it, and writes the pending usage events first.
+
 ## [1.5.1] - 2026-12-01
 
 Translations that are easier to follow: each sentence with its pair right

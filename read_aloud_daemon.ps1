@@ -5620,6 +5620,12 @@ $itemVoz = $trayMenu.Items.Add((T 'Volver a la voz propia'))
 $itemVoz.Visible = $false
 $itemVoz.Add_Click({ Request-VoiceReturn })
 $trayMenu.Add_Opening({ $itemVoz.Visible = [bool]$sync.TranslateStatus.VoiceHeld })
+# La guia de uso y reiniciar (1.5.2): reiniciar sirve si algo se traba, o
+# para tomar una version nueva sin el instalador (git pull).
+$itemGuia = $trayMenu.Items.Add((T ('Gu' + [char]0xED + 'a de uso')))
+$itemGuia.Add_Click({ try { Start-Process (Get-DocUrl -Name 'guia.md') } catch { Write-DaemonLog ('No se pudo abrir la guia: {0}' -f $_.Exception.Message) } })
+$itemReiniciar = $trayMenu.Items.Add((T 'Reiniciar Read Aloud'))
+$itemReiniciar.Add_Click({ Restart-Lector -Motivo 'la bandeja' })
 [void]$trayMenu.Items.Add('-')
 $itemSalir = $trayMenu.Items.Add((T 'Salir de Read Aloud'))
 $itemSalir.Add_Click({

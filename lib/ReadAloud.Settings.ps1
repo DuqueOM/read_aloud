@@ -288,16 +288,28 @@ $xamlAjustes = @'
           </Grid>
           <TextBlock Style="{StaticResource Nota}" Text="También se cambia arrastrando los bordes del reproductor."/>
 
+          <!-- Las opciones tecnicas (1.5.2): la voz propia, la tarjeta grafica y
+               el modelo del traductor. Ocultas por defecto, para que el panel
+               sea facil de usar; Update-Avanzadas las muestra. -->
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Mostrar las opciones avanzadas"/>
+          <WrapPanel>
+            <RadioButton GroupName="Avanzadas" Tag="True" Content="Sí"/>
+            <RadioButton GroupName="Avanzadas" Tag="False" Content="No"/>
+          </WrapPanel>
+          <TextBlock Style="{StaticResource Nota}" Text="Las técnicas: el motor y el rendimiento de la voz propia, la tarjeta gráfica y el modelo del traductor. Sin ellas, Read Aloud elige solo lo mejor para este equipo."/>
+
           <TextBlock Style="{StaticResource Seccion}" Text="VOZ"/>
 
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Motor de voz"/>
-          <WrapPanel>
-            <RadioButton GroupName="Motor" Tag="auto" Content="Automático"
-                         ToolTip="La voz propia si está instalada y la tarjeta alcanza; si no, Piper"/>
-            <RadioButton x:Name="MotorQwen" GroupName="Motor" Tag="qwen" Content="Voz propia (Qwen)"/>
-            <RadioButton GroupName="Motor" Tag="piper" Content="Piper"/>
-          </WrapPanel>
-          <TextBlock x:Name="MotorNota" Style="{StaticResource Nota}"/>
+          <StackPanel x:Name="AvanzadoMotor">
+            <TextBlock Style="{StaticResource Etiqueta}" Text="Motor de voz"/>
+            <WrapPanel>
+              <RadioButton GroupName="Motor" Tag="auto" Content="Automático"
+                           ToolTip="La voz propia si está instalada y la tarjeta alcanza; si no, Piper"/>
+              <RadioButton x:Name="MotorQwen" GroupName="Motor" Tag="qwen" Content="Voz propia (Qwen)"/>
+              <RadioButton GroupName="Motor" Tag="piper" Content="Piper"/>
+            </WrapPanel>
+            <TextBlock x:Name="MotorNota" Style="{StaticResource Nota}"/>
+          </StackPanel>
 
           <TextBlock Style="{StaticResource Etiqueta}" Text="Voz de Piper en español"/>
           <WrapPanel x:Name="VocesEs"/>
@@ -305,6 +317,13 @@ $xamlAjustes = @'
           <WrapPanel x:Name="VocesEn"/>
           <TextBlock Style="{StaticResource Nota}"
                      Text="Piper lee cuando no hay voz propia y mientras otro paso ocupa la tarjeta gráfica."/>
+          <!-- Crea tu propia voz (1.5.2): la guia para desarrolladores, de
+               entrenarla a dejarla leyendo aqui (docs\voz-personalizada.md). -->
+          <TextBlock Style="{StaticResource Nota}" Margin="0,6,0,0"
+                     Text="¿Quieres leer con tu propia voz? La guía explica cómo entrenarla con Qwen3-TTS y dejarla leyendo en Read Aloud. Necesita una tarjeta NVIDIA de 8 GB y algo de práctica con la consola."/>
+          <Button x:Name="BtnVozPropia" Content="Crea tu propia voz" Padding="12,5" Margin="0,6,0,0"
+                  HorizontalAlignment="Left" Background="#14FFFFFF"
+                  ToolTip="Abre la guía para desarrolladores en GitHub"/>
           <!-- Una voz que en este equipo tarda mas que su audio
                (runtime\voces_equipo.json, de la instalacion o de Medir este
                equipo): la lectura espera entre frases. -->
@@ -314,26 +333,28 @@ $xamlAjustes = @'
                     HorizontalAlignment="Left" Background="#14FFFFFF"/>
           </StackPanel>
 
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Rendimiento"/>
-          <WrapPanel>
-            <RadioButton GroupName="Rendimiento" Tag="rapido" Content="Rápido"/>
-            <RadioButton GroupName="Rendimiento" Tag="ahorro" Content="Ahorro de recursos"/>
-          </WrapPanel>
-          <TextBlock x:Name="RendimientoNota" Style="{StaticResource Nota}"/>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Si la voz propia aún está cargando"/>
-          <WrapPanel>
-            <RadioButton GroupName="EsperaQwen" Tag="6" Content="Leer con Piper mientras tanto"/>
-            <RadioButton GroupName="EsperaQwen" Tag="120" Content="Esperar a la voz propia"/>
-          </WrapPanel>
-          <TextBlock Style="{StaticResource Nota}" Text="Cargar la voz propia tarda de 15 a 50 s al abrir Read Aloud. Con Piper mientras tanto, la lectura empieza enseguida pero las primeras frases suenan con otra voz."/>
-          <StackPanel x:Name="MinutosFila">
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Liberar la voz tras este tiempo sin leer"/>
+          <StackPanel x:Name="AvanzadoVoz">
+            <TextBlock Style="{StaticResource Etiqueta}" Text="Rendimiento"/>
             <WrapPanel>
-              <RadioButton GroupName="Minutos" Tag="2" Content="2 min"/>
-              <RadioButton GroupName="Minutos" Tag="5" Content="5 min"/>
-              <RadioButton GroupName="Minutos" Tag="10" Content="10 min"/>
-              <RadioButton GroupName="Minutos" Tag="30" Content="30 min"/>
+              <RadioButton GroupName="Rendimiento" Tag="rapido" Content="Rápido"/>
+              <RadioButton GroupName="Rendimiento" Tag="ahorro" Content="Ahorro de recursos"/>
             </WrapPanel>
+            <TextBlock x:Name="RendimientoNota" Style="{StaticResource Nota}"/>
+            <TextBlock Style="{StaticResource Etiqueta}" Text="Si la voz propia aún está cargando"/>
+            <WrapPanel>
+              <RadioButton GroupName="EsperaQwen" Tag="6" Content="Leer con Piper mientras tanto"/>
+              <RadioButton GroupName="EsperaQwen" Tag="120" Content="Esperar a la voz propia"/>
+            </WrapPanel>
+            <TextBlock Style="{StaticResource Nota}" Text="Cargar la voz propia tarda de 15 a 50 s al abrir Read Aloud. Con Piper mientras tanto, la lectura empieza enseguida pero las primeras frases suenan con otra voz."/>
+            <StackPanel x:Name="MinutosFila">
+              <TextBlock Style="{StaticResource Etiqueta}" Text="Liberar la voz tras este tiempo sin leer"/>
+              <WrapPanel>
+                <RadioButton GroupName="Minutos" Tag="2" Content="2 min"/>
+                <RadioButton GroupName="Minutos" Tag="5" Content="5 min"/>
+                <RadioButton GroupName="Minutos" Tag="10" Content="10 min"/>
+                <RadioButton GroupName="Minutos" Tag="30" Content="30 min"/>
+              </WrapPanel>
+            </StackPanel>
           </StackPanel>
 
           <TextBlock Style="{StaticResource Seccion}" Text="LECTURA"/>
@@ -400,6 +421,7 @@ $xamlAjustes = @'
                 </WrapPanel>
                 <TextBlock Style="{StaticResource Nota}" Text="Básica traduce al instante y literal; Alta usa un modelo de lenguaje, más natural, que tarda uno o dos segundos más."/>
               </StackPanel>
+              <StackPanel x:Name="AvanzadoTradTarjeta">
               <StackPanel x:Name="TradPrioridadFila">
                 <TextBlock Style="{StaticResource Etiqueta}" Text="Prioridad de la tarjeta gráfica"/>
                 <WrapPanel>
@@ -424,6 +446,7 @@ $xamlAjustes = @'
                 </StackPanel>
                 <TextBlock Style="{StaticResource Nota}" Text="Nunca vuelve a mitad de una lectura. También se vuelve a mano desde el reproductor o la bandeja."/>
               </StackPanel>
+              </StackPanel>
               <TextBlock Style="{StaticResource Etiqueta}" Text="Modo subtítulos"/>
               <WrapPanel>
                 <RadioButton GroupName="TradPractica" Tag="True" Content="Sí"/>
@@ -444,6 +467,7 @@ $xamlAjustes = @'
                   <Button x:Name="BtnAnkiAbrir" Content="Abrir la carpeta" Padding="12,5" Margin="0,0,6,6" Background="#14FFFFFF"/>
                 </WrapPanel>
               </StackPanel>
+              <StackPanel x:Name="AvanzadoTradModelo">
               <StackPanel x:Name="TradModeloFila">
                 <TextBlock Style="{StaticResource Etiqueta}" Text="Avanzado: modelo"/>
                 <WrapPanel x:Name="TradModelos">
@@ -462,6 +486,7 @@ $xamlAjustes = @'
               <TextBlock Style="{StaticResource Nota}" Text="Prueba de uno o dos minutos que mide cuánto tardan las voces de Piper frente a lo que dura su audio, y cada traductor que cabe en este equipo, para que Automática elija mejor. Usa el procesador y la tarjeta mientras tanto."/>
               <Button x:Name="BtnMedir" Content="Medir este equipo" Padding="12,5" Margin="0,6,0,0" HorizontalAlignment="Left" Background="#14FFFFFF"/>
               <TextBlock x:Name="MedirNota" Style="{StaticResource Nota}"/>
+              </StackPanel>
             </StackPanel>
           </StackPanel>
 
@@ -529,6 +554,11 @@ $xamlAjustes = @'
                     ToolTip="Consulta GitHub solo ahora; Read Aloud no consulta nada por su cuenta"/>
             <Button x:Name="BtnGitHub" Content="Abrir GitHub" Padding="12,5" Margin="0,0,6,6"
                     Background="#14FFFFFF"/>
+            <Button x:Name="BtnGuia" Content="Guía de uso" Padding="12,5" Margin="0,0,6,6"
+                    Background="#14FFFFFF" ToolTip="Cómo se usa Read Aloud, paso a paso (en GitHub)"/>
+            <Button x:Name="BtnReiniciar" Content="Reiniciar Read Aloud" Padding="12,5" Margin="0,0,6,6"
+                    Background="#14FFFFFF"
+                    ToolTip="Cierra y vuelve a abrir Read Aloud, con la versión instalada. Sirve si algo se traba."/>
           </WrapPanel>
           <TextBlock x:Name="ActualizarNota" Style="{StaticResource Nota}" Visibility="Collapsed"/>
           <Button x:Name="BtnInstalarUpdate" Content="Descargar e instalar" Padding="12,5" Margin="0,6,0,0"
@@ -562,7 +592,8 @@ foreach ($nombre in @('Titulo', 'Cerrar', 'Scroll', 'Opacidad', 'OpacidadValor',
                       'TraduccionNota', 'TraduccionOpciones', 'TraduccionDetalle', 'TradCalidadFila', 'TradBasica', 'TradAlta',
                       'TradPrioridadFila', 'TradMinutosFila', 'TradModeloFila', 'DicPanelFila', 'TradModelos', 'TradDondeFila', 'TradDondeGpu',
                       'BtnMedir', 'MedirNota', 'VozLentaFila', 'VozLentaNota', 'BtnVozRapida',
-                      'AnkiRuta', 'BtnAnkiCambiar', 'BtnAnkiAbrir', 'AcercaCreditos', 'BtnNotice')) {
+                      'AnkiRuta', 'BtnAnkiCambiar', 'BtnAnkiAbrir', 'AcercaCreditos', 'BtnNotice',
+                      'AvanzadoMotor', 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo', 'BtnVozPropia', 'BtnGuia', 'BtnReiniciar')) {
     $aj[$nombre] = $ajustesVentana.FindName($nombre)
 }
 
@@ -600,9 +631,14 @@ function Request-SynthApply {
 function Restart-Lector {
     # El proceso nuevo espera a que este termine (-EsperarA), porque solo
     # puede haber uno. Al salir, los procesos de Piper y de Qwen ven cerrada
-    # su entrada y terminan solos.
+    # su entrada y terminan solos. Motivo: de donde se pidio (los ajustes, el
+    # boton Reiniciar o la bandeja), para el registro. El icono de la bandeja
+    # se quita antes: si no, queda uno muerto hasta pasar el raton encima.
+    param([string]$Motivo = 'los ajustes')
     Save-PlayerState
-    Write-DaemonLog 'Reinicio pedido desde los ajustes.'
+    Write-DaemonLog ('Reinicio pedido desde {0}.' -f $Motivo)
+    try { Write-PendingEventLog } catch { }
+    try { if ($script:tray) { $script:tray.Visible = $false; $script:tray.Dispose() } } catch { }
     Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @(
         '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass',
         '-File', ('"' + $paths.DaemonScript + '"'), '-EsperarA', $PID)
@@ -774,6 +810,8 @@ $gruposAjustes = @{
     Acento      = @{ Clave = 'Accent'; Aplicar = { param($v) Set-AppTheme } }
     Escala      = @{ Clave = 'PlayerScale'; Tipo = 'double'; Aplicar = { param($v) Set-PlayerScale $v; Update-PlayerLayout } }
     Panel       = @{ Clave = 'PanelOnShow' }
+    # Las opciones avanzadas (1.5.2): solo se muestran u ocultan.
+    Avanzadas   = @{ Clave = 'ShowAdvancedSettings'; Tipo = 'bool'; Aplicar = { param($v) Update-Avanzadas } }
     # La palabra que se lee (1.5.1): el reproductor lee el ajuste en cada
     # pulso, asi que se aplica al momento.
     Palabra     = @{ Clave = 'HighlightWord'; Tipo = 'bool'; Aplicar = { param($v) if (-not $v) { Clear-WordHighlight } } }
@@ -1483,6 +1521,24 @@ $aj.BtnDiagnostico.Add_Click({
 })
 
 $aj.BtnGitHub.Add_Click({ Start-Process 'https://github.com/DuqueOM/read_aloud' })
+
+# La guia de uso y la de la voz propia, en GitHub (se ven con sus imagenes;
+# en la carpeta de la app tambien estan, en docs\). Reiniciar: lo mismo que
+# al cambiar el idioma (1.5.2).
+$aj.BtnGuia.Add_Click({ try { Start-Process (Get-DocUrl -Name 'guia.md') } catch { Write-DaemonLog ('No se pudo abrir la guia: {0}' -f $_.Exception.Message) } })
+$aj.BtnVozPropia.Add_Click({ try { Start-Process (Get-DocUrl -Name 'voz-personalizada.md') } catch { Write-DaemonLog ('No se pudo abrir la guia de la voz: {0}' -f $_.Exception.Message) } })
+$aj.BtnReiniciar.Add_Click({ Restart-Lector -Motivo 'el boton Reiniciar de los ajustes' })
+
+function Update-Avanzadas {
+    # Muestra u oculta las opciones tecnicas (ShowAdvancedSettings). Lo que
+    # cada fila ya muestra u oculta por su cuenta (la prioridad de la tarjeta
+    # sin tarjeta, los minutos en el modo rapido) sigue igual dentro.
+    $ver = $(if ([bool]$settings.ShowAdvancedSettings) { 'Visible' } else { 'Collapsed' })
+    foreach ($n in 'AvanzadoMotor', 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') {
+        if ($null -ne $aj[$n]) { $aj[$n].Visibility = $ver }
+    }
+}
+Update-Avanzadas
 
 # --------------------------------------------------------------------------
 # El archivo para Anki del diccionario del panel (DictionaryAnkiFile): donde
