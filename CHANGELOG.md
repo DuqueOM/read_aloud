@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.4] - 2026-12-01
+
 Read Aloud updates itself.
 
 ### Added
@@ -688,7 +690,8 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.3...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.4...HEAD
+[1.5.4]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.4
 [1.5.3]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.3
 [1.5.2]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.2
 [1.5.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.1
