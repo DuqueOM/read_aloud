@@ -123,6 +123,13 @@
     # abrir Read Aloud), que solo muestra un aviso en la bandeja; no instala nada
     # sin que lo confirmes. No envia ningun dato tuyo. $false lo apaga.
     UpdateCheck = $true
+    # Actualizar solo: al abrir Read Aloud (y una vez al dia) busca una
+    # version nueva; si la hay, la baja, comprueba su SHA-256 y la instala
+    # cuando no suena nada (Read Aloud se cierra y vuelve a abrirse solo). En
+    # una copia del repositorio (con .git), en vez del instalador hace git
+    # pull de main (solo si esta en main y sin cambios) y se reinicia. Con
+    # $false queda el aviso de arriba (UpdateCheck).
+    UpdateAuto = $true
     Theme = 'system'
     Accent = 'green'
     SkipSeconds = 10
@@ -201,11 +208,12 @@
     TranslateSubtitles = $false
     TranslatePractice = $false
     # Que se marca, con el color de acento, en el texto pequeno (el original,
-    # o la traduccion en el modo subtitulos) mientras suena su frase: 'auto'
-    # (solo en las frases largas y en los trozos que no se pudieron separar,
-    # la parte que va sonando), 'always' (tambien las cortas, enteras) o
-    # 'never'.
-    TranslateMarkOther = 'auto'
+    # o la traduccion en el modo subtitulos) mientras suena su frase, para
+    # distinguir los idiomas de un vistazo: 'always' (desde la 1.5.4: las
+    # frases cortas enteras y, en las largas, la parte que va sonando), 'auto'
+    # (solo en las frases largas y en los trozos que no se pudieron separar)
+    # o 'never'.
+    TranslateMarkOther = 'always'
     # Diccionario del panel (ADR 0017): Ctrl+clic en una palabra, o clic
     # derecho y "Buscar". Se usa si esta instalado (setup.ps1 lo instala
     # salvo con -SkipDictionary). El archivo para Anki: '' es

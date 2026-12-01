@@ -4362,10 +4362,10 @@ function Update-PairHighlight {
     # traduccion) lo que va con la frase que suena, con el color de acento y
     # sin fondo: asi se distingue de la frase de arriba, resaltada en azul
     # (1.5.3). Que se marca lo dice el ajuste TranslateMarkOther
-    # (Get-PairMarkMode): por defecto, solo en las frases largas y en los
-    # trozos que no se pudieron separar, la parte que va sonando
-    # (Get-MarkIndex, por proporcion y por la palabra resaltada). Solo cambia
-    # lo que cambia de estado.
+    # (Get-PairMarkMode): por defecto (1.5.4), las frases cortas enteras y, en
+    # las largas y en los trozos que no se pudieron separar, la parte que va
+    # sonando (Get-MarkIndex, por proporcion y por la palabra resaltada). Solo
+    # cambia lo que cambia de estado.
     param([int]$Current)
 
     $t = $state.Translation
@@ -5381,6 +5381,7 @@ $sync.Dispatcher = [Windows.Threading.Dispatcher]::CurrentDispatcher
 
 $timer.Add_Tick({
     Step-UpdateCheck
+    Step-AutoUpdate
     Step-SupportPrompt
 
     # 1. Ordenes que llegaron por la tuberia.
@@ -5770,7 +5771,9 @@ $script:estadoActualizaciones = Read-UpdateState -Path $paths.UpdateStateFile
 $script:revisionActual = $null
 $script:avisoActualizacion = $false
 $script:proximaRevision = [DateTime]::UtcNow.AddSeconds(45)
-if (-not (Test-UpdateCheckDue -LastCheckUtc $script:estadoActualizaciones.LastCheckUtc -NowUtc ([DateTime]::UtcNow))) {
+# Con "Actualizar solo" se busca cada vez que se abre Read Aloud; solo con el
+# aviso, una vez al dia.
+if (-not [bool]$settings.UpdateAuto -and -not (Test-UpdateCheckDue -LastCheckUtc $script:estadoActualizaciones.LastCheckUtc -NowUtc ([DateTime]::UtcNow))) {
     $script:proximaRevision = ([datetime]$script:estadoActualizaciones.LastCheckUtc).AddHours(24)
 }
 
@@ -5805,9 +5808,13 @@ function Step-SupportPrompt {
 }
 
 function Step-UpdateCheck {
-    # Se llama en cada pulso: arranca la consulta cuando toca y recoge su resultado.
+    # Se llama en cada pulso: arranca la consulta cuando toca y recoge su
+    # resultado. Con "Actualizar solo" (UpdateAuto, 1.5.4) una version nueva
+    # se prepara y se instala sola (Start-AutoUpdate); si no, con el aviso
+    # (UpdateCheck), un globo en la bandeja.
     if ($null -eq $script:revisionActual) {
-        if (-not [bool]$settings.UpdateCheck) { return }
+        if (-not ([bool]$settings.UpdateAuto -or [bool]$settings.UpdateCheck)) { return }
+        if ($null -ne $script:autoActualizacion) { return }
         if ([DateTime]::UtcNow -lt $script:proximaRevision) { return }
         $ps = [powershell]::Create()
         [void]$ps.AddScript({ param($lib) . $lib; try { Get-LatestRelease } catch { $null } }).AddArgument((Join-Path $PSScriptRoot 'lib\ReadAloud.Update.ps1'))
@@ -5829,16 +5836,125 @@ function Step-UpdateCheck {
     $script:estadoActualizaciones.LastCheckUtc = [DateTime]::UtcNow
     $script:proximaRevision = [DateTime]::UtcNow.AddHours(24)
     $actual = Get-ReadAloudVersion -Root $paths.Root
-    if ((Test-NewerVersion -Current $actual -Latest $release.tag_name) -and $script:estadoActualizaciones.NotifiedVersion -ne $release.tag_name) {
-        $script:estadoActualizaciones.NotifiedVersion = [string]$release.tag_name
-        $script:avisoActualizacion = $true
-        $script:ultimoGlobo = ''
-        Write-DaemonLog ('Hay una version nueva: {0} (esta es la {1}).' -f $release.tag_name, $actual)
-        $script:tray.ShowBalloonTip(15000, 'Read Aloud', ((T 'Hay una version nueva de Read Aloud: {0}. Haz clic para verla e instalarla.') -f $release.tag_name), [Windows.Forms.ToolTipIcon]::Info)
+    if (Test-NewerVersion -Current $actual -Latest $release.tag_name) {
+        # Con el instalador, si ya se intento instalar esta version las veces
+        # del tope y se sigue en la anterior, no se insiste: se avisa.
+        $autoPermitida = ((Get-AutoUpdateKind -Root $paths.Root) -eq 'git') -or (Test-AutoInstallAllowed -State $script:estadoActualizaciones -Version ([string]$release.tag_name))
+        if ([bool]$settings.UpdateAuto -and -not $autoPermitida) {
+            Write-DaemonLog ('Actualizar solo: la {0} ya se intento instalar {1} veces y sigue la {2}; solo se avisa.' -f $release.tag_name, $script:estadoActualizaciones.AutoAttempts, $actual)
+        }
+        if ([bool]$settings.UpdateAuto -and $autoPermitida) {
+            Start-AutoUpdate -Release $release
+        } elseif ($script:estadoActualizaciones.NotifiedVersion -ne $release.tag_name) {
+            $script:estadoActualizaciones.NotifiedVersion = [string]$release.tag_name
+            $script:avisoActualizacion = $true
+            $script:ultimoGlobo = ''
+            Write-DaemonLog ('Hay una version nueva: {0} (esta es la {1}).' -f $release.tag_name, $actual)
+            $script:tray.ShowBalloonTip(15000, 'Read Aloud', ((T 'Hay una version nueva de Read Aloud: {0}. Haz clic para verla e instalarla.') -f $release.tag_name), [Windows.Forms.ToolTipIcon]::Info)
+        }
     }
     Write-UpdateState -Path $paths.UpdateStateFile -State $script:estadoActualizaciones
 }
 
+# --------------------------------------------------------------------------
+# Actualizar solo (UpdateAuto, 1.5.4). Se prepara en otro hilo (bajar y
+# comprobar el instalador, o poner al dia la copia de git) y se aplica en el
+# pulso cuando no suena nada, no hay una traduccion a medias, los ajustes
+# estan cerrados y paso un minuto desde lo ultimo que sono. Con el
+# instalador, Read Aloud se cierra (el instalador lo cierra) y el instalador
+# lo vuelve a abrir; con git, se reinicia.
+# --------------------------------------------------------------------------
+$script:autoActualizacion = $null
+$script:ultimaActividad = [DateTime]::UtcNow
+
+function Start-AutoUpdate {
+    # Prepara la version nueva en otro hilo. Tambien la usa el boton
+    # "Descargar e instalar" de Ajustes en una copia de git (-Release basta
+    # para el numero).
+    param($Release)
+
+    if ($null -ne $script:autoActualizacion) { return }
+    $tipo = Get-AutoUpdateKind -Root $paths.Root
+    $version = [string]$Release.tag_name
+    $ps = [powershell]::Create()
+    if ($tipo -eq 'git') {
+        [void]$ps.AddScript({ param($lib, $raiz) . $lib; try { Update-GitCheckout -Root $raiz } catch { @{ Ok = $false; Changed = $false; Message = $_.Exception.Message } } }).AddArgument((Join-Path $PSScriptRoot 'lib\ReadAloud.Update.ps1')).AddArgument($paths.Root)
+    } else {
+        $asset = Select-InstallerAsset -Release $Release
+        if ($null -eq $asset) {
+            Write-DaemonLog ('Actualizar solo: la {0} no tiene instalador; se reintenta en 6 h.' -f $version)
+            $script:proximaRevision = [DateTime]::UtcNow.AddHours(6)
+            $ps.Dispose()
+            return
+        }
+        [void]$ps.AddScript({ param($lib, $a) . $lib; try { @{ Ok = $true; Path = (Save-ReleaseInstaller -Asset $a) } } catch { @{ Ok = $false; Message = $_.Exception.Message } } }).AddArgument((Join-Path $PSScriptRoot 'lib\ReadAloud.Update.ps1')).AddArgument($asset)
+    }
+    $script:autoActualizacion = @{ Kind = $tipo; Version = $version; PS = $ps; Handle = $ps.BeginInvoke(); Ready = $false; Result = $null }
+    Write-DaemonLog ('Actualizar solo: hay una version nueva ({0}); se prepara ({1}).' -f $version, $(if ($tipo -eq 'git') { 'git pull' } else { 'instalador' }))
+}
+
+function Step-AutoUpdate {
+    # En cada pulso: recoge lo preparado y, cuando se puede, lo aplica.
+    if ($state.IsPlaying) { $script:ultimaActividad = [DateTime]::UtcNow }
+    $u = $script:autoActualizacion
+    if ($null -eq $u) { return }
+
+    if (-not $u.Ready) {
+        if (-not $u.Handle.IsCompleted) { return }
+        $r = $null
+        try { $r = @($u.PS.EndInvoke($u.Handle))[0] } catch { $r = @{ Ok = $false; Message = $_.Exception.Message } }
+        try { $u.PS.Dispose() } catch { }
+        if ($null -eq $r -or -not $r.Ok) {
+            Write-DaemonLog ('Actualizar solo: no se pudo preparar la {0} ({1}); se reintenta en 6 h.' -f $u.Version, $(if ($r) { $r.Message } else { 'sin respuesta' }))
+            $script:autoActualizacion = $null
+            $script:proximaRevision = [DateTime]::UtcNow.AddHours(6)
+            return
+        }
+        if ($u.Kind -eq 'git' -and -not $r.Changed) {
+            Write-DaemonLog ('Actualizar solo: la copia de git {0}.' -f $r.Message)
+            $script:autoActualizacion = $null
+            return
+        }
+        $u.Result = $r
+        $u.Ready = $true
+        Write-DaemonLog ('Actualizar solo: la {0} esta lista; se aplica cuando no suene nada.' -f $u.Version)
+    }
+
+    $traduciendo = ($null -ne $state.Translation) -and (-not $state.Translation.Done)
+    $ajustesAbiertos = $false
+    try { $ajustesAbiertos = [bool]$ajustesVentana.IsVisible } catch { }
+    $inactivo = ([DateTime]::UtcNow - $script:ultimaActividad).TotalSeconds
+    if (-not (Test-ReadyToApplyUpdate -IsPlaying ([bool]$state.IsPlaying) -TranslationBusy $traduciendo -SettingsOpen $ajustesAbiertos -IdleSeconds $inactivo)) { return }
+
+    $script:autoActualizacion = $null
+    if ($u.Kind -eq 'git') {
+        Restart-Lector -Motivo ('la actualizacion automatica a la {0} (git)' -f $u.Version)
+        return
+    }
+    Write-DaemonLog ('Actualizar solo: se instala la {0} sin ventanas; el instalador cierra Read Aloud y lo vuelve a abrir.' -f $u.Version)
+    try { $script:tray.ShowBalloonTip(8000, 'Read Aloud', ((T ('Read Aloud se actualiza a la {0}: se cierra y vuelve a abrirse solo en un minuto.')) -f $u.Version), [Windows.Forms.ToolTipIcon]::Info) } catch { }
+    try {
+        Save-PlayerState
+        Add-AutoInstallAttempt -State $script:estadoActualizaciones -Version $u.Version
+        Write-UpdateState -Path $paths.UpdateStateFile -State $script:estadoActualizaciones
+        Start-Process -FilePath ([string]$u.Result.Path) -ArgumentList (Get-SilentInstallArguments)
+    } catch {
+        Write-DaemonLog ('Actualizar solo: no se pudo abrir el instalador ({0}).' -f $_.Exception.Message)
+        $script:proximaRevision = [DateTime]::UtcNow.AddHours(6)
+    }
+}
+
+# Tras una actualizacion (sola o a mano), un globo con la version nueva, una
+# vez.
+$versionActual = Get-ReadAloudVersion -Root $paths.Root
+if ($script:estadoActualizaciones.LastRunVersion -and $script:estadoActualizaciones.LastRunVersion -ne $versionActual) {
+    Write-DaemonLog ('Read Aloud se actualizo: {0} -> {1}.' -f $script:estadoActualizaciones.LastRunVersion, $versionActual)
+    try { $script:tray.ShowBalloonTip(10000, 'Read Aloud', ((T ('Read Aloud se actualiz' + [char]0xF3 + ' a la {0}. Las novedades, en GitHub.')) -f $versionActual), [Windows.Forms.ToolTipIcon]::Info) } catch { }
+}
+if ($script:estadoActualizaciones.LastRunVersion -ne $versionActual) {
+    $script:estadoActualizaciones.LastRunVersion = $versionActual
+    Write-UpdateState -Path $paths.UpdateStateFile -State $script:estadoActualizaciones
+}
 $timer.Start()
 
 # --------------------------------------------------------------------------

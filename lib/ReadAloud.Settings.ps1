@@ -460,7 +460,7 @@ $xamlAjustes = @'
                 <RadioButton GroupName="TradMarca" Tag="always" Content="Siempre"/>
                 <RadioButton GroupName="TradMarca" Tag="never" Content="Nunca"/>
               </WrapPanel>
-              <TextBlock Style="{StaticResource Nota}" Text="El texto pequeño (el original, o la traducción en el modo subtítulos) se marca con el color de acento. Automático: solo en las frases largas y en los trozos que no se pudieron separar, la parte que va sonando, más o menos; una frase corta ya tiene la suya justo debajo. Siempre: también las cortas, enteras."/>
+              <TextBlock Style="{StaticResource Nota}" Text="El texto pequeño (el original, o la traducción en el modo subtítulos) se marca con el color de acento, y así se distingue cada idioma de un vistazo. Siempre: las frases cortas enteras y, en las largas, la parte que va sonando, más o menos. Automático: solo las frases largas y los trozos que no se pudieron separar."/>
               <StackPanel x:Name="DicPanelFila" Visibility="Collapsed">
                 <TextBlock Style="{StaticResource Etiqueta}" Text="Diccionario en el panel"/>
                 <WrapPanel>
@@ -547,12 +547,22 @@ $xamlAjustes = @'
           <TextBlock x:Name="AcercaCreditos" Style="{StaticResource Nota}"/>
           <Button x:Name="BtnNotice" Content="Ver todas las licencias (NOTICE)" Padding="12,5" Margin="0,4,0,0"
                   HorizontalAlignment="Left" Background="#14FFFFFF"/>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Avisarme cuando haya una versión nueva"/>
+          <!-- Actualizar solo (1.5.4): UpdateAuto. Con No, el aviso de antes
+               (UpdateCheck); Update-ActualizarFila lo muestra u oculta. -->
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Actualizar solo"/>
           <WrapPanel>
-            <RadioButton GroupName="AvisoUpdate" Tag="True" Content="Sí"/>
-            <RadioButton GroupName="AvisoUpdate" Tag="False" Content="No"/>
+            <RadioButton GroupName="ActualizarSolo" Tag="True" Content="Sí"/>
+            <RadioButton GroupName="ActualizarSolo" Tag="False" Content="No"/>
           </WrapPanel>
-          <TextBlock Style="{StaticResource Nota}" Text="Una consulta a GitHub al día; solo muestra un aviso, no instala nada sin que lo confirmes y no envía ningún dato tuyo."/>
+          <TextBlock Style="{StaticResource Nota}" Text="Al abrir Read Aloud (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Read Aloud se cierra y vuelve a abrirse solo. Tus ajustes se conservan y no se envía ningún dato tuyo."/>
+          <StackPanel x:Name="AvisoUpdateFila">
+            <TextBlock Style="{StaticResource Etiqueta}" Text="Avisarme cuando haya una versión nueva"/>
+            <WrapPanel>
+              <RadioButton GroupName="AvisoUpdate" Tag="True" Content="Sí"/>
+              <RadioButton GroupName="AvisoUpdate" Tag="False" Content="No"/>
+            </WrapPanel>
+            <TextBlock Style="{StaticResource Nota}" Text="Una consulta a GitHub al día; solo muestra un aviso, no instala nada sin que lo confirmes y no envía ningún dato tuyo."/>
+          </StackPanel>
           <WrapPanel Margin="0,8,0,0">
             <Button x:Name="BtnDiagnostico" Content="Copiar diagnóstico" Padding="12,5" Margin="0,0,6,6"
                     Background="#14FFFFFF"
@@ -601,7 +611,8 @@ foreach ($nombre in @('Titulo', 'Cerrar', 'Scroll', 'Opacidad', 'OpacidadValor',
                       'TradPrioridadFila', 'TradMinutosFila', 'TradModeloFila', 'DicPanelFila', 'TradModelos', 'TradDondeFila', 'TradDondeGpu',
                       'BtnMedir', 'MedirNota', 'VozLentaFila', 'VozLentaNota', 'BtnVozRapida',
                       'AnkiRuta', 'BtnAnkiCambiar', 'BtnAnkiAbrir', 'AcercaCreditos', 'BtnNotice',
-                      'AvanzadoMotor', 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo', 'BtnVozPropia', 'BtnGuia', 'BtnReiniciar')) {
+                      'AvanzadoMotor', 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo', 'BtnVozPropia', 'BtnGuia', 'BtnReiniciar',
+                      'AvisoUpdateFila')) {
     $aj[$nombre] = $ajustesVentana.FindName($nombre)
 }
 
@@ -843,6 +854,8 @@ $gruposAjustes = @{
     VozEn       = @{ Clave = 'VoiceEn'; Voz = 'en'; Aplicar = { param($v) Request-SynthApply } }
     Rendimiento = @{ Clave = 'Performance'; Aplicar = { param($v) Update-RendimientoNota; Request-SynthApply } }
     AvisoUpdate = @{ Clave = 'UpdateCheck'; Tipo = 'bool' }
+    # Actualizar solo (1.5.4): con No aparece el aviso de antes.
+    ActualizarSolo = @{ Clave = 'UpdateAuto'; Tipo = 'bool'; Aplicar = { param($v) Update-ActualizarFila } }
     EsperaQwen  = @{ Clave = 'QwenLoadWaitSeconds'; Tipo = 'double'; Aplicar = { param($v) $synthConfig.Qwen.WaitSeconds = [double]$v } }
     Minutos     = @{ Clave = 'SaverIdleMinutes'; Tipo = 'double'; Aplicar = { param($v) Request-SynthApply } }
     Cerrar      = @{ Clave = 'PlayerAutoClose'; Tipo = 'bool'; Aplicar = { param($v) Update-PinButton } }
@@ -1632,11 +1645,19 @@ $aj.BtnNotice.Add_Click({
     try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $notice + '"') } catch { Write-DaemonLog ('No se pudo abrir NOTICE ({0}).' -f $_.Exception.Message) }
 })
 
+function Update-ActualizarFila {
+    # "Avisarme cuando haya una version nueva" solo con "Actualizar solo" en
+    # No: con Si ya se instala sola (1.5.4).
+    $aj.AvisoUpdateFila.Visibility = $(if ([bool]$settings.UpdateAuto) { 'Collapsed' } else { 'Visible' })
+}
+Update-ActualizarFila
+
 function Search-Updates {
     # Consulta el ultimo release y deja el resultado en la seccion Acerca de.
     # La usan el boton y el aviso de la bandeja.
     $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
     $script:actualizacion = $null
+    $script:actualizacionRelease = $null
     $ajustesVentana.Cursor = 'Wait'
     Set-ActualizarNota (T 'Consultando GitHub...')
     $ajustesVentana.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Render)
@@ -1650,6 +1671,7 @@ function Search-Updates {
                 Set-ActualizarNota ((T 'Hay una versión nueva ({0}), pero todavía no tiene instalador: mira {1}') -f $release.tag_name, $release.html_url)
             } else {
                 $script:actualizacion = $asset
+                $script:actualizacionRelease = $release
                 $mb = [Math]::Round($asset.Size / 1MB, 1)
                 Set-ActualizarNota (((T 'Hay una versión nueva: {0} (tú tienes {1}). El instalador pesa {2} MB.') -f $release.tag_name, $actual, $mb) + "`n`n" + $notas)
                 $aj.BtnInstalarUpdate.Visibility = 'Visible'
@@ -1670,6 +1692,15 @@ $aj.BtnActualizar.Add_Click({ Search-Updates })
 
 $aj.BtnInstalarUpdate.Add_Click({
     if ($null -eq $script:actualizacion) { return }
+    # En una copia de git no se corre el instalador: dejaria una segunda
+    # instalacion en otra carpeta (1.5.4). Se pone al dia con git y se
+    # reinicia, como "Actualizar solo".
+    if ((Get-AutoUpdateKind -Root $paths.Root) -eq 'git') {
+        Start-AutoUpdate -Release $script:actualizacionRelease
+        Set-ActualizarNota (T 'Esta es una copia del repositorio: se pone al día con git pull y se reinicia cuando cierres los ajustes y no suene nada.')
+        $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
+        return
+    }
     $respuesta = [Windows.MessageBox]::Show($ajustesVentana,
         (T 'Se descargará el instalador, se comprobará su suma SHA-256 y se abrirá. Read Aloud se cerrará para actualizarse. ¿Seguir?'),
         'Read Aloud', 'YesNo', 'Question')
