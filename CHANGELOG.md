@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-01
+
 Translations that are easier to follow: each sentence with its pair right
 below it, a subtitles button in the player, and the word being spoken
 highlighted.
@@ -602,7 +604,8 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.1
 [1.5.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.0
 [1.4.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.4.1
 [1.4.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.4.0
