@@ -57,11 +57,13 @@ can be resized from any side or corner, and it moves with the tab on top.
 
 `Ctrl+Alt+T` translates the selected text from English to Spanish or the other
 way around, also offline, and reads it with the voice of the other language.
-The panel shows the translation in large type and the original in small type
-below, paragraph by paragraph, and fills up while it translates: the first
-sentence plays right away. There are two levels, a basic one for any computer
-and a high one with a language model, and a subtitles mode that reads the
-original with the translation below, sentence by sentence. See
+The panel shows each translated sentence in large type with its original in
+small type right below, highlighted together, and fills up while it
+translates: the first sentence plays right away. There are two levels, a basic
+one for any computer and a high one with a language model, and a subtitles mode
+that reads the original with the translation under each sentence; the player
+switches it without losing your place. The word being spoken is highlighted
+inside its sentence. See
 [docs/traduccion.md](docs/traduccion.md) (in Spanish).
 
 ![The panel with a translation: the Spanish text in large type and the English original below](docs/media/traduccion.png)
@@ -108,9 +110,10 @@ The detailed documentation in [docs/](docs/) is in Spanish.
   sentence is translated on its own and plays while the rest is translated.
   Quality was measured with two blind judges on 20 texts, and the time to the
   first sound and the voice slowdown for each combination
-  ([ADR 0016](docs/adr/0016-traduccion-local.md)). In subtitles mode it reads
-  the original with the voice of its language and shows the translation
-  below, sentence by sentence, highlighted at the same time.
+  ([ADR 0016](docs/adr/0016-traduccion-local.md)). It translates sentence by
+  sentence, so each one keeps its own below; in subtitles mode it reads the
+  original with the voice of its language and the translation goes below,
+  highlighted at the same time.
 - **A dictionary in the text panel, offline.** Ctrl+click a word: its
   pronunciation, the translation that fits its sentence, the definition and
   the other meanings, with "Listen" and "Save" (a CSV file for Anki). Open

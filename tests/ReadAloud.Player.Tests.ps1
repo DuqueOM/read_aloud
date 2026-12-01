@@ -466,3 +466,104 @@ Describe 'El alfiler y la etiqueta del modo' {
         $s | Should -Match '\$state\.Requested = \$Requested\s+Update-ModeBadge'
     }
 }
+
+Describe 'La palabra que se lee (1.5.1)' {
+    It 'Get-DisplayTokens parte en palabras y espacios, y juntos dan el texto' {
+        $p = @(Get-DisplayTokens -Text 'Hola,  mundo. Fin')
+        @($p | ForEach-Object { $_.Text }) -join '' | Should -BeExactly 'Hola,  mundo. Fin'
+        @($p | Where-Object { $_.Word } | ForEach-Object { $_.Text }) | Should -Be @('Hola,', 'mundo.', 'Fin')
+        @(Get-DisplayTokens -Text '').Count | Should -Be 0
+    }
+
+    It 'una cifra pesa mas que una letra y una sigla se deletrea' {
+        Get-WordWeight -Word 'casa' | Should -Be 5
+        Get-WordWeight -Word '2026' | Should -Be 13
+        Get-WordWeight -Word 'GB' | Should -Be 6
+        Get-WordWeight -Word '...' | Should -Be 1
+    }
+
+    It 'sin silencios, el tiempo se reparte por el peso de cada palabra' {
+        $s = Get-WordTimeline -Words @('aaa', 'a', 'aaa') -Duration 10
+        # Pesos 4, 2 y 4: empiezan en 0, 4 y 6 segundos.
+        $s[0] | Should -Be 0
+        [Math]::Round($s[1], 6) | Should -Be 4
+        [Math]::Round($s[2], 6) | Should -Be 6
+    }
+
+    It 'quita el silencio del final, el de cada final de frase y la pausa de cada coma' {
+        # 10 s, 1 s al final, 0.5 s tras "uno." y 0.15 s tras "dos,": quedan
+        # 8.35 s de voz para pesos 4 + 4 + 5.
+        $s = Get-WordTimeline -Words @('uno.', 'dos,', 'tres') -Duration 10 -EndSilence 1 -SentenceSilence 0.5 -CommaPause 0.15
+        $ritmo = 8.35 / 13
+        [Math]::Round($s[1], 6) | Should -Be ([Math]::Round(4 * $ritmo + 0.5, 6))
+        [Math]::Round($s[2], 6) | Should -Be ([Math]::Round(8 * $ritmo + 0.5 + 0.15, 6))
+    }
+
+    It 'un audio mas corto que sus silencios no da tiempos negativos' {
+        $s = Get-WordTimeline -Words @('uno.', 'dos.', 'tres.') -Duration 1 -EndSilence 0.9 -SentenceSilence 0.5
+        foreach ($x in $s) { $x | Should -BeGreaterOrEqual 0 }
+        $s[2] | Should -BeLessThan 1
+    }
+
+    It 'sin palabras o sin audio, nada' {
+        @(Get-WordTimeline -Words @() -Duration 5).Count | Should -Be 0
+        @(Get-WordTimeline -Words @('a') -Duration 0).Count | Should -Be 0
+    }
+
+    It 'Get-WordIndexAt da la ultima palabra que ya empezo' {
+        $s = [double[]]@(0, 1.5, 3)
+        Get-WordIndexAt -Starts $s -Position 0 | Should -Be 0
+        Get-WordIndexAt -Starts $s -Position 1.49 | Should -Be 0
+        Get-WordIndexAt -Starts $s -Position 1.5 | Should -Be 1
+        Get-WordIndexAt -Starts $s -Position 99 | Should -Be 2
+        Get-WordIndexAt -Starts ([double[]]@()) -Position 1 | Should -Be -1
+    }
+}
+
+Describe 'El panel con la palabra y las frases emparejadas (1.5.1)' {
+    BeforeAll {
+        $script:dPanel = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $script:fChunk = [regex]::Match($script:dPanel, '(?s)function Add-ChunkRun \{.*?\n\}').Value
+    }
+
+    It 'cada frase es un Span con una pieza por palabra, todas con el fragmento en Tag' {
+        $script:fChunk | Should -Match 'New-Object Windows\.Documents\.Span'
+        $script:fChunk | Should -Match 'Get-DisplayTokens'
+        $script:fChunk | Should -Match '\$r\.Tag = \$Index'
+        $script:fChunk | Should -Match 'Words = \$palabras\.ToArray\(\)'
+    }
+
+    It 'el diccionario saca la frase del fragmento entero, no de la pieza' {
+        $f = [regex]::Match($script:dPanel, '(?s)function Get-PanelWordAt \{.*?\n\}').Value
+        $f | Should -Match 'Get-RunTextOffset -Run \$run'
+        $f | Should -Match 'Get-SentenceAtIndex -Text \$frase -Index \$enFrase'
+    }
+
+    It 'el pulso resalta la palabra solo con el panel a la vista, y el ajuste la apaga' {
+        $script:dPanel | Should -Match '(?s)Update-Highlight\s+if \(\$script:panelVisible\) \{ Update-WordHighlight \}'
+        $f = [regex]::Match($script:dPanel, '(?s)function Update-WordHighlight \{.*?\n\}').Value
+        $f | Should -Match '\[bool\]\$settings\.HighlightWord'
+        $f | Should -Match 'Get-WordTimeline'
+        $f | Should -Match '\(Get-ActivePlayer\)\.Position\.TotalSeconds'
+    }
+
+    It 'la traduccion se pide frase por frase y cada frase lleva su otra version debajo' {
+        $script:dPanel | Should -Match 'Split-TranslationParts -Text \$texto -Sentences'
+        $f = [regex]::Match($script:dPanel, '(?s)function Start-TranslationPanel \{.*?\n\}').Value
+        $f | Should -Match 'New-SecondaryParagraph -Kind \(\[string\]\$b\.Kind\) -Last \$ultima'
+        $f | Should -Match '\[void\]\$t\.Pairs\.Add\(\$par\)'
+        $g = [regex]::Match($script:dPanel, '(?s)function Add-TranslationPart \{.*?\n\}').Value
+        $g | Should -Match '\$par = \$t\.Pairs\[\$n\]'
+        $script:dPanel | Should -Match 'Update-PairHighlight -Current \$actual'
+    }
+
+    It 'el boton de subtitulos cambia los dos ajustes y sigue en la misma frase' {
+        $script:dPanel | Should -Match 'x:Name="BtnSubtitles"'
+        $script:dPanel | Should -Match '\$ui\.BtnSubtitles\.Add_Click\(\{ Switch-SubtitlesMode \}\)'
+        $f = [regex]::Match($script:dPanel, '(?s)function Switch-SubtitlesMode \{.*?\n\}').Value
+        $f | Should -Match "Save-Ajuste 'TranslateSubtitles' \`$nuevo"
+        $f | Should -Match "Save-Ajuste 'TranslatePractice' \`$nuevo"
+        $f | Should -Match 'Get-TranslationPairAt'
+        $f | Should -Match 'Start-TranslationRequest -Text \(\[string\]\$t\.Original\) -StartAt \$desde -Restart'
+    }
+}

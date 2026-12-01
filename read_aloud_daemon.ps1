@@ -1349,7 +1349,9 @@ $translateScript = {
         # En el modo subtitulos se lee el original: el comienzo se avisa ya,
         # sin esperar a que el traductor se abra (Test-EarlyTranslationStart).
         $temprano = Test-EarlyTranslationStart -Source $dir.Source -Target $dir.Target -Subtitles ([bool]$Job.Subtitles)
-        $partes = Split-TranslationParts -Text $texto -FirstSentence:((-not $temprano) -and $combo.Translator.Engine -eq 'llama')
+        # Una parte por frase (1.5.1): el panel pone cada frase con su
+        # traduccion debajo. Las partes no dependen del traductor.
+        $partes = Split-TranslationParts -Text $texto -Sentences
         $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir
         $faltan = 0
         foreach ($g in $guardadas) { if ($null -eq $g) { $faltan++ } }
@@ -1370,9 +1372,7 @@ $translateScript = {
                 $combo = Use-Combo -Combo $basico -Options $opciones -Translators $instalados -Number $n
             }
             if ($combo.Translator.Id -ne $antes) {
-                # Con el comienzo ya avisado, las partes no cambian (no
-                # dependen del traductor); solo lo guardado de otro modelo.
-                if (-not $temprano) { $partes = Split-TranslationParts -Text $texto -FirstSentence:($combo.Translator.Engine -eq 'llama') }
+                # Las partes no cambian; solo lo guardado de otro modelo.
                 $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir
             }
         }
@@ -2146,6 +2146,12 @@ $xaml = @'
               Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
               BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
               ToolTip="Copiar la traduccion"/>
+      <!-- Modo subtitulos, solo en una traduccion (1.5.1): el mismo ajuste
+           de Ajustes, Traduccion. -->
+      <Button x:Name="BtnSubtitles" Content="&#xE7F0;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
+              BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
+              ToolTip="Modo subtitulos"/>
       <Button x:Name="BtnText" Content="&#x2261;" FontFamily="Segoe UI" FontSize="15"
               Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
               BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
@@ -2247,7 +2253,7 @@ $ui = @{}
 foreach ($name in @('Root','LangBadge','BtnBack','BtnPlay','BtnFwd','BtnSpeed','BufferBar','Seek','TimeLabel','BtnText','BtnClose','TextPanel','TextView','Bar','Bordes',
                     'Asa','Zoom','BtnSettings','SpeedPopup','SpeedList','Escala',
                     'BtnVolume','VolumePopup','VolumeLabel','VolumeFader',
-                    'BtnTranslate','BtnCopyTranslation','VoiceNotice','VoiceNoticeText','BtnVoiceBack',
+                    'BtnTranslate','BtnCopyTranslation','BtnSubtitles','VoiceNotice','VoiceNoticeText','BtnVoiceBack',
                     'BtnPin','DictPopup','DictScroll','DictBody','PrepNotice','SeekTrack')) {
     $ui[$name] = $window.FindName($name)
 }
@@ -2868,7 +2874,7 @@ function Stop-Playback {
     $state.Chunks.Clear()
 
     $ui.TextView.Document.Blocks.Clear()
-    $script:runs.Clear()
+    $script:runs.Clear(); $script:wordMark = @{ Chunk = -1; Word = -1 }
     $state.HighlightIndex = -1
     $state.Total = 0.0
 
@@ -3067,6 +3073,7 @@ $colores = @{
     Leido     = New-Brush $colorTema.Leido
     Actual    = New-Brush $colorTema.Actual
     Fondo     = New-Brush $colorTema.Fondo
+    Palabra   = New-Brush $colorTema.Palabra
     Ninguno   = [Windows.Media.Brushes]::Transparent
     Encendido = New-Brush $colorTema.Encendido
     Apagado   = New-Brush $colorTema.Apagado
@@ -3111,15 +3118,87 @@ function New-PanelParagraph {
 
 function Add-ChunkRun {
     # Anade al parrafo el trozo de la frase Index, que sabe a que fragmento de
-    # audio corresponde (para resaltarlo y para el clic).
+    # audio corresponde (para resaltarlo y para el clic). El trozo es un Span
+    # con una pieza por palabra y por espacio (todas con el mismo Tag, el
+    # fragmento), para resaltar la palabra que suena sin partir nada despues;
+    # el color de la frase lo pone el Span y las piezas lo heredan.
     param($Paragraph, [int]$Index)
 
     if ($Paragraph.Inlines.Count -gt 0) { $Paragraph.Inlines.Add([Windows.Documents.Run]::new(' ')) }
-    $trozo = [Windows.Documents.Run]::new([string]$state.Chunks[$Index].Display)
+    $trozo = New-Object Windows.Documents.Span
     $trozo.Tag = $Index
     $trozo.Foreground = $colores.Pendiente
+    $palabras = New-Object System.Collections.Generic.List[object]
+    foreach ($pieza in @(Get-DisplayTokens -Text ([string]$state.Chunks[$Index].Display))) {
+        $r = [Windows.Documents.Run]::new([string]$pieza.Text)
+        $r.Tag = $Index
+        $trozo.Inlines.Add($r)
+        if ($pieza.Word) { [void]$palabras.Add($r) }
+    }
     $Paragraph.Inlines.Add($trozo)
-    [void]$script:runs.Add(@{ Run = $trozo })
+    [void]$script:runs.Add(@{ Run = $trozo; Words = $palabras.ToArray(); Starts = $null; StartsFor = -1.0 })
+}
+
+function Get-RunTextOffset {
+    # Donde empieza una pieza dentro del texto de su fragmento (las piezas de
+    # un Span de Add-ChunkRun, en orden). 0 si la pieza no esta en un Span.
+    param($Run)
+    $padre = $Run.Parent
+    if (-not ($padre -is [Windows.Documents.Span])) { return 0 }
+    $n = 0
+    foreach ($hermano in $padre.Inlines) {
+        if ([object]::ReferenceEquals($hermano, $Run)) { break }
+        if ($hermano -is [Windows.Documents.Run]) { $n += ([string]$hermano.Text).Length }
+    }
+    return $n
+}
+
+# La palabra resaltada: el fragmento y la palabra (en Words de $script:runs).
+$script:wordMark = @{ Chunk = -1; Word = -1 }
+
+function Clear-WordHighlight {
+    $m = $script:wordMark
+    if ($m.Chunk -ge 0 -and $m.Chunk -lt $script:runs.Count -and $m.Word -ge 0) {
+        $w = @($script:runs[$m.Chunk].Words)
+        if ($m.Word -lt $w.Count) { $w[$m.Word].ClearValue([Windows.Documents.TextElement]::BackgroundProperty) }
+    }
+    $script:wordMark = @{ Chunk = -1; Word = -1 }
+}
+
+function Update-WordHighlight {
+    # Resalta, dentro de la frase que suena, la palabra que se esta diciendo
+    # (ajuste HighlightWord). El momento de cada palabra se estima con lo que
+    # dura el audio del fragmento (Get-WordTimeline): puede ir una palabra
+    # por delante o por detras. Como la posicion solo avanza mientras suena,
+    # la palabra no da saltos hacia atras salvo en un retroceso.
+    $i = $state.PlayIndex
+    $apagado = -not [bool]$settings.HighlightWord
+    if ($apagado -or $i -lt 0 -or $i -ge $script:runs.Count -or $state.WaitTarget -ge 0 -or $state.Finished) {
+        if ($script:wordMark.Chunk -ge 0) { Clear-WordHighlight }
+        return
+    }
+    $c = $state.Chunks[$i]
+    $entrada = $script:runs[$i]
+    $palabras = @($entrada.Words)
+    if (-not $c.Ready -or $palabras.Count -eq 0) { return }
+
+    # La linea de tiempo se calcula una vez por fragmento, con su audio real.
+    if ($null -eq $entrada.Starts -or [double]$entrada.StartsFor -ne [double]$c.Duration) {
+        $silencio = 0.0
+        try { $silencio = [double]::Parse([string]$synthConfig.SentenceSilence, $invariant) } catch { }
+        $entrada.Starts = Get-WordTimeline -Words ([string[]]@($palabras | ForEach-Object { [string]$_.Text })) -Duration ([double]$c.Duration) `
+            -EndSilence ($silencio + [double]$c.PauseAfter) -SentenceSilence $silencio
+        $entrada.StartsFor = [double]$c.Duration
+    }
+    $posicion = 0.0
+    try { $posicion = (Get-ActivePlayer).Position.TotalSeconds } catch { }
+    $w = Get-WordIndexAt -Starts $entrada.Starts -Position $posicion
+
+    $m = $script:wordMark
+    if ($m.Chunk -eq $i -and $m.Word -eq $w) { return }
+    if ($m.Chunk -ge 0) { Clear-WordHighlight }
+    if ($w -ge 0) { $palabras[$w].Background = $colores.Palabra }
+    $script:wordMark = @{ Chunk = $i; Word = $w }
 }
 
 function Build-TextPanel {
@@ -3127,7 +3206,7 @@ function Build-TextPanel {
     # que fragmento de audio corresponde.
     $documento = $ui.TextView.Document
     $documento.Blocks.Clear()
-    $script:runs.Clear()
+    $script:runs.Clear(); $script:wordMark = @{ Chunk = -1; Word = -1 }
     $state.HighlightIndex = -1
 
     $bloque = -1
@@ -3238,7 +3317,7 @@ function Update-Highlight {
     }
 
     $state.HighlightIndex = $actual
-    Update-SubtitleHighlight -Current $actual
+    Update-PairHighlight -Current $actual
 
     if ($script:panelVisible -and ($actual -ge 0) -and ($actual -lt $script:runs.Count)) {
         Show-ChunkInPanel -Index $actual
@@ -3298,13 +3377,24 @@ function Get-PanelWordAt {
     $i = $run.ContentStart.GetOffsetToPosition($pos)
     $p = Get-WordAtIndex -Text $texto -Index $i
     if ($null -eq $p) { return $null }
+    # Una pieza de una frase de la lectura (Add-ChunkRun) es una palabra: la
+    # frase sale del texto entero de su fragmento.
+    $frase = $texto
+    $enFrase = $i
+    if ($run.Parent -is [Windows.Documents.Span] -and $null -ne $run.Tag) {
+        $k = [int]$run.Tag
+        if ($k -ge 0 -and $k -lt $state.Chunks.Count) {
+            $frase = [string]$state.Chunks[$k].Display
+            $enFrase = (Get-RunTextOffset -Run $run) + $i
+        }
+    }
     $rect = [Windows.Rect]::Empty
     try {
         $a = $run.ContentStart.GetPositionAtOffset($p.Start).GetCharacterRect([Windows.Documents.LogicalDirection]::Forward)
         $b = $run.ContentStart.GetPositionAtOffset($p.Start + $p.Length).GetCharacterRect([Windows.Documents.LogicalDirection]::Backward)
         $rect = New-Object Windows.Rect($a.Left, $a.Top, [Math]::Max(1, $b.Right - $a.Left), $a.Height)
     } catch { }
-    return @{ Word = $p.Word; Sentence = (Get-SentenceAtIndex -Text $texto -Index $i); Lang = (Get-PanelRunLang -Run $run); Rect = $rect }
+    return @{ Word = $p.Word; Sentence = (Get-SentenceAtIndex -Text $frase -Index $enFrase); Lang = (Get-PanelRunLang -Run $run); Rect = $rect }
 }
 
 function New-DictText {
@@ -4148,16 +4238,25 @@ function Update-TranslateButtons {
         $ui.BtnTranslate.Visibility = 'Collapsed'
         $ui.BtnCopyTranslation.ToolTip = (T 'Copiar la traduccion')
         $ui.BtnCopyTranslation.Visibility = $(if ($t.Started -and -not $t.Failed) { 'Visible' } else { 'Collapsed' })
+        # El modo subtitulos se cambia desde aqui (1.5.1): encendido si esta
+        # activo. Sirve mientras la traduccion se prepara.
+        $sub = Test-SubtitlesMode -Settings $settings
+        $ui.BtnSubtitles.Visibility = $(if (-not $t.Failed) { 'Visible' } else { 'Collapsed' })
+        $ui.BtnSubtitles.Foreground = $(if ($sub) { $colores.Encendido } else { $colores.Apagado })
+        $ui.BtnSubtitles.ToolTip = (T 'Modo subtitulos: {0}. Clic para cambiarlo; la lectura sigue desde la frase en que iba.') -f $(if ($sub) { T 'activado' } else { T 'desactivado' })
         return
     }
     $ui.BtnCopyTranslation.Visibility = 'Collapsed'
+    $ui.BtnSubtitles.Visibility = 'Collapsed'
     $puede = [bool]$settings.Translate -and ($state.Chunks.Count -gt 0) -and (Test-TranslatorsInstalled)
     $ui.BtnTranslate.Visibility = $(if ($puede) { 'Visible' } else { 'Collapsed' })
 }
 
 function New-SecondaryParagraph {
-    # El texto pequeno que va debajo de cada parrafo de una traduccion.
-    param([string]$Kind)
+    # El texto pequeno que va debajo de cada frase de una traduccion. Last:
+    # si es la ultima frase de su bloque, que lleva el aire de fin de
+    # parrafo; entre las frases de un mismo parrafo, menos.
+    param([string]$Kind, [bool]$Last = $true)
 
     $p = New-Object Windows.Documents.Paragraph
     $p.Tag = 'secundario'
@@ -4165,72 +4264,44 @@ function New-SecondaryParagraph {
     $p.LineHeight = [Math]::Round($p.FontSize * 1.4)
     $izquierda = 0
     if ($Kind -eq 'vineta') { $izquierda = 6 }
-    $p.Margin = New-Object Windows.Thickness($izquierda, 0, 0, 10)
+    $abajo = $(if ($Last) { 10 } else { 5 })
+    $p.Margin = New-Object Windows.Thickness($izquierda, 0, 0, $abajo)
     return $p
 }
 
 function Set-SecondaryText {
+    # El texto pequeno de una frase. Devuelve su trozo, para resaltarlo.
     param($Paragraph, [string]$Text)
 
     $Paragraph.Inlines.Clear()
     $r = [Windows.Documents.Run]::new($Text)
     $r.Foreground = $colores.Leido
     $Paragraph.Inlines.Add($r)
+    return $r
 }
 
-function Set-SubtitleText {
-    # Modo subtitulos: la traduccion del bloque, ya completa, frase por frase
-    # debajo del original, cada frase en su propio trozo para resaltarla al
-    # mismo tiempo que la original. Si no coincide el numero de frases, queda
-    # el parrafo entero, como antes.
-    param([hashtable]$Entry, [hashtable]$Block, [string]$Translation)
-
-    $Entry.Subtitles = $null
-    if ($Entry.ChunkFrom -lt 0 -or $Entry.ChunkTo -lt $Entry.ChunkFrom) { return }
-    $mostrados = New-Object System.Collections.Generic.List[string]
-    for ($i = $Entry.ChunkFrom; $i -le $Entry.ChunkTo; $i++) { [void]$mostrados.Add([string]$state.Chunks[$i].Display) }
-    $frases = Get-SubtitleSentences -Original ([string]$Block.Source) -Translation $Translation -Chunks $mostrados.ToArray()
-    if ($null -eq $frases) { return }
-
-    $Entry.Second.Inlines.Clear()
-    $lista = New-Object System.Collections.Generic.List[object]
-    foreach ($f in @($frases)) {
-        if ($Entry.Second.Inlines.Count -gt 0) { $Entry.Second.Inlines.Add([Windows.Documents.Run]::new(' ')) }
-        $r = [Windows.Documents.Run]::new([string]$f.Text)
-        $r.Foreground = $colores.Leido
-        $Entry.Second.Inlines.Add($r)
-        [void]$lista.Add(@{ Run = $r; First = [int]$f.First; Last = [int]$f.Last; State = '' })
-    }
-    $Entry.Subtitles = $lista.ToArray()
-}
-
-function Update-SubtitleHighlight {
-    # Resalta la frase traducida que va con la frase que suena. Solo en el
-    # modo subtitulos y solo los trozos que cambian de estado.
+function Update-PairHighlight {
+    # Resalta el texto pequeno de la frase que suena (el original o, en el
+    # modo subtitulos, la traduccion), como la frase de arriba. Solo los
+    # trozos que cambian de estado.
     param([int]$Current)
 
     $t = $state.Translation
-    if ($null -eq $t -or -not $t.ReadOriginal) { return }
-    foreach ($entrada in $t.Paragraphs.Values) {
-        if ($null -eq $entrada -or $null -eq $entrada.Subtitles) { continue }
-        # La posicion del fragmento que suena dentro de los de este bloque.
-        $relativo = $Current - [int]$entrada.ChunkFrom
-        if ($Current -lt 0) { $relativo = -1 }
-        foreach ($s in $entrada.Subtitles) {
-            $estado = Get-SubtitleState -First $s.First -Last $s.Last -Current $relativo
-            if ($estado -eq $s.State) { continue }
-            $s.State = $estado
-            if ($estado -eq 'actual') {
-                $s.Run.Foreground = $colores.Actual
-                $s.Run.Background = $colores.Fondo
-            } else {
-                $s.Run.Foreground = $colores.Leido
-                $s.Run.Background = $colores.Ninguno
-            }
+    if ($null -eq $t -or $null -eq $t.Pairs) { return }
+    foreach ($par in $t.Pairs) {
+        if ($null -eq $par -or $null -eq $par.SecondRun) { continue }
+        $estado = Get-SubtitleState -First ([int]$par.ChunkFrom) -Last ([int]$par.ChunkTo) -Current $Current
+        if ($estado -eq $par.State) { continue }
+        $par.State = $estado
+        if ($estado -eq 'actual') {
+            $par.SecondRun.Foreground = $colores.Actual
+            $par.SecondRun.Background = $colores.Fondo
+        } else {
+            $par.SecondRun.Foreground = $colores.Leido
+            $par.SecondRun.Background = $colores.Ninguno
         }
     }
 }
-
 function Get-TranslationSpeechPlan {
     # El plan de lectura de un trozo de una traduccion, con la voz del idioma
     # que se lee. El primer fragmento de la lectura entera es corto para que
@@ -4268,8 +4339,12 @@ function Add-TranslationChunks {
 
 function Start-TranslationRequest {
     # Empieza la lectura de una traduccion: una lectura vacia, el panel con
-    # "Traduciendo..." y la orden al hilo de traduccion.
-    param([string]$Text)
+    # "Traduciendo..." y la orden al hilo de traduccion. StartAt: la frase
+    # (su numero entre las de la traduccion) en que empieza la lectura; las
+    # de antes se muestran ya leidas. -Restart: el boton de subtitulos vuelve
+    # a armar la misma traduccion en el otro modo (sin el aviso de "el mismo
+    # texto otra vez" y sin contar un uso nuevo).
+    param([string]$Text, [int]$StartAt = 0, [switch]$Restart)
 
     if ([string]::IsNullOrWhiteSpace($Text)) { return }
     if (-not [bool]$settings.Translate) {
@@ -4280,11 +4355,11 @@ function Start-TranslationRequest {
     # El mismo texto mientras la traduccion se prepara: sigue la que estaba.
     $espera = $(if ($null -ne $state.AudioWait) { [string]$state.AudioWait.Kind } else { '' })
     $actual = $(if ($null -ne $state.Translation) { [string]$state.Translation.Original } else { '' })
-    if (Test-RepeatWhilePreparing -Text $Text -CurrentText $actual -WaitKind $espera -SameKind ($null -ne $state.Translation)) {
+    if (-not $Restart -and (Test-RepeatWhilePreparing -Text $Text -CurrentText $actual -WaitKind $espera -SameKind ($null -ne $state.Translation))) {
         Write-DaemonLog 'Traducir: el mismo texto otra vez mientras se prepara; sigue la que estaba.'
         return
     }
-    Register-SupportUse
+    if (-not $Restart) { Register-SupportUse }
 
     $reloj = [Diagnostics.Stopwatch]::StartNew()
     $inicio = [Diagnostics.Stopwatch]::GetTimestamp()
@@ -4310,7 +4385,9 @@ function Start-TranslationRequest {
         Requested    = ''
         Blocks       = @()
         PartBlocks   = [int[]]@()
-        Paragraphs   = @{}
+        # Cada frase con su otra version debajo (Start-TranslationPanel).
+        Pairs        = $null
+        StartAt      = [Math]::Max(0, $StartAt)
         ByBlock      = @{}
         Text         = ''
         Reused       = 0
@@ -4323,7 +4400,7 @@ function Start-TranslationRequest {
 
     $documento = $ui.TextView.Document
     $documento.Blocks.Clear()
-    $script:runs.Clear()
+    $script:runs.Clear(); $script:wordMark = @{ Chunk = -1; Word = -1 }
     $state.HighlightIndex = -1
     $espera = New-PanelParagraph -Kind 'parrafo' -First $true
     $r = [Windows.Documents.Run]::new((T 'Traduciendo...'))
@@ -4340,11 +4417,26 @@ function Start-TranslationRequest {
     Write-ReadingEvent -Text $Text -Requested 'Auto' -Translation
 }
 
+function Add-ReadText {
+    # Texto que se muestra ya leido y no se lee: las frases de antes de la
+    # frase en que sigue la lectura al cambiar de modo (StartAt).
+    param($Paragraph, [string]$Text)
+    if ($Paragraph.Inlines.Count -gt 0) { $Paragraph.Inlines.Add([Windows.Documents.Run]::new(' ')) }
+    $r = [Windows.Documents.Run]::new($Text)
+    $r.Foreground = $colores.Leido
+    $Paragraph.Inlines.Add($r)
+}
+
 function Start-TranslationPanel {
-    # Llega el comienzo de la traduccion: la direccion y los bloques. El panel
-    # pasa a tener, por bloque, lo que se lee en grande y el otro texto debajo
-    # en pequeno. En el modo practica el original en ingles se lee ya, sin
-    # esperar a la traduccion.
+    # Llega el comienzo de la traduccion: la direccion y los bloques, con sus
+    # frases. El panel pone cada frase con la otra version justo debajo, en
+    # pequeno: arriba lo que se lee (la traduccion, o el original en el modo
+    # subtitulos) y debajo el otro texto, que se resalta al mismo tiempo. Asi
+    # se siguen los dos textos frase por frase (1.5.1; antes iba el parrafo
+    # entero arriba y el otro entero abajo). En el modo subtitulos el
+    # original se lee ya, sin esperar a la traduccion. Con StartAt (cambiar
+    # de modo desde el reproductor) las frases de antes se muestran ya
+    # leidas y la lectura empieza en esa.
     param([hashtable]$Evento)
 
     $t = $state.Translation
@@ -4358,58 +4450,73 @@ function Start-TranslationPanel {
     $modo = Get-TranslationReadingMode -Source $t.Source -Target $t.Target -Subtitles (Test-SubtitlesMode -Settings $settings)
     $t.ReadOriginal = [bool]$modo.ReadOriginal
     $t.Requested = [string]$modo.Requested
+    $t.Pairs = New-Object System.Collections.Generic.List[object]
     Update-ModeBadge
 
     $documento = $ui.TextView.Document
     $documento.Blocks.Clear()
-    $script:runs.Clear()
+    $script:runs.Clear(); $script:wordMark = @{ Chunk = -1; Word = -1 }
     $state.HighlightIndex = -1
     $vineta = [string][char]0x2022 + '  '
 
     for ($i = 0; $i -lt $t.Blocks.Count; $i++) {
         $b = $t.Blocks[$i]
-        $principal = New-PanelParagraph -Kind ([string]$b.Kind) -First ($i -eq 0)
-        $documento.Blocks.Add($principal)
-        $entrada = @{ Main = $principal; Second = $null; Placeholder = $null; ChunkFrom = -1; ChunkTo = -1; Subtitles = $null }
 
         # Las vinetas llevan su marca: el punto, o el numero de una lista
         # numerada.
+        $marca = ''
         if ($b.Kind -eq 'vineta') {
             $marca = $vineta
             if ([string]$b.Prefix -match '^[0-9]') { $marca = [string]$b.Prefix + ' ' }
-            $principal.Inlines.Add([Windows.Documents.Run]::new($marca))
         }
 
         if (-not $b.Translate) {
             # Lo que no se traduce (un arbol de carpetas) se muestra tal cual y
             # no se lee.
+            $principal = New-PanelParagraph -Kind ([string]$b.Kind) -First ($i -eq 0)
+            if ($marca) { $principal.Inlines.Add([Windows.Documents.Run]::new($marca)) }
             $r = [Windows.Documents.Run]::new([string]$b.Source)
             $r.Foreground = $colores.Leido
             $principal.Inlines.Add($r)
-        } else {
+            $documento.Blocks.Add($principal)
+            continue
+        }
+
+        $frases = [string[]]@($b.Sentences)
+        if ($frases.Count -eq 0) { $frases = [string[]]@([string]$b.Source) }
+        for ($k = 0; $k -lt $frases.Count; $k++) {
+            $ultima = ($k -eq $frases.Count - 1)
+            # Solo la primera frase de un bloque lleva el aire de arriba (un
+            # titulo) y la marca de la vineta.
+            $principal = New-PanelParagraph -Kind ([string]$b.Kind) -First (($i -eq 0) -or ($k -gt 0))
             $m = $principal.Margin
             $principal.Margin = New-Object Windows.Thickness($m.Left, $m.Top, $m.Right, 1)
-            $segundo = New-SecondaryParagraph -Kind ([string]$b.Kind)
+            if ($k -eq 0 -and $marca) { $principal.Inlines.Add([Windows.Documents.Run]::new($marca)) }
+            $documento.Blocks.Add($principal)
+            $segundo = New-SecondaryParagraph -Kind ([string]$b.Kind) -Last $ultima
             $documento.Blocks.Add($segundo)
-            $entrada.Second = $segundo
 
-            $original = [string]$b.Source
+            $par = @{ Main = $principal; Second = $segundo; SecondRun = $null; Placeholder = $null; ChunkFrom = -1; ChunkTo = -1; State = ''; Block = $i }
+            $frase = [string]$frases[$k]
             if ($t.ReadOriginal) {
-                Set-SecondaryText -Paragraph $segundo -Text '...'
-                # Los fragmentos de este bloque, para emparejar sus frases con
-                # las de la traduccion (modo subtitulos).
-                $entrada.ChunkFrom = $state.Chunks.Count
-                Add-TranslationChunks -Text $original -Block $b -Paragraph $principal -ClosesBlock $true
-                $entrada.ChunkTo = $state.Chunks.Count - 1
+                $par.SecondRun = Set-SecondaryText -Paragraph $segundo -Text '...'
+                if ($t.Pairs.Count -ge [int]$t.StartAt) {
+                    $par.ChunkFrom = $state.Chunks.Count
+                    Add-TranslationChunks -Text $frase -Block $b -Paragraph $principal -ClosesBlock $ultima
+                    $par.ChunkTo = $state.Chunks.Count - 1
+                    if ($par.ChunkTo -lt $par.ChunkFrom) { $par.ChunkFrom = -1; $par.ChunkTo = -1 }
+                } else {
+                    Add-ReadText -Paragraph $principal -Text $frase
+                }
             } else {
                 $ph = [Windows.Documents.Run]::new('...')
                 $ph.Foreground = $colores.Leido
                 $principal.Inlines.Add($ph)
-                $entrada.Placeholder = $ph
-                Set-SecondaryText -Paragraph $segundo -Text $original
+                $par.Placeholder = $ph
+                $par.SecondRun = Set-SecondaryText -Paragraph $segundo -Text $frase
             }
+            [void]$t.Pairs.Add($par)
         }
-        $t.Paragraphs[$i] = $entrada
     }
 
     $ui.TextView.ScrollToHome()
@@ -4418,8 +4525,9 @@ function Start-TranslationPanel {
 }
 
 function Add-TranslationPart {
-    # Llega una parte traducida: se pone en su parrafo y, si lo que se lee es
-    # la traduccion, se anade a la lectura en curso.
+    # Llega una frase traducida (cada parte es una frase: Split-TranslationParts
+    # -Sentences): se pone en su sitio y, si lo que se lee es la traduccion,
+    # se anade a la lectura en curso.
     param([hashtable]$Evento)
 
     $t = $state.Translation
@@ -4427,27 +4535,59 @@ function Add-TranslationPart {
     $texto = [string]$Evento.Text
     if ($t.ByBlock.ContainsKey($b)) { $t.ByBlock[$b] = ($t.ByBlock[$b] + ' ' + $texto).Trim() } else { $t.ByBlock[$b] = $texto }
 
-    $entrada = $t.Paragraphs[$b]
-    if ($null -eq $entrada) { return }
+    $n = [int]$Evento.Index
+    if ($null -eq $t.Pairs -or $n -lt 0 -or $n -ge $t.Pairs.Count) { return }
+    $par = $t.Pairs[$n]
 
     if ($t.ReadOriginal) {
-        Set-SecondaryText -Paragraph $entrada.Second -Text $t.ByBlock[$b]
-        if (Test-PartClosesBlock -PartBlocks $t.PartBlocks -Index ([int]$Evento.Index)) {
-            Set-SubtitleText -Entry $entrada -Block $t.Blocks[$b] -Translation $t.ByBlock[$b]
-            Update-Highlight -Force
-        }
+        $par.SecondRun = Set-SecondaryText -Paragraph $par.Second -Text $texto
+        $par.State = ''
+        Update-Highlight -Force
         return
     }
 
-    if ($null -ne $entrada.Placeholder) {
-        [void]$entrada.Main.Inlines.Remove($entrada.Placeholder)
-        $entrada.Placeholder = $null
+    if ($null -ne $par.Placeholder) {
+        [void]$par.Main.Inlines.Remove($par.Placeholder)
+        $par.Placeholder = $null
     }
-    $cierra = Test-PartClosesBlock -PartBlocks $t.PartBlocks -Index ([int]$Evento.Index)
-    Add-TranslationChunks -Text $texto -Block $t.Blocks[$b] -Paragraph $entrada.Main -ClosesBlock $cierra
+    if ($n -lt [int]$t.StartAt) {
+        Add-ReadText -Paragraph $par.Main -Text $texto
+        return
+    }
+    $cierra = Test-PartClosesBlock -PartBlocks $t.PartBlocks -Index $n
+    $par.ChunkFrom = $state.Chunks.Count
+    Add-TranslationChunks -Text $texto -Block $t.Blocks[$b] -Paragraph $par.Main -ClosesBlock $cierra
+    $par.ChunkTo = $state.Chunks.Count - 1
+    if ($par.ChunkTo -lt $par.ChunkFrom) { $par.ChunkFrom = -1; $par.ChunkTo = -1 }
+    $par.State = ''
     Update-Highlight -Force
 }
 
+function Switch-SubtitlesMode {
+    # El boton de subtitulos del reproductor (solo en una traduccion): cambia
+    # el ajuste (el mismo de Ajustes, Traduccion) y vuelve a armar la
+    # traduccion que se esta leyendo en el otro modo, desde la frase en que
+    # iba. Lo ya traducido esta guardado (CacheMinutes): no se traduce otra
+    # vez.
+    $nuevo = -not (Test-SubtitlesMode -Settings $settings)
+    Save-Ajuste 'TranslateSubtitles' $nuevo
+    Save-Ajuste 'TranslatePractice' $nuevo
+    try { Sync-OpcionesAjuste -Grupo 'TradPractica' } catch { }
+    Update-TranslateButtons
+    Write-ActionEvent 'subtitulos' ([ordered]@{ activo = $nuevo })
+
+    $t = $state.Translation
+    if ($null -eq $t -or $t.Failed) { return }
+    $desde = 0
+    if ($t.Started -and -not $state.Finished -and $null -ne $t.Pairs) {
+        $actual = $state.PlayIndex
+        if ($state.WaitTarget -ge 0) { $actual = $state.WaitTarget }
+        $rangos = @(foreach ($p in $t.Pairs) { @{ From = [int]$p.ChunkFrom; To = [int]$p.ChunkTo } })
+        $desde = Get-TranslationPairAt -Pairs $rangos -Current $actual -Default ([int]$t.StartAt)
+    }
+    Write-DaemonLog ('Modo subtitulos {0} desde el reproductor; la traduccion {1} sigue desde la frase {2}.' -f $(if ($nuevo) { 'activado' } else { 'desactivado' }), $t.Id, ($desde + 1))
+    Start-TranslationRequest -Text ([string]$t.Original) -StartAt $desde -Restart
+}
 function Complete-TranslationReading {
     # Llega el final de la traduccion. Si la lectura ya habia llegado al final
     # y esperaba otra parte, termina aqui. El reproductor no se cierra solo:
@@ -4764,6 +4904,7 @@ $ui.BtnCopyTranslation.Add_Click({
         Write-DaemonLog ('Copiar la traduccion: {0}' -f $_.Exception.Message)
     }
 })
+$ui.BtnSubtitles.Add_Click({ Switch-SubtitlesMode })
 $ui.BtnVoiceBack.Add_Click({ Request-VoiceReturn })
 
 $ui.BtnClose.Add_Click({
@@ -5217,9 +5358,10 @@ $timer.Add_Tick({
     Write-PendingWaitLog
     Write-PendingEventLog
 
-    # 4. Barra de progreso, reloj y frase resaltada.
+    # 4. Barra de progreso, reloj, frase y palabra resaltadas.
     if ($window.IsVisible -and $state.Chunks.Count -gt 0) {
         Update-Highlight
+        if ($script:panelVisible) { Update-WordHighlight }
 
         $position = Get-GlobalPosition
 
@@ -5343,12 +5485,19 @@ function Set-AppTheme {
     if ($ajustesVentana) { Set-ThemeResources -Resources $ajustesVentana.Resources -Palette $script:paleta }
 
     $nuevo = Get-RuntimeColors $script:paleta
-    foreach ($nombre in @('Pendiente', 'Leido', 'Actual', 'Fondo', 'Encendido', 'Apagado', 'Texto', 'Elegido')) {
+    foreach ($nombre in @('Pendiente', 'Leido', 'Actual', 'Fondo', 'Palabra', 'Encendido', 'Apagado', 'Texto', 'Elegido')) {
         $colores[$nombre] = New-Brush $nuevo[$nombre]
     }
     if ($script:panelVisible) { $ui.BtnText.Foreground = $colores.Encendido } else { $ui.BtnText.Foreground = $colores.Apagado }
+    # El texto pequeno de una traduccion se vuelve a pintar con los colores
+    # nuevos, y la palabra resaltada tambien.
+    if ($null -ne $state.Translation -and $null -ne $state.Translation.Pairs) {
+        foreach ($par in $state.Translation.Pairs) { $par.State = '' }
+    }
+    Clear-WordHighlight
     Update-Highlight -Force
     Update-PinButton
+    Update-TranslateButtons
 
     if ($script:tray) {
         $anterior = $script:tray.Icon

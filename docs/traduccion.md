@@ -30,14 +30,29 @@ el panel con calma, salvo que actives «Cerrar el reproductor al terminar una
 traducción» (en Ajustes, o con el alfiler junto a la X mientras se ve una
 traducción: clavado es «no cerrar al terminar»).
 
-**Modo subtítulos** (Ajustes, Traducción): lee el original con la voz de su
-idioma y muestra debajo la traducción, frase por frase; la frase traducida se
-resalta al mismo tiempo que la original. Sirve en las dos direcciones: un
-texto en inglés se oye en inglés con el español debajo, y uno en español, al
-revés. La traducción de cada párrafo se parte en frases y se empareja con las
-del original; si no tienen el mismo número de frases, se muestra el párrafo
-traducido entero, sin resaltar. Reemplaza al «modo práctica» de la 1.4, que
-solo servía con textos en inglés: si lo tenías activo, sigue activo.
+En el panel, cada frase va con la otra versión justo debajo, en pequeño: la
+traducción que se oye arriba y su frase original debajo, que se resalta al
+mismo tiempo. Así se siguen los dos textos frase por frase. Desde la 1.5.1 se
+traduce frase por frase (antes, párrafo por párrafo), y por eso cada frase
+siempre tiene la suya. Bergamot traduce frase por frase de todos modos; Hy-MT2
+pierde el contexto del resto del párrafo, que a veces ayuda con un pronombre.
+
+**Modo subtítulos** (Ajustes, Traducción, o el botón de subtítulos del
+reproductor mientras se lee una traducción): lee el original con la voz de su
+idioma y pone la traducción debajo de cada frase, resaltada al mismo tiempo.
+Sirve en las dos direcciones: un texto en inglés se oye en inglés con el
+español debajo, y uno en español, al revés. Con el botón, la lectura sigue en
+la frase en que iba, en el otro modo; las frases de antes quedan a la vista,
+ya leídas, y lo ya traducido no se vuelve a traducir. Reemplaza al «modo
+práctica» de la 1.4, que solo servía con textos en inglés: si lo tenías
+activo, sigue activo.
+
+La palabra que se está diciendo se resalta un poco más dentro de su frase
+(Ajustes, Apariencia, «Resaltar la palabra que se lee»), también en una
+lectura normal. Piper y la voz propia no dicen cuándo suena cada palabra: se
+estima por lo que dura el audio de la frase, así que puede ir una palabra por
+delante o por detrás. La palabra equivalente del otro idioma no se marca: los
+traductores no dicen qué palabra corresponde a cuál.
 
 ## Los dos niveles
 

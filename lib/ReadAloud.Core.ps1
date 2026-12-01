@@ -126,6 +126,7 @@ function Get-ReadAloudSettings {
         TranslateIdleMinutes = 10
         TextFontSize        = 13
         PanelOnShow         = 'recordar'
+        HighlightWord       = $true
         # Registro de eventos (runtime\eventos_AAAA-MM.jsonl): si se escribe,
         # si guarda las palabras de lo que se lee y cuantos meses se conservan.
         EventLog            = $true

@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Translations that are easier to follow: each sentence with its pair right
+below it, a subtitles button in the player, and the word being spoken
+highlighted.
+
+### Changed
+
+- Translations are shown sentence by sentence: each translated sentence in
+  large type with its original in small type right below it (in subtitles
+  mode, the original above and its translation below), both highlighted at
+  the same time. Before, the whole translated paragraph went above and the
+  whole original below, and subtitles mode fell back to the whole paragraph
+  when the sentences did not match. To pair them always, the text is now
+  translated one sentence at a time: Bergamot already did that inside;
+  Hy-MT2 loses the context of the rest of the paragraph.
+
+### Added
+
+- A subtitles button in the player while a translation is read. It changes
+  the same setting as Settings, Translation, and the reading continues in
+  the other mode from the sentence it was on; the sentences before it stay
+  in the panel, already read, and what was already translated is not
+  translated again.
+- The word being spoken is highlighted a bit more inside its sentence, in
+  readings and translations (Settings, Appearance, "Highlight the word being
+  read", on by default). Piper and the custom voice do not report when each
+  word sounds, so it is estimated from the length of the sentence's audio:
+  it can be a word ahead or behind.
+
 ## [1.5.0] - 2026-11-30
 
 An offline dictionary in the text panel, a subtitles mode for translations,

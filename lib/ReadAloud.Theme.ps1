@@ -139,6 +139,9 @@ function Get-RuntimeColors {
         Leido     = $Palette.TextDim
         Actual    = $Palette.TextCurrent
         Fondo     = '#663B82F6'
+        # La palabra que se lee, dentro de la frase actual (1.5.1): el
+        # mismo azul, mas fuerte.
+        Palabra   = '#B33B82F6'
         Encendido = $Palette.AccentText
         Apagado   = $Palette.Text4
         Texto     = $Palette.Text2
