@@ -453,6 +453,14 @@ $xamlAjustes = @'
                 <RadioButton GroupName="TradPractica" Tag="False" Content="No"/>
               </WrapPanel>
               <TextBlock Style="{StaticResource Nota}" Text="Lee el original con la voz de su idioma y pone la traducción debajo de cada frase, resaltada al mismo tiempo. También se cambia con el botón de subtítulos del reproductor."/>
+              <!-- La marca del texto pequeno (1.5.3): TranslateMarkOther. -->
+              <TextBlock Style="{StaticResource Etiqueta}" Text="Marcar en la otra versión lo que se lee"/>
+              <WrapPanel>
+                <RadioButton GroupName="TradMarca" Tag="auto" Content="Automático"/>
+                <RadioButton GroupName="TradMarca" Tag="always" Content="Siempre"/>
+                <RadioButton GroupName="TradMarca" Tag="never" Content="Nunca"/>
+              </WrapPanel>
+              <TextBlock Style="{StaticResource Nota}" Text="El texto pequeño (el original, o la traducción en el modo subtítulos) se marca con el color de acento. Automático: solo en las frases largas y en los trozos que no se pudieron separar, la parte que va sonando, más o menos; una frase corta ya tiene la suya justo debajo. Siempre: también las cortas, enteras."/>
               <StackPanel x:Name="DicPanelFila" Visibility="Collapsed">
                 <TextBlock Style="{StaticResource Etiqueta}" Text="Diccionario en el panel"/>
                 <WrapPanel>
@@ -836,6 +844,11 @@ $gruposAjustes = @{
     # El modo subtitulos guarda tambien el ajuste viejo (modo practica), con
     # el mismo valor, para que una version anterior lo lea igual.
     TradPractica  = @{ Clave = 'TranslateSubtitles'; Tipo = 'bool'; Tambien = 'TranslatePractice' }
+    # La marca del texto pequeno de una traduccion (1.5.3): se vuelve a pintar
+    # al momento.
+    TradMarca     = @{ Clave = 'TranslateMarkOther'; Aplicar = { param($v)
+            if ($null -ne $state.Translation -and $null -ne $state.Translation.Pairs) { foreach ($p in $state.Translation.Pairs) { $p.Mark = $null } }
+            Update-Highlight -Force } }
     DicPanel      = @{ Clave = 'DictionaryPanel'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.DictEnabled = [bool]$v } }
     TradModelo    = @{ Clave = 'TranslateModel'; Aplicar = { param($v) $translateConfig.Model = [string]$v } }
     TradDonde     = @{ Clave = 'TranslateDevice'; Aplicar = { param($v) $translateConfig.Where = [string]$v } }
