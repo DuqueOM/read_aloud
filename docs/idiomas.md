@@ -146,7 +146,8 @@ Mira las que tienes instaladas:
 .\read_aloud.ps1 -ListVoices
 ```
 
-`setup.ps1` conoce estas y las descarga solas si las pones en los ajustes:
+`setup.ps1` conoce estas (la lista, con sus sumas y licencias, está en
+`config/idiomas.psd1`) y las descarga solas si las pones en los ajustes:
 
 | Voz | Idioma |
 |---|---|
@@ -157,6 +158,7 @@ Mira las que tienes instaladas:
 | `en_US-lessac-medium` | la misma voz, más ligera |
 | `en_US-amy-medium` | inglés de Estados Unidos |
 | `en_GB-alba-medium` | inglés británico |
+| `fr_FR-siwis-medium` | francés de Francia (beta; la instala `setup.ps1 -AddLanguage fr`) |
 
 Elige la voz en Ajustes, Voz, o cambia `Voices` en `config/settings.local.psd1`
 (por ejemplo `Voices = @{ en = 'en_GB-alba-medium' }`), ejecuta `setup.ps1` y

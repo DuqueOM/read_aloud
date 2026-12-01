@@ -221,3 +221,164 @@ function Get-LanguageSettings {
     }
     return @{ Active = $activos; Main = $principal; Second = $segundo; Languages = $porIdioma }
 }
+
+# --------------------------------------------------------------------------
+# Las voces de Piper del catalogo (Voces y Origenes.VocesPiper).
+# --------------------------------------------------------------------------
+
+function Get-PiperVoiceCatalog {
+    # Las voces de Piper que sabe instalar setup.ps1, por nombre, con la
+    # direccion de sus dos archivos ya armada (Origenes.VocesPiper + Ruta):
+    # Name, Lang, ModelUrl, ConfigUrl, Bytes, Sha256, JsonSha256, License y
+    # Attribution. Una voz sin Ruta, o con un nombre que no sirve como nombre
+    # de archivo, no entra; sin Origenes.VocesPiper no entra ninguna.
+    param([hashtable]$Catalog)
+
+    $voces = @{}
+    if ($null -eq $Catalog -or $null -eq $Catalog.Voces) { return $voces }
+    $base = ''
+    if ($null -ne $Catalog.Origenes) { $base = ([string]$Catalog.Origenes.VocesPiper).TrimEnd('/') }
+    if (-not $base) { return $voces }
+    foreach ($nombre in @($Catalog.Voces.Keys)) {
+        $v = $Catalog.Voces[$nombre]
+        if (-not (Test-VoiceName -Name $nombre) -or $null -eq $v -or -not [string]$v.Ruta) { continue }
+        $url = $base + '/' + ([string]$v.Ruta).TrimStart('/')
+        $voces[[string]$nombre] = @{
+            Name        = [string]$nombre
+            Lang        = ([string]$v.Idioma).ToLowerInvariant()
+            ModelUrl    = $url + '.onnx'
+            ConfigUrl   = $url + '.onnx.json'
+            Bytes       = [long]$v.Bytes
+            Sha256      = ([string]$v.Sha256).ToLowerInvariant()
+            JsonSha256  = ([string]$v.JsonSha256).ToLowerInvariant()
+            License     = [string]$v.Licencia
+            Attribution = [string]$v.Atribucion
+        }
+    }
+    return $voces
+}
+
+function Get-LanguageVoiceNames {
+    # Los nombres de las voces del catalogo de un idioma, ordenados.
+    param([hashtable]$Catalog, [string]$Lang)
+
+    $lang = ([string]$Lang).ToLowerInvariant()
+    if ($null -eq $Catalog -or $null -eq $Catalog.Voces) { return @() }
+    return @($Catalog.Voces.Keys | Where-Object { ([string]$Catalog.Voces[$_].Idioma).ToLowerInvariant() -eq $lang } | Sort-Object)
+}
+
+function Get-FasterVoiceMap {
+    # La voz mas liviana de la voz por defecto de cada idioma (Voz ->
+    # VozRapida), para un equipo lento (lib\ReadAloud.Voices.ps1). Los
+    # idiomas sin VozRapida no estan.
+    param([hashtable]$Catalog)
+
+    $mapa = @{}
+    if ($null -eq $Catalog -or $null -eq $Catalog.Idiomas) { return $mapa }
+    foreach ($codigo in @($Catalog.Idiomas.Keys)) {
+        $fila = $Catalog.Idiomas[$codigo]
+        if ([string]$fila.Voz -and [string]$fila.VozRapida -and [string]$fila.Voz -ne [string]$fila.VozRapida) {
+            $mapa[[string]$fila.Voz] = [string]$fila.VozRapida
+        }
+    }
+    return $mapa
+}
+
+# --------------------------------------------------------------------------
+# Que idiomas instala o quita setup.ps1.
+# --------------------------------------------------------------------------
+
+function Get-SetupLanguagePlan {
+    # Que voces de idioma instala setup.ps1 y que guarda en el ajuste
+    # Languages (runtime\ajustes.json):
+    #
+    #   -Languages es,en,fr  esos (el espanol siempre); se guardan antes de
+    #                        instalar, para que "Instalar o reparar las
+    #                        voces" termine lo que falte
+    #   -AddLanguage fr      solo la voz de ese; los activos con el se
+    #                        guardan (setup.ps1 lo hace despues de instalarla
+    #                        y medirla: si falla, no queda a medias)
+    #   -RemoveLanguage fr   ninguna voz; los activos sin el se guardan, y
+    #                        Remove dice de cual borrar las voces. El espanol
+    #                        no se quita.
+    #   (nada)               las de los activos (Current), sin guardar nada
+    #   -SkipEnglish         sin el ingles, como en la 1.5: no se instala su
+    #                        voz y, sin -Languages, no se guarda nada (el
+    #                        lector solo usa los idiomas con su voz lista)
+    #
+    # Devuelve Install (codigos), Active (los activos despues), Save ($true
+    # si hay que guardar Active), Remove ('' o el codigo) y Mode ('normal',
+    # 'add' o 'remove'). Un idioma que el catalogo no tiene, o pedir dos de
+    # -Languages, -AddLanguage y -RemoveLanguage a la vez, es un error.
+    param(
+        [hashtable]$Catalog,
+        [string[]]$Current = @('es', 'en'),
+        [string[]]$Languages = @(),
+        [string]$Add = '',
+        [string]$Remove = '',
+        [switch]$SkipEnglish
+    )
+
+    $hayLista = @($Languages | Where-Object { [string]$_ }).Count -gt 0
+    $pedidos = 0
+    foreach ($b in @($hayLista, [bool]([string]$Add), [bool]([string]$Remove))) { if ($b) { $pedidos++ } }
+    if ($pedidos -gt 1) { throw 'Usa solo una de -Languages, -AddLanguage y -RemoveLanguage.' }
+
+    $conocido = {
+        param([string]$Codigo)
+        return $Codigo -eq 'es' -or ($null -ne $Catalog -and $null -ne $Catalog.Idiomas -and $Catalog.Idiomas.ContainsKey($Codigo))
+    }
+    $activos = @(ConvertTo-LanguageList -Value $Current)
+
+    if ([string]$Remove) {
+        $quitar = ([string]$Remove).Trim().ToLowerInvariant()
+        if (-not (Test-LanguageCode -Code $quitar)) { throw ("'{0}' no es un codigo de idioma (dos letras, como fr)." -f $Remove) }
+        if ($quitar -eq 'es') { throw 'El espanol no se quita: es el idioma base de Read Aloud.' }
+        return @{ Mode = 'remove'; Install = @(); Active = @($activos | Where-Object { $_ -ne $quitar }); Save = $true; Remove = $quitar }
+    }
+
+    if ([string]$Add) {
+        $agregar = ([string]$Add).Trim().ToLowerInvariant()
+        if (-not (Test-LanguageCode -Code $agregar) -or -not (& $conocido $agregar)) { throw ("No conozco el idioma '{0}' (config\idiomas.psd1)." -f $Add) }
+        $despues = @(ConvertTo-LanguageList -Value (@($activos) + $agregar))
+        return @{ Mode = 'add'; Install = @($agregar); Active = $despues; Save = $true; Remove = '' }
+    }
+
+    $guardar = $false
+    if ($hayLista) {
+        $pedidosLista = @(ConvertTo-LanguageList -Value $Languages)
+        # ConvertTo-LanguageList ya dejo fuera lo que no es un codigo; lo
+        # que se escribio y no quedo tambien es un error.
+        $escritos = @(foreach ($v in $Languages) { ([string]$v) -split '[,;\s]+' } ) | Where-Object { $_ } | ForEach-Object { $_.Trim().ToLowerInvariant() }
+        foreach ($e in $escritos) {
+            if (-not (Test-LanguageCode -Code $e) -or -not (& $conocido $e)) { throw ("No conozco el idioma '{0}' (config\idiomas.psd1)." -f $e) }
+        }
+        $activos = $pedidosLista
+        $guardar = $true
+    } else {
+        $activos = @($activos | Where-Object { & $conocido $_ })
+    }
+    if ($SkipEnglish) { $activos = @($activos | Where-Object { $_ -ne 'en' }) }
+    return @{ Mode = 'normal'; Install = @($activos); Active = @($activos); Save = $guardar; Remove = '' }
+}
+
+function Get-VoicesToRemove {
+    # Las voces que se borran al quitar un idioma: las del catalogo de ese
+    # idioma y la elegida para el (Voices), menos las que use otro idioma
+    # que sigue activo.
+    param([hashtable]$Catalog, [hashtable]$Settings, [string]$Lang, [string[]]$Active = @())
+
+    $lang = ([string]$Lang).ToLowerInvariant()
+    $nombres = New-Object System.Collections.Generic.List[string]
+    foreach ($n in @(Get-LanguageVoiceNames -Catalog $Catalog -Lang $lang)) { if (-not $nombres.Contains($n)) { $nombres.Add($n) } }
+    $elegida = Get-LanguageVoiceName -Settings $Settings -Lang $lang
+    if ((Test-VoiceName -Name $elegida) -and -not $nombres.Contains($elegida)) { $nombres.Add($elegida) }
+
+    $enUso = @(foreach ($a in @($Active)) {
+        $c = ([string]$a).ToLowerInvariant()
+        if ($c -eq $lang) { continue }
+        Get-LanguageVoiceName -Settings $Settings -Lang $c -Default (Get-LanguageDefaultVoice -Catalog $Catalog -Lang $c)
+        Get-LanguageDefaultVoice -Catalog $Catalog -Lang $c -Fast
+    })
+    return @($nombres | Where-Object { $enUso -notcontains $_ })
+}

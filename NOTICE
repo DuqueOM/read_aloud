@@ -36,6 +36,8 @@ Piper voices, https://huggingface.co/rhasspy/piper-voices
     config/settings.psd1).
   - en_US-amy-medium: see its MODEL_CARD.
   - en_GB-alba-medium: CC BY 4.0.
+  - fr_FR-siwis-medium: CC BY 4.0. Trained on the SIWIS French Speech
+    Synthesis Database, https://datashare.is.ed.ac.uk/handle/10283/2353
 
 
 Dictionary in the text panel (installed by setup.ps1, config/idiomas.psd1)

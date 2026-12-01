@@ -258,4 +258,183 @@ Describe 'config\idiomas.psd1 del repositorio' {
         $piezas = @(Get-DictionaryPieces -Catalog $cat)
         @($piezas | ForEach-Object { $_.Id }) | Should -Be @('oewn2025', 'wikdict-en-es', 'wikdict-es-en')
     }
+
+    It 'la voz y la voz rapida de cada idioma estan en Voces, con ese idioma' {
+        $voces = Get-PiperVoiceCatalog -Catalog $script:real
+        foreach ($c in $script:real.Codigos) {
+            foreach ($n in @($script:real.Idiomas[$c].Voz, $script:real.Idiomas[$c].VozRapida) | Where-Object { $_ }) {
+                $voces.ContainsKey($n) | Should -BeTrue -Because $n
+                $voces[$n].Lang | Should -BeExactly $c -Because $n
+            }
+        }
+    }
+
+    It 'las voces se bajan de una version fija (no de main) del repositorio de voces de Piper' {
+        $script:real.Origenes.VocesPiper | Should -Match '^https://huggingface\.co/rhasspy/piper-voices/resolve/[0-9a-f]{40}$'
+    }
+
+    It 'cada voz tiene su idioma, su ruta, su tamano, los dos sha256 y su licencia' {
+        $voces = Get-PiperVoiceCatalog -Catalog $script:real
+        $voces.Count | Should -Be $script:real.Voces.Count
+        foreach ($v in $voces.Values) {
+            Test-LanguageCode -Code $v.Lang | Should -BeTrue -Because $v.Name
+            $v.Name | Should -Match ('^' + $v.Lang + '_[A-Z]{2}-[a-z_]+-(x_low|low|medium|high)$')
+            $v.ModelUrl | Should -BeExactly ($script:real.Origenes.VocesPiper + '/' + $v.Lang + '/' + $v.Name.Split('-')[0] + '/' + $v.Name.Split('-')[1] + '/' + $v.Name.Split('-')[2] + '/' + $v.Name + '.onnx') -Because $v.Name
+            $v.ConfigUrl | Should -BeExactly ($v.ModelUrl + '.json') -Because $v.Name
+            $v.Bytes | Should -BeGreaterThan 10MB -Because $v.Name
+            $v.Sha256 | Should -Match '^[0-9a-f]{64}$' -Because $v.Name
+            $v.JsonSha256 | Should -Match '^[0-9a-f]{64}$' -Because $v.Name
+            $v.License | Should -Not -BeNullOrEmpty -Because $v.Name
+        }
+    }
+
+    It 'la voz francesa es la comprobada el 1 dic (sumas de la API y del archivo bajado)' {
+        $fr = (Get-PiperVoiceCatalog -Catalog $script:real)['fr_FR-siwis-medium']
+        $fr.Bytes | Should -Be 63201294
+        $fr.Sha256 | Should -BeExactly '641d1ab097da2b81128c076810edb052b385decc8be3381814802a64a73baf99'
+        $fr.JsonSha256 | Should -BeExactly '39479916c2db192b5ac9764daddd0c744d83e023ad890c6976c0633ae4df8959'
+        $fr.License | Should -BeExactly 'CC BY 4.0'
+        $fr.Attribution | Should -Match 'SIWIS'
+    }
+
+    It 'la voz mas rapida por defecto de lib\ReadAloud.Voices.ps1 es la del catalogo' {
+        . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Voices.ps1')
+        $mapa = Get-FasterVoiceMap -Catalog $script:real
+        $mapa.Count | Should -Be $script:RA_FasterVoices.Count
+        foreach ($k in @($mapa.Keys)) { $script:RA_FasterVoices[$k] | Should -BeExactly $mapa[$k] -Because $k }
+    }
+}
+
+Describe 'Get-PiperVoiceCatalog y las voces de un idioma' {
+    BeforeAll {
+        $script:catV = @{
+            Origenes = @{ VocesPiper = 'https://example.org/voces/' }
+            Idiomas  = @{
+                es = @{ Voz = 'es_MX-a-high'; VozRapida = 'es_MX-b-medium' }
+                fr = @{ Voz = 'fr_FR-c-medium' }
+                de = @{ Voz = 'de_DE-d-medium'; VozRapida = 'de_DE-d-medium' }
+            }
+            Voces    = @{
+                'es_MX-a-high'   = @{ Idioma = 'es'; Ruta = 'es/es_MX/a/high/es_MX-a-high'; Bytes = 1; Sha256 = 'AB'; JsonSha256 = 'CD'; Licencia = 'CC0' }
+                'es_MX-b-medium' = @{ Idioma = 'es'; Ruta = '/es/es_MX/b/medium/es_MX-b-medium'; Bytes = 2 }
+                'fr_FR-c-medium' = @{ Idioma = 'FR'; Ruta = 'fr/fr_FR/c/medium/fr_FR-c-medium'; Bytes = 3 }
+                'sin-ruta'       = @{ Idioma = 'fr' }
+                '..\fuera'       = @{ Idioma = 'fr'; Ruta = 'x' }
+            }
+        }
+    }
+
+    It 'arma las dos direcciones con el origen, sin barras de mas, y pasa los sha256 a minusculas' {
+        $v = Get-PiperVoiceCatalog -Catalog $script:catV
+        $v['es_MX-a-high'].ModelUrl | Should -BeExactly 'https://example.org/voces/es/es_MX/a/high/es_MX-a-high.onnx'
+        $v['es_MX-b-medium'].ConfigUrl | Should -BeExactly 'https://example.org/voces/es/es_MX/b/medium/es_MX-b-medium.onnx.json'
+        $v['es_MX-a-high'].Sha256 | Should -BeExactly 'ab'
+        $v['fr_FR-c-medium'].Lang | Should -BeExactly 'fr'
+    }
+
+    It 'deja fuera una voz sin ruta o con un nombre que no sirve como archivo' {
+        $v = Get-PiperVoiceCatalog -Catalog $script:catV
+        $v.ContainsKey('sin-ruta') | Should -BeFalse
+        $v.ContainsKey('..\fuera') | Should -BeFalse
+        $v.Count | Should -Be 3
+    }
+
+    It 'sin el origen no hay voces' {
+        (Get-PiperVoiceCatalog -Catalog @{ Voces = $script:catV.Voces }).Count | Should -Be 0
+        (Get-PiperVoiceCatalog -Catalog $null).Count | Should -Be 0
+    }
+
+    It 'las voces de un idioma, ordenadas' {
+        Get-LanguageVoiceNames -Catalog $script:catV -Lang 'es' | Should -Be @('es_MX-a-high', 'es_MX-b-medium')
+        @(Get-LanguageVoiceNames -Catalog $script:catV -Lang 'it').Count | Should -Be 0
+    }
+
+    It 'la voz mas rapida: solo los idiomas con una distinta' {
+        $m = Get-FasterVoiceMap -Catalog $script:catV
+        $m.Count | Should -Be 1
+        $m['es_MX-a-high'] | Should -BeExactly 'es_MX-b-medium'
+    }
+}
+
+Describe 'Get-SetupLanguagePlan (setup.ps1 -Languages, -AddLanguage, -RemoveLanguage)' {
+    BeforeAll {
+        $script:catP = @{ Idiomas = @{ es = @{}; en = @{}; fr = @{} } }
+    }
+
+    It 'sin nada: la voz de los activos, sin guardar; los que el catalogo no tiene no se instalan' {
+        $p = Get-SetupLanguagePlan -Catalog $script:catP -Current @('es', 'en', 'de')
+        $p.Mode | Should -BeExactly 'normal'
+        $p.Install | Should -Be @('es', 'en')
+        $p.Save | Should -BeFalse
+    }
+
+    It '-Languages: esos, con el espanol primero, y se guardan' {
+        $p = Get-SetupLanguagePlan -Catalog $script:catP -Current @('es', 'en') -Languages @('fr,en')
+        $p.Install | Should -Be @('es', 'fr', 'en')
+        $p.Active | Should -Be @('es', 'fr', 'en')
+        $p.Save | Should -BeTrue
+    }
+
+    It '-Languages con un idioma que el catalogo no tiene es un error' {
+        { Get-SetupLanguagePlan -Catalog $script:catP -Languages @('es', 'de') } | Should -Throw "*'de'*"
+        { Get-SetupLanguagePlan -Catalog $script:catP -Languages @('es,francais') } | Should -Throw "*'francais'*"
+    }
+
+    It '-AddLanguage: solo su voz, y los activos con el' {
+        $p = Get-SetupLanguagePlan -Catalog $script:catP -Current @('es', 'en') -Add 'FR'
+        $p.Mode | Should -BeExactly 'add'
+        $p.Install | Should -Be @('fr')
+        $p.Active | Should -Be @('es', 'en', 'fr')
+        $p.Save | Should -BeTrue
+        { Get-SetupLanguagePlan -Catalog $script:catP -Add 'de' } | Should -Throw "*'de'*"
+    }
+
+    It '-RemoveLanguage: ninguna voz, los activos sin el; el espanol no se quita' {
+        $p = Get-SetupLanguagePlan -Catalog $script:catP -Current @('es', 'en', 'fr') -Remove 'fr'
+        $p.Mode | Should -BeExactly 'remove'
+        @($p.Install).Count | Should -Be 0
+        $p.Active | Should -Be @('es', 'en')
+        $p.Remove | Should -BeExactly 'fr'
+        { Get-SetupLanguagePlan -Catalog $script:catP -Remove 'es' } | Should -Throw '*espanol*'
+        { Get-SetupLanguagePlan -Catalog $script:catP -Remove 'french' } | Should -Throw '*codigo*'
+    }
+
+    It '-SkipEnglish: sin el ingles y sin guardar, como en la 1.5; con -Languages, sin el ingles y se guarda' {
+        $p = Get-SetupLanguagePlan -Catalog $script:catP -Current @('es', 'en', 'fr') -SkipEnglish
+        $p.Install | Should -Be @('es', 'fr')
+        $p.Save | Should -BeFalse
+        $p = Get-SetupLanguagePlan -Catalog $script:catP -Languages @('es,en') -SkipEnglish
+        $p.Active | Should -Be @('es')
+        $p.Save | Should -BeTrue
+    }
+
+    It 'dos pedidos a la vez es un error' {
+        { Get-SetupLanguagePlan -Catalog $script:catP -Add 'fr' -Remove 'fr' } | Should -Throw '*solo una*'
+        { Get-SetupLanguagePlan -Catalog $script:catP -Languages @('es') -Add 'fr' } | Should -Throw '*solo una*'
+    }
+}
+
+Describe 'Get-VoicesToRemove' {
+    BeforeAll {
+        $script:catR = @{
+            Idiomas = @{ es = @{ Voz = 'es_MX-a-high'; VozRapida = 'es_MX-b-medium' }; fr = @{ Voz = 'fr_FR-c-medium' } }
+            Voces   = @{ 'es_MX-a-high' = @{ Idioma = 'es' }; 'es_MX-b-medium' = @{ Idioma = 'es' }; 'fr_FR-c-medium' = @{ Idioma = 'fr' }; 'fr_FR-d-low' = @{ Idioma = 'fr' } }
+        }
+    }
+
+    It 'las del catalogo de ese idioma y la elegida para el' {
+        $s = @{ Voices = @{ fr = 'fr_FR-propia-high' } }
+        Get-VoicesToRemove -Catalog $script:catR -Settings $s -Lang 'fr' -Active @('es') | Should -Be @('fr_FR-c-medium', 'fr_FR-d-low', 'fr_FR-propia-high')
+    }
+
+    It 'no borra una voz que usa otro idioma activo' {
+        # Raro, pero posible a mano: leer el frances con la voz de otro idioma.
+        $s = @{ Voices = @{ es = 'fr_FR-d-low'; fr = 'fr_FR-c-medium' } }
+        Get-VoicesToRemove -Catalog $script:catR -Settings $s -Lang 'fr' -Active @('es') | Should -Be @('fr_FR-c-medium')
+    }
+
+    It 'un nombre de voz que no sirve como archivo no se borra' {
+        $s = @{ Voices = @{ fr = '..\..\otra' } }
+        Get-VoicesToRemove -Catalog $script:catR -Settings $s -Lang 'fr' -Active @('es') | Should -Not -Contain '..\..\otra'
+    }
 }

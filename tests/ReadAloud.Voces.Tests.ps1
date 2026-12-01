@@ -33,8 +33,11 @@ Describe 'Select-VisibleVoice' {
 
 Describe 'setup.ps1' {
     BeforeAll {
+        . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Languages.ps1')
         $texto = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\setup.ps1') -Raw -Encoding UTF8
-        $catalogo = [regex]::Matches($texto, "'((?:es|en)_[A-Z]{2}-[a-z]+-(?:x_low|low|medium|high))'\s*=") | ForEach-Object { $_.Groups[1].Value }
+        # Las voces que sabe instalar estan en config\idiomas.psd1 (ADR 0018).
+        $catalogoIdiomas = Import-LanguageCatalog -Path (Join-Path $PSScriptRoot '..\config\idiomas.psd1')
+        $catalogo = @((Get-PiperVoiceCatalog -Catalog $catalogoIdiomas).Keys)
     }
 
     It 'sabe instalar las dos voces que usa por defecto' {
@@ -48,16 +51,18 @@ Describe 'setup.ps1' {
         $catalogo -contains 'en_US-lessac-medium' | Should -BeTrue
     }
 
-    It 'baja las voces de una version fija (no de main), con tamano y sha256 de cada archivo' {
-        $texto | Should -Match "\`$voicesCommit = '[0-9a-f]{40}'"
-        $texto | Should -Match '\$voicesBaseUrl = "https://huggingface\.co/rhasspy/piper-voices/resolve/\$voicesCommit"'
-        $texto | Should -Not -Match 'piper-voices/resolve/main'
-        $filas = [regex]::Matches($texto, "(?m)^\s*'((?:es|en)_[A-Z]{2}-[a-z]+-(?:x_low|low|medium|high))'\s*=\s*@\{ Ruta = '([^']+)'; Bytes = (\d+); Sha256 = '([0-9a-f]{64})'; JsonSha256 = '([0-9a-f]{64})' \}")
-        $filas.Count | Should -Be $catalogo.Count
-        foreach ($f in $filas) {
-            $f.Groups[2].Value | Should -Match ('/' + [regex]::Escape($f.Groups[1].Value) + '$') -Because $f.Groups[1].Value
-            [long]$f.Groups[3].Value | Should -BeGreaterThan 10MB -Because $f.Groups[1].Value
-        }
+    It 'lee el catalogo de voces de config\idiomas.psd1 y ya no tiene uno propio' {
+        $texto | Should -Match "Import-LanguageCatalog -Path \(Join-Path \`$paths\.ConfigDir 'idiomas\.psd1'\)"
+        $texto | Should -Match '\$voiceCatalog = Get-PiperVoiceCatalog -Catalog \$languageCatalog'
+        $texto | Should -Match 'Set-FasterVoices -Map \(Get-FasterVoiceMap -Catalog \$languageCatalog\)'
+        $texto | Should -Not -Match '\$voiceCatalog = @\{'
+        $texto | Should -Not -Match 'piper-voices/resolve/'
+    }
+
+    It 'baja cada archivo de la direccion del catalogo' {
+        $f = [regex]::Match($texto, '(?s)function Install-Voice \{.*?\n\}').Value
+        $f | Should -Match 'Get-RemoteFile -Url \$v\.ModelUrl'
+        $f | Should -Match 'Get-RemoteFile -Url \$v\.ConfigUrl'
     }
 
     It 'comprueba el sha256 antes de poner la voz, y vuelve a bajar una copia que no es la de la version' {
@@ -279,7 +284,98 @@ Describe 'setup.ps1 mide las voces y pasa a la mas rapida' {
     It '-AddVoice instala y mide solo esa voz, sin la traduccion ni el diccionario' {
         $script:setupV | Should -Match '\[string\]\$AddVoice'
         $script:setupV | Should -Match '(?s)if \(\$AddVoice\) \{\s+\$planDePasos = @\(''voz_rapida''\)\s+\$SkipTranslation = \[switch\]\$true\s+\$SkipDictionary = \[switch\]\$true'
-        $script:setupV | Should -Match '(?s)if \(\$AddVoice\) \{\s+# Solo esa voz.*?Install-Voice -Name \$AddVoice.*?Test-VoiceSpeed'
+        $script:setupV | Should -Match '(?s)\} elseif \(\$AddVoice\) \{\s+# Solo esa voz.*?Install-Voice -Name \$AddVoice.*?Test-VoiceSpeed'
+    }
+
+    It 'la prueba de funcionamiento mide la voz de cada idioma que se instala' {
+        $script:pruebaV | Should -Match '\$idiomas = @\(\$planIdiomas\.Install\)'
+        $script:pruebaV | Should -Match 'Get-VoiceModelPath -Paths \$paths -Settings \$settings -Lang \$lang -Default \(Get-LanguageDefaultVoice'
+    }
+}
+
+Describe 'setup.ps1 y los idiomas (ADR 0018)' {
+    BeforeAll {
+        $script:setupI = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\setup.ps1') -Raw
+        $script:principalI = $script:setupI.Substring($script:setupI.IndexOf('$exitCode = 0'))
+    }
+
+    It '-AddLanguage guarda el idioma solo despues de instalar y medir su voz' {
+        $f = [regex]::Match($script:setupI, '(?s)function Add-SetupLanguage \{.*?\n\}').Value
+        $f.IndexOf('Install-Voice') | Should -BeGreaterThan 0
+        $f.IndexOf('Test-VoiceSpeed') | Should -BeGreaterThan $f.IndexOf('Install-Voice')
+        $f | Should -Match "if \(-not \`$r\.Ok\) \{ throw"
+        $f.IndexOf('Save-ActiveLanguages') | Should -BeGreaterThan $f.IndexOf('if (-not $r.Ok)')
+    }
+
+    It '-Languages guarda los idiomas antes de bajar las voces' {
+        $script:principalI.IndexOf('Save-ActiveLanguages -Active $planIdiomas.Active') | Should -BeGreaterThan 0
+        $script:principalI.IndexOf('Save-ActiveLanguages -Active $planIdiomas.Active') | Should -BeLessThan $script:principalI.IndexOf('foreach ($lang in @($planIdiomas.Install))')
+    }
+
+    It 'un pedido de idiomas que no sirve se dice dentro del try, como cualquier fallo' {
+        $script:principalI | Should -Match '(?s)^\$exitCode = 0\s+try \{.*?if \(\$errorDeIdiomas\) \{ throw \$errorDeIdiomas \}'
+    }
+
+    It 'quitar un idioma cierra los Piper de este lector solo si una voz no se deja borrar' {
+        $f = [regex]::Match($script:setupI, '(?s)function Remove-SetupLanguage \{.*?\n\}').Value
+        $f | Should -Match 'Get-VoicesToRemove'
+        $f.IndexOf('Stop-PiperInUse') | Should -BeGreaterThan $f.IndexOf('} catch {')
+    }
+}
+
+Describe 'setup.ps1 -RemoveLanguage en una carpeta aparte' {
+    # Corre setup.ps1 de verdad, en Windows PowerShell 5.1, con -PiperBaseDir
+    # en TestDrive: no necesita Piper ni la red.
+    BeforeAll {
+        $script:setupR = (Resolve-Path (Join-Path $PSScriptRoot '..\setup.ps1')).Path
+        $script:ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        function Invoke-SetupR {
+            param([string]$Base, [string[]]$Arguments)
+            $salida = & $script:ps51 -NoProfile -ExecutionPolicy Bypass -File $script:setupR -PiperBaseDir $Base -NoStartupPrompt @Arguments 2>&1 | Out-String
+            return @{ Code = $LASTEXITCODE; Output = $salida }
+        }
+        function New-BaseR {
+            $b = Join-Path $TestDrive ('b' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+            New-Item -ItemType Directory -Path (Join-Path $b 'voices'), (Join-Path $b 'runtime') -Force | Out-Null
+            foreach ($n in 'fr_FR-siwis-medium', 'es_MX-claude-high', 'fr_FR-propia-high') {
+                [IO.File]::WriteAllText((Join-Path $b "voices\$n.onnx"), 'x')
+                [IO.File]::WriteAllText((Join-Path $b "voices\$n.onnx.json"), '{}')
+            }
+            [IO.File]::WriteAllText((Join-Path $b 'runtime\ajustes.json'), '{ "Languages": ["es", "en", "fr"], "Speed": 1.1 }')
+            return $b
+        }
+    }
+
+    It 'quita el frances de Languages, borra sus voces del catalogo y deja lo demas' {
+        $b = New-BaseR
+        $r = Invoke-SetupR -Base $b -Arguments @('-RemoveLanguage', 'fr')
+        $r.Code | Should -Be 0 -Because $r.Output
+        $j = [IO.File]::ReadAllText((Join-Path $b 'runtime\ajustes.json')) | ConvertFrom-Json
+        @($j.Languages) | Should -Be @('es', 'en')
+        $j.Speed | Should -Be 1.1
+        Test-Path -LiteralPath (Join-Path $b 'voices\fr_FR-siwis-medium.onnx') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $b 'voices\fr_FR-siwis-medium.onnx.json') | Should -BeFalse
+        # Una voz francesa que no es del catalogo ni la elegida queda.
+        Test-Path -LiteralPath (Join-Path $b 'voices\fr_FR-propia-high.onnx') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $b 'voices\es_MX-claude-high.onnx') | Should -BeTrue
+    }
+
+    It 'el espanol no se quita: codigo 1 y ajustes.json sin tocar' {
+        $b = New-BaseR
+        $antes = [IO.File]::ReadAllText((Join-Path $b 'runtime\ajustes.json'))
+        $r = Invoke-SetupR -Base $b -Arguments @('-RemoveLanguage', 'es')
+        $r.Code | Should -Be 1
+        $r.Output | Should -Match 'espanol no se quita'
+        [IO.File]::ReadAllText((Join-Path $b 'runtime\ajustes.json')) | Should -BeExactly $antes
+        Test-Path -LiteralPath (Join-Path $b 'voices\es_MX-claude-high.onnx') | Should -BeTrue
+    }
+
+    It 'un idioma que no esta en el catalogo: codigo 1, sin bajar nada' {
+        $b = New-BaseR
+        $r = Invoke-SetupR -Base $b -Arguments @('-AddLanguage', 'xx')
+        $r.Code | Should -Be 1
+        $r.Output | Should -Match "No conozco el idioma 'xx'"
+        $r.Output | Should -Not -Match 'descargando'
     }
 }
 

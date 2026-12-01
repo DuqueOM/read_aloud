@@ -3,9 +3,20 @@
 # Instala todo lo que Read Aloud necesita y que no cabe en el repositorio:
 # el motor Piper y los modelos de voz.
 #
-#   .\setup.ps1                  Instala el motor y las voces en espanol e ingles
-#   .\setup.ps1 -SkipEnglish     Solo la voz en espanol
+#   .\setup.ps1                  Instala el motor y la voz de cada idioma activo
+#                                (el ajuste Languages: espanol e ingles si no
+#                                se eligio otra cosa)
+#   .\setup.ps1 -SkipEnglish     Sin la voz en ingles (no cambia Languages)
 #   .\setup.ps1 -Force           Vuelve a descargar aunque ya este todo
+#
+# Idiomas (docs\adr\0018-paquetes-de-idiomas.md), los de config\idiomas.psd1:
+#   .\setup.ps1 -Languages es,en,fr  Estos idiomas: los guarda en Languages
+#                                (runtime\ajustes.json) e instala la voz de
+#                                cada uno; el espanol va siempre
+#   .\setup.ps1 -AddLanguage fr  Solo la voz de ese idioma, la mide y, si
+#                                funciona, lo agrega a Languages
+#   .\setup.ps1 -RemoveLanguage fr  Lo quita de Languages y borra sus voces
+#                                (el espanol no se quita)
 #   .\setup.ps1 -PauseOnError    Si algo falla, espera una tecla antes de cerrar
 #                                (lo usan el instalador y el aviso del programa,
 #                                que abren esta ventana y no queremos que el
@@ -62,6 +73,11 @@ param(
     # Solo esta voz del catalogo, y la mide (el boton "Usar la voz mas
     # rapida" de Ajustes, si no esta instalada).
     [string]$AddVoice = '',
+    # Los idiomas (ADR 0018): la lista entera, uno que se agrega o uno que se
+    # quita (la seccion Idiomas de Ajustes y la pagina del instalador).
+    [string[]]$Languages = @(),
+    [string]$AddLanguage = '',
+    [string]$RemoveLanguage = '',
     # Para probar la instalacion en otra carpeta.
     [string]$PiperBaseDir = ''
 )
@@ -69,6 +85,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Core.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Languages.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translate.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translators.ps1')
@@ -83,12 +100,29 @@ if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = Get-DesktopPSMod
 $paths = Get-ReadAloudPaths -PiperBaseDir $PiperBaseDir
 $settings = Get-ReadAloudSettings -Paths $paths
 
+# Los idiomas y sus voces de Piper (config\idiomas.psd1, ADR 0018).
+$languageCatalog = Import-LanguageCatalog -Path (Join-Path $paths.ConfigDir 'idiomas.psd1')
+$voiceCatalog = Get-PiperVoiceCatalog -Catalog $languageCatalog
+Set-FasterVoices -Map (Get-FasterVoiceMap -Catalog $languageCatalog)
+
+# Que idiomas se instalan, se agregan o se quitan. Un pedido que no sirve
+# (un idioma que no esta en el catalogo, quitar el espanol) se dice dentro
+# del try de abajo, para que quede en el registro y en el avance.
+$errorDeIdiomas = ''
+try {
+    $planIdiomas = Get-SetupLanguagePlan -Catalog $languageCatalog -Current (Get-ActiveLanguages -Settings $settings -Catalog $languageCatalog) `
+        -Languages $Languages -Add $AddLanguage -Remove $RemoveLanguage -SkipEnglish:$SkipEnglish
+} catch {
+    $errorDeIdiomas = $_.Exception.Message
+    $planIdiomas = @{ Mode = 'error'; Install = @(); Active = @(); Save = $false; Remove = '' }
+}
+
 # Sin ninguna opcion de traduccion ni de diccionario (el acceso "Instalar o
 # reparar las voces", o el aviso del lector cuando faltan las voces): lo que
 # se eligio en el asistente, que el instalador guarda en
 # runtime\opciones_instalacion.txt. Solo se aceptan estas cuatro opciones.
 $opcionesElegibles = @('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipDictionary')
-$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
+$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice', 'Languages', 'AddLanguage', 'RemoveLanguage') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
 $archivoOpciones = Join-Path $paths.RuntimeDir 'opciones_instalacion.txt'
 if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
     $guardadas = @(([IO.File]::ReadAllText($archivoOpciones)).Split(@(' ', "`t", "`r", "`n"), [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.TrimStart('-') })
@@ -102,10 +136,21 @@ if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
 # nada. El plan sirve para decir "paso 3 de 9".
 $planDePasos = Get-SetupStepPlan -Engine (-not $OnlyTranslation -and -not $OnlyDictionary) -English (-not $SkipEnglish) `
     -Translation (-not $SkipTranslation -and -not $OnlyDictionary) -TranslationHigh ([bool]$TranslationHigh) `
-    -Translation7B ([bool]$Translation7B) -Dictionary (-not $SkipDictionary -and -not $OnlyTranslation)
+    -Translation7B ([bool]$Translation7B) -Dictionary (-not $SkipDictionary -and -not $OnlyTranslation) -Languages $planIdiomas.Install
 # -AddVoice instala solo esa voz: ni la traduccion ni el diccionario.
 if ($AddVoice) {
     $planDePasos = @('voz_rapida')
+    $SkipTranslation = [switch]$true
+    $SkipDictionary = [switch]$true
+}
+# -AddLanguage y -RemoveLanguage, solo la voz del idioma por ahora: su
+# traduccion y su diccionario llegan con las partes 5 y 6 del ADR 0018.
+if ($planIdiomas.Mode -ne 'normal') {
+    $planDePasos = switch ($planIdiomas.Mode) {
+        'remove' { @('quitar_idioma') }
+        'add' { @('voz_' + $planIdiomas.Install[0]) }
+        default { @('idiomas') }
+    }
     $SkipTranslation = [switch]$true
     $SkipDictionary = [switch]$true
 }
@@ -119,29 +164,10 @@ $piperRelease = '2023.11.14-2'
 $piperUrl = "https://github.com/rhasspy/piper/releases/download/$piperRelease/piper_windows_amd64.zip"
 $vcRedistUrl = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'
 
-# Las voces se bajan de una version fija del repositorio oficial de voces de
-# Piper, el commit del 2 nov 2026, y se comprueba el sha256 de los dos
-# archivos. Desde el 9 nov ese repositorio reentreno muchas voces medias con
-# fonemas de dos letras en phoneme_id_map, y piper.exe 2023.11.14-2 no las
-# carga ("Phonemes must be one codepoint"): entre ellas es_MX-ald-medium, la
-# mas rapida en espanol. Las de esta version son piper_version 1.0.0, como las
-# que ya funcionan. Bytes y Sha256 son los del .onnx (los da la API de Hugging
-# Face sin bajarlo); JsonSha256, el del .onnx.json.
-$voicesCommit = 'e7229f7d33a10e145e109b886d661984201ac3c4'
-$voiceCatalog = @{
-    'es_MX-claude-high'   = @{ Ruta = 'es/es_MX/claude/high/es_MX-claude-high'; Bytes = 63122309; Sha256 = '3ef40a71ea63852cd8ab7e6fa7d2ecdcfa67a0b47c9c48e3f10e02ee02083ea0'; JsonSha256 = '1afc81f703c0e4cb3b4d7c0dca096b8b54a98806807f0170cf5eb5557723c12d' }
-    # La mas rapida de la espanola alta (lib\ReadAloud.Voices.ps1).
-    'es_MX-ald-medium'    = @{ Ruta = 'es/es_MX/ald/medium/es_MX-ald-medium'; Bytes = 63201294; Sha256 = '019b3803293c93e34a206dd2e53a3889209a514e786fd7144f7b70196c579b63'; JsonSha256 = '5a71498158e04afc8099bfd019c7e87c68eb9d042505a2b1a87e5c1ac2b1a61d' }
-    'es_ES-davefx-medium' = @{ Ruta = 'es/es_ES/davefx/medium/es_ES-davefx-medium'; Bytes = 63201294; Sha256 = '6658b03b1a6c316ee4c265a9896abc1393353c2d9e1bca7d66c2c442e222a917'; JsonSha256 = '0e0dda87c732f6f38771ff274a6380d9252f327dca77aa2963d5fbdf9ec54842' }
-    'en_US-lessac-high'   = @{ Ruta = 'en/en_US/lessac/high/en_US-lessac-high'; Bytes = 113895201; Sha256 = '4cabf7c3a638017137f34a1516522032d4fe3f38228a843cc9b764ddcbcd9e09'; JsonSha256 = 'db42b97d9859f257bc1561b8ed980e7fb2398402050a74ddd6cbec931a92412f' }
-    # La mas rapida de la inglesa: se instala si en este equipo la alta tarda
-    # mas que su audio.
-    'en_US-lessac-medium' = @{ Ruta = 'en/en_US/lessac/medium/en_US-lessac-medium'; Bytes = 63201294; Sha256 = '5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f'; JsonSha256 = 'efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0' }
-    'en_US-amy-medium'    = @{ Ruta = 'en/en_US/amy/medium/en_US-amy-medium'; Bytes = 63201294; Sha256 = 'b3a6e47b57b8c7fbe6a0ce2518161a50f59a9cdd8a50835c02cb02bdd6206c18'; JsonSha256 = '95a23eb4d42909d38df73bb9ac7f45f597dbfcde2d1bf9526fdeaf5466977d77' }
-    'en_GB-alba-medium'   = @{ Ruta = 'en/en_GB/alba/medium/en_GB-alba-medium'; Bytes = 63201294; Sha256 = '401369c4a81d09fdd86c32c5c864440811dbdcc66466cde2d64f7133a66ad03b'; JsonSha256 = 'aa965a2f02ecced632c2694e1fc72bbff6d65f265fab567ca945918c73dd89f4' }
-}
-
-$voicesBaseUrl = "https://huggingface.co/rhasspy/piper-voices/resolve/$voicesCommit"
+# Las voces de Piper estan en config\idiomas.psd1 ($voiceCatalog, arriba):
+# se bajan de una version fija del repositorio oficial de voces de Piper
+# (Origenes.VocesPiper) y se comprueba el sha256 de los dos archivos de
+# cada una.
 
 function Write-Step {
     # Un paso, en la consola y en el archivo de avance (Code es el codigo
@@ -328,8 +354,8 @@ function Install-Voice {
     try {
         $nuevoModelo = Join-Path $trabajo ($Name + '.onnx')
         $nuevaConfig = $nuevoModelo + '.json'
-        Get-RemoteFile -Url "$voicesBaseUrl/$($v.Ruta).onnx" -Destination $nuevoModelo
-        Get-RemoteFile -Url "$voicesBaseUrl/$($v.Ruta).onnx.json" -Destination $nuevaConfig
+        Get-RemoteFile -Url $v.ModelUrl -Destination $nuevoModelo
+        Get-RemoteFile -Url $v.ConfigUrl -Destination $nuevaConfig
         Write-Host '    comprobando el sha256' -ForegroundColor Gray
         foreach ($par in @(@($nuevoModelo, $v.Sha256), @($nuevaConfig, $v.JsonSha256))) {
             $hash = Get-FileSha256 -Path $par[0]
@@ -407,11 +433,10 @@ function Test-Installation {
         New-Item -ItemType Directory -Path $paths.TmpDir -Force | Out-Null
     }
 
-    $idiomas = @('es')
-    if (-not $SkipEnglish) { $idiomas += 'en' }
+    $idiomas = @($planIdiomas.Install)
     $lentas = New-Object System.Collections.Generic.List[object]
     foreach ($lang in $idiomas) {
-        $voice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $lang
+        $voice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $lang -Default (Get-LanguageDefaultVoice -Catalog $languageCatalog -Lang $lang)
         if (-not $voice.Ready) {
             if ($lang -eq 'es') {
                 Write-Host '    no puedo probar: falta la voz en espanol' -ForegroundColor Yellow
@@ -480,6 +505,83 @@ function Use-FasterVoice {
         }
     } catch {
         Write-Host ("    no se pudo instalar la voz mas rapida: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
+    }
+}
+
+# --------------------------------------------------------------------------
+# Los idiomas (docs\adr\0018-paquetes-de-idiomas.md).
+# --------------------------------------------------------------------------
+
+function Get-SetupVoiceName {
+    # La voz de Piper de un idioma: la de los ajustes o la del catalogo.
+    param([string]$Lang)
+    return Get-LanguageVoiceName -Settings $settings -Lang $Lang -Default (Get-LanguageDefaultVoice -Catalog $languageCatalog -Lang $Lang)
+}
+
+function Get-LanguageStepTitle {
+    # El titulo del paso de la voz de un idioma, en la consola.
+    param([string]$Lang)
+    switch ($Lang) {
+        'es' { return 'Voz en espanol' }
+        'en' { return 'Voz en ingles' }
+        default { return ("Voz en {0} ({1}, beta)" -f (Get-LanguageName -Catalog $languageCatalog -Lang $Lang -English), $Lang) }
+    }
+}
+
+function Save-ActiveLanguages {
+    # Guarda el ajuste Languages en runtime\ajustes.json.
+    param([string[]]$Active)
+    if (-not (Test-Path -LiteralPath $paths.RuntimeDir)) { New-Item -ItemType Directory -Path $paths.RuntimeDir -Force | Out-Null }
+    Save-UserSetting -Paths $paths -Name 'Languages' -Value ([string[]]@($Active))
+    $settings.Languages = [string[]]@($Active)
+    Write-Host ("    idiomas activos: {0}" -f (@($Active) -join ', ')) -ForegroundColor Gray
+}
+
+function Add-SetupLanguage {
+    # -AddLanguage: la voz del idioma, medida; si genera audio, el idioma
+    # entra en Languages. Si no, no se guarda nada y es un error (Ajustes lo
+    # muestra).
+    param([string]$Lang)
+
+    Write-Step (Get-LanguageStepTitle -Lang $Lang) ('voz_' + $Lang)
+    if (-not (Test-PiperInstalled -Paths $paths)) { throw 'Falta el motor Piper: ejecuta primero .\setup.ps1 sin opciones.' }
+    $nombre = Get-SetupVoiceName -Lang $Lang
+    if (-not $voiceCatalog.ContainsKey($nombre)) { throw ("No conozco la voz '{0}' del idioma {1}." -f $nombre, $Lang) }
+    Install-Voice -Name $nombre
+    $r = Test-VoiceSpeed -Name $nombre -Model (Join-Path $paths.VoicesDir ($nombre + '.onnx')) -Lang $Lang
+    if (-not $r.Ok) { throw ("La voz {0} no genero audio: {1}" -f $nombre, $r.Error) }
+    if (Test-VoiceTooSlow -Factor $r.Factor) { Use-FasterVoice -Lang $Lang -Slow $r }
+    Save-ActiveLanguages -Active $planIdiomas.Active
+}
+
+function Remove-SetupLanguage {
+    # -RemoveLanguage: el idioma sale de Languages y se borran sus voces (las
+    # que ningun otro idioma activo usa). Una voz que piper.exe tiene abierta
+    # no se deja borrar: se cierran los Piper de este lector (el proceso
+    # residente los vuelve a abrir cuando hace falta) y se intenta otra vez.
+    param([string]$Lang)
+
+    Write-Step ("Quitar el idioma {0}" -f $Lang) 'quitar_idioma'
+    Save-ActiveLanguages -Active $planIdiomas.Active
+    $voces = @(Get-VoicesToRemove -Catalog $languageCatalog -Settings $settings -Lang $Lang -Active $planIdiomas.Active)
+    $cerrados = $false
+    foreach ($nombre in $voces) {
+        foreach ($archivo in @((Join-Path $paths.VoicesDir ($nombre + '.onnx')), (Join-Path $paths.VoicesDir ($nombre + '.onnx.json')))) {
+            if (-not (Test-Path -LiteralPath $archivo)) { continue }
+            try {
+                Remove-Item -LiteralPath $archivo -Force -ErrorAction Stop
+            } catch {
+                if (-not $cerrados) {
+                    Stop-PiperInUse
+                    $cerrados = $true
+                    try { Remove-Item -LiteralPath $archivo -Force -ErrorAction Stop } catch { Write-Host ("    no pude borrar {0}: {1}" -f (Split-Path -Leaf $archivo), $_.Exception.Message) -ForegroundColor Yellow; continue }
+                } else {
+                    Write-Host ("    no pude borrar {0}: {1}" -f (Split-Path -Leaf $archivo), $_.Exception.Message) -ForegroundColor Yellow
+                    continue
+                }
+            }
+            Write-Host ("    borrada {0}" -f (Split-Path -Leaf $archivo)) -ForegroundColor Gray
+        }
     }
 }
 
@@ -837,8 +939,13 @@ $exitCode = 0
 try {
     Write-Host 'Read Aloud - instalacion' -ForegroundColor White
     Write-Host ("Carpeta destino: {0}" -f $paths.BaseDir) -ForegroundColor Gray
+    if ($errorDeIdiomas) { throw $errorDeIdiomas }
 
-    if ($AddVoice) {
+    if ($planIdiomas.Mode -eq 'remove') {
+        Remove-SetupLanguage -Lang $planIdiomas.Remove
+    } elseif ($planIdiomas.Mode -eq 'add') {
+        Add-SetupLanguage -Lang $planIdiomas.Install[0]
+    } elseif ($AddVoice) {
         # Solo esa voz, medida (el boton "Usar la voz mas rapida" de Ajustes).
         Write-Step ("Voz {0}" -f $AddVoice) 'voz_rapida'
         if (-not $voiceCatalog.ContainsKey($AddVoice)) { throw ("No conozco la voz '{0}'." -f $AddVoice) }
@@ -849,13 +956,15 @@ try {
         Write-Step 'Motor Piper' 'motor'
         Install-Piper
 
-        Write-Step 'Voz en espanol' 'voz_es'
-        Install-Voice -Name $settings.VoiceEs
+        # Con -Languages, los idiomas se guardan antes de bajar sus voces: si
+        # una descarga falla, "Instalar o reparar las voces" la completa.
+        if ($planIdiomas.Save) { Save-ActiveLanguages -Active $planIdiomas.Active }
 
-        if (-not $SkipEnglish) {
-            Write-Step 'Voz en ingles' 'voz_en'
-            Write-Host '    sin esta voz, el texto en ingles se lee con acento espanol' -ForegroundColor DarkGray
-            Install-Voice -Name $settings.VoiceEn
+        # La voz de cada idioma, el espanol primero.
+        foreach ($lang in @($planIdiomas.Install)) {
+            Write-Step (Get-LanguageStepTitle -Lang $lang) ('voz_' + $lang)
+            if ($lang -eq 'en') { Write-Host '    sin esta voz, el texto en ingles se lee con acento espanol' -ForegroundColor DarkGray }
+            Install-Voice -Name (Get-SetupVoiceName -Lang $lang)
         }
 
         Write-Step 'Visual C++ (lo que necesita Piper para arrancar)' 'vcredist'

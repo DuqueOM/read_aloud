@@ -62,6 +62,17 @@ Ver [el ADR 0018](adr/0018-paquetes-de-idiomas.md).
 | `MainLanguage` | `auto` | El idioma principal: al que se traduce y en el que el diccionario da la traducción. `auto` es el de la aplicación (`Language`); puede ser cualquier idioma activo |
 | `SecondLanguage` | `auto` | Al que se traduce un texto que ya está en el idioma principal. `auto` es el inglés, o el español si el principal es el inglés |
 
+`setup.ps1` también cambia `Languages` (en `runtime\ajustes.json`) e instala o
+borra lo de cada idioma:
+
+```powershell
+.\setup.ps1 -AddLanguage fr       # baja su voz, la mide y, si genera audio, lo agrega
+.\setup.ps1 -RemoveLanguage fr    # lo quita y borra sus voces (el español no se quita)
+.\setup.ps1 -Languages es,en,fr   # deja exactamente esos e instala la voz de cada uno
+```
+
+Sin opciones, `setup.ps1` instala o repara la voz de cada idioma activo.
+
 ### Voz propia con Qwen3-TTS
 
 | Valor | Por defecto | Qué hace |

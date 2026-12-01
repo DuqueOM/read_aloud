@@ -24,10 +24,21 @@ $script:RA_SlowVoiceFactor = 1.0
 
 # La voz mas liviana de cada voz alta que se instala por defecto. La inglesa
 # es la misma persona en calidad media; la espanola alta no tiene media, asi
-# que es otra voz mexicana.
+# que es otra voz mexicana. Es lo que dice el catalogo (Voz y VozRapida de
+# config\idiomas.psd1; una prueba lo comprueba): setup.ps1 la cambia por la
+# del catalogo con Set-FasterVoices, y quien no lee el catalogo usa esta.
 $script:RA_FasterVoices = @{
     'en_US-lessac-high' = 'en_US-lessac-medium'
     'es_MX-claude-high' = 'es_MX-ald-medium'
+}
+
+function Set-FasterVoices {
+    # La voz mas liviana de cada voz, del catalogo (Get-FasterVoiceMap de
+    # lib\ReadAloud.Languages.ps1).
+    param([hashtable]$Map)
+    $copia = @{}
+    if ($null -ne $Map) { foreach ($k in @($Map.Keys)) { if ([string]$Map[$k]) { $copia[[string]$k] = [string]$Map[$k] } } }
+    $script:RA_FasterVoices = $copia
 }
 
 function Get-FasterVoice {

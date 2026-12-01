@@ -56,20 +56,26 @@ function Get-SetupStepPlan {
     # Los pasos que va a dar setup.ps1 con estas opciones, en orden. Sirven
     # para decir "paso 3 de 9"; si aparece uno que no estaba (la voz mas
     # rapida, la traduccion alta que ya estaba instalada), se agrega.
+    # Languages: la voz de cada idioma, en orden (voz_es, voz_en, voz_fr...;
+    # el espanol siempre); sin el, el espanol y el ingles si English.
     param(
         [bool]$Engine = $true,
         [bool]$English = $true,
         [bool]$Translation = $true,
         [bool]$TranslationHigh = $false,
         [bool]$Translation7B = $false,
-        [bool]$Dictionary = $true
+        [bool]$Dictionary = $true,
+        [string[]]$Languages = @()
     )
+
+    $idiomas = @($Languages | Where-Object { [string]$_ } | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    if ($idiomas.Count -eq 0) { $idiomas = $(if ($English) { @('es', 'en') } else { @('es') }) }
+    if ($idiomas -notcontains 'es') { $idiomas = @('es') + $idiomas }
 
     $pasos = New-Object System.Collections.Generic.List[string]
     if ($Engine) {
         $pasos.Add('motor')
-        $pasos.Add('voz_es')
-        if ($English) { $pasos.Add('voz_en') }
+        foreach ($l in $idiomas) { if (-not $pasos.Contains('voz_' + $l)) { $pasos.Add('voz_' + $l) } }
         $pasos.Add('vcredist')
         $pasos.Add('prueba')
     }

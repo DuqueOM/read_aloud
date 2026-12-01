@@ -1,9 +1,10 @@
 #
 # Lo que hay para cada idioma y para cada par de idiomas: los paquetes de
-# idiomas (docs\adr\0018-paquetes-de-idiomas.md) y el diccionario del panel
-# (docs\adr\0017-diccionario-en-el-panel.md). Las voces siguen en setup.ps1 y
-# los traductores en config\traduccion.psd1 hasta que sus partes de la fase 3
-# los traigan aqui, al idioma o al par que les toca.
+# idiomas (docs\adr\0018-paquetes-de-idiomas.md), las voces de Piper que sabe
+# instalar setup.ps1 y el diccionario del panel
+# (docs\adr\0017-diccionario-en-el-panel.md). Los traductores siguen en
+# config\traduccion.psd1 hasta que su parte de la fase 3 los traiga aqui, al
+# par que les toca.
 #
 # Cada idioma (Idiomas.<codigo ISO 639-1>) lleva:
 #
@@ -14,7 +15,13 @@
 #   NombreIngles  el nombre en ingles, para pedirle una traduccion a Hy-MT2
 #                 ("into French") y para translateLocally
 #   Voz, VozRapida  la voz de Piper por defecto y la mas liviana, para un
-#                 equipo lento (lib\ReadAloud.Voices.ps1)
+#                 equipo lento (lib\ReadAloud.Voices.ps1); las dos en Voces
+#
+# Cada voz de Piper (Voces.<nombre>) lleva su Idioma, su Ruta en el
+# repositorio de voces (sin la extension: se bajan el .onnx y el .onnx.json),
+# Bytes y Sha256 del .onnx (los da la API de Hugging Face sin bajarlo),
+# JsonSha256 del .onnx.json y la Licencia de su MODEL_CARD (con la Atribucion
+# que pide, si pide una). Se bajan de Origenes.VocesPiper.
 #
 # Lo que tiene tildes o letras de otros alfabetos (el nombre del idioma en su
 # idioma, sus palabras) va en config\idiomas\<codigo>.json, en UTF-8: este
@@ -40,6 +47,30 @@
         # sha256 fijo: WikDict rearma sus archivos cada mes y no publica sumas.
         # Los de aqui son los del 26 nov 2026 (la fecha de su .ifo).
         DatosDiccionario = 'https://github.com/DuqueOM/read_aloud/releases/download/datos-diccionario-2026-11'
+        # Las voces, de una version fija del repositorio oficial de voces de
+        # Piper: el commit del 2 nov 2026. Desde el 9 nov ese repositorio
+        # reentreno muchas voces medias con fonemas de dos letras en
+        # phoneme_id_map, y piper.exe 2023.11.14-2 no las carga ("Phonemes
+        # must be one codepoint"): entre ellas es_MX-ald-medium, la mas rapida
+        # en espanol. Las de esta version son piper_version 1.0.0, como las
+        # que ya funcionan.
+        VocesPiper       = 'https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4'
+    }
+
+    Voces = @{
+        'es_MX-claude-high'   = @{ Idioma = 'es'; Ruta = 'es/es_MX/claude/high/es_MX-claude-high'; Bytes = 63122309; Sha256 = '3ef40a71ea63852cd8ab7e6fa7d2ecdcfa67a0b47c9c48e3f10e02ee02083ea0'; JsonSha256 = '1afc81f703c0e4cb3b4d7c0dca096b8b54a98806807f0170cf5eb5557723c12d'; Licencia = 'Apache-2.0' }
+        # La mas rapida de la espanola alta (lib\ReadAloud.Voices.ps1).
+        'es_MX-ald-medium'    = @{ Idioma = 'es'; Ruta = 'es/es_MX/ald/medium/es_MX-ald-medium'; Bytes = 63201294; Sha256 = '019b3803293c93e34a206dd2e53a3889209a514e786fd7144f7b70196c579b63'; JsonSha256 = '5a71498158e04afc8099bfd019c7e87c68eb9d042505a2b1a87e5c1ac2b1a61d'; Licencia = 'Unlicense' }
+        'es_ES-davefx-medium' = @{ Idioma = 'es'; Ruta = 'es/es_ES/davefx/medium/es_ES-davefx-medium'; Bytes = 63201294; Sha256 = '6658b03b1a6c316ee4c265a9896abc1393353c2d9e1bca7d66c2c442e222a917'; JsonSha256 = '0e0dda87c732f6f38771ff274a6380d9252f327dca77aa2963d5fbdf9ec54842'; Licencia = 'CC0' }
+        'en_US-lessac-high'   = @{ Idioma = 'en'; Ruta = 'en/en_US/lessac/high/en_US-lessac-high'; Bytes = 113895201; Sha256 = '4cabf7c3a638017137f34a1516522032d4fe3f38228a843cc9b764ddcbcd9e09'; JsonSha256 = 'db42b97d9859f257bc1561b8ed980e7fb2398402050a74ddd6cbec931a92412f'; Licencia = 'Blizzard 2013 (research licence)' }
+        # La mas rapida de la inglesa: se instala si en este equipo la alta
+        # tarda mas que su audio.
+        'en_US-lessac-medium' = @{ Idioma = 'en'; Ruta = 'en/en_US/lessac/medium/en_US-lessac-medium'; Bytes = 63201294; Sha256 = '5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f'; JsonSha256 = 'efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0'; Licencia = 'Blizzard 2013 (research licence)' }
+        'en_US-amy-medium'    = @{ Idioma = 'en'; Ruta = 'en/en_US/amy/medium/en_US-amy-medium'; Bytes = 63201294; Sha256 = 'b3a6e47b57b8c7fbe6a0ce2518161a50f59a9cdd8a50835c02cb02bdd6206c18'; JsonSha256 = '95a23eb4d42909d38df73bb9ac7f45f597dbfcde2d1bf9526fdeaf5466977d77'; Licencia = 'see its MODEL_CARD' }
+        'en_GB-alba-medium'   = @{ Idioma = 'en'; Ruta = 'en/en_GB/alba/medium/en_GB-alba-medium'; Bytes = 63201294; Sha256 = '401369c4a81d09fdd86c32c5c864440811dbdcc66466cde2d64f7133a66ad03b'; JsonSha256 = 'aa965a2f02ecced632c2694e1fc72bbff6d65f265fab567ca945918c73dd89f4'; Licencia = 'CC BY 4.0' }
+        # Bajada el 1 dic 2026 para comprobar sus sumas: piper_version 1.0.0,
+        # fonemas de un caracter; piper.exe 2023.11.14-2 la carga.
+        'fr_FR-siwis-medium'  = @{ Idioma = 'fr'; Ruta = 'fr/fr_FR/siwis/medium/fr_FR-siwis-medium'; Bytes = 63201294; Sha256 = '641d1ab097da2b81128c076810edb052b385decc8be3381814802a64a73baf99'; JsonSha256 = '39479916c2db192b5ac9764daddd0c744d83e023ad890c6976c0633ae4df8959'; Licencia = 'CC BY 4.0'; Atribucion = 'Trained on the SIWIS French Speech Synthesis Database, https://datashare.is.ed.ac.uk/handle/10283/2353' }
     }
 
     Idiomas = @{
@@ -75,8 +106,9 @@
             }
         }
         # El primero de los nuevos, como prueba de todo el sistema (ADR 0018,
-        # "Los primeros idiomas"). Por ahora solo su deteccion: la voz, la
-        # traduccion y el diccionario llegan en las partes 4 a 6.
+        # "Los primeros idiomas"). Sin VozRapida por ahora: la siwis ya es
+        # media, y una mas liviana se decide con las pruebas de la parte 8.
+        # La traduccion y el diccionario llegan en las partes 5 y 6.
         fr = @{
             Estado       = 'beta'
             Orden        = 3
