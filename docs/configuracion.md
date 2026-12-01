@@ -244,6 +244,7 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | `PlayerScale` | `1.0` | Tamaño de todo el reproductor, de `0.8` a `1.6` |
 | `TextFontSize` | `13` | Tamaño de la letra del panel de texto, de `10` a `22` |
 | `PanelOnShow` | `'recordar'` | Panel de texto al aparecer: `'recordar'` (como lo dejaste), `'abierto'` o `'cerrado'` |
+| `TranslateMarkOther` | `'auto'` | Qué se marca, con el color de acento, en el texto pequeño de una traducción (el original, o la traducción en el modo subtítulos) mientras suena su frase: `'auto'` solo en las frases largas y en los trozos que no se pudieron separar, la parte que va sonando (por proporción: aproximada); `'always'` también las frases cortas, enteras; `'never'` nada |
 | `ShowAdvancedSettings` | `$false` | El panel de ajustes muestra también las opciones técnicas: el motor y el rendimiento de la voz propia, la prioridad de la tarjeta gráfica, el modelo del traductor, dónde corre y «Medir este equipo». Sin ellas, Read Aloud elige solo |
 | `HighlightWord` | `$true` | Resalta en el panel, dentro de la frase que suena, la palabra que se está diciendo. Piper y la voz propia no dicen cuándo suena cada palabra: se estima por lo que dura el audio, así que puede ir una palabra por delante o por detrás |
 

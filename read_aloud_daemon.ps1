@@ -3261,6 +3261,8 @@ function Update-WordHighlight {
     if ($m.Chunk -ge 0) { Clear-WordHighlight }
     if ($w -ge 0) { $palabras[$w].Background = $colores.Palabra }
     $script:wordMark = @{ Chunk = $i; Word = $w }
+    # En una traduccion, la marca del texto pequeno avanza con la palabra.
+    if ($null -ne $state.Translation) { Update-PairHighlight -Current $i }
 }
 
 function Build-TextPanel {
@@ -4331,36 +4333,70 @@ function New-SecondaryParagraph {
     return $p
 }
 
-function Set-SecondaryText {
-    # El texto pequeno de una frase. Devuelve su trozo, para resaltarlo.
-    param($Paragraph, [string]$Text)
+function Set-PairSecondary {
+    # El texto pequeno de una frase de una traduccion, en partes
+    # (Get-MarkSegments): asi se puede marcar la parte que va sonando
+    # (1.5.3). Guarda el texto entero en SecondText y vuelve a calcular la
+    # marca.
+    param([hashtable]$Par, [string]$Text)
 
-    $Paragraph.Inlines.Clear()
-    $r = [Windows.Documents.Run]::new($Text)
-    $r.Foreground = $colores.Leido
-    $Paragraph.Inlines.Add($r)
-    return $r
+    $Par.Second.Inlines.Clear()
+    $Par.SecondText = $Text
+    $runs = New-Object System.Collections.Generic.List[object]
+    # Sin @() alrededor: la funcion devuelve la lista con una coma, y @() la
+    # metia dentro de otra (un solo trozo con todo el texto).
+    $partes = Get-MarkSegments -Text $Text
+    foreach ($p in $partes) {
+        if ($runs.Count -gt 0) { $Par.Second.Inlines.Add([Windows.Documents.Run]::new(' ')) }
+        $r = [Windows.Documents.Run]::new($p)
+        $r.Foreground = $colores.Leido
+        $Par.Second.Inlines.Add($r)
+        [void]$runs.Add(@{ Run = $r; Len = $p.Length })
+    }
+    $Par.SecondRuns = $runs.ToArray()
+    $Par.Mark = $null
 }
 
 function Update-PairHighlight {
-    # Resalta el texto pequeno de la frase que suena (el original o, en el
-    # modo subtitulos, la traduccion), como la frase de arriba. Solo los
-    # trozos que cambian de estado.
+    # Marca en el texto pequeno (el original o, en el modo subtitulos, la
+    # traduccion) lo que va con la frase que suena, con el color de acento y
+    # sin fondo: asi se distingue de la frase de arriba, resaltada en azul
+    # (1.5.3). Que se marca lo dice el ajuste TranslateMarkOther
+    # (Get-PairMarkMode): por defecto, solo en las frases largas y en los
+    # trozos que no se pudieron separar, la parte que va sonando
+    # (Get-MarkIndex, por proporcion y por la palabra resaltada). Solo cambia
+    # lo que cambia de estado.
     param([int]$Current)
 
     $t = $state.Translation
     if ($null -eq $t -or $null -eq $t.Pairs) { return }
+    $ajuste = [string]$settings.TranslateMarkOther
     foreach ($par in $t.Pairs) {
-        if ($null -eq $par -or $null -eq $par.SecondRun) { continue }
-        $estado = Get-SubtitleState -First ([int]$par.ChunkFrom) -Last ([int]$par.ChunkTo) -Current $Current
-        if ($estado -eq $par.State) { continue }
-        $par.State = $estado
-        if ($estado -eq 'actual') {
-            $par.SecondRun.Foreground = $colores.Actual
-            $par.SecondRun.Background = $colores.Fondo
-        } else {
-            $par.SecondRun.Foreground = $colores.Leido
-            $par.SecondRun.Background = $colores.Ninguno
+        if ($null -eq $par -or $null -eq $par.SecondRuns) { continue }
+        $marca = ''
+        $desde = [int]$par.ChunkFrom
+        $hasta = [int]$par.ChunkTo
+        if ($desde -ge 0 -and $Current -ge $desde -and $Current -le $hasta) {
+            $partes = @($par.SecondRuns).Count
+            $modo = Get-PairMarkMode -Setting $ajuste -ChunkCount ($hasta - $desde + 1) -SegmentCount $partes
+            if ($modo -eq 'all') {
+                $marca = 'all'
+            } elseif ($modo -eq 'part') {
+                $largos = [int[]]@(for ($k = $desde; $k -le $hasta; $k++) { ([string]$state.Chunks[$k].Display).Length })
+                $dentro = 0.5
+                $w = $script:wordMark
+                if ($w.Chunk -eq $Current -and $w.Word -ge 0 -and $Current -lt $script:runs.Count) {
+                    $n = @($script:runs[$Current].Words).Count
+                    if ($n -gt 0) { $dentro = ($w.Word + 0.5) / $n }
+                }
+                $marca = [string](Get-MarkIndex -Lengths $largos -Current ($Current - $desde) -Within $dentro -Segments ([int[]]@($par.SecondRuns | ForEach-Object { [int]$_.Len })))
+            }
+        }
+        if ($marca -eq [string]$par.Mark) { continue }
+        $par.Mark = $marca
+        for ($k = 0; $k -lt @($par.SecondRuns).Count; $k++) {
+            $encendida = ($marca -eq 'all') -or ($marca -eq [string]$k)
+            $par.SecondRuns[$k].Run.Foreground = $(if ($encendida) { $colores.Encendido } else { $colores.Leido })
         }
     }
 }
@@ -4559,10 +4595,10 @@ function Start-TranslationPanel {
             $segundo = New-SecondaryParagraph -Kind ([string]$b.Kind) -Last $ultima
             $documento.Blocks.Add($segundo)
 
-            $par = @{ Main = $principal; Second = $segundo; SecondRun = $null; Placeholder = $null; ChunkFrom = -1; ChunkTo = -1; State = ''; Block = $i }
+            $par = @{ Main = $principal; Second = $segundo; SecondRuns = $null; SecondText = ''; Mark = $null; Placeholder = $null; ChunkFrom = -1; ChunkTo = -1; Block = $i }
             $frase = [string]$frases[$k]
             if ($t.ReadOriginal) {
-                $par.SecondRun = Set-SecondaryText -Paragraph $segundo -Text '...'
+                Set-PairSecondary -Par $par -Text '...'
                 if ($t.Pairs.Count -ge [int]$t.StartAt) {
                     $par.ChunkFrom = $state.Chunks.Count
                     Add-TranslationChunks -Text $frase -Block $b -Paragraph $principal -ClosesBlock $ultima
@@ -4576,7 +4612,7 @@ function Start-TranslationPanel {
                 $ph.Foreground = $colores.Leido
                 $principal.Inlines.Add($ph)
                 $par.Placeholder = $ph
-                $par.SecondRun = Set-SecondaryText -Paragraph $segundo -Text $frase
+                Set-PairSecondary -Par $par -Text $frase
             }
             [void]$t.Pairs.Add($par)
         }
@@ -4631,8 +4667,8 @@ function Set-PairTranslation {
     $t = $state.Translation
     $par = $t.Pairs[$Index]
     if ($t.ReadOriginal) {
-        $par.SecondRun = Set-SecondaryText -Paragraph $par.Second -Text $Text
-        $par.State = ''
+        Set-PairSecondary -Par $par -Text $Text
+        $par.Mark = $null
         return
     }
     if ($null -ne $par.Placeholder) {
@@ -4647,7 +4683,7 @@ function Set-PairTranslation {
     Add-TranslationChunks -Text $Text -Block $t.Blocks[[int]$par.Block] -Paragraph $par.Main -ClosesBlock $Closes
     $par.ChunkTo = $state.Chunks.Count - 1
     if ($par.ChunkTo -lt $par.ChunkFrom) { $par.ChunkFrom = -1; $par.ChunkTo = -1 }
-    $par.State = ''
+    $par.Mark = $null
 }
 
 function Join-PairTranslation {
@@ -4664,15 +4700,15 @@ function Join-PairTranslation {
     $abajo = $(if ($Closes) { 10 } else { 5 })
 
     if ($t.ReadOriginal) {
-        $par.SecondRun = Set-SecondaryText -Paragraph $par.Second -Text $Text
-        $par.State = ''
+        Set-PairSecondary -Par $par -Text $Text
+        $par.Mark = $null
         for ($k = $First + 1; $k -le $Last; $k++) {
             $o = $t.Pairs[$k]
             if ($o.ChunkFrom -ge 0 -and $par.ChunkFrom -lt 0) { $par.ChunkFrom = $o.ChunkFrom }
             if ($o.ChunkTo -ge 0) { $par.ChunkTo = $o.ChunkTo }
             if ($null -ne $o.Second) { [void]$documento.Blocks.Remove($o.Second) }
             $o.Second = $null
-            $o.SecondRun = $null
+            $o.SecondRuns = $null
         }
         # La ultima frase original del grupo lleva el aire que llevaba su
         # texto pequeno.
@@ -4686,18 +4722,18 @@ function Join-PairTranslation {
         $o = $t.Pairs[$k]
         if ($null -ne $o.Placeholder) { [void]$o.Main.Inlines.Remove($o.Placeholder); $o.Placeholder = $null }
         $frase = ''
-        if ($null -ne $o.SecondRun) { $frase = [string]$o.SecondRun.Text }
+        if ($null -ne $o.SecondRuns) { $frase = [string]$o.SecondText }
         if ($frase) { [void]$originales.Add($frase) }
         if ($k -gt $First) {
             [void]$documento.Blocks.Remove($o.Main)
             if ($null -ne $o.Second) { [void]$documento.Blocks.Remove($o.Second) }
             $o.Second = $null
-            $o.SecondRun = $null
+            $o.SecondRuns = $null
             $o.ChunkFrom = -1
             $o.ChunkTo = -1
         }
     }
-    $par.SecondRun = Set-SecondaryText -Paragraph $par.Second -Text ($originales -join ' ')
+    Set-PairSecondary -Par $par -Text ($originales -join ' ')
     $m = $par.Second.Margin
     $par.Second.Margin = New-Object Windows.Thickness($m.Left, $m.Top, $m.Right, $abajo)
     if ($Last -lt [int]$t.StartAt) {
@@ -4708,7 +4744,7 @@ function Join-PairTranslation {
     Add-TranslationChunks -Text $Text -Block $t.Blocks[[int]$par.Block] -Paragraph $par.Main -ClosesBlock $Closes
     $par.ChunkTo = $state.Chunks.Count - 1
     if ($par.ChunkTo -lt $par.ChunkFrom) { $par.ChunkFrom = -1; $par.ChunkTo = -1 }
-    $par.State = ''
+    $par.Mark = $null
 }
 function Switch-SubtitlesMode {
     # El boton de subtitulos del reproductor (solo en una traduccion): cambia
@@ -5639,7 +5675,7 @@ function Set-AppTheme {
     # El texto pequeno de una traduccion se vuelve a pintar con los colores
     # nuevos, y la palabra resaltada tambien.
     if ($null -ne $state.Translation -and $null -ne $state.Translation.Pairs) {
-        foreach ($par in $state.Translation.Pairs) { $par.State = '' }
+        foreach ($par in $state.Translation.Pairs) { $par.Mark = $null }
     }
     Clear-WordHighlight
     Update-Highlight -Force

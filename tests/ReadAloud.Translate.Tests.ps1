@@ -877,19 +877,69 @@ Describe 'La lectura de una traduccion' {
             Get-TranslationPairAt -Pairs @() -Current 3 -Default 0 | Should -Be 0
         }
     }
-    Context 'Get-SubtitleState' {
-        It 'frase de los fragmentos <Primero>-<Ultimo> con el <Actual> sonando: <Estado>' -ForEach @(
-            @{ Primero = 1; Ultimo = 2; Actual = 0; Estado = 'pendiente' }
-            @{ Primero = 1; Ultimo = 2; Actual = 1; Estado = 'actual' }
-            @{ Primero = 1; Ultimo = 2; Actual = 2; Estado = 'actual' }
-            @{ Primero = 1; Ultimo = 2; Actual = 3; Estado = 'leido' }
-            @{ Primero = 1; Ultimo = 2; Actual = -1; Estado = 'pendiente' }
-            @{ Primero = -1; Ultimo = -1; Actual = 5; Estado = 'pendiente' }
-        ) {
-            Get-SubtitleState -First $Primero -Last $Ultimo -Current $Actual | Should -Be $Estado
+    Context 'Get-MarkSegments (las partes del texto pequeno, 1.5.3)' {
+        It 'una traduccion de varias frases se parte en sus frases' {
+            $r = Get-MarkSegments -Text 'The strategy needs to be analyzed. We can copy them from the account we pay for.'
+            $r | Should -Be @('The strategy needs to be analyzed.', 'We can copy them from the account we pay for.')
+        }
+
+        It 'una sola frase larga se parte en sus trozos entre comas, punto y coma o dos puntos' {
+            $r = Get-MarkSegments -Text 'Hay que analizar la estrategia para los mensajes, se pueden copiar de la cuenta que pagamos; y dejarlos en una base de datos dentro del negocio'
+            $r | Should -Be @('Hay que analizar la estrategia para los mensajes,', 'se pueden copiar de la cuenta que pagamos;', 'y dejarlos en una base de datos dentro del negocio')
+        }
+
+        It 'un trozo corto se junta con el de al lado' {
+            $r = Get-MarkSegments -Text 'Sin embargo, la estrategia para los mensajes del canal tiene que cambiar pronto'
+            $r.Count | Should -Be 1
+        }
+
+        It 'juntas dan el texto, sin espacios de mas' {
+            $t = "Uno, dos y tres,   cuatro cinco seis siete ocho nueve; diez once doce trece catorce quince"
+            ((Get-MarkSegments -Text $t) -join ' ') | Should -BeExactly (($t -replace '\s+', ' ').Trim())
+        }
+
+        It 'devuelve una lista aunque tenga una sola parte, y nada si no hay texto' {
+            $r = Get-MarkSegments -Text 'Hola.'
+            $r[0] | Should -BeExactly 'Hola.'
+            # Sin @(): la lista llega con una coma, y @() la meteria en otra.
+            $v = Get-MarkSegments -Text '   '
+            $v.Count | Should -Be 0
         }
     }
 
+    Context 'Get-MarkIndex (que parte va con lo que suena)' {
+        It 'por proporcion: tres fragmentos iguales y tres partes iguales van a la par' {
+            Get-MarkIndex -Lengths @(10, 10, 10) -Current 0 -Segments @(20, 20, 20) | Should -Be 0
+            Get-MarkIndex -Lengths @(10, 10, 10) -Current 1 -Segments @(20, 20, 20) | Should -Be 1
+            Get-MarkIndex -Lengths @(10, 10, 10) -Current 2 -Segments @(20, 20, 20) | Should -Be 2
+        }
+
+        It 'dentro de un fragmento, la palabra que suena la hace avanzar' {
+            Get-MarkIndex -Lengths @(30) -Current 0 -Within 0.1 -Segments @(10, 10, 10) | Should -Be 0
+            Get-MarkIndex -Lengths @(30) -Current 0 -Within 0.9 -Segments @(10, 10, 10) | Should -Be 2
+        }
+
+        It 'sin partes, -1; con fragmentos vacios o fuera de rango, la primera' {
+            Get-MarkIndex -Lengths @(10) -Current 0 -Segments @() | Should -Be -1
+            Get-MarkIndex -Lengths @(0) -Current 0 -Segments @(5) | Should -Be 0
+            Get-MarkIndex -Lengths @(10) -Current 3 -Segments @(5, 5) | Should -Be 0
+        }
+    }
+
+    Context 'Get-PairMarkMode (TranslateMarkOther)' {
+        It '<Ajuste> con <Fragmentos> fragmento(s) y <Partes> parte(s): <Modo>' -ForEach @(
+            @{ Ajuste = 'auto'; Fragmentos = 1; Partes = 1; Modo = 'none' }
+            @{ Ajuste = 'auto'; Fragmentos = 1; Partes = 3; Modo = 'none' }
+            @{ Ajuste = 'auto'; Fragmentos = 3; Partes = 3; Modo = 'part' }
+            @{ Ajuste = 'auto'; Fragmentos = 3; Partes = 1; Modo = 'all' }
+            @{ Ajuste = 'always'; Fragmentos = 1; Partes = 2; Modo = 'all' }
+            @{ Ajuste = 'always'; Fragmentos = 2; Partes = 2; Modo = 'part' }
+            @{ Ajuste = 'never'; Fragmentos = 3; Partes = 3; Modo = 'none' }
+            @{ Ajuste = ''; Fragmentos = 2; Partes = 2; Modo = 'part' }
+        ) {
+            Get-PairMarkMode -Setting $Ajuste -ChunkCount $Fragmentos -SegmentCount $Partes | Should -BeExactly $Modo
+        }
+    }
     Context 'ConvertTo-ReadingChunks' {
         BeforeAll {
             $plan = (Build-SpeechPlan -Text 'La primera frase es esta. Y esta es la segunda frase del texto.' -Requested 'Spanish').Chunks

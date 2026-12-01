@@ -78,6 +78,32 @@ Describe 'Las opciones avanzadas' {
     }
 }
 
+Describe 'La marca del texto pequeno de una traduccion (1.5.3)' {
+    It 'Automatico, Siempre o Nunca, guardado en TranslateMarkOther y aplicado al momento' {
+        $tags = @($script:doc.SelectNodes("//w:RadioButton[@GroupName='TradMarca']", $script:ns) | ForEach-Object { $_.GetAttribute('Tag') })
+        $tags | Should -Be @('auto', 'always', 'never')
+        $script:ajTexto | Should -Match "TradMarca\s+= @\{ Clave = 'TranslateMarkOther'"
+        $script:ajTexto | Should -Match '(?s)TradMarca.*?\$p\.Mark = \$null.*?Update-Highlight -Force'
+    }
+
+    It 'va con la traduccion, a la vista (no en las avanzadas), y por defecto es Automatico' {
+        foreach ($a in 'AvanzadoMotor', 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') { Get-Grupos (Get-Nodo $a) | Should -Not -Contain 'TradMarca' }
+        . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\ReadAloud.Core.ps1')
+        (Get-ReadAloudSettings -Paths @{ SettingsFile = ''; LocalSettingsFile = ''; UserSettingsFile = (Join-Path $TestDrive 'no.json') }).TranslateMarkOther | Should -BeExactly 'auto'
+    }
+
+    It 'el panel marca con el color de acento, por partes, y la marca avanza con la palabra' {
+        $f = [regex]::Match($script:daemonTexto, '(?s)function Update-PairHighlight \{.*?\n\}').Value
+        $f | Should -Match 'Get-PairMarkMode -Setting \$ajuste'
+        $f | Should -Match 'Get-MarkIndex -Lengths \$largos'
+        $f | Should -Match '\$colores\.Encendido'
+        $f | Should -Not -Match '\$colores\.Fondo'
+        $g = [regex]::Match($script:daemonTexto, '(?s)function Update-WordHighlight \{.*?\n\}').Value
+        $g | Should -Match 'Update-PairHighlight -Current \$i'
+        $script:daemonTexto | Should -Match 'Get-MarkSegments -Text \$Text'
+    }
+}
+
 Describe 'Las guias y Reiniciar' {
     It 'Ajustes tiene Crea tu propia voz, Guia de uso y Reiniciar Read Aloud, cada uno con su clic' {
         foreach ($b in 'BtnVozPropia', 'BtnGuia', 'BtnReiniciar') {
