@@ -316,6 +316,36 @@ fragmento en curso termina y los siguientes salen con la voz nueva; lo demás
 | Primera frase | 1 o 2 s | Unos 20 s la primera vez; después, 1 o 2 s mientras siga cargada |
 | Sin leer | Ocupa unos 5 GB de la tarjeta y 2.3 GB de RAM, que cede si otro programa los pide | Se libera tras `SaverIdleMinutes` (5 por defecto) sin leer, y no ocupa nada |
 
+## Actualizaciones
+
+| Valor | Por defecto | Qué hace |
+|---|---|---|
+| `UpdateAuto` | `$true` | Actualizar solo (desde la 1.5.4): al abrir Read Aloud, y una vez al día, busca el último release en GitHub; si es posterior, lo prepara en segundo plano y lo aplica cuando no suena nada (ni una traducción a medias, con los ajustes cerrados, tras un minuto sin sonar) |
+| `UpdateCheck` | `$true` | Con `UpdateAuto` apagado: una consulta al día que solo avisa con un globo |
+
+Cómo se aplica depende de cómo está instalado:
+
+- **Con el instalador:** baja `ReadAloud-Setup-<versión>.exe`, comprueba su
+  SHA-256 con el `.sha256` del mismo release y lo corre sin ventanas
+  (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOACTUALIZAR=1`), con las
+  tareas que elegiste la vez anterior. El instalador cierra Read Aloud, lo
+  actualiza y lo vuelve a abrir.
+- **En una copia del repositorio** (la carpeta tiene `.git`): no corre el
+  instalador, que dejaría una segunda instalación en otra carpeta. Hace
+  `git fetch` y avanza `main` con `--ff-only`, solo si la copia está en
+  `main`, sin cambios en archivos del repositorio y sin commits propios; si
+  no, lo dice en `daemon.log` y no toca nada. Después se reinicia. El botón
+  «Descargar e instalar» hace lo mismo en una copia.
+
+Al arrancar con una versión distinta de la anterior, un globo lo dice (la
+versión queda en `runtime\actualizaciones.json`). Si algo falla (sin
+internet, una suma que no coincide), se vuelve a intentar a las 6 horas y la
+lectura sigue con la versión que había.
+
+La suma SHA-256 asegura que el instalador es el del release, sin cambios en
+el camino; no lo firma nadie (el instalador no tiene firma de código). Si
+prefieres revisar cada versión antes de instalarla, apaga «Actualizar solo».
+
 ## Limpieza
 
 | Valor | Por defecto | Qué hace |

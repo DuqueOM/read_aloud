@@ -168,11 +168,16 @@ derecho):
 
 ## 9. Actualizar
 
-En **Ajustes, Acerca de**, «Buscar actualizaciones» consulta GitHub (solo
-cuando lo pulsas, o una vez al día si dejas activo el aviso). Si hay una
-versión nueva, «Descargar e instalar» baja el instalador, comprueba su suma y
-lo abre: Read Aloud se cierra, se actualiza y se vuelve a abrir. Tus ajustes y
-tus cambios de pronunciación se conservan.
+Desde la 1.5.4, Read Aloud **se actualiza solo** (Ajustes, Acerca de,
+«Actualizar solo», activado de fábrica): al abrirse, y una vez al día, busca
+una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y
+la instala cuando no estás leyendo. Read Aloud se cierra, se actualiza sin
+ventanas y vuelve a abrirse solo; al volver, un globo junto al reloj dice la
+versión nueva. Tus ajustes y tus cambios de pronunciación se conservan.
+
+Si lo apagas, aparece «Avisarme cuando haya una versión nueva»: solo un aviso.
+Y siempre está «Buscar actualizaciones»: si hay una versión nueva,
+«Descargar e instalar» baja el instalador, comprueba su suma y lo abre.
 
 Si después de actualizar algo se ve como antes, usa «Reiniciar Read Aloud»
 (en Acerca de o en el menú de la bandeja). Si sigue igual, mira

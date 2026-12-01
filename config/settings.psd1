@@ -104,6 +104,13 @@
     # abrir Read Aloud), que solo muestra un aviso en la bandeja; no instala nada
     # sin que lo confirmes. No envia ningun dato tuyo. $false lo apaga.
     UpdateCheck = $true
+    # Actualizar solo: al abrir Read Aloud (y una vez al dia) busca una
+    # version nueva; si la hay, la baja, comprueba su SHA-256 y la instala
+    # cuando no suena nada (Read Aloud se cierra y vuelve a abrirse solo). En
+    # una copia del repositorio (con .git), en vez del instalador hace git
+    # pull de main (solo si esta en main y sin cambios) y se reinicia. Con
+    # $false queda el aviso de arriba (UpdateCheck).
+    UpdateAuto = $true
     Theme = 'system'
     Accent = 'green'
     SkipSeconds = 10

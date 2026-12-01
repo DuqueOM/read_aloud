@@ -2,9 +2,11 @@
 #
 # La logica (comparar versiones, elegir el instalador de un release, comprobar
 # su SHA-256, armar el texto del diagnostico) no toca la red ni la ventana y se
-# prueba con Pester. Lo que si toca la red se limita a Get-LatestRelease y a
-# Save-ReleaseInstaller, y solo se llaman cuando el usuario pulsa el boton:
-# Read Aloud no consulta nada por su cuenta ni envia ningun dato.
+# prueba con Pester. Lo que si toca la red se limita a Get-LatestRelease, a
+# Save-ReleaseInstaller y a Update-GitCheckout. Se consulta GitHub solo con
+# "Actualizar solo" (UpdateAuto, 1.5.4: al abrir Read Aloud y una vez al dia),
+# con el aviso de versiones nuevas (UpdateCheck) o al pulsar el boton. No se
+# envia ningun dato.
 #
 # Solo ASCII: el archivo se carga tambien desde Windows PowerShell 5.1.
 
@@ -189,15 +191,18 @@ function Test-UpdateCheckDue {
 }
 
 function Read-UpdateState {
-    # { LastCheckUtc, NotifiedVersion } de runtime\actualizaciones.json.
+    # { LastCheckUtc, NotifiedVersion, LastRunVersion } de
+    # runtime\actualizaciones.json. LastRunVersion: la version con la que
+    # arranco la vez anterior, para decir "se actualizo a la X" (1.5.4).
     param([string]$Path)
 
-    $state = @{ LastCheckUtc = $null; NotifiedVersion = '' }
+    $state = @{ LastCheckUtc = $null; NotifiedVersion = ''; LastRunVersion = '' }
     if (-not (Test-Path -LiteralPath $Path)) { return $state }
     try {
         $j = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
         if ($j.LastCheckUtc) { $state.LastCheckUtc = [datetime]::Parse([string]$j.LastCheckUtc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal) }
         if ($j.NotifiedVersion) { $state.NotifiedVersion = [string]$j.NotifiedVersion }
+        if ($j.LastRunVersion) { $state.LastRunVersion = [string]$j.LastRunVersion }
     } catch { }
     return $state
 }
@@ -210,9 +215,80 @@ function Write-UpdateState {
         if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
         $last = ''
         if ($null -ne $State.LastCheckUtc) { $last = ([datetime]$State.LastCheckUtc).ToUniversalTime().ToString('o', [Globalization.CultureInfo]::InvariantCulture) }
-        $json = @{ LastCheckUtc = $last; NotifiedVersion = [string]$State.NotifiedVersion } | ConvertTo-Json
+        $json = @{ LastCheckUtc = $last; NotifiedVersion = [string]$State.NotifiedVersion; LastRunVersion = [string]$State.LastRunVersion } | ConvertTo-Json
         [IO.File]::WriteAllText($Path, $json, (New-Object Text.UTF8Encoding($false)))
     } catch { }
+}
+
+# --------------------------------------------------------------------------
+# Actualizar solo (UpdateAuto, 1.5.4). Al abrir Read Aloud y una vez al dia
+# se busca el ultimo release; si es posterior, se prepara (se baja y se
+# comprueba el instalador, o se pone al dia la copia de git) y se aplica
+# cuando no suena nada. La comprobacion del instalador es la de siempre:
+# su SHA-256 contra el .sha256 del mismo release.
+# --------------------------------------------------------------------------
+
+function Get-AutoUpdateKind {
+    # Como se actualiza esta copia de Read Aloud: 'git' si es una copia del
+    # repositorio (tiene .git: una carpeta, o un archivo en un worktree), o
+    # 'installer' si la instalo el instalador. En una copia de git no se corre
+    # el instalador: dejaria una segunda instalacion en otra carpeta, con dos
+    # lectores que se pelean por la tuberia y los atajos.
+    param([string]$Root)
+    if ($Root -and (Test-Path -LiteralPath (Join-Path $Root '.git'))) { return 'git' }
+    return 'installer'
+}
+
+function Get-SilentInstallArguments {
+    # El instalador sin ventanas ni preguntas, con lo que se eligio la vez
+    # anterior (Inno guarda las tareas), sin reiniciar Windows. /AUTOACTUALIZAR=1
+    # le dice que vuelva a abrir Read Aloud al terminar (en silencio no lo
+    # haria: su casilla "Abrir Read Aloud" es solo del asistente).
+    return '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOACTUALIZAR=1'
+}
+
+function Test-ReadyToApplyUpdate {
+    # Si ya se puede aplicar una actualizacion preparada: nada suena, no hay
+    # una traduccion a medias, los ajustes estan cerrados y pasaron MinIdle
+    # segundos desde lo ultimo que sono.
+    param([bool]$IsPlaying, [bool]$TranslationBusy, [bool]$SettingsOpen, [double]$IdleSeconds, [double]$MinIdle = 60)
+    if ($IsPlaying -or $TranslationBusy -or $SettingsOpen) { return $false }
+    return ($IdleSeconds -ge $MinIdle)
+}
+
+function Update-GitCheckout {
+    # Pone al dia una copia de git con origin/main, solo si se puede sin
+    # riesgo: esta en main, sin cambios en archivos del repositorio (lo que
+    # no se versiona, como settings.local.psd1, no cuenta) y sin commits que
+    # no esten en origin/main (avanza solo hacia delante, --ff-only).
+    # Devuelve @{ Ok; Changed; Message; Version }.
+    param([string]$Root, [string]$Remote = 'origin', [string]$Branch = 'main')
+
+    # En Windows PowerShell 5.1, con 'Stop', cualquier aviso de git por stderr
+    # (2>&1 o 2>$null) seria un error que corta: aqui manda $LASTEXITCODE.
+    $ErrorActionPreference = 'Continue'
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ($null -eq $git) { return @{ Ok = $false; Changed = $false; Message = 'git no esta instalado'; Version = '' } }
+    $g = $git.Source
+    # Corre sin ventana: git nunca debe pedir una contrasena (el repositorio
+    # es publico; si la pidiera, falla y se reintenta mas tarde).
+    $env:GIT_TERMINAL_PROMPT = '0'
+    $env:GCM_INTERACTIVE = 'never'
+    $salida = & $g -C $Root fetch --quiet $Remote $Branch 2>&1
+    if ($LASTEXITCODE -ne 0) { return @{ Ok = $false; Changed = $false; Message = ('git fetch fallo: {0}' -f (@($salida) -join ' ')); Version = '' } }
+    $rama = ([string](& $g -C $Root rev-parse --abbrev-ref HEAD 2>$null)).Trim()
+    if ($rama -ne $Branch) { return @{ Ok = $false; Changed = $false; Message = ('la copia esta en la rama {0}, no en {1}' -f $rama, $Branch); Version = '' } }
+    $cambios = @(& $g -C $Root status --porcelain --untracked-files=no 2>$null)
+    if ($cambios.Count -gt 0) { return @{ Ok = $false; Changed = $false; Message = 'la copia tiene cambios sin guardar'; Version = '' } }
+    $destino = '{0}/{1}' -f $Remote, $Branch
+    & $g -C $Root merge-base --is-ancestor HEAD $destino 2>$null
+    if ($LASTEXITCODE -ne 0) { return @{ Ok = $false; Changed = $false; Message = ('la copia tiene commits que no estan en {0}' -f $destino); Version = '' } }
+    $atras = 0
+    try { $atras = [int]([string](& $g -C $Root rev-list --count ('HEAD..' + $destino) 2>$null)).Trim() } catch { }
+    if ($atras -le 0) { return @{ Ok = $true; Changed = $false; Message = 'ya estaba al dia'; Version = (Get-ReadAloudVersion -Root $Root) } }
+    $salida = & $g -C $Root merge --ff-only --quiet $destino 2>&1
+    if ($LASTEXITCODE -ne 0) { return @{ Ok = $false; Changed = $false; Message = ('git merge fallo: {0}' -f (@($salida) -join ' ')); Version = '' } }
+    return @{ Ok = $true; Changed = $true; Message = ('{0} commit(s) nuevos' -f $atras); Version = (Get-ReadAloudVersion -Root $Root) }
 }
 
 # --------------------------------------------------------------------------

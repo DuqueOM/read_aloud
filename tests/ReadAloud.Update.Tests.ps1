@@ -178,6 +178,6 @@ Describe 'Una estrella en GitHub, una sola vez' {
         $s | Should -Match 'Register-SupportUse'
         $t = [regex]::Match($d, '(?s)function Start-TranslationRequest \{.*?\n\}').Value
         $t | Should -Match 'Register-SupportUse'
-        $d | Should -Match '(?s)\$timer\.Add_Tick\(\{\s+Step-UpdateCheck\s+Step-SupportPrompt'
+        $d | Should -Match '(?s)\$timer\.Add_Tick\(\{\s+Step-UpdateCheck\s+Step-AutoUpdate\s+Step-SupportPrompt'
     }
 }
