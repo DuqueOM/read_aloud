@@ -389,6 +389,57 @@ ajustes, en [configuracion.md](configuracion.md#voz-propia-con-qwen3-tts).
 Para usar en otro equipo una voz ya entrenada, basta con
 `instalar.ps1 -SoloLectura` y copiar esos tres archivos.
 
+### Dejarla funcionando como la de la app, paso a paso
+
+Así quedó la voz que usa Read Aloud en el equipo donde se probó. Repasa cada
+punto en orden; si uno falla, el siguiente no va a funcionar.
+
+1. **La carpeta de trabajo tiene lo que la app lee.** Read Aloud da la voz
+   por lista solo si están las cuatro cosas (`Get-QwenVoice`, en
+   `lib\ReadAloud.Core.ps1`):
+   - `<carpeta>\.venv_qwen\Scripts\python.exe`, el entorno de la voz
+     (`instalar.ps1`, o `instalar.ps1 -SoloLectura` en otro equipo);
+   - `<carpeta>\modelos\hf`, el modelo base de Qwen3-TTS y su tokenizador;
+   - `<carpeta>\modelos\voz_app\lora.safetensors`, junto con `ajuste.json` y
+     `voz.safetensors` (los tres archivos de arriba);
+   - `lib\servidor_qwen.py`, que viene con Read Aloud.
+
+   No borres `.venv_qwen`, `modelos\hf` ni `modelos\voz_app` al limpiar la
+   carpeta: la app lee con ellos (ver [Limpieza](#limpieza)).
+2. **`QwenWorkDir` apunta a esa carpeta.** En `config\settings.local.psd1`
+   de la carpeta de Read Aloud: en una copia del repositorio, la que tiene
+   `read_aloud.ps1`; con el instalador,
+   `%LOCALAPPDATA%\Programs\Read Aloud\config\settings.local.psd1`. El
+   instalador no toca ese archivo al actualizar.
+3. **Reinicia Read Aloud**: en el menú del icono de la bandeja, o en Ajustes,
+   Acerca de, «Reiniciar Read Aloud». La voz tarda de 15 a 50 s en cargar
+   la primera vez; mientras tanto se lee con Piper (Ajustes, Voz, «Si la voz
+   propia aún está cargando»).
+4. **Comprueba que la usa.** En Ajustes, Apariencia, activa «Mostrar las
+   opciones avanzadas»; en Voz, la nota de «Motor de voz» dice «Ahora lee
+   con la voz propia.» Si dice «No hay voz propia instalada», falta algo del
+   punto 1 o el 2; si habla de la memoria de la tarjeta, la tarjeta tiene
+   menos que `QwenMinVramGB` (7 GB por defecto). En
+   `read_aloud_piper\runtime\daemon.log`, al arrancar, «Motores: es=qwen,
+   en=qwen»; si no se pudo, «Voz Qwen no disponible para 'es' (motivo): se
+   lee con Piper.». Lo del servidor de la voz queda en
+   `read_aloud_piper\runtime\qwen.log`.
+5. **Elige con qué idioma la usas.** «Motor de voz» (Automático, Voz propia
+   o Piper) vale para los dos idiomas; con ajustes a mano, `EngineEs` y
+   `EngineEn` por separado (por ejemplo, la voz propia en español y Piper en
+   inglés).
+6. **Afina la pronunciación para esa voz.** En Ajustes, Pronunciación, elige
+   «Voz propia»: lo que cambies ahí vale solo para ella (Qwen y Piper no
+   dicen igual las mismas grafías: el diccionario guarda una para cada uno).
+7. **Decide cuánta tarjeta le das.** La voz ocupa unos 5 GB. «Rendimiento»:
+   Rápido la deja cargada (cada lectura empieza en 1 o 2 s); Ahorro de
+   recursos la carga al leer y la libera tras unos minutos. Con traducción
+   alta, «Prioridad de la tarjeta gráfica» decide quién cede cuando no caben
+   los dos (ver [traduccion.md](traduccion.md)).
+
+Si algo no cuadra, «Copiar diagnóstico» (Ajustes, Acerca de) junta la
+versión, los motores y el final del registro para una incidencia.
+
 ### Read Aloud y la tarjeta
 
 La voz ocupa unos 5 GB de la tarjeta y se queda cargada, porque cargarla

@@ -229,6 +229,13 @@ function Get-RepoUrl {
     return 'https://github.com/' + $script:RA_Repo
 }
 
+function Get-DocUrl {
+    # Una guia de docs\ en GitHub, donde se ve con sus imagenes (1.5.2): la
+    # de uso (guia.md) y la de la voz propia (voz-personalizada.md).
+    param([string]$Name)
+    return (Get-RepoUrl) + '/blob/main/docs/' + $Name
+}
+
 function Read-SupportState {
     # @{ Uses; Days (los ultimos dias distintos de uso, yyyy-MM-dd); Shown }.
     param([string]$Path)

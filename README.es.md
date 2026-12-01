@@ -32,6 +32,9 @@ Ctrl+Alt+R y L      más rápido o más lento
 Ctrl+Alt+T          traducir lo seleccionado (inglés ↔ español) y leer la traducción
 ```
 
+Todo, paso a paso y sin nada técnico, en la [guía de uso](docs/guia.md)
+(también en Ajustes, Acerca de, y en el menú del icono de la bandeja).
+
 En los teclados en español Ctrl+Alt es lo mismo que AltGr, así que los atajos
 de fábrica evitan las teclas que con AltGr escriben algo (Ctrl+Alt+Q quitaría
 la @ en el teclado latinoamericano). Si eliges una de esas, Read Aloud no la

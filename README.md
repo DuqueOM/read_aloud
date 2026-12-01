@@ -32,6 +32,10 @@ Ctrl+Alt+R and L    faster or slower
 Ctrl+Alt+T          translate the selected text (English ↔ Spanish) and read the translation
 ```
 
+Everything, step by step and without technical terms, is in the
+[user guide](docs/guia.md) (in Spanish; also in Settings, About, and in the
+tray icon's menu).
+
 On Spanish keyboards Ctrl+Alt is the same as AltGr, so the defaults avoid the
 keys that type something with AltGr (Ctrl+Alt+Q would take away the @ on a
 Latin American keyboard). If you choose one of those, Read Aloud does not

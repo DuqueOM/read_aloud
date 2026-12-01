@@ -33,6 +33,22 @@ Visual C++ Redistributable de Microsoft: `setup.ps1` lo detecta y lo instala
 (Windows pide permiso de administrador una vez); a mano:
 https://aka.ms/vs/17/release/vc_redist.x64.exe.
 
+## Después de actualizar se ve como antes, o falta la traducción
+
+1. Reinicia Read Aloud: menú del icono de la bandeja, «Reiniciar Read
+   Aloud» (o Ajustes, Acerca de). Si el icono no tiene esa opción, es la
+   versión anterior la que sigue abierta: «Salir de Read Aloud» y ábrelo
+   desde el menú Inicio.
+2. En Ajustes, Acerca de, mira la versión.
+3. Si falta la traducción o el diccionario: menú Inicio, «Instalar o reparar
+   las voces». Baja lo que se marcó en el asistente y falte.
+4. Si sigue igual, desinstala e instala de nuevo: al desinstalar puedes
+   conservar tus ajustes y tus cambios de pronunciación.
+
+Si te pasa, abre una incidencia con «Copiar diagnóstico» (Ajustes, Acerca
+de): nos pasó una vez al actualizar desde la 1.3.5 y todavía buscamos por
+qué.
+
 ## No suena nada al pulsar el atajo
 
 **Comprueba que Read Aloud está corriendo.** Busca su icono (un círculo verde
