@@ -40,11 +40,27 @@ que ya hay uno y se cierra.
 
 | Valor | Por defecto | Qué hace |
 |---|---|---|
-| `VoiceEs` | `es_MX-claude-high` | Modelo para el español, sin la extensión `.onnx` |
-| `VoiceEn` | `en_US-lessac-high` | Modelo para el inglés |
+| `Voices` | `@{ es = 'es_MX-claude-high'; en = 'en_US-lessac-high' }` | El modelo de cada idioma, sin la extensión `.onnx`. Un idioma activo que no está aquí usa la voz de `config/idiomas.psd1` |
 
 El archivo debe existir en `read_aloud_piper\voices`. Consulta las opciones en
 [idiomas.md](idiomas.md).
+
+Se siguen leyendo `VoiceEs` y `VoiceEn`, los nombres de la 1.5 (por ejemplo,
+en un `settings.local.psd1` viejo). Cada archivo manda sobre el anterior
+(`settings.psd1`, `settings.local.psd1`, `runtime\ajustes.json`), y dentro de
+un mismo archivo `Voices` manda sobre ellos. Ajustes guarda la voz en `Voices`
+y, para el español y el inglés, también en `VoiceEs` o `VoiceEn`, con el mismo
+valor.
+
+## Idiomas
+
+Ver [el ADR 0018](adr/0018-paquetes-de-idiomas.md).
+
+| Valor | Por defecto | Qué hace |
+|---|---|---|
+| `Languages` | `@('es', 'en')` | Los idiomas instalados y activos (códigos de dos letras): los que se detectan al leer, se traducen y se buscan en el diccionario. El español, siempre |
+| `MainLanguage` | `auto` | El idioma principal: al que se traduce y en el que el diccionario da la traducción. `auto` es el de la aplicación (`Language`); puede ser cualquier idioma activo |
+| `SecondLanguage` | `auto` | Al que se traduce un texto que ya está en el idioma principal. `auto` es el inglés, o el español si el principal es el inglés |
 
 ### Voz propia con Qwen3-TTS
 

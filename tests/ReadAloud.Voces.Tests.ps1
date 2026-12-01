@@ -266,10 +266,10 @@ Describe 'setup.ps1 mide las voces y pasa a la mas rapida' {
     }
 
     It 'no cambia una voz que la persona eligio en Ajustes, y solo la cambia si de verdad es mas rapida' {
-        $script:rapidaV.IndexOf('ContainsKey($clave)') | Should -BeGreaterThan 0
-        $script:rapidaV.IndexOf('ContainsKey($clave)') | Should -BeLessThan $script:rapidaV.IndexOf('Install-Voice')
+        $script:rapidaV.IndexOf('Test-UserVoiceChoice') | Should -BeGreaterThan 0
+        $script:rapidaV.IndexOf('Test-UserVoiceChoice') | Should -BeLessThan $script:rapidaV.IndexOf('Install-Voice')
         $script:rapidaV | Should -Match '\$r\.Factor -lt \$Slow\.Factor'
-        $script:rapidaV | Should -Match 'Save-UserSetting -Paths \$paths -Name \$clave -Value \$rapida'
+        $script:rapidaV | Should -Match 'Save-UserVoice -Paths \$paths -Lang \$Lang -Voice \$rapida -Settings \$settings'
     }
 
     It 'si falla la voz mas rapida, sigue la que estaba sin romper la instalacion' {

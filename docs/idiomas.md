@@ -158,7 +158,8 @@ Mira las que tienes instaladas:
 | `en_US-amy-medium` | inglés de Estados Unidos |
 | `en_GB-alba-medium` | inglés británico |
 
-Cambia `VoiceEs` o `VoiceEn` en `config/settings.psd1`, ejecuta `setup.ps1` y
+Elige la voz en Ajustes, Voz, o cambia `Voices` en `config/settings.local.psd1`
+(por ejemplo `Voices = @{ en = 'en_GB-alba-medium' }`), ejecuta `setup.ps1` y
 reinicia el proceso residente.
 
 `setup.ps1` las baja de una versión fija del repositorio de voces (la del

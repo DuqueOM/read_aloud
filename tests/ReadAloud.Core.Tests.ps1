@@ -175,14 +175,199 @@ Describe 'Get-ReadAloudSettings' {
     }
 }
 
+Describe 'Get-ReadAloudSettings: voces e idiomas (ADR 0018)' {
+    BeforeEach {
+        $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $p = New-TestPaths -Dir $dir
+    }
+
+    It 'sin archivos: Voices de es y en, iguales a VoiceEs y VoiceEn, y los idiomas es y en' {
+        $a = (Invoke-Settings -Paths $p).Ajustes
+        $a.Voices.es | Should -BeExactly 'es_MX-claude-high'
+        $a.Voices.en | Should -BeExactly 'en_US-lessac-high'
+        $a.VoiceEs | Should -BeExactly $a.Voices.es
+        $a.VoiceEn | Should -BeExactly $a.Voices.en
+        @($a.Languages) | Should -Be @('es', 'en')
+        $a.MainLanguage | Should -BeExactly 'auto'
+        $a.SecondLanguage | Should -BeExactly 'auto'
+    }
+
+    It 'la VoiceEn que guardo la 1.5 en ajustes.json (la voz mas rapida) manda sobre el Voices de settings.psd1' {
+        Set-Content -LiteralPath $p.SettingsFile -Value "@{ Voices = @{ es = 'es_MX-claude-high'; en = 'en_US-lessac-high' } }"
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "VoiceEn": "en_US-lessac-medium" }'
+        $a = (Invoke-Settings -Paths $p).Ajustes
+        $a.Voices.en | Should -BeExactly 'en_US-lessac-medium'
+        $a.VoiceEn | Should -BeExactly 'en_US-lessac-medium'
+        $a.Voices.es | Should -BeExactly 'es_MX-claude-high'
+    }
+
+    It 'un VoiceEs de settings.local.psd1 (como se hacia en la 1.5) se sigue usando' {
+        Set-Content -LiteralPath $p.SettingsFile -Value "@{ Voices = @{ es = 'es_MX-claude-high' } }"
+        Set-Content -LiteralPath $p.LocalSettingsFile -Value "@{ VoiceEs = 'es_ES-davefx-medium' }"
+        (Invoke-Settings -Paths $p).Ajustes.Voices.es | Should -BeExactly 'es_ES-davefx-medium'
+    }
+
+    It 'en la misma capa, Voices manda sobre VoiceEn' {
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "VoiceEn": "en_US-lessac-medium", "Voices": { "en": "en_GB-alba-medium" } }'
+        (Invoke-Settings -Paths $p).Ajustes.VoiceEn | Should -BeExactly 'en_GB-alba-medium'
+    }
+
+    It 'Voices de ajustes.json agrega un idioma nuevo sin perder los de fabrica' {
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "Voices": { "fr": "fr_FR-siwis-medium" } }'
+        $a = (Invoke-Settings -Paths $p).Ajustes
+        $a.Voices.fr | Should -BeExactly 'fr_FR-siwis-medium'
+        $a.Voices.es | Should -BeExactly 'es_MX-claude-high'
+        $a.Voices.en | Should -BeExactly 'en_US-lessac-high'
+    }
+
+    It 'ignora una voz con carpetas en el nombre o un idioma que no es un codigo' {
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "Voices": { "es": "..\\otra", "frances": "fr_FR-siwis-medium" }, "VoiceEn": "a\\b" }'
+        $a = (Invoke-Settings -Paths $p).Ajustes
+        $a.Voices.es | Should -BeExactly 'es_MX-claude-high'
+        $a.Voices.en | Should -BeExactly 'en_US-lessac-high'
+        $a.Voices.ContainsKey('frances') | Should -BeFalse
+    }
+
+    It 'Languages de ajustes.json: con el espanol primero, sin repetir ni codigos raros' {
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "Languages": ["en", "FR", "fr", "xyz", "de"] }'
+        @((Invoke-Settings -Paths $p).Ajustes.Languages) | Should -Be @('es', 'en', 'fr', 'de')
+    }
+
+    It 'Languages de un solo idioma en ajustes.json sigue siendo una lista' {
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "Languages": ["es"] }'
+        $a = (Invoke-Settings -Paths $p).Ajustes
+        @($a.Languages) | Should -Be @('es')
+        $a.Languages.GetType().IsArray | Should -BeTrue
+    }
+
+    It 'Languages como texto (setup.ps1 -Languages es,en,fr)' {
+        Set-Content -LiteralPath $p.SettingsFile -Value "@{ Languages = 'en, fr' }"
+        @((Invoke-Settings -Paths $p).Ajustes.Languages) | Should -Be @('es', 'en', 'fr')
+    }
+
+    It 'MainLanguage y SecondLanguage: un codigo, en minusculas; lo demas es auto' -ForEach @(
+        @{ Valor = 'FR'; Queda = 'fr' }
+        @{ Valor = 'auto'; Queda = 'auto' }
+        @{ Valor = 'French'; Queda = 'auto' }
+        @{ Valor = ''; Queda = 'auto' }
+    ) {
+        Set-Content -LiteralPath $p.UserSettingsFile -Value ('{ "MainLanguage": "' + $Valor + '", "SecondLanguage": "' + $Valor + '" }')
+        $a = (Invoke-Settings -Paths $p).Ajustes
+        $a.MainLanguage | Should -BeExactly $Queda
+        $a.SecondLanguage | Should -BeExactly $Queda
+    }
+
+    It 'Save-UserVoice guarda Voices y el nombre de la 1.5, sin tocar los otros ajustes ni idiomas' {
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "SkipSeconds": 15, "VoiceEs": "es_ES-davefx-medium" }'
+        $memoria = @{ Voices = @{ es = 'es_ES-davefx-medium'; en = 'en_US-lessac-high' }; VoiceEs = 'es_ES-davefx-medium'; VoiceEn = 'en_US-lessac-high' }
+        Save-UserVoice -Paths $p -Lang 'en' -Voice 'en_US-lessac-medium' -Settings $memoria
+        $u = Get-UserSettings -Paths $p
+        $u.SkipSeconds | Should -Be 15
+        $u.VoiceEn | Should -BeExactly 'en_US-lessac-medium'
+        $u.VoiceEs | Should -BeExactly 'es_ES-davefx-medium'
+        $u.Voices.en | Should -BeExactly 'en_US-lessac-medium'
+        @($u.Voices.PSObject.Properties).Count | Should -Be 1
+        $memoria.Voices.en | Should -BeExactly 'en_US-lessac-medium'
+        $memoria.VoiceEn | Should -BeExactly 'en_US-lessac-medium'
+        # Lo que se lee despues es lo mismo que se guardo.
+        $a = (Invoke-Settings -Paths $p).Ajustes
+        $a.VoiceEn | Should -BeExactly 'en_US-lessac-medium'
+        $a.VoiceEs | Should -BeExactly 'es_ES-davefx-medium'
+    }
+
+    It 'Save-UserVoice de un idioma nuevo solo va en Voices' {
+        Save-UserVoice -Paths $p -Lang 'fr' -Voice 'fr_FR-siwis-medium'
+        $u = Get-UserSettings -Paths $p
+        $u.Voices.fr | Should -BeExactly 'fr_FR-siwis-medium'
+        $u.ContainsKey('VoiceEs') | Should -BeFalse
+        $u.ContainsKey('VoiceEn') | Should -BeFalse
+    }
+
+    It 'despues de Save-UserVoice, una voz elegida con la 1.5 en el mismo archivo no se pierde' {
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "VoiceEn": "en_GB-alba-medium" }'
+        Save-UserVoice -Paths $p -Lang 'es' -Voice 'es_ES-davefx-medium'
+        $a = (Invoke-Settings -Paths $p).Ajustes
+        $a.VoiceEn | Should -BeExactly 'en_GB-alba-medium'
+        $a.VoiceEs | Should -BeExactly 'es_ES-davefx-medium'
+    }
+
+    It 'Save-UserSetting guarda Voices y se lee igual' {
+        Save-UserSetting -Paths $p -Name 'Voices' -Value @{ en = 'en_US-lessac-medium'; fr = 'fr_FR-siwis-medium' }
+        $a = (Invoke-Settings -Paths $p).Ajustes
+        $a.VoiceEn | Should -BeExactly 'en_US-lessac-medium'
+        $a.Voices.fr | Should -BeExactly 'fr_FR-siwis-medium'
+    }
+}
+
+Describe 'ConvertTo-LanguageList' {
+    It '<Nombre>' -ForEach @(
+        @{ Nombre = 'sin nada, solo el espanol'; Valor = $null; Queda = @('es') }
+        @{ Nombre = 'texto con comas y espacios'; Valor = 'en, fr;de it'; Queda = @('es', 'en', 'fr', 'de', 'it') }
+        @{ Nombre = 'el espanol va primero aunque venga despues'; Valor = @('en', 'es'); Queda = @('es', 'en') }
+        @{ Nombre = 'mayusculas, repetidos y codigos raros'; Valor = @('EN', 'en', 'eng', '1', ''); Queda = @('es', 'en') }
+    ) {
+        @(ConvertTo-LanguageList -Value $Valor) | Should -Be $Queda
+    }
+}
+
+Describe 'Get-LanguageVoiceName' {
+    It 'la de Voices, si no la de VoiceEs o VoiceEn, si no la que se le da' {
+        Get-LanguageVoiceName -Settings @{ Voices = @{ fr = 'fr_a' }; VoiceEs = 'es_a' } -Lang 'fr' | Should -BeExactly 'fr_a'
+        Get-LanguageVoiceName -Settings @{ Voices = @{ fr = 'fr_a' }; VoiceEs = 'es_a' } -Lang 'es' | Should -BeExactly 'es_a'
+        Get-LanguageVoiceName -Settings @{ VoiceEn = 'en_a' } -Lang 'EN' | Should -BeExactly 'en_a'
+        Get-LanguageVoiceName -Settings @{} -Lang 'de' -Default 'de_DE-thorsten-high' | Should -BeExactly 'de_DE-thorsten-high'
+        Get-LanguageVoiceName -Settings @{} -Lang 'de' | Should -BeExactly ''
+    }
+
+    It 'lee un Voices que viene de ConvertFrom-Json' {
+        $voces = '{ "it": "it_IT-paola-medium" }' | ConvertFrom-Json
+        Get-LanguageVoiceName -Settings @{ Voices = $voces } -Lang 'it' | Should -BeExactly 'it_IT-paola-medium'
+    }
+}
+
+Describe 'Get-UserVoiceUpdate y Test-UserVoiceChoice' {
+    It 'agrega la voz al Voices de ajustes.json sin tocar los otros idiomas' {
+        $usuario = @{ Voices = ('{ "fr": "fr_a" }' | ConvertFrom-Json); VoiceEn = 'en_viejo' }
+        $nuevo = Get-UserVoiceUpdate -UserSettings $usuario -Lang 'ES' -Voice 'es_b'
+        $nuevo.es | Should -BeExactly 'es_b'
+        $nuevo.fr | Should -BeExactly 'fr_a'
+        $nuevo.ContainsKey('en') | Should -BeFalse
+    }
+
+    It 'sabe si la voz de un idioma se eligio en Ajustes, con el nombre de la 1.5 o con Voices' {
+        Test-UserVoiceChoice -UserSettings @{ VoiceEn = 'x' } -Lang 'en' | Should -BeTrue
+        Test-UserVoiceChoice -UserSettings @{ VoiceEn = 'x' } -Lang 'es' | Should -BeFalse
+        Test-UserVoiceChoice -UserSettings @{ Voices = @{ fr = 'x' } } -Lang 'fr' | Should -BeTrue
+        Test-UserVoiceChoice -UserSettings @{} -Lang 'fr' | Should -BeFalse
+    }
+}
+
 Describe 'config\settings.psd1 del repositorio' {
     BeforeAll {
         $repo = Read-PowerShellDataFile -Path (Join-Path $PSScriptRoot '..\config\settings.psd1')
         $defecto = (Invoke-Settings -Paths (New-TestPaths -Dir (Join-Path $TestDrive 'vacio'))).Ajustes
     }
 
-    It 'tiene las mismas claves que los valores por defecto' {
-        @($repo.Keys | Sort-Object) | Should -Be @($defecto.Keys | Sort-Object)
+    It 'tiene las mismas claves que los valores por defecto (salvo VoiceEs y VoiceEn, que salen de Voices)' {
+        @($repo.Keys | Sort-Object) | Should -Be @($defecto.Keys | Where-Object { $_ -notin @('VoiceEs', 'VoiceEn') } | Sort-Object)
+    }
+
+    It 'trae Voices de es y en, y no los nombres de la 1.5' {
+        $repo.Voices.es | Should -BeExactly 'es_MX-claude-high'
+        $repo.Voices.en | Should -BeExactly 'en_US-lessac-high'
+        $repo.ContainsKey('VoiceEs') | Should -BeFalse
+        $repo.ContainsKey('VoiceEn') | Should -BeFalse
+    }
+
+    It 'da las mismas voces que los valores por defecto' {
+        $p = New-TestPaths -Dir (Join-Path $TestDrive 'repo')
+        New-Item -ItemType Directory -Path (Split-Path $p.SettingsFile) -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\config\settings.psd1') -Destination $p.SettingsFile
+        $a = (Invoke-Settings -Paths $p).Ajustes
+        $a.VoiceEs | Should -BeExactly $defecto.VoiceEs
+        $a.VoiceEn | Should -BeExactly $defecto.VoiceEn
+        @($a.Languages) | Should -Be @('es', 'en')
     }
 
     It 'no trae la carpeta de la voz propia de ningún equipo' {

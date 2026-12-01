@@ -464,8 +464,7 @@ function Use-FasterVoice {
 
     $rapida = Get-FasterVoice -Name $Slow.Voice
     if (-not $rapida) { return }
-    $clave = $(if ($Lang -eq 'en') { 'VoiceEn' } else { 'VoiceEs' })
-    if ((Get-UserSettings -Paths $paths).ContainsKey($clave)) {
+    if (Test-UserVoiceChoice -UserSettings (Get-UserSettings -Paths $paths) -Lang $Lang) {
         Write-Host ("    esa voz se eligio en Ajustes: no la cambio (Ajustes ofrece {0})" -f $rapida) -ForegroundColor Gray
         return
     }
@@ -474,8 +473,7 @@ function Use-FasterVoice {
         Install-Voice -Name $rapida
         $r = Test-VoiceSpeed -Name $rapida -Model (Join-Path $paths.VoicesDir ($rapida + '.onnx')) -Lang $Lang
         if ($r.Ok -and $r.Factor -lt $Slow.Factor) {
-            Save-UserSetting -Paths $paths -Name $clave -Value $rapida
-            $settings[$clave] = $rapida
+            Save-UserVoice -Paths $paths -Lang $Lang -Voice $rapida -Settings $settings
             Write-Host ("    desde ahora lee con {0}; {1} sigue instalada (Ajustes, Voz)" -f $rapida, $Slow.Voice) -ForegroundColor Green
         } else {
             Write-Host ("    {0} no resulto mas rapida: sigue {1}" -f $rapida, $Slow.Voice) -ForegroundColor Yellow

@@ -64,9 +64,24 @@ function Get-ReadAloudSettings {
     # defecto: el lector nunca debe quedarse mudo por un error de configuracion.
     param([hashtable]$Paths)
 
+    # Las voces de Piper van por idioma (ADR 0018): Voices = @{ es = ...;
+    # en = ...; fr = ... }. Se leen tambien VoiceEs y VoiceEn, los nombres de
+    # la 1.5 (Merge-VoiceLayer), y al final quedan iguales a Voices.es y
+    # Voices.en para el codigo que todavia los usa.
+    $voces = @{ es = 'es_MX-claude-high'; en = 'en_US-lessac-high' }
+
     $defaults = @{
         VoiceEs             = 'es_MX-claude-high'
         VoiceEn             = 'en_US-lessac-high'
+        # Los idiomas instalados y activos (codigos ISO 639-1); el espanol
+        # siempre. MainLanguage: al que se traduce y en el que el diccionario
+        # da la traduccion; 'auto' es el de la aplicacion (Language).
+        # SecondLanguage: al que se traduce un texto que ya esta en el
+        # principal; 'auto' es el ingles, o el espanol si el principal es el
+        # ingles (lib\ReadAloud.Languages.ps1).
+        Languages           = @('es', 'en')
+        MainLanguage        = 'auto'
+        SecondLanguage      = 'auto'
         LengthScale         = 1.06
         SentenceSilence     = 0.36
         NoiseScale          = 0.667
@@ -139,7 +154,9 @@ function Get-ReadAloudSettings {
         if (-not $archivo -or -not (Test-Path -LiteralPath $archivo)) { continue }
         try {
             $loaded = Read-PowerShellDataFile -Path $archivo
+            Merge-VoiceLayer -Voices $voces -Layer $loaded
             foreach ($key in @($loaded.Keys)) {
+                if ($key -eq 'Voices') { continue }
                 $defaults[$key] = $loaded[$key]
             }
         } catch {
@@ -151,8 +168,20 @@ function Get-ReadAloudSettings {
     # settings.psd1. Solo se aceptan claves conocidas: un archivo editado a mano
     # con un error no debe meter valores raros.
     $usuario = Get-UserSettings -Paths $Paths
+    Merge-VoiceLayer -Voices $voces -Layer $usuario
     foreach ($key in @($usuario.Keys)) {
+        if ($key -eq 'Voices') { continue }
         if ($defaults.ContainsKey($key)) { $defaults[$key] = $usuario[$key] }
+    }
+
+    $defaults.Voices = $voces
+    $defaults.VoiceEs = [string]$voces['es']
+    $defaults.VoiceEn = [string]$voces['en']
+    $defaults.Languages = @(ConvertTo-LanguageList -Value $defaults.Languages)
+    foreach ($clave in @('MainLanguage', 'SecondLanguage')) {
+        $v = ([string]$defaults[$clave]).Trim().ToLowerInvariant()
+        if (-not (Test-LanguageCode -Code $v)) { $v = 'auto' }
+        $defaults[$clave] = $v
     }
 
     # El modo practica de la 1.4 pasa a ser el modo subtitulos: quien lo tenia
@@ -162,6 +191,140 @@ function Get-ReadAloudSettings {
     }
 
     return $defaults
+}
+
+function Test-LanguageCode {
+    # Un codigo de idioma de dos letras (ISO 639-1), en minusculas.
+    param([string]$Code)
+    return ([string]$Code) -cmatch '^[a-z]{2}$'
+}
+
+function ConvertTo-LanguageList {
+    # El ajuste Languages, venga como venga ('es,en,fr', @('es', 'en'), un
+    # arreglo de JSON o nada): los codigos validos, en minusculas, sin
+    # repetir y en el orden dado, con el espanol primero siempre.
+    param($Value)
+
+    $lista = New-Object System.Collections.Generic.List[string]
+    $lista.Add('es')
+    $piezas = foreach ($v in @($Value)) { if ($null -ne $v) { ([string]$v) -split '[,;\s]+' } }
+    foreach ($p in $piezas) {
+        $c = ([string]$p).Trim().ToLowerInvariant()
+        if ((Test-LanguageCode -Code $c) -and -not $lista.Contains($c)) { $lista.Add($c) }
+    }
+    return $lista.ToArray()
+}
+
+function ConvertTo-PlainHashtable {
+    # Un hashtable, o un objeto de ConvertFrom-Json (ajustes.json), como un
+    # hashtable de un nivel. Cualquier otra cosa da uno vacio.
+    param($Value)
+
+    $h = @{}
+    if ($null -eq $Value) { return $h }
+    if ($Value -is [Collections.IDictionary]) {
+        foreach ($k in @($Value.psbase.Keys)) { $h[[string]$k] = $Value[$k] }
+    } elseif ($Value -is [Management.Automation.PSCustomObject]) {
+        foreach ($p in $Value.PSObject.Properties) { $h[$p.Name] = $p.Value }
+    }
+    return $h
+}
+
+function Test-VoiceName {
+    # Un nombre de voz de Piper que se puede usar como nombre de archivo:
+    # sin carpetas ni caracteres raros (es_MX-claude-high, fr_FR-siwis-medium).
+    param([string]$Name)
+    return ([string]$Name) -match '^[A-Za-z0-9][A-Za-z0-9_.\-]*$' -and ([string]$Name) -notmatch '\.\.'
+}
+
+function Merge-VoiceLayer {
+    # Pone las voces de una capa de ajustes (settings.psd1, settings.local.psd1
+    # o ajustes.json) encima de Voices. Primero los nombres de la 1.5
+    # (VoiceEs, VoiceEn); despues Voices de la misma capa, que manda sobre
+    # ellos. La capa que se aplica despues manda sobre las anteriores: asi
+    # una VoiceEn guardada por la 1.5 en ajustes.json (la voz mas rapida)
+    # sigue mandando sobre el Voices de fabrica de settings.psd1.
+    param([hashtable]$Voices, $Layer)
+
+    $capa = ConvertTo-PlainHashtable -Value $Layer
+    foreach ($par in @(@('VoiceEs', 'es'), @('VoiceEn', 'en'))) {
+        if ($capa.ContainsKey($par[0]) -and (Test-VoiceName -Name ([string]$capa[$par[0]]))) {
+            $Voices[$par[1]] = [string]$capa[$par[0]]
+        }
+    }
+    if ($capa.ContainsKey('Voices')) {
+        $v = ConvertTo-PlainHashtable -Value $capa['Voices']
+        foreach ($k in @($v.Keys)) {
+            $codigo = ([string]$k).ToLowerInvariant()
+            if ((Test-LanguageCode -Code $codigo) -and (Test-VoiceName -Name ([string]$v[$k]))) { $Voices[$codigo] = [string]$v[$k] }
+        }
+    }
+}
+
+function Get-LanguageVoiceName {
+    # La voz de Piper de un idioma: la de Voices; si no, VoiceEs o VoiceEn
+    # (unos ajustes armados a mano, en las pruebas); si no, Default (la del
+    # catalogo, config\idiomas.psd1). '' si no hay.
+    param([hashtable]$Settings, [string]$Lang, [string]$Default = '')
+
+    $lang = ([string]$Lang).ToLowerInvariant()
+    $voces = ConvertTo-PlainHashtable -Value $Settings['Voices']
+    if ($voces.ContainsKey($lang) -and [string]$voces[$lang]) { return [string]$voces[$lang] }
+    if ($lang -eq 'es' -and [string]$Settings['VoiceEs']) { return [string]$Settings['VoiceEs'] }
+    if ($lang -eq 'en' -and [string]$Settings['VoiceEn']) { return [string]$Settings['VoiceEn'] }
+    return $Default
+}
+
+function Get-UserVoiceUpdate {
+    # Lo que se guarda en ajustes.json para elegir la voz de un idioma: el
+    # Voices que ya tenia el archivo, con esta voz. Las voces de los otros
+    # idiomas no se tocan (las de fabrica siguen siendo de fabrica).
+    param([hashtable]$UserSettings, [string]$Lang, [string]$Voice)
+
+    $voces = ConvertTo-PlainHashtable -Value $UserSettings['Voices']
+    $voces[([string]$Lang).ToLowerInvariant()] = $Voice
+    return $voces
+}
+
+function Set-SettingsVoice {
+    # Cambia la voz de un idioma en unos ajustes ya cargados (en memoria):
+    # Voices y, para es y en, VoiceEs o VoiceEn, que quedan iguales.
+    param([hashtable]$Settings, [string]$Lang, [string]$Voice)
+
+    $lang = ([string]$Lang).ToLowerInvariant()
+    if (-not ($Settings['Voices'] -is [hashtable])) { $Settings['Voices'] = ConvertTo-PlainHashtable -Value $Settings['Voices'] }
+    $Settings['Voices'][$lang] = $Voice
+    if ($lang -eq 'es') { $Settings['VoiceEs'] = $Voice }
+    if ($lang -eq 'en') { $Settings['VoiceEn'] = $Voice }
+}
+
+function Save-UserVoice {
+    # Guarda en ajustes.json la voz de un idioma: en Voices y, para es y en,
+    # tambien con el nombre de la 1.5 (VoiceEs, VoiceEn) y el mismo valor,
+    # para que una version anterior la siga leyendo. Con -Settings cambia
+    # tambien los ajustes en memoria.
+    param([hashtable]$Paths, [string]$Lang, [string]$Voice, [hashtable]$Settings = $null)
+
+    $lang = ([string]$Lang).ToLowerInvariant()
+    $usuario = Get-UserSettings -Paths $Paths
+    $usuario['Voices'] = Get-UserVoiceUpdate -UserSettings $usuario -Lang $lang -Voice $Voice
+    if ($lang -eq 'es') { $usuario['VoiceEs'] = $Voice }
+    if ($lang -eq 'en') { $usuario['VoiceEn'] = $Voice }
+    $json = ConvertTo-Json -InputObject $usuario
+    [IO.File]::WriteAllText($Paths.UserSettingsFile, $json, (New-Object Text.UTF8Encoding($false)))
+    if ($null -ne $Settings) { Set-SettingsVoice -Settings $Settings -Lang $lang -Voice $Voice }
+}
+
+function Test-UserVoiceChoice {
+    # Si la persona eligio en Ajustes la voz de un idioma (ajustes.json):
+    # entonces setup.ps1 no la cambia por la mas rapida.
+    param([hashtable]$UserSettings, [string]$Lang)
+
+    $lang = ([string]$Lang).ToLowerInvariant()
+    if ((ConvertTo-PlainHashtable -Value $UserSettings['Voices']).ContainsKey($lang)) { return $true }
+    if ($lang -eq 'es') { return $UserSettings.ContainsKey('VoiceEs') }
+    if ($lang -eq 'en') { return $UserSettings.ContainsKey('VoiceEn') }
+    return $false
 }
 
 function Get-UserSettings {
@@ -238,11 +401,15 @@ function Get-VoiceModelPath {
     param(
         [hashtable]$Paths,
         [hashtable]$Settings,
-        [string]$Lang
+        [string]$Lang,
+        # La voz del catalogo para un idioma sin voz en los ajustes.
+        [string]$Default = ''
     )
 
-    $name = $Settings.VoiceEs
-    if ($Lang -eq 'en') { $name = $Settings.VoiceEn }
+    $name = Get-LanguageVoiceName -Settings $Settings -Lang $Lang -Default $Default
+    if (-not (Test-VoiceName -Name $name)) {
+        return @{ Name = $name; Model = ''; Config = ''; Ready = $false }
+    }
 
     $model = Join-Path $Paths.VoicesDir ($name + '.onnx')
 

@@ -1,11 +1,26 @@
 #
-# Lo que hay para cada idioma y para cada par de idiomas
-# (docs\adr\0017-diccionario-en-el-panel.md, "Pensado para cualquier par de
-# idiomas"). Hoy solo el diccionario del panel: las voces siguen en setup.ps1
-# y los traductores en config\traduccion.psd1 hasta la fase 3 (paquetes de
-# idiomas), que los agrega aqui, en el idioma o el par que les toca.
+# Lo que hay para cada idioma y para cada par de idiomas: los paquetes de
+# idiomas (docs\adr\0018-paquetes-de-idiomas.md) y el diccionario del panel
+# (docs\adr\0017-diccionario-en-el-panel.md). Las voces siguen en setup.ps1 y
+# los traductores en config\traduccion.psd1 hasta que sus partes de la fase 3
+# los traigan aqui, al idioma o al par que les toca.
 #
-# setup.ps1 baja cada pieza de su origen, comprueba su sha256 y la deja en
+# Cada idioma (Idiomas.<codigo ISO 639-1>) lleva:
+#
+#   Estado        'estable' (con las pruebas de calidad de es-en) o 'beta'
+#                 (con las pruebas automaticas, sin oidos nativos; ADR 0018)
+#   Orden         como se listan (en el asistente y en Ajustes)
+#   Fijo          $true si siempre esta instalado (el espanol)
+#   NombreIngles  el nombre en ingles, para pedirle una traduccion a Hy-MT2
+#                 ("into French") y para translateLocally
+#   Voz, VozRapida  la voz de Piper por defecto y la mas liviana, para un
+#                 equipo lento (lib\ReadAloud.Voices.ps1)
+#
+# Lo que tiene tildes o letras de otros alfabetos (el nombre del idioma en su
+# idioma, sus palabras) va en config\idiomas\<codigo>.json, en UTF-8: este
+# archivo y los .ps1 son ASCII (lib\ReadAloud.Languages.ps1 los junta).
+#
+# Las piezas del diccionario: setup.ps1 baja cada pieza de su origen, comprueba su sha256 y la deja en
 # read_aloud_piper\diccionario\<Destino>. Nada de esto entra en el
 # repositorio. Las piezas tienen el formato de config\traduccion.psd1, mas:
 #
@@ -28,7 +43,21 @@
     }
 
     Idiomas = @{
+        es = @{
+            Estado       = 'estable'
+            Orden        = 1
+            Fijo         = $true
+            NombreIngles = 'Spanish'
+            Voz          = 'es_MX-claude-high'
+            VozRapida    = 'es_MX-ald-medium'
+            # Sin definiciones libres en el formato que se lee hoy.
+        }
         en = @{
+            Estado       = 'estable'
+            Orden        = 2
+            NombreIngles = 'English'
+            Voz          = 'en_US-lessac-high'
+            VozRapida    = 'en_US-lessac-medium'
             Definiciones = @{
                 Id         = 'oewn2025'
                 Url        = 'https://en-word.net/downloads/english-wordnet-2025.zip'
@@ -45,8 +74,6 @@
                 Fuente     = 'https://en-word.net'
             }
         }
-        # Sin definiciones libres en el formato que se lee hoy.
-        es = @{}
     }
 
     Pares = @{

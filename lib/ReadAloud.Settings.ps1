@@ -576,6 +576,19 @@ function Save-Ajuste {
     }
 }
 
+function Save-VozIdioma {
+    # La voz de Piper de un idioma (ADR 0018): en Voices, y en VoiceEs o
+    # VoiceEn para es y en (Save-UserVoice), en el archivo y en memoria.
+    param([string]$Lang, [string]$Nombre)
+
+    try {
+        Save-UserVoice -Paths $paths -Lang $Lang -Voice $Nombre -Settings $settings
+    } catch {
+        Set-SettingsVoice -Settings $settings -Lang $Lang -Voice $Nombre
+        Write-DaemonLog "No pude guardar la voz de ${Lang}: $($_.Exception.Message)"
+    }
+}
+
 # Varios cambios seguidos (o arrastrar el deslizador de la pausa) recargan los
 # motores una sola vez, cuando pasa un momento sin nuevos cambios.
 $script:aplicarVoz = New-Object Windows.Threading.DispatcherTimer
@@ -769,8 +782,10 @@ $gruposAjustes = @{
     Escala      = @{ Clave = 'PlayerScale'; Tipo = 'double'; Aplicar = { param($v) Set-PlayerScale $v; Update-PlayerLayout } }
     Panel       = @{ Clave = 'PanelOnShow' }
     Motor       = @{ Clave = 'EngineEs'; Tambien = 'EngineEn'; Aplicar = { param($v) Request-SynthApply } }
-    VozEs       = @{ Clave = 'VoiceEs'; Aplicar = { param($v) Request-SynthApply } }
-    VozEn       = @{ Clave = 'VoiceEn'; Aplicar = { param($v) Request-SynthApply } }
+    # Las voces se guardan por idioma (Save-VozIdioma); Clave es lo que se
+    # muestra elegido al abrir.
+    VozEs       = @{ Clave = 'VoiceEs'; Voz = 'es'; Aplicar = { param($v) Request-SynthApply } }
+    VozEn       = @{ Clave = 'VoiceEn'; Voz = 'en'; Aplicar = { param($v) Request-SynthApply } }
     Rendimiento = @{ Clave = 'Performance'; Aplicar = { param($v) Update-RendimientoNota; Request-SynthApply } }
     AvisoUpdate = @{ Clave = 'UpdateCheck'; Tipo = 'bool' }
     EsperaQwen  = @{ Clave = 'QwenLoadWaitSeconds'; Tipo = 'double'; Aplicar = { param($v) $synthConfig.Qwen.WaitSeconds = [double]$v } }
@@ -890,7 +905,8 @@ $script:alElegirOpcion = {
     if ($script:cargandoAjustes) { return }
     $g = $gruposAjustes[$sender.GroupName]
     $v = ConvertTo-ValorAjuste ([string]$sender.Tag) $g.Tipo
-    if ($g.Clave -ne '') { Save-Ajuste $g.Clave $v }
+    if ($g.Voz) { Save-VozIdioma $g.Voz $v }
+    elseif ($g.Clave -ne '') { Save-Ajuste $g.Clave $v }
     if ($g.Tambien) { Save-Ajuste $g.Tambien $v }
     if ($g.Aplicar) { & $g.Aplicar $v }
 }
@@ -927,8 +943,7 @@ function Set-VozElegida {
     # procesos de voz.
     param([string]$Lang, [string]$Nombre)
 
-    $clave = $(if ($Lang -eq 'en') { 'VoiceEn' } else { 'VoiceEs' })
-    Save-Ajuste $clave $Nombre
+    Save-VozIdioma $Lang $Nombre
     $caja = $(if ($Lang -eq 'en') { $aj.VocesEn } else { $aj.VocesEs })
     $opcion = @($caja.Children | Where-Object { [string]$_.Tag -eq $Nombre })[0]
     if ($null -eq $opcion) {

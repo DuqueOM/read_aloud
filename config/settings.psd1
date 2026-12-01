@@ -9,10 +9,29 @@
 # valores por defecto.
 
 @{
-    # Nombre del modelo, sin la extension .onnx. Debe existir en
-    # read_aloud_piper\voices. Mira las disponibles con -ListVoices.
-    VoiceEs = 'es_MX-claude-high'
-    VoiceEn = 'en_US-lessac-high'
+    # La voz de Piper de cada idioma: el nombre del modelo, sin la extension
+    # .onnx. Debe existir en read_aloud_piper\voices. Mira las disponibles con
+    # -ListVoices. Un idioma activo que no esta aqui usa la voz de
+    # config\idiomas.psd1. Se siguen leyendo VoiceEs y VoiceEn, los nombres
+    # de la 1.5: si estan en el mismo archivo, Voices manda.
+    Voices = @{
+        es = 'es_MX-claude-high'
+        en = 'en_US-lessac-high'
+    }
+
+    # Los idiomas instalados y activos (docs\adr\0018-paquetes-de-idiomas.md):
+    # los que se detectan al leer, se traducen y se buscan en el diccionario.
+    # El espanol siempre. Se cambian en Ajustes, Idiomas (o con setup.ps1
+    # -AddLanguage y -RemoveLanguage), que tambien baja lo que hace falta.
+    Languages = @('es', 'en')
+
+    # Idioma principal: al que se traduce y en el que el diccionario da la
+    # traduccion. 'auto' es el de la aplicacion (Language, abajo); puede ser
+    # cualquier idioma activo. Segundo idioma: al que se traduce un texto que
+    # ya esta en el principal; 'auto' es el ingles, o el espanol si el
+    # principal es el ingles.
+    MainLanguage = 'auto'
+    SecondLanguage = 'auto'
 
     # Motor de cada idioma: 'auto', 'piper' o 'qwen'. Con 'auto' se lee con
     # la voz propia entrenada con Qwen3-TTS (docs\voz-personalizada.md) si
