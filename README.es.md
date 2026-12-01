@@ -57,11 +57,13 @@ pestaña de arriba.
 ![El panel de texto: la frase que suena resaltada y lo ya leído atenuado](docs/media/panel.png)
 
 `Ctrl+Alt+T` traduce lo seleccionado del inglés al español o al revés, también
-sin conexión, y lo lee con la voz del otro idioma. El panel muestra la
-traducción en grande y el original en pequeño debajo, párrafo por párrafo, y se
-llena mientras se traduce: la primera frase suena enseguida. Hay dos niveles,
-uno básico para cualquier equipo y uno alto con un modelo de lenguaje, y un modo
-subtítulos que lee el original con la traducción debajo, frase por frase. Ver
+sin conexión, y lo lee con la voz del otro idioma. El panel muestra cada frase
+traducida en grande con su original en pequeño justo debajo, resaltados al
+mismo tiempo, y se llena mientras se traduce: la primera frase suena
+enseguida. Hay dos niveles, uno básico para cualquier equipo y uno alto con un
+modelo de lenguaje, y un modo subtítulos que lee el original con la traducción
+debajo de cada frase; se cambia desde el reproductor sin perder por dónde iba.
+La palabra que se está diciendo se resalta dentro de su frase. Ver
 [docs/traduccion.md](docs/traduccion.md).
 
 ![El panel con una traducción: el texto en español en grande y el original en inglés debajo](docs/media/traduccion.png)
@@ -105,9 +107,10 @@ cómo se dice en cada idioma y con cada voz, y probarla. Ver
   primera frase se traduce sola y suena mientras se traduce el resto. La
   calidad se midió con dos jueces a ciegas sobre 20 textos, y el tiempo hasta
   el primer sonido y el freno de la voz en cada combinación
-  ([ADR 0016](docs/adr/0016-traduccion-local.md)). En el modo subtítulos lee
-  el original con la voz de su idioma y muestra debajo la traducción, frase
-  por frase, resaltada al mismo tiempo.
+  ([ADR 0016](docs/adr/0016-traduccion-local.md)). Cada frase queda con la
+  suya debajo (el modelo de lenguaje sigue traduciendo el párrafo entero, por
+  el contexto); en el modo subtítulos se lee el original con la voz de su
+  idioma y la traducción va debajo, resaltada al mismo tiempo.
 - **Un diccionario en el panel de texto, sin conexión.** Ctrl+clic en una
   palabra: su pronunciación, la traducción que le corresponde en su frase, la
   definición y los demás significados, con «Escuchar» y «Guardar» (un archivo

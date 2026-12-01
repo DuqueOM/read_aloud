@@ -152,6 +152,10 @@
     PlayerScale = 1.0
     TextFontSize = 13
     PanelOnShow = 'recordar'
+    # Resalta en el panel, dentro de la frase que suena, la palabra que se
+    # esta diciendo. Se estima por lo que dura el audio: puede ir una palabra
+    # por delante o por detras.
+    HighlightWord = $true
 
     # Pausas, en segundos, que se agregan donde el texto cambia de bloque.
     # Van encima del silencio normal de fin de frase, asi que valores

@@ -87,20 +87,32 @@ function Get-TranslationDirection {
 
 function Split-TranslationParts {
     # Parte el texto en lo que se pide al traductor, bloque por bloque (un
-    # parrafo, un titulo, una fila o una vineta). El panel muestra cada bloque
-    # traducido con su original debajo: frase por frase no sirve, porque las
-    # traducciones no cortan en el mismo sitio.
+    # parrafo, un titulo, una fila o una vineta). Cada bloque trae sus frases
+    # (Sentences): el panel pone cada frase con su otra version justo debajo
+    # (1.5.1).
     #
-    # Con -FirstSentence (los modelos de lenguaje) la primera frase del primer
-    # bloque va sola, para que la voz empiece pronto, y el resto de ese bloque
-    # despues. Un bloque mas largo que MaxChars se parte entre frases.
+    # Con -Sentences (Bergamot) cada frase es una parte: Bergamot traduce
+    # frase por frase de todos modos, asi que la traduccion es la misma y
+    # cada frase siempre tiene la suya.
+    #
+    # Sin -Sentences (los modelos de lenguaje), por bloques, como en la 1.5.0:
+    # el modelo ve el parrafo entero, que le da el contexto (de quien habla un
+    # pronombre, el genero de un adjetivo). Con -FirstSentence la primera
+    # frase del primer bloque va sola, para que la voz empiece pronto, y el
+    # resto de ese bloque despues; un bloque mas largo que MaxChars se parte
+    # entre frases. El panel parte despues la traduccion en frases
+    # (Get-PartSentences).
     # Las lineas de un arbol de carpetas no se traducen.
     #
-    # Devuelve Blocks (Index, Kind, Prefix, Source, PauseAfter, Translate) y
-    # Parts (Block, Text, First), en el orden en que se piden.
+    # Devuelve Blocks (Index, Kind, Prefix, Source, PauseAfter, Translate y
+    # Sentences) y Parts (Block, SentenceFrom, SentenceTo, Closes, Text,
+    # First), en el orden en que se piden. SentenceFrom y SentenceTo son las
+    # frases del bloque que van en la parte; Closes, si es la ultima parte de
+    # su bloque (la que lleva la pausa de fin de parrafo).
     param(
         [string]$Text,
         [switch]$FirstSentence,
+        [switch]$Sentences,
         [int]$MaxChars = 1200,
         [hashtable]$Pauses = $null
     )
@@ -126,38 +138,52 @@ function Split-TranslationParts {
         $texto = $texto.Trim()
         $traducir = ($b.Kind -ne 'arbol') -and ($texto -match '\p{L}')
 
-        [void]$bloques.Add(@{
+        $fila = @{
             Index      = $indice
             Kind       = $b.Kind
             Prefix     = $prefijo
             Source     = $texto
             PauseAfter = [double]$b.PauseAfter
             Translate  = $traducir
-        })
+            Sentences  = [string[]]@()
+        }
+        [void]$bloques.Add($fila)
 
         if ($traducir) {
-            $frases = (Split-IntoSentences -Text $texto).ToArray()
-            $piezas = New-Object System.Collections.Generic.List[string]
+            $frases = [string[]](Split-IntoSentences -Text $texto).ToArray()
+            if ($frases.Count -eq 0) { $frases = [string[]]@($texto) }
+            $fila.Sentences = $frases
+            $ultima = $frases.Count - 1
 
-            if ($primeraPendiente -and $frases.Count -gt 1 -and $texto.StartsWith($frases[0])) {
-                [void]$piezas.Add($frases[0])
-                $resto = $texto.Substring($frases[0].Length).Trim()
-                $frases = (Split-IntoSentences -Text $resto).ToArray()
+            # Los grupos de frases: @(desde, hasta).
+            $grupos = New-Object System.Collections.Generic.List[object]
+            if ($Sentences) {
+                for ($k = 0; $k -le $ultima; $k++) { [void]$grupos.Add(@($k, $k)) }
+            } else {
+                $k = 0
+                if ($primeraPendiente -and $frases.Count -gt 1) {
+                    [void]$grupos.Add(@(0, 0))
+                    $k = 1
+                }
+                $desde = $k
+                $largo = 0
+                for (; $k -le $ultima; $k++) {
+                    $f = $frases[$k]
+                    if ($k -gt $desde -and ($largo + 1 + $f.Length) -gt $MaxChars) {
+                        [void]$grupos.Add(@($desde, ($k - 1)))
+                        $desde = $k
+                        $largo = 0
+                    }
+                    $largo += $(if ($largo -gt 0) { 1 + $f.Length } else { $f.Length })
+                }
+                if ($desde -le $ultima) { [void]$grupos.Add(@($desde, $ultima)) }
             }
             $primeraPendiente = $false
 
-            $actual = ''
-            foreach ($f in $frases) {
-                if ($actual -ne '' -and ($actual.Length + 1 + $f.Length) -gt $MaxChars) {
-                    [void]$piezas.Add($actual)
-                    $actual = ''
-                }
-                if ($actual -eq '') { $actual = $f } else { $actual = "$actual $f" }
-            }
-            if ($actual -ne '') { [void]$piezas.Add($actual) }
-
-            foreach ($p in $piezas) {
-                [void]$partes.Add(@{ Block = $indice; Text = $p; First = ($partes.Count -eq 0) })
+            foreach ($g in $grupos) {
+                $pieza = ($frases[$g[0]..$g[1]] -join ' ')
+                [void]$partes.Add(@{ Block = $indice; SentenceFrom = [int]$g[0]; SentenceTo = [int]$g[1]; Closes = ($g[1] -eq $ultima)
+                                     Text = $pieza; First = ($partes.Count -eq 0) })
             }
         }
 
@@ -167,6 +193,20 @@ function Split-TranslationParts {
     return @{ Blocks = $bloques; Parts = $partes }
 }
 
+function Get-PartSentences {
+    # La traduccion de una parte de varias frases (Split-TranslationParts sin
+    # -Sentences), partida en Count frases para ponerlas debajo de las
+    # originales. $null si no sale el mismo numero de frases (el modelo junto
+    # o partio alguna): entonces el panel la muestra entera.
+    param([string]$Translation, [int]$Count)
+
+    # Con la coma la lista llega entera aunque tenga una sola frase (sin
+    # ella, PowerShell la deja en un texto y [0] seria su primera letra).
+    if ($Count -le 1) { return ,([string[]]@(([string]$Translation).Trim())) }
+    $frases = [string[]](Split-IntoSentences -Text ((([string]$Translation) -replace '\s+', ' ').Trim())).ToArray()
+    if ($frases.Count -ne $Count) { return $null }
+    return ,$frases
+}
 # --------------------------------------------------------------------------
 # Peticiones a los motores.
 # --------------------------------------------------------------------------
@@ -987,82 +1027,13 @@ function Test-SubtitlesMode {
     return ([bool]$Settings['TranslateSubtitles'] -or [bool]$Settings['TranslatePractice'])
 }
 
-function Get-CollapsedText {
-    # El texto con cada grupo de espacios y saltos de linea en un solo espacio.
-    param([string]$Text)
-    return ((([string]$Text) -replace '\s+', ' ').Trim())
-}
-
-function Get-TextSpans {
-    # Donde esta cada trozo dentro de un texto (los dos ya sin espacios de
-    # mas), buscando cada uno despues del anterior. Un trozo que no aparece
-    # (la voz lo cambio) se pone justo despues del anterior, con su largo.
-    # Devuelve una tabla @{ Start; End } por trozo.
-    param([string]$Text, [string[]]$Pieces)
-
-    $salida = New-Object System.Collections.Generic.List[object]
-    $cursor = 0
-    foreach ($p in @($Pieces)) {
-        $t = Get-CollapsedText -Text $p
-        $i = -1
-        if ($t -ne '' -and $cursor -le $Text.Length) { $i = $Text.IndexOf($t, $cursor, [StringComparison]::Ordinal) }
-        if ($i -lt 0) { $i = [Math]::Min($cursor, $Text.Length) }
-        $fin = [Math]::Min($Text.Length, $i + $t.Length)
-        [void]$salida.Add(@{ Start = $i; End = $fin })
-        $cursor = $fin
-    }
-    return $salida.ToArray()
-}
-
-function Get-SubtitleSentences {
-    # El modo subtitulos: la traduccion de un bloque partida en frases,
-    # emparejadas con las del original, y para cada frase traducida los
-    # fragmentos de la lectura (por su posicion en la lista Chunks) que leen
-    # su frase original. Asi se resalta la frase traducida al mismo tiempo
-    # que la original.
-    #
-    # Original: el texto del bloque que se lee. Translation: su traduccion.
-    # Chunks: lo que se muestra de cada fragmento del bloque, en orden.
-    # Devuelve $null si el numero de frases no coincide (entonces se muestra
-    # el parrafo entero, sin resaltar), o una lista de @{ Text; First; Last }
-    # (First y Last: el primer y el ultimo fragmento de esa frase; -1 si
-    # ninguno la toca).
-    param(
-        [string]$Original,
-        [string]$Translation,
-        [string[]]$Chunks
-    )
-
-    $o = Get-CollapsedText -Text $Original
-    $frasesO = [string[]](Split-IntoSentences -Text $o).ToArray()
-    $frasesT = [string[]](Split-IntoSentences -Text (Get-CollapsedText -Text $Translation)).ToArray()
-    if ($frasesO.Count -eq 0 -or $frasesO.Count -ne $frasesT.Count) { return $null }
-
-    $rangosO = @(Get-TextSpans -Text $o -Pieces $frasesO)
-    $rangosC = @(Get-TextSpans -Text $o -Pieces @($Chunks))
-    $salida = New-Object System.Collections.Generic.List[object]
-    for ($k = 0; $k -lt $frasesO.Count; $k++) {
-        $primero = -1
-        $ultimo = -1
-        for ($c = 0; $c -lt $rangosC.Count; $c++) {
-            $r = $rangosC[$c]
-            # Un fragmento toca la frase si se solapan (al menos un caracter).
-            if ($r.Start -lt $rangosO[$k].End -and $rangosO[$k].Start -lt $r.End) {
-                if ($primero -lt 0) { $primero = $c }
-                $ultimo = $c
-            }
-        }
-        [void]$salida.Add(@{ Text = [string]$frasesT[$k]; First = $primero; Last = $ultimo })
-    }
-    return $salida.ToArray()
-}
-
 function Get-SubtitleState {
-    # Como se pinta una frase traducida segun el fragmento que suena
-    # (Current, su posicion en la lista del bloque; -1 si suena otro bloque
-    # que va antes, o un numero mayor que todos si ya paso): 'actual' si
-    # alguno de sus fragmentos suena, 'leido' si ya pasaron todos,
-    # 'pendiente' si no.
+    # Como se pinta el texto pequeno de una frase de una traduccion (el
+    # original, o la traduccion en el modo subtitulos) segun el fragmento
+    # que suena: First y Last son el primer y el ultimo fragmento que leen
+    # esa frase (-1 si aun no tiene), y Current el que suena (-1 si ninguno).
+    # 'actual' si alguno de sus fragmentos suena, 'leido' si ya pasaron
+    # todos, 'pendiente' si no.
     param([int]$First, [int]$Last, [int]$Current)
 
     if ($First -lt 0) { return 'pendiente' }
@@ -1071,17 +1042,21 @@ function Get-SubtitleState {
     return 'pendiente'
 }
 
-function Test-PartClosesBlock {
-    # Si la parte Index es la ultima de su bloque: la que lleva despues la
-    # pausa de fin de parrafo. PartBlocks es el bloque de cada parte, en orden.
-    param(
-        [int[]]$PartBlocks,
-        [int]$Index
-    )
+function Get-TranslationPairAt {
+    # La frase de una traduccion (su posicion en Pairs) en que va la lectura:
+    # la ultima cuyo primer fragmento (From) ya empezo a sonar (Current, el
+    # fragmento que suena). Pairs: @{ From; To } por frase, -1 si la frase no
+    # se lee. Default si ninguna empezo o no suena nada. Sirve para seguir en
+    # la misma frase al cambiar de modo.
+    param([object[]]$Pairs, [int]$Current, [int]$Default = 0)
 
-    if ($null -eq $PartBlocks -or $Index -lt 0 -or $Index -ge $PartBlocks.Count) { return $true }
-    if ($Index + 1 -ge $PartBlocks.Count) { return $true }
-    return ($PartBlocks[$Index + 1] -ne $PartBlocks[$Index])
+    if ($Current -lt 0 -or $null -eq $Pairs) { return $Default }
+    $mejor = $Default
+    for ($k = 0; $k -lt $Pairs.Count; $k++) {
+        $desde = [int]$Pairs[$k].From
+        if ($desde -ge 0 -and $desde -le $Current) { $mejor = $k }
+    }
+    return $mejor
 }
 
 function ConvertTo-ReadingChunks {

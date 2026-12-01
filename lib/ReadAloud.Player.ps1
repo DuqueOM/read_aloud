@@ -351,3 +351,99 @@ function Get-VoiceLanguages {
     $orden = @('es', 'en') + @(@($Voices.Keys) | Where-Object { $_ -ne 'es' -and $_ -ne 'en' } | Sort-Object)
     return @(foreach ($k in $orden) { if ($Voices.ContainsKey($k) -and $Voices[$k]) { $k } })
 }
+
+# --------------------------------------------------------------------------
+# La palabra que se lee (1.5.1): Piper y la voz propia no dicen cuando suena
+# cada palabra, asi que se estima por lo que tarda cada una en decirse.
+# --------------------------------------------------------------------------
+
+function Get-DisplayTokens {
+    # Lo que se muestra de un fragmento, en palabras y espacios, en orden:
+    # @{ Text; Word } (Word = $true si no es espacio). Juntos dan el texto
+    # tal cual.
+    param([string]$Text)
+    $salida = New-Object System.Collections.Generic.List[object]
+    foreach ($m in [regex]::Matches([string]$Text, '\S+|\s+')) {
+        [void]$salida.Add(@{ Text = $m.Value; Word = -not [string]::IsNullOrWhiteSpace($m.Value) })
+    }
+    return $salida.ToArray()
+}
+
+function Get-WordWeight {
+    # Lo que tarda en decirse una palabra del panel, en "letras": cada letra
+    # cuenta una; cada cifra, tres (2026 se dice "dos mil veintiseis"); una
+    # sigla en mayusculas se deletrea (GB, "ge be"). Mas uno por el paso de
+    # una palabra a otra.
+    param([string]$Word)
+    $letras = ([regex]::Matches([string]$Word, '\p{L}')).Count
+    $cifras = ([regex]::Matches([string]$Word, '\p{Nd}')).Count
+    $peso = [double]($letras + 3 * $cifras)
+    if ([string]$Word -cmatch '^\W*\p{Lu}{2,5}\W*$') { $peso = 2.5 * $letras }
+    return $peso + 1.0
+}
+
+function Get-WordTimeline {
+    # Cuando empieza cada palabra de un fragmento, en segundos desde el
+    # principio de su audio. El tiempo de voz se reparte por el peso de cada
+    # palabra (Get-WordWeight), despues de quitar los silencios que se
+    # conocen: el del final (EndSilence: el de la frase mas la pausa del
+    # bloque), el de cada final de frase de dentro (SentenceSilence) y una
+    # pausa corta despues de cada coma, punto y coma o dos puntos
+    # (CommaPause). Si los silencios no dejan tiempo de voz razonable (un
+    # audio mas corto de lo esperado), se reparte casi todo por igual.
+    param(
+        [string[]]$Words,
+        [double]$Duration,
+        [double]$EndSilence = 0,
+        [double]$SentenceSilence = 0,
+        [double]$CommaPause = 0.15
+    )
+
+    $n = @($Words).Count
+    if ($n -eq 0 -or $Duration -le 0) { return [double[]]@() }
+    $pesos = New-Object double[] $n
+    $total = 0.0
+    $comas = 0
+    $finales = 0
+    for ($k = 0; $k -lt $n; $k++) {
+        $pesos[$k] = Get-WordWeight -Word $Words[$k]
+        $total += $pesos[$k]
+        if ($k -lt $n - 1) {
+            if ($Words[$k] -match '[,;:]["'')\]]*$') { $comas++ }
+            elseif ($Words[$k] -match '[.!?]["'')\]]*$') { $finales++ }
+        }
+    }
+
+    $voz = $Duration - $EndSilence - $finales * $SentenceSilence - $comas * $CommaPause
+    if ($voz -lt 0.3 * $Duration) {
+        $voz = 0.85 * $Duration
+        $SentenceSilence = 0
+        $CommaPause = 0
+    }
+    $ritmo = $voz / $total
+
+    $inicios = New-Object double[] $n
+    $t = 0.0
+    for ($k = 0; $k -lt $n; $k++) {
+        $inicios[$k] = $t
+        $t += $pesos[$k] * $ritmo
+        if ($k -lt $n - 1) {
+            if ($Words[$k] -match '[,;:]["'')\]]*$') { $t += $CommaPause }
+            elseif ($Words[$k] -match '[.!?]["'')\]]*$') { $t += $SentenceSilence }
+        }
+    }
+    return $inicios
+}
+
+function Get-WordIndexAt {
+    # La palabra que suena en Position (segundos del audio del fragmento):
+    # la ultima que ya empezo. -1 si no hay palabras.
+    param([double[]]$Starts, [double]$Position)
+    $n = @($Starts).Count
+    if ($n -eq 0) { return -1 }
+    $i = 0
+    for ($k = 1; $k -lt $n; $k++) {
+        if ($Starts[$k] -le $Position) { $i = $k } else { break }
+    }
+    return $i
+}

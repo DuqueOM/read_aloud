@@ -265,6 +265,12 @@ $xamlAjustes = @'
             <RadioButton GroupName="Panel" Tag="abierto" Content="Abierto"/>
             <RadioButton GroupName="Panel" Tag="cerrado" Content="Cerrado"/>
           </WrapPanel>
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Resaltar la palabra que se lee"/>
+          <WrapPanel>
+            <RadioButton GroupName="Palabra" Tag="True" Content="Sí"/>
+            <RadioButton GroupName="Palabra" Tag="False" Content="No"/>
+          </WrapPanel>
+          <TextBlock Style="{StaticResource Nota}" Text="Se calcula por lo que dura el audio: puede ir una palabra por delante o por detrás."/>
 
           <Grid>
             <Grid.ColumnDefinitions>
@@ -423,7 +429,7 @@ $xamlAjustes = @'
                 <RadioButton GroupName="TradPractica" Tag="True" Content="Sí"/>
                 <RadioButton GroupName="TradPractica" Tag="False" Content="No"/>
               </WrapPanel>
-              <TextBlock Style="{StaticResource Nota}" Text="Lee el original con la voz de su idioma y muestra debajo la traducción, frase por frase, resaltada al mismo tiempo."/>
+              <TextBlock Style="{StaticResource Nota}" Text="Lee el original con la voz de su idioma y pone la traducción debajo de cada frase, resaltada al mismo tiempo. También se cambia con el botón de subtítulos del reproductor."/>
               <StackPanel x:Name="DicPanelFila" Visibility="Collapsed">
                 <TextBlock Style="{StaticResource Etiqueta}" Text="Diccionario en el panel"/>
                 <WrapPanel>
@@ -781,6 +787,9 @@ $gruposAjustes = @{
     Acento      = @{ Clave = 'Accent'; Aplicar = { param($v) Set-AppTheme } }
     Escala      = @{ Clave = 'PlayerScale'; Tipo = 'double'; Aplicar = { param($v) Set-PlayerScale $v; Update-PlayerLayout } }
     Panel       = @{ Clave = 'PanelOnShow' }
+    # La palabra que se lee (1.5.1): el reproductor lee el ajuste en cada
+    # pulso, asi que se aplica al momento.
+    Palabra     = @{ Clave = 'HighlightWord'; Tipo = 'bool'; Aplicar = { param($v) if (-not $v) { Clear-WordHighlight } } }
     Motor       = @{ Clave = 'EngineEs'; Tambien = 'EngineEn'; Aplicar = { param($v) Request-SynthApply } }
     # Las voces se guardan por idioma (Save-VozIdioma); Clave es lo que se
     # muestra elegido al abrir.

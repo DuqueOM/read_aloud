@@ -103,6 +103,53 @@ Describe 'Split-TranslationParts' {
         $r.Parts.Count | Should -Be 0
         $r.Blocks.Count | Should -Be 0
     }
+
+    It 'con -Sentences, una parte por frase, con su bloque y su numero en el bloque (1.5.1)' {
+        $r = Split-TranslationParts -Text "The bank is open. It closes at five.`n`nSee you there." -Sentences
+        $r.Parts.Count | Should -Be 3
+        @($r.Parts | ForEach-Object { $_.Text }) | Should -Be @('The bank is open.', 'It closes at five.', 'See you there.')
+        @($r.Parts | ForEach-Object { $_.Block }) | Should -Be @(0, 0, 1)
+        @($r.Parts | ForEach-Object { $_.SentenceFrom }) | Should -Be @(0, 1, 0)
+        @($r.Parts | ForEach-Object { $_.SentenceTo }) | Should -Be @(0, 1, 0)
+        @($r.Parts | ForEach-Object { $_.Closes }) | Should -Be @($false, $true, $true)
+        $r.Parts[0].First | Should -BeTrue
+        $r.Parts[1].First | Should -BeFalse
+    }
+
+    It 'cada bloque trae sus frases, las mismas que las partes' {
+        $r = Split-TranslationParts -Text "The bank is open. It closes at five.`n`nSee you there." -Sentences
+        @($r.Blocks[0].Sentences) | Should -Be @('The bank is open.', 'It closes at five.')
+        @($r.Blocks[1].Sentences) | Should -Be @('See you there.')
+        # Sin -Sentences las frases del bloque tambien estan.
+        @((Split-TranslationParts -Text 'One. Two.').Blocks[0].Sentences).Count | Should -Be 2
+    }
+
+    It 'con -Sentences, lo que no se traduce no tiene frases ni partes' {
+        $arbol = [string][char]0x251C + [string][char]0x2500 + ' src'
+        $r = Split-TranslationParts -Text "Project layout:`n$arbol`n`n12345" -Sentences
+        foreach ($b in @($r.Blocks | Where-Object { -not $_.Translate })) {
+            @($b.Sentences).Count | Should -Be 0
+            @($r.Parts | ForEach-Object { $_.Block }) | Should -Not -Contain $b.Index
+        }
+        @($r.Parts | Where-Object { $_.Text -match 'src|12345' }).Count | Should -Be 0
+    }
+
+    It 'sin -Sentences, cada parte dice que frases de su bloque trae (un modelo de lenguaje)' {
+        $r = Split-TranslationParts -Text "First one here. Second one there. Third.`n`nAnother paragraph. With two." -FirstSentence
+        $r.Parts.Count | Should -Be 3
+        @($r.Parts | ForEach-Object { '{0}:{1}-{2}' -f $_.Block, $_.SentenceFrom, $_.SentenceTo }) | Should -Be @('0:0-0', '0:1-2', '1:0-1')
+        @($r.Parts | ForEach-Object { $_.Closes }) | Should -Be @($false, $true, $true)
+        $r.Parts[1].Text | Should -BeExactly 'Second one there. Third.'
+    }
+
+    It 'un bloque largo partido entre frases sigue sabiendo sus frases' {
+        $frases = 1..6 | ForEach-Object { "This is sentence number $_ of the long paragraph." }
+        $r = Split-TranslationParts -Text ($frases -join ' ') -MaxChars 120
+        $r.Parts.Count | Should -BeGreaterThan 1
+        $r.Parts[0].SentenceFrom | Should -Be 0
+        $r.Parts[$r.Parts.Count - 1].SentenceTo | Should -Be 5
+        for ($i = 1; $i -lt $r.Parts.Count; $i++) { $r.Parts[$i].SentenceFrom | Should -Be ($r.Parts[$i - 1].SentenceTo + 1) }
+    }
 }
 
 Describe 'Get-TranslationRequest' {
@@ -787,44 +834,49 @@ Describe 'La lectura de una traduccion' {
         }
     }
 
-    Context 'Get-SubtitleSentences' {
-        It 'empareja frase por frase y sabe que fragmentos leen cada una' {
-            $r = @(Get-SubtitleSentences -Original 'The bank is open. It closes at five. See you there.' `
-                -Translation 'El banco esta abierto. Cierra a las cinco. Nos vemos alli.' `
-                -Chunks @('The bank is open. It closes at five.', 'See you there.'))
-            $r.Count | Should -Be 3
-            $r[0].Text | Should -Be 'El banco esta abierto.'
-            $r[0].First | Should -Be 0; $r[0].Last | Should -Be 0
-            $r[1].First | Should -Be 0; $r[1].Last | Should -Be 0
-            $r[2].Text | Should -Be 'Nos vemos alli.'
-            $r[2].First | Should -Be 1; $r[2].Last | Should -Be 1
+    Context 'Get-PartSentences' {
+        It 'parte la traduccion de un parrafo en las mismas frases que el original' {
+            $r = Get-PartSentences -Translation 'El banco abre.  Cierra a las cinco.' -Count 2
+            $r | Should -Be @('El banco abre.', 'Cierra a las cinco.')
         }
 
-        It 'una frase larga partida en dos fragmentos va de uno al otro' {
-            $r = @(Get-SubtitleSentences -Original 'Short one. A very long sentence, which the reader splits in two.' `
-                -Translation 'Una corta. Una frase muy larga, que el lector parte en dos.' `
-                -Chunks @('Short one.', 'A very long sentence,', 'which the reader splits in two.'))
-            $r[1].First | Should -Be 1
-            $r[1].Last | Should -Be 2
+        It 'si el modelo junto o partio frases, nada: el panel la muestra entera' {
+            Get-PartSentences -Translation 'El banco abre y cierra a las cinco.' -Count 2 | Should -BeNullOrEmpty
+            Get-PartSentences -Translation 'Uno. Dos. Tres.' -Count 2 | Should -BeNullOrEmpty
         }
 
-        It 'no importan los saltos de linea ni los espacios de mas' {
-            $r = @(Get-SubtitleSentences -Original "One.`r`n  Two." -Translation 'Uno.  Dos.' -Chunks @('One.', 'Two.'))
-            $r.Count | Should -Be 2
-            $r[1].First | Should -Be 1
+        It 'una frase sola va tal cual, aunque el modelo la parta' {
+            $r = Get-PartSentences -Translation ' Uno. Dos. ' -Count 1
+            $r | Should -Be @('Uno. Dos.')
         }
 
-        It 'si no coincide el numero de frases, devuelve nada' {
-            Get-SubtitleSentences -Original 'One. Two.' -Translation 'Uno y dos.' -Chunks @('One. Two.') | Should -BeNullOrEmpty
-        }
-
-        It 'un fragmento que no aparece en el original no rompe la cuenta' {
-            $r = @(Get-SubtitleSentences -Original 'One. Two.' -Translation 'Uno. Dos.' -Chunks @('Uno', 'Two.'))
-            $r.Count | Should -Be 2
-            $r[1].Last | Should -Be 1
+        It 'devuelve una lista aunque tenga una sola frase: [0] es la frase, no su primera letra' {
+            $r = Get-PartSentences -Translation 'El banco abre hoy.' -Count 1
+            $r[0] | Should -BeExactly 'El banco abre hoy.'
+            (Get-PartSentences -Translation 'Uno. Dos.' -Count 2)[1] | Should -BeExactly 'Dos.'
         }
     }
+    Context 'Get-TranslationPairAt' {
+        BeforeAll {
+            # Tres frases: la primera no se lee (antes de StartAt), la segunda
+            # con los fragmentos 0-1 y la tercera con el 2.
+            $script:pares = @(@{ From = -1; To = -1 }, @{ From = 0; To = 1 }, @{ From = 2; To = 2 })
+        }
 
+        It 'el fragmento <Actual> esta en la frase <Esperada>' -ForEach @(
+            @{ Actual = 0; Esperada = 1 }
+            @{ Actual = 1; Esperada = 1 }
+            @{ Actual = 2; Esperada = 2 }
+            @{ Actual = 9; Esperada = 2 }
+        ) {
+            Get-TranslationPairAt -Pairs $script:pares -Current $Actual -Default 0 | Should -Be $Esperada
+        }
+
+        It 'sin nada sonando, la de por defecto' {
+            Get-TranslationPairAt -Pairs $script:pares -Current -1 -Default 1 | Should -Be 1
+            Get-TranslationPairAt -Pairs @() -Current 3 -Default 0 | Should -Be 0
+        }
+    }
     Context 'Get-SubtitleState' {
         It 'frase de los fragmentos <Primero>-<Ultimo> con el <Actual> sonando: <Estado>' -ForEach @(
             @{ Primero = 1; Ultimo = 2; Actual = 0; Estado = 'pendiente' }
@@ -835,29 +887,6 @@ Describe 'La lectura de una traduccion' {
             @{ Primero = -1; Ultimo = -1; Actual = 5; Estado = 'pendiente' }
         ) {
             Get-SubtitleState -First $Primero -Last $Ultimo -Current $Actual | Should -Be $Estado
-        }
-    }
-
-    Context 'Test-PartClosesBlock' {
-        It 'la parte <Indice> de 0,0,1,2 cierra su bloque: <Cierra>' -ForEach @(
-            @{ Indice = 0; Cierra = $false }
-            @{ Indice = 1; Cierra = $true }
-            @{ Indice = 2; Cierra = $true }
-            @{ Indice = 3; Cierra = $true }
-        ) {
-            Test-PartClosesBlock -PartBlocks @(0, 0, 1, 2) -Index $Indice | Should -Be $Cierra
-        }
-
-        It 'sin la lista, o fuera de ella, cierra' {
-            Test-PartClosesBlock -PartBlocks $null -Index 0 | Should -BeTrue
-            Test-PartClosesBlock -PartBlocks @(0) -Index 5 | Should -BeTrue
-        }
-
-        It 'coincide con las partes de Split-TranslationParts' {
-            $r = Split-TranslationParts -Text "First one. Second one.`n`nThird." -FirstSentence
-            $bloques = [int[]]@($r.Parts | ForEach-Object { $_.Block })
-            Test-PartClosesBlock -PartBlocks $bloques -Index 0 | Should -BeFalse
-            Test-PartClosesBlock -PartBlocks $bloques -Index 1 | Should -BeTrue
         }
     }
 
@@ -1090,7 +1119,7 @@ Describe 'El modo subtitulos no espera al traductor' {
         $f = [regex]::Match($d, '(?s)function Invoke-TranslateJob \{.*?\n    \}').Value
         $f.IndexOf("if (`$temprano) {") | Should -BeLessThan $f.IndexOf('Use-Combo -Combo $combo')
         $f | Should -Match "if \(-not \`$temprano\) \{\s+Send-TranslateEvent @\{ Kind = 'start'"
-        $f | Should -Match 'FirstSentence:\(\(-not \$temprano\) -and'
+        $f | Should -Match 'Split-TranslationParts -Text \$texto -Sentences'
         $d | Should -Match "Kind = 'translate'; Id = \`$id; Text = \`$Text; Options = @\{\}; LogText = \`$false; Subtitles = \(Test-SubtitlesMode -Settings \`$settings\)"
     }
 }
