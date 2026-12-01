@@ -69,6 +69,8 @@ Describe 'Acentos y colores en codigo' {
         (Get-RuntimeColors (Get-ThemePalette -Mode 'dark')).Actual | Should -BeExactly '#FFFFFF'
         (Get-RuntimeColors (Get-ThemePalette -Mode 'light')).Actual | Should -BeExactly '#000000'
         (Get-RuntimeColors (Get-ThemePalette -Mode 'light')).Elegido | Should -BeExactly '#2E000000'
+        # La palabra que se lee: el azul de la frase, mas fuerte (1.5.1).
+        (Get-RuntimeColors (Get-ThemePalette -Mode 'dark')).Palabra | Should -BeExactly '#B33B82F6'
     }
 }
 

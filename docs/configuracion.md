@@ -217,6 +217,7 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | `PlayerScale` | `1.0` | Tamaño de todo el reproductor, de `0.8` a `1.6` |
 | `TextFontSize` | `13` | Tamaño de la letra del panel de texto, de `10` a `22` |
 | `PanelOnShow` | `'recordar'` | Panel de texto al aparecer: `'recordar'` (como lo dejaste), `'abierto'` o `'cerrado'` |
+| `HighlightWord` | `$true` | Resalta en el panel, dentro de la frase que suena, la palabra que se está diciendo. Piper y la voz propia no dicen cuándo suena cada palabra: se estima por lo que dura el audio, así que puede ir una palabra por delante o por detrás |
 
 Con `PlayerAutoClose = $false` la barra se queda visible al terminar, y el
 botón de reproducir vuelve a leer el mismo texto desde el principio. El
