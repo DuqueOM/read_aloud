@@ -24,6 +24,8 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translate.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Player.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Cache.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Events.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Hotkeys.ps1')
@@ -926,6 +928,9 @@ $synthScript = {
 $models = @{}
 if ($voiceEs.Ready) { $models['es'] = $voiceEs.Model }
 if ($voiceEn.Ready) { $models['en'] = $voiceEn.Model } elseif ($voiceEs.Ready) { $models['en'] = $voiceEs.Model }
+# Los idiomas con voz propia de Piper, para la etiqueta del modo (con uno
+# solo, la lectura no detecta: dice ese idioma).
+$script:idiomasConVoz = Get-VoiceLanguages -Voices @{ es = [bool]$voiceEs.Ready; en = [bool]$voiceEn.Ready }
 
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 
@@ -989,6 +994,8 @@ $translateScript = {
     . $tcfg.TranslateLib
     . $tcfg.CacheLib
     . $tcfg.TranslatorsLib
+    if ($tcfg.DictionaryLib) { . $tcfg.DictionaryLib }
+    if ($tcfg.VoicesLib) { . $tcfg.VoicesLib }
 
     $cores = Get-PhysicalCoreCount
     $hilos = Get-TranslatorThreads -PhysicalCores $cores
@@ -1008,6 +1015,9 @@ $translateScript = {
         NextCaps        = [DateTime]::UtcNow
         PriorityNeeded  = $false
         Installed       = [string[]]@()
+        # El diccionario del panel, abierto una sola vez (Open-PanelDictionary).
+        Dict            = $null
+        DictTried       = $false
         HasNvidia       = $false
     }
 
@@ -1336,10 +1346,18 @@ $translateScript = {
         $combo = $sel.Combo
         Write-TranslateLog ('Traduccion {0}: se elige {1} (nota {2:N2}, medidas {3}).' -f $n, $combo.Id, $combo.Score, $combo.Metrics.Source)
 
-        $partes = Split-TranslationParts -Text $texto -FirstSentence:($combo.Translator.Engine -eq 'llama')
+        # En el modo subtitulos se lee el original: el comienzo se avisa ya,
+        # sin esperar a que el traductor se abra (Test-EarlyTranslationStart).
+        $temprano = Test-EarlyTranslationStart -Source $dir.Source -Target $dir.Target -Subtitles ([bool]$Job.Subtitles)
+        $partes = Split-TranslationParts -Text $texto -FirstSentence:((-not $temprano) -and $combo.Translator.Engine -eq 'llama')
         $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir
         $faltan = 0
         foreach ($g in $guardadas) { if ($null -eq $g) { $faltan++ } }
+        $bloquesDeParte = [int[]]@($partes.Parts | ForEach-Object { [int]$_.Block })
+        if ($temprano) {
+            Send-TranslateEvent @{ Kind = 'start'; Id = $n; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id; Blocks = $partes.Blocks.ToArray(); PartBlocks = $bloquesDeParte }
+            Write-TranslateLog ('Traduccion {0}: modo subtitulos, el original se lee sin esperar al traductor.' -f $n)
+        }
         # Si todo estaba guardado no hace falta abrir ningun traductor.
         if ($faltan -gt 0) {
             $antes = $combo.Translator.Id
@@ -1352,7 +1370,9 @@ $translateScript = {
                 $combo = Use-Combo -Combo $basico -Options $opciones -Translators $instalados -Number $n
             }
             if ($combo.Translator.Id -ne $antes) {
-                $partes = Split-TranslationParts -Text $texto -FirstSentence:($combo.Translator.Engine -eq 'llama')
+                # Con el comienzo ya avisado, las partes no cambian (no
+                # dependen del traductor); solo lo guardado de otro modelo.
+                if (-not $temprano) { $partes = Split-TranslationParts -Text $texto -FirstSentence:($combo.Translator.Engine -eq 'llama') }
                 $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir
             }
         }
@@ -1362,7 +1382,9 @@ $translateScript = {
         $bloquesDeParte = [int[]]@($partes.Parts | ForEach-Object { [int]$_.Block })
         # Blocks va como arreglo: @() sobre una List creada en otro hilo falla
         # en el hilo de la interfaz ("Argument types do not match").
-        Send-TranslateEvent @{ Kind = 'start'; Id = $n; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id; Blocks = $partes.Blocks.ToArray(); PartBlocks = $bloquesDeParte }
+        if (-not $temprano) {
+            Send-TranslateEvent @{ Kind = 'start'; Id = $n; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id; Blocks = $partes.Blocks.ToArray(); PartBlocks = $bloquesDeParte }
+        }
 
         $porBloque = @{}
         $primera = -1.0
@@ -1414,16 +1436,161 @@ $translateScript = {
         }
     }
 
+    function Open-PanelDictionary {
+        # Abre el diccionario del panel una sola vez, en este hilo: la
+        # primera busqueda no espera y la ventana no se congela.
+        if ($t.DictTried) { return $t.Dict }
+        $t.DictTried = $true
+        if (-not $tcfg.DictCatalog) { return $null }
+        try {
+            $t.Dict = Open-DictionarySources -Catalog $tcfg.DictCatalog -DictionaryDir $tcfg.DictionaryDir
+        } catch {
+            Write-TranslateLog ('Diccionario del panel: no se pudo abrir ({0}).' -f $_.Exception.Message)
+            $t.Dict = $null
+        }
+        if ($null -ne $t.Dict) {
+            $piezas = @($t.Dict.Installed.Definitions.Keys) + @($t.Dict.Installed.Bilingual.Keys)
+            Write-TranslateLog ('Diccionario del panel abierto en {0:N2} s: {1}.' -f $t.Dict.Seconds, ($piezas -join ', '))
+        } else {
+            Write-TranslateLog 'Diccionario del panel: no esta instalado.'
+        }
+        Send-TranslateEvent @{ Kind = 'dictionary-ready'; Id = 0; Available = ($null -ne $t.Dict) }
+        return $t.Dict
+    }
+
+    function Get-SentenceForDictionary {
+        # La frase traducida con el traductor basico (Bergamot): es rapido y
+        # no cambia lo que este abierto en la tarjeta. Usa la memoria de
+        # traducciones de la lectura.
+        param([string]$Text, [string]$Source, [string]$Target)
+        if (-not [bool]$tcfg.Enabled -or -not $Text.Trim()) { return '' }
+        $b = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir | Where-Object { $_.Engine -eq 'bergamot' })
+        if ($b.Count -eq 0) { return '' }
+        $minutos = [Math]::Max(1, [double]$tcfg.CacheMinutes)
+        $clave = Get-TranslationCacheKey -Text $Text -Source $Source -Target $Target -Model $b[0].Id
+        $guardada = Get-CachedTranslation -Memory $memoria -Key $clave -Minutes $minutos
+        if ($null -ne $guardada) { return [string]$guardada }
+        if (-not (Test-BergamotAlive)) { Open-Bergamot -Translator $b[0] }
+        try {
+            $texto = Format-PartTranslation -Text (Invoke-BergamotTranslate -Client $t.Bergamot -Text $Text -Source $Source -Target $Target)
+        } catch {
+            Stop-Bergamot -Why ('fallo: {0}' -f $_.Exception.Message)
+            throw
+        }
+        $t.BergamotLastUse = [DateTime]::Now
+        Set-CachedTranslation -Memory $memoria -Key $clave -Text $texto
+        return $texto
+    }
+
+    function Invoke-DictionaryJob {
+        # Una busqueda del panel: la frase traducida, la entrada del
+        # diccionario y lo que muestra la ventana. En el registro, sin la
+        # palabra ni la frase (como el texto de las traducciones).
+        param([hashtable]$Job)
+
+        $reloj = [Diagnostics.Stopwatch]::StartNew()
+        $de = [string]$Job.Lang
+        $evento = @{ Kind = 'dictionary'; Id = [int]$Job.Id; From = $de; To = ''; TranslatedSentence = ''; View = $null; Error = ''; Ms = 0 }
+        $d = Open-PanelDictionary
+        if ($null -eq $d) { $evento.Error = 'no instalado'; Send-TranslateEvent $evento; return }
+        $a = Get-DictionaryTargetLang -From $de -Installed $d.Installed
+        $evento.To = $a
+        $traducirMs = 0
+        if ($a) {
+            $r2 = [Diagnostics.Stopwatch]::StartNew()
+            try { $evento.TranslatedSentence = Get-SentenceForDictionary -Text ([string]$Job.Sentence) -Source $de -Target $a } catch {
+                Write-TranslateLog ('Diccionario {0}: no se pudo traducir la frase ({1}).' -f $Job.Id, $_.Exception.Message)
+            }
+            $traducirMs = [int]$r2.Elapsed.TotalMilliseconds
+        }
+        $entrada = Find-DictionaryEntry -Word ([string]$Job.Word) -From $de -To $a -Sources $d.Sources -TranslatedSentence $evento.TranslatedSentence -MaxSenses 6
+        $evento.View = ConvertTo-DictionaryView -Entry $entrada
+        $evento.Ms = [int]$reloj.Elapsed.TotalMilliseconds
+        Write-TranslateLog ('Diccionario {0}: {1} -> {2}, {3} en {4} ms (la frase, {5} ms).' -f $Job.Id, $de, $(if ($a) { $a } else { '-' }),
+            $(if ($null -ne $evento.View) { 'encontrada' } else { 'sin entrada' }), $evento.Ms, $traducirMs)
+        Send-TranslateEvent $evento
+
+        # Despues, los ejemplos de "Mas significados" traducidos con Bergamot
+        # (y la memoria de traducciones), en un aviso aparte: la ventana no los
+        # espera. Al idioma de la palabra si las definiciones son de otro (una
+        # palabra en espanol muestra las de su traduccion inglesa); si no, al
+        # de la traduccion.
+        $v = $evento.View
+        if ($null -eq $v -or -not @($v.Definitions).Count) { return }
+        $origenEj = [string]$v.DefinitionsLang
+        $destinoEj = Get-ExampleTargetLang -WordLang $de -DefinitionsLang $origenEj -TranslationLang $a
+        if (-not $destinoEj) { return }
+        $r3 = [Diagnostics.Stopwatch]::StartNew()
+        $traducidos = @{}
+        foreach ($ej in @(Get-DictionaryExamples -View $v -Max 8)) {
+            try { $traducidos[$ej] = Get-SentenceForDictionary -Text $ej -Source $origenEj -Target $destinoEj } catch { break }
+        }
+        if ($traducidos.Count) {
+            Send-TranslateEvent @{ Kind = 'dictionary-examples'; Id = [int]$Job.Id; Examples = $traducidos }
+            Write-TranslateLog ('Diccionario {0}: {1} ejemplos traducidos en {2} ms.' -f $Job.Id, $traducidos.Count, [int]$r3.Elapsed.TotalMilliseconds)
+        }
+    }
+
+    function Invoke-ExplainJob {
+        # "Explicar en esta frase": abre Hy-MT2 como una traduccion del nivel
+        # alto (con la misma regla de memoria, y la voz propia cede la tarjeta
+        # si la prioridad lo pide) y le hace las dos preguntas.
+        param([hashtable]$Job)
+
+        $reloj = [Diagnostics.Stopwatch]::StartNew()
+        $instalados = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir)
+        # Solo el 7B (decision del 30 nov): el 1.8B se equivocaba a menudo.
+        $opciones = Get-TranslateOptions -Overrides @{ Quality = 'high'; Model = 'hymt2-7b' }
+        $combo = (Select-Combo -Options $opciones -Translators $instalados).Selection.Combo
+        if ($null -eq $combo -or [string]$combo.Translator.Id -ne 'hymt2-7b') { throw 'Hy-MT2 7B no cabe ahora' }
+        $combo = Use-Combo -Combo $combo -Options $opciones -Translators $instalados -Number ([int]$Job.Id)
+        if ($combo.Translator.Engine -ne 'llama' -or $null -eq $t.Server) { throw 'no se pudo abrir el modelo' }
+
+        $resp = @{}
+        foreach ($q in (Get-WordExplainRequests -Word ([string]$Job.Word) -Sentence ([string]$Job.Sentence) -Target ([string]$Job.To))) {
+            $r = Invoke-LlamaChat -Port $t.Server.Port -Content $q.Content -MaxTokens $q.MaxTokens
+            $resp[$q.Kind] = [string]$r.Text
+        }
+        $t.Server.LastUse = [DateTime]::Now
+        $t.LastTranslation = [DateTime]::Now
+        $nombre = $(if ($combo.Translator.Id -eq 'hymt2-7b') { 'Hy-MT2 7B' } else { 'Hy-MT2 1.8B' })
+        Write-TranslateLog ('Explicar {0}: {1} en {2:N2} s.' -f $Job.Id, $combo.Id, $reloj.Elapsed.TotalSeconds)
+        Send-TranslateEvent @{
+            Kind = 'explain'; Id = [int]$Job.Id; Model = $nombre; ModelId = [string]$combo.Translator.Id
+            Translation = (Format-ModelWordAnswer -Text $resp.Translation); Explanation = [string]$resp.Explanation; Error = ''
+        }
+    }
+
     function Invoke-DeviceMeasure {
-        # "Medir este equipo": cuanto tarda cada traductor que cabe ahora en
-        # traducir la primera frase (la mediana de tres, ya cargado), con la
-        # voz que haya, sin hacerla ceder. El primer sonido de la voz sale de
-        # las lecturas normales de daemon.log. El resultado va a
-        # runtime\perfil_equipo.json, que Automatica usa en vez de las cifras
-        # del ADR 0016.
+        # "Medir este equipo": primero las voces de Piper de cada idioma
+        # (Job.Voices: idioma -> modelo), cuanto tardan frente a lo que dura
+        # su audio, en runtime\voces_equipo.json (el aviso de Ajustes); lo
+        # que tarda la frase corta es el primer sonido de Piper. Despues,
+        # cuanto tarda cada traductor que cabe ahora en traducir la primera
+        # frase (la mediana de tres, ya cargado), con la voz que haya, sin
+        # hacerla ceder. El resultado va a runtime\perfil_equipo.json, que
+        # Automatica usa en vez de las cifras del ADR 0016.
+        param([hashtable]$Job = @{})
+
         $reloj = [Diagnostics.Stopwatch]::StartNew()
         Write-TranslateLog 'Medir este equipo: empieza.'
         Send-TranslateEvent @{ Kind = 'measure'; State = 'start' }
+
+        $primerPiper = $null
+        $vocesMedidas = New-Object System.Collections.Generic.List[object]
+        foreach ($lang in @('es', 'en')) {
+            if ($null -eq $Job.Voices -or -not $Job.Voices.ContainsKey($lang) -or -not $tcfg.VoicesLib) { continue }
+            $sintesis = $(if ($null -ne $Job.Synth) { $Job.Synth } else { @{} })
+            $r = Measure-PiperVoice -PiperExe $tcfg.PiperExe -EspeakData $tcfg.EspeakData -Model ([string]$Job.Voices[$lang]) -Lang $lang -WorkDir $tcfg.TmpDir -Synth $sintesis
+            if (-not $r.Ok) {
+                Write-TranslateLog ('Medir este equipo: la voz {0} fallo ({1}).' -f $r.Voice, $r.Error)
+                continue
+            }
+            try { Save-VoiceSpeed -Path $tcfg.VoiceSpeedFile -Result $r -Source 'medir' } catch { Write-TranslateLog ('Medir este equipo: no pude guardar la voz ({0}).' -f $_.Exception.Message) }
+            Write-TranslateLog ('Medir este equipo: la voz {0} genera {1:N1} s de audio en {2:N1} s (factor {3:N2}); la primera frase, {4:N2} s.' -f $r.Voice, $r.Audio, $r.Generate, $r.Factor, $r.First)
+            [void]$vocesMedidas.Add(@{ Lang = $lang; Voice = $r.Voice; Factor = $r.Factor })
+            if ($null -eq $primerPiper -or $r.First -gt $primerPiper) { $primerPiper = [double]$r.First }
+        }
 
         $instalados = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir)
         if ($instalados.Count -eq 0) { throw 'no hay ningun traductor instalado' }
@@ -1466,14 +1633,19 @@ $translateScript = {
 
         $lineas = [string[]]@()
         try { $lineas = [IO.File]::ReadAllLines($tcfg.LogFile) } catch { }
-        # La voz cuenta con su cifra de referencia; lo que tarda en el uso
-        # diario queda en el perfil como dato (ver Get-ReferenceVoiceFirstSound).
+        # La voz propia cuenta con su cifra de referencia; lo que tarda en el
+        # uso diario queda en el perfil como dato (ver
+        # Get-ReferenceVoiceFirstSound). Piper, con lo que se acaba de medir
+        # en las mismas condiciones que la referencia (el proceso ya
+        # cargado): la voz mas lenta de las dos, la que mas espera.
         $diario = Get-VoiceFirstSoundFromLog -Lines $lineas
-        $perfil = New-DeviceProfile -Measured $medidos.ToArray() -VoiceFirstSound (Get-ReferenceVoiceFirstSound) -ObservedVoice $diario -QwenAvailable ([bool](Get-VoiceSnapshot).QwenAvailable)
+        $primerSonido = Get-ReferenceVoiceFirstSound
+        if ($null -ne $primerPiper) { $primerSonido.piper = @{ Seconds = $primerPiper; Samples = $vocesMedidas.Count; Source = 'medido' } }
+        $perfil = New-DeviceProfile -Measured $medidos.ToArray() -VoiceFirstSound $primerSonido -ObservedVoice $diario -QwenAvailable ([bool](Get-VoiceSnapshot).QwenAvailable)
         [IO.File]::WriteAllText($tcfg.ProfileFile, (ConvertTo-Json -InputObject $perfil -Depth 6), (New-Object Text.UTF8Encoding($false)))
         Write-TranslateLog ('Medir este equipo: {0} combinaciones en {1:N0} s. En el uso diario el primer sonido tarda {2:N2} s con la voz propia ({3} lecturas) y {4:N2} s con Piper ({5}). Guardado en perfil_equipo.json.' -f
             $perfil.combinaciones.Count, $reloj.Elapsed.TotalSeconds, $diario.qwen.Seconds, $diario.qwen.Samples, $diario.piper.Seconds, $diario.piper.Samples)
-        Send-TranslateEvent @{ Kind = 'measure'; State = 'done'; Count = $perfil.combinaciones.Count; Seconds = $reloj.Elapsed.TotalSeconds }
+        Send-TranslateEvent @{ Kind = 'measure'; State = 'done'; Count = $perfil.combinaciones.Count; Seconds = $reloj.Elapsed.TotalSeconds; Voices = $vocesMedidas.ToArray() }
     }
 
     function Invoke-TranslateMaintenance {
@@ -1581,8 +1753,20 @@ $translateScript = {
             try {
                 switch ([string]$job.Kind) {
                     'translate' { Invoke-TranslateJob -Job $job }
+                    'explain' {
+                        try { Invoke-ExplainJob -Job $job } catch {
+                            Write-TranslateLog ('Explicar {0}: no se pudo ({1}).' -f $job.Id, $_.Exception.Message)
+                            Send-TranslateEvent @{ Kind = 'explain'; Id = [int]$job.Id; Error = $_.Exception.Message }
+                        }
+                    }
+                    'dictionary' {
+                        try { Invoke-DictionaryJob -Job $job } catch {
+                            Write-TranslateLog ('Diccionario {0}: no se pudo ({1}).' -f $job.Id, $_.Exception.Message)
+                            Send-TranslateEvent @{ Kind = 'dictionary'; Id = [int]$job.Id; View = $null; Error = $_.Exception.Message }
+                        }
+                    }
                     'measure' {
-                        try { Invoke-DeviceMeasure } catch {
+                        try { Invoke-DeviceMeasure -Job $job } catch {
                             Write-TranslateLog ('Medir este equipo: no se pudo ({0}).' -f $_.Exception.Message)
                             Send-TranslateEvent @{ Kind = 'measure'; State = 'error'; Error = $_.Exception.Message }
                         }
@@ -1604,6 +1788,9 @@ $translateScript = {
             continue
         }
 
+        # El diccionario del panel se abre en el primer rato libre.
+        if (-not $t.DictTried -and $tcfg.DictCatalog -and [bool]$tcfg.DictEnabled) { [void](Open-PanelDictionary) }
+
         if ([DateTime]::UtcNow -ge $t.NextCheck) {
             $t.NextCheck = [DateTime]::UtcNow.AddSeconds(5)
             try { Invoke-TranslateMaintenance } catch { Write-TranslateLog ('Error al revisar los traductores: {0}' -f $_.Exception.Message) }
@@ -1618,11 +1805,28 @@ $translateScript = {
 $sync.TranslatorProcesses = [hashtable]::Synchronized(@{})
 [void](Invoke-LogRotation -Path $paths.LlamaLog -MaxBytes 2097152)
 
+# El catalogo del diccionario del panel (config\idiomas.psd1): que hay
+# para cada idioma y par. Sin el, no hay diccionario.
+$dictCatalog = $null
+try { $dictCatalog = Read-PowerShellDataFile -Path (Join-Path $paths.Root 'config\idiomas.psd1') } catch {
+    Write-DaemonLog ('Diccionario del panel: no pude leer config\idiomas.psd1 ({0}).' -f $_.Exception.Message)
+}
+
 $translateConfig = [hashtable]::Synchronized(@{
     TextLib        = (Join-Path $paths.LibDir 'ReadAloud.Text.ps1')
     TranslateLib   = (Join-Path $paths.LibDir 'ReadAloud.Translate.ps1')
     CacheLib       = (Join-Path $paths.LibDir 'ReadAloud.Cache.ps1')
     TranslatorsLib = (Join-Path $paths.LibDir 'ReadAloud.Translators.ps1')
+    DictionaryLib  = (Join-Path $paths.LibDir 'ReadAloud.Dictionary.ps1')
+    # "Medir este equipo" mide tambien las voces de Piper.
+    VoicesLib      = (Join-Path $paths.LibDir 'ReadAloud.Voices.ps1')
+    PiperExe       = $paths.PiperExe
+    EspeakData     = $paths.EspeakData
+    TmpDir         = $paths.TmpDir
+    VoiceSpeedFile = $paths.VoiceSpeedFile
+    DictionaryDir  = $paths.DictionaryDir
+    DictCatalog    = $dictCatalog
+    DictEnabled    = [bool]$settings.DictionaryPanel
     TranslateDir   = $paths.TranslateDir
     LlamaLog       = $paths.LlamaLog
     LogFile        = $paths.LogFile
@@ -1660,6 +1864,7 @@ function Update-SynthSettings {
     $vEn = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang 'en'
     if ($vEs.Ready) { $models['es'] = $vEs.Model }
     if ($vEn.Ready) { $models['en'] = $vEn.Model } elseif ($vEs.Ready) { $models['en'] = $vEs.Model }
+    $script:idiomasConVoz = Get-VoiceLanguages -Voices @{ es = [bool]$vEs.Ready; en = [bool]$vEn.Ready }
 
     foreach ($par in @(@{ Lang = 'es'; Ajuste = 'EngineEs' }, @{ Lang = 'en'; Ajuste = 'EngineEn' })) {
         $resolved = Resolve-VoiceEngine -Requested $settings[$par.Ajuste] -QwenVoice $qwenVoice `
@@ -1920,11 +2125,16 @@ $xaml = @'
               BorderThickness="0" Cursor="Hand" Margin="2,0,0,0"
               ToolTip="Volumen. Clic: ajustar. Rueda: subir o bajar."/>
       <Grid Width="170" Height="26" Margin="8,0,8,0" VerticalAlignment="Center">
-        <Border Height="4" CornerRadius="2" Background="#3AFFFFFF" VerticalAlignment="Center"/>
+        <Border x:Name="SeekTrack" Height="4" CornerRadius="2" Background="#3AFFFFFF" VerticalAlignment="Center"/>
         <Border x:Name="BufferBar" Height="4" CornerRadius="2" Background="#55FFFFFF"
                 HorizontalAlignment="Left" VerticalAlignment="Center" Width="0"/>
         <Slider x:Name="Seek" AutomationProperties.Name="Posicion de la lectura" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center"
                 Background="Transparent" IsMoveToPointEnabled="True"/>
+        <!-- En lugar de la barra, mientras la primera frase tarda mas de 1 s
+             (Update-PrepNotice): que se vea que la orden llego. -->
+        <TextBlock x:Name="PrepNotice" Text="Preparando el audio..." Visibility="Collapsed" Foreground="#9AE6B4"
+                   FontFamily="Segoe UI" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   IsHitTestVisible="False"/>
       </Grid>
       <TextBlock x:Name="TimeLabel" Text="0:00 / 0:00" Foreground="#D8D8DC" FontFamily="Segoe UI"
                  FontSize="11" VerticalAlignment="Center" Width="86" TextAlignment="Right"/>
@@ -1943,6 +2153,12 @@ $xaml = @'
       <Button x:Name="BtnSettings" Content="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="13"
               Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
               BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Ajustes"/>
+      <!-- El alfiler: no cerrar al terminar, para el modo que se esta viendo
+           (lectura o traduccion; la descripcion dice cual). Los dos ajustes
+           siguen en Ajustes. -->
+      <Button x:Name="BtnPin" Content="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
+              BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="No cerrar al terminar"/>
       <Button x:Name="BtnClose" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12"
               Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
               BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Cerrar"/>
@@ -1994,6 +2210,24 @@ $xaml = @'
       </StackPanel>
     </Border>
   </Popup>
+  <!-- El diccionario del panel (ADR 0017), junto a la palabra buscada. Se
+       cierra solo al hacer clic en otra parte. Los textos se ponen por
+       codigo; los TextBlock ocultos dejan los colores del tema a mano. -->
+  <Popup x:Name="DictPopup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+    <Border Background="#F81B1B1F" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="8"
+            Padding="12,10,12,10" Width="340">
+      <ScrollViewer x:Name="DictScroll" MaxHeight="380" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <TextBlock Visibility="Collapsed" Foreground="#E6E6EA" Background="#26FFFFFF"/>
+          <TextBlock Visibility="Collapsed" Foreground="#D8D8DC"/>
+          <TextBlock Visibility="Collapsed" Foreground="#8A8A94"/>
+          <TextBlock Visibility="Collapsed" Foreground="#7C7C84"/>
+          <TextBlock Visibility="Collapsed" Foreground="#9AE6B4"/>
+          <StackPanel x:Name="DictBody"/>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </Popup>
   </Grid>
 </Window>
 '@
@@ -2013,7 +2247,8 @@ $ui = @{}
 foreach ($name in @('Root','LangBadge','BtnBack','BtnPlay','BtnFwd','BtnSpeed','BufferBar','Seek','TimeLabel','BtnText','BtnClose','TextPanel','TextView','Bar','Bordes',
                     'Asa','Zoom','BtnSettings','SpeedPopup','SpeedList','Escala',
                     'BtnVolume','VolumePopup','VolumeLabel','VolumeFader',
-                    'BtnTranslate','BtnCopyTranslation','VoiceNotice','VoiceNoticeText','BtnVoiceBack')) {
+                    'BtnTranslate','BtnCopyTranslation','VoiceNotice','VoiceNoticeText','BtnVoiceBack',
+                    'BtnPin','DictPopup','DictScroll','DictBody','PrepNotice','SeekTrack')) {
     $ui[$name] = $window.FindName($name)
 }
 
@@ -2324,6 +2559,9 @@ $state = [pscustomobject]@{
     Total         = 0.0
     LastText      = ''
     LastTextAt    = [datetime]::MinValue
+    # El idioma pedido para la lectura ('Auto', o el forzado), para la
+    # etiqueta del modo.
+    Requested     = 'Auto'
     Finished      = $true
     WaitingForNext = $false
     # Fragmento al que se salto y que aun no tiene audio (-1: ninguno). Mientras
@@ -2441,6 +2679,31 @@ function Complete-AudioWait {
         $cuentas.Seconds += $seconds
         if ($seconds -gt $cuentas.Longest) { $cuentas.Longest = $seconds }
     }
+}
+
+$script:prepVisible = $false
+
+function Update-PrepNotice {
+    # Mientras la primera frase de una lectura tarda mas de un segundo en
+    # llegar, la barra de avance (vacia todavia) dice "Preparando el
+    # audio...": que se vea que la orden llego, para no volver a pulsar el
+    # atajo. En la beta.1, en un equipo lento, se leyo tres veces seguidas el
+    # mismo texto. Una traduccion que aun no empezo dice "Traduciendo...".
+    $w = $state.AudioWait
+    $ver = ($null -ne $w) -and ($w.Kind -eq 'arranque') -and (Test-PrepNoticeDue -Elapsed $w.Clock.Elapsed)
+    if ($ver) {
+        $t = $state.Translation
+        $texto = $(if ($null -ne $t -and -not $t.Started) { T 'Traduciendo...' } else { T 'Preparando el audio...' })
+        if ($ui.PrepNotice.Text -ne $texto) { $ui.PrepNotice.Text = $texto }
+    }
+    if ($ver -eq $script:prepVisible) { return }
+    $script:prepVisible = $ver
+    $ui.PrepNotice.Visibility = $(if ($ver) { 'Visible' } else { 'Collapsed' })
+    # Hidden y no Collapsed: la barra conserva su sitio y nada se mueve.
+    $barra = $(if ($ver) { 'Hidden' } else { 'Visible' })
+    $ui.Seek.Visibility = $barra
+    $ui.BufferBar.Visibility = $barra
+    $ui.SeekTrack.Visibility = $barra
 }
 
 function New-AudioWaitCounts {
@@ -2618,17 +2881,26 @@ function Stop-Playback {
     if (-not $KeepWindow) { Hide-PlayerWindow }
 }
 
-function Set-ChunkBadge {
-    # La etiqueta del idioma de la frase que suena. Una traduccion conserva la
-    # de los dos idiomas ("EN > ES").
-    param([string]$Lang)
-
+function Update-ModeBadge {
+    # La etiqueta del modo, en el lugar de la del idioma (diseno de la
+    # beta.2): "Lectura ? auto", o el idioma forzado ("Lectura ? EN"), porque
+    # una lectura detecta el idioma de cada frase; y "Traduccion ? EN > ES"
+    # ("Traduccion ? ..." mientras no se sabe la direccion). El alfiler va
+    # con el modo.
     $t = $state.Translation
-    if ($null -ne $t -and $t.Started) {
-        $ui.LangBadge.Text = Format-TranslationBadge -Source $t.Source -Target $t.Target
+    if ($null -ne $t) {
+        $origen = $(if ($t.Started) { [string]$t.Source } else { '' })
+        $destino = $(if ($t.Started) { [string]$t.Target } else { '' })
+        # Hoy los traductores van entre ingles y espanol en los dos sentidos:
+        # el origen siempre se detecta.
+        $detalle = Get-ModeBadgeDetail -Translation $true -Source $origen -Target $destino -Languages @('en', 'es')
+        $ui.LangBadge.Text = (T ('Traducci' + [char]0xF3 + 'n ' + [char]0xB7 + ' {0}')) -f $detalle
     } else {
-        $ui.LangBadge.Text = $Lang.ToUpperInvariant()
+        # Con voz de un solo idioma (setup.ps1 -SkipEnglish), la lectura no
+        # detecta nada: la etiqueta dice ese idioma.
+        $ui.LangBadge.Text = (T ('Lectura ' + [char]0xB7 + ' {0}')) -f (Get-ModeBadgeDetail -Translation $false -Requested ([string]$state.Requested) -Languages $script:idiomasConVoz)
     }
+    Update-PinButton
 }
 
 function Start-Chunk {
@@ -2656,7 +2928,7 @@ function Start-Chunk {
     $state.PreloadIndex = -1
     (Get-IdlePlayer).Stop()
 
-    Set-ChunkBadge -Lang $chunk.Lang
+    Update-ModeBadge
     (Get-ActivePlayer).Open([uri]$chunk.Wav)
 }
 
@@ -2694,7 +2966,7 @@ function Switch-ToPreloaded {
     $state.WaitTarget = -1
 
     $nuevo = Get-ActivePlayer
-    Set-ChunkBadge -Lang $state.Chunks[$next].Lang
+    Update-ModeBadge
 
     try { $nuevo.Position = [timespan]::FromSeconds($Offset) } catch { }
     $nuevo.Volume = $script:volume
@@ -2966,11 +3238,499 @@ function Update-Highlight {
     }
 
     $state.HighlightIndex = $actual
+    Update-SubtitleHighlight -Current $actual
 
     if ($script:panelVisible -and ($actual -ge 0) -and ($actual -lt $script:runs.Count)) {
         Show-ChunkInPanel -Index $actual
     }
 }
+
+# --------------------------------------------------------------------------
+# El diccionario del panel (ADR 0017): Ctrl+clic en una palabra, o "Buscar"
+# en el menu del clic derecho, abre una ventana pequena junto a la palabra.
+# La busqueda la hace el hilo de traduccion, que tiene el diccionario abierto
+# y el traductor basico para la frase.
+# --------------------------------------------------------------------------
+$script:dictAvailable = $false
+$script:dictCount = 0
+$script:dictRequest = $null
+$script:dictMenuInfo = $null
+$script:dictCredits = @()
+if ($dictCatalog) { try { $script:dictCredits = @(Get-DictionaryCredits -Catalog $dictCatalog) } catch { } }
+$script:dictBuscar = 'Buscar ' + [char]0xAB + '{0}' + [char]0xBB
+$script:dictSpeak = $null
+$script:dictResume = $false
+$script:dictPlayer = New-Object Windows.Media.MediaPlayer
+
+function Test-DictionaryOn {
+    return ($script:dictAvailable -and [bool]$settings.DictionaryPanel)
+}
+
+function Get-PanelRunLang {
+    # El idioma del texto de un trozo del panel: el de su fragmento; en una
+    # traduccion, el texto pequeno es el original (o la traduccion, en el
+    # modo subtitulos); si no, se detecta.
+    param($Run)
+
+    if ($null -ne $Run.Tag) {
+        $k = [int]$Run.Tag
+        if ($k -ge 0 -and $k -lt $state.Chunks.Count -and $state.Chunks[$k].Lang) { return [string]$state.Chunks[$k].Lang }
+    }
+    $t = $state.Translation
+    if ($null -ne $t -and $t.Source -and $null -ne $Run.Parent -and $Run.Parent.Tag -eq 'secundario') {
+        if ($t.ReadOriginal) { return [string]$t.Target }
+        return [string]$t.Source
+    }
+    return (Get-DocumentLanguage -Text ([string]$Run.Text) -Fallback ([string]$settings.FallbackLanguage))
+}
+
+function Get-PanelWordAt {
+    # La palabra del panel bajo un punto (relativo al panel): su texto, su
+    # frase, su idioma y el rectangulo donde esta, para poner la ventana al
+    # lado. $null si ahi no hay una palabra.
+    param([Windows.Point]$Point)
+
+    $pos = $ui.TextView.GetPositionFromPoint($Point, $true)
+    if ($null -eq $pos) { return $null }
+    $run = $pos.Parent
+    if (-not ($run -is [Windows.Documents.Run])) { return $null }
+    $texto = [string]$run.Text
+    $i = $run.ContentStart.GetOffsetToPosition($pos)
+    $p = Get-WordAtIndex -Text $texto -Index $i
+    if ($null -eq $p) { return $null }
+    $rect = [Windows.Rect]::Empty
+    try {
+        $a = $run.ContentStart.GetPositionAtOffset($p.Start).GetCharacterRect([Windows.Documents.LogicalDirection]::Forward)
+        $b = $run.ContentStart.GetPositionAtOffset($p.Start + $p.Length).GetCharacterRect([Windows.Documents.LogicalDirection]::Backward)
+        $rect = New-Object Windows.Rect($a.Left, $a.Top, [Math]::Max(1, $b.Right - $a.Left), $a.Height)
+    } catch { }
+    return @{ Word = $p.Word; Sentence = (Get-SentenceAtIndex -Text $texto -Index $i); Lang = (Get-PanelRunLang -Run $run); Rect = $rect }
+}
+
+function New-DictText {
+    # Un texto de la ventana, con un color del tema (T_...).
+    param([string]$Text, [string]$Color = 'D8D8DC', [double]$Size = 12, [switch]$Bold, [switch]$Italic, [double]$Top = 0)
+
+    $tb = New-Object Windows.Controls.TextBlock
+    $tb.Text = $Text
+    $tb.TextWrapping = 'Wrap'
+    $tb.FontFamily = New-Object Windows.Media.FontFamily('Segoe UI')
+    $tb.FontSize = $Size
+    if ($Bold) { $tb.FontWeight = [Windows.FontWeights]::SemiBold }
+    if ($Italic) { $tb.FontStyle = [Windows.FontStyles]::Italic }
+    $tb.Margin = New-Object Windows.Thickness(0, $Top, 0, 0)
+    $tb.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, ('T_' + $Color))
+    return $tb
+}
+
+function New-DictRun {
+    param([string]$Text, [string]$Color = 'D8D8DC')
+    $r = [Windows.Documents.Run]::new($Text)
+    $r.SetResourceReference([Windows.Documents.TextElement]::ForegroundProperty, ('T_' + $Color))
+    return $r
+}
+
+function New-DictButton {
+    # Un boton de la ventana. Tag lleva lo que necesita el clic.
+    param([string]$Text, [scriptblock]$OnClick, $Tag = $null, [string]$Tip = '', [switch]$Icon)
+
+    $b = New-Object Windows.Controls.Button
+    $b.Content = $Text
+    $b.Tag = $Tag
+    if ($Icon) {
+        $b.FontFamily = New-Object Windows.Media.FontFamily('Segoe MDL2 Assets')
+        $b.FontSize = 11
+        $b.Width = 22
+        $b.Height = 20
+    } else {
+        $b.FontFamily = New-Object Windows.Media.FontFamily('Segoe UI')
+        $b.FontSize = 11
+        $b.Padding = New-Object Windows.Thickness(8, 2, 8, 2)
+        $b.Height = 22
+    }
+    $b.Margin = New-Object Windows.Thickness(0, 0, 6, 0)
+    $b.BorderThickness = New-Object Windows.Thickness(0)
+    $b.Cursor = [Windows.Input.Cursors]::Hand
+    $b.SetResourceReference([Windows.Controls.Control]::BackgroundProperty, 'T_26FFFFFF')
+    $b.SetResourceReference([Windows.Controls.Control]::ForegroundProperty, 'T_E6E6EA')
+    if ($Tip) { $b.ToolTip = $Tip }
+    $b.Add_Click($OnClick)
+    return $b
+}
+
+function Open-DictionaryPopup {
+    # La ventana va encima del reproductor entero (o debajo, si arriba no
+    # cabe), alineada con la palabra. Sobre el panel tapaba el texto y su
+    # borde de abajo quedaba sobre el reproductor, que se llevaba los clics.
+    param([Windows.Rect]$Rect)
+    $x = 0.0
+    if (-not $Rect.IsEmpty) {
+        try { $x = $ui.TextView.TranslatePoint((New-Object Windows.Point($Rect.Left, 0)), $ui.Escala).X } catch { }
+    }
+    $ui.DictPopup.PlacementTarget = $ui.Escala
+    $ui.DictPopup.Placement = [Windows.Controls.Primitives.PlacementMode]::Top
+    $ui.DictPopup.PlacementRectangle = New-Object Windows.Rect([Math]::Max(0, $x - 12), 0, 1, $ui.Escala.ActualHeight)
+    $ui.DictScroll.ScrollToTop()
+    # Con el reproductor sin activar, el primer clic en la ventana solo la
+    # activaba y no llegaba al boton.
+    try { [void]$window.Activate() } catch { }
+    $ui.DictPopup.IsOpen = $true
+}
+
+function Request-PanelDictionary {
+    # Pide la busqueda al hilo de traduccion y abre la ventana con
+    # "Buscando...". Sin el texto de la palabra en el registro.
+    param([hashtable]$Info)
+
+    if ($null -eq $Info -or -not $Info.Word) { return }
+    $script:dictCount++
+    $script:dictRequest = @{ Id = $script:dictCount; Word = [string]$Info.Word; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang; View = $null; To = ''; TranslatedSentence = '' }
+    $ui.DictBody.Children.Clear()
+    [void]$ui.DictBody.Children.Add((New-DictText -Text ([string]$Info.Word) -Color 'E6E6EA' -Size 15 -Bold))
+    [void]$ui.DictBody.Children.Add((New-DictText -Text (T 'Buscando...') -Color '8A8A94' -Size 11 -Top 4))
+    Open-DictionaryPopup -Rect $Info.Rect
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'dictionary'; Id = $script:dictCount; Word = [string]$Info.Word; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang })
+    [void]$sync.TranslateSignal.Set()
+    Write-ActionEvent 'diccionario' ([ordered]@{ idioma = [string]$Info.Lang })
+}
+
+function Get-AnkiFilePath {
+    # El archivo para Anki: el de los ajustes o Documentos\Read Aloud.
+    if ([string]$settings.DictionaryAnkiFile) { return [string]$settings.DictionaryAnkiFile }
+    return (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Read Aloud\palabras_anki.csv')
+}
+
+function Save-DictionaryWord {
+    # "Guardar": una fila para Anki con la palabra, su frase, la traduccion
+    # elegida, la definicion y la fecha.
+    $r = $script:dictRequest
+    if ($null -eq $r -or $null -eq $r.View) { return }
+    $v = $r.View
+    $palabra = $(if ($v.Lookup) { [string]$v.Lookup } else { [string]$r.Word })
+    $ruta = Get-AnkiFilePath
+    try {
+        $res = Add-AnkiCard -Path $ruta -Word $palabra -Sentence $r.Sentence -Translation ([string]$v.InSentence) -Definition ([string]$v.Definition)
+        if ($res -eq 'added') { $script:dictStatus.Text = (T 'Guardada en {0}') -f (Split-Path -Leaf $ruta) } else { $script:dictStatus.Text = T 'Ya estaba guardada.' }
+        $script:dictStatus.ToolTip = $ruta
+        Write-ActionEvent 'diccionario_guardar' ([ordered]@{ resultado = $res })
+    } catch {
+        $script:dictStatus.Text = (T 'No se pudo guardar: {0}') -f $_.Exception.Message
+        Write-DaemonLog ('Diccionario: no se pudo guardar en {0}: {1}' -f $ruta, $_.Exception.Message)
+    }
+}
+
+function Invoke-DictionarySpeak {
+    # "Escuchar": la palabra (o una traduccion) con la voz de Piper de su
+    # idioma, en un archivo aparte, sin tocar la lectura en curso. Si se
+    # estaba leyendo, la lectura se pausa y sigue al terminar.
+    param([string]$Text, [string]$Lang)
+
+    if (-not $Text -or -not $Text.Trim()) { return }
+    $modelo = [string]$models[$Lang]
+    if (-not $modelo) { $modelo = [string]$models['es'] }
+    if (-not $modelo -or -not (Test-Path -LiteralPath $paths.PiperExe)) { return }
+    if ($null -ne $script:dictSpeak) { try { if (-not $script:dictSpeak.Process.HasExited) { $script:dictSpeak.Process.Kill() } } catch { } }
+
+    $wav = Join-Path $paths.TmpDir ('diccionario_{0}.wav' -f [guid]::NewGuid().ToString('n').Substring(0, 8))
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $paths.PiperExe
+    $psi.Arguments = (@('--model', ('"' + $modelo + '"'), '--espeak_data', ('"' + $paths.EspeakData + '"'),
+        '--length_scale', $synthConfig.LengthScale, '--output_file', ('"' + $wav + '"'), '--quiet') -join ' ')
+    $psi.WorkingDirectory = $paths.PiperDir
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    try {
+        $p = [Diagnostics.Process]::Start($psi)
+        $w = New-Object IO.StreamWriter($p.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
+        $w.WriteLine($Text.Trim())
+        $w.Close()
+        $null = $p.StandardOutput.ReadToEndAsync()
+        $null = $p.StandardError.ReadToEndAsync()
+        $script:dictSpeak = @{ Process = $p; Wav = $wav; Started = [DateTime]::UtcNow }
+        $script:dictSpeakTimer.Start()
+    } catch {
+        Write-DaemonLog ('Diccionario: no se pudo generar el audio ({0}).' -f $_.Exception.Message)
+    }
+}
+
+$script:dictSpeakTimer = New-Object Windows.Threading.DispatcherTimer
+$script:dictSpeakTimer.Interval = [timespan]::FromMilliseconds(80)
+$script:dictSpeakTimer.Add_Tick({
+    $s = $script:dictSpeak
+    if ($null -eq $s) { $script:dictSpeakTimer.Stop(); return }
+    if (-not $s.Process.HasExited) {
+        if (([DateTime]::UtcNow - $s.Started).TotalSeconds -gt 15) { try { $s.Process.Kill() } catch { }; $script:dictSpeakTimer.Stop(); $script:dictSpeak = $null }
+        return
+    }
+    $script:dictSpeakTimer.Stop()
+    $script:dictSpeak = $null
+    if ($s.Process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $s.Wav)) { return }
+    if ($state.IsPlaying) { Toggle-Playback; $script:dictResume = $true }
+    $script:dictPlayer.Volume = $script:volume
+    $script:dictPlayer.Open([Uri]$s.Wav)
+    $script:dictPlayer.Play()
+})
+$script:dictPlayer.Add_MediaEnded({
+    $script:dictPlayer.Close()
+    if ($script:dictResume) {
+        $script:dictResume = $false
+        if (-not $state.IsPlaying) { Toggle-Playback }
+    }
+})
+
+function Test-ExplainAvailable {
+    # "Explicar en esta frase" solo con Hy-MT2 7B y una tarjeta NVIDIA, y la
+    # traduccion activa (Test-WordExplainAvailable).
+    $st = $sync.TranslateStatus
+    if ($null -eq $st -or $null -eq $st.Installed) { return $false }
+    return Test-WordExplainAvailable -Installed ([string[]]@($st.Installed)) -HasNvidia ([bool]$st.HasNvidia) -TranslateOn ([bool]$settings.Translate)
+}
+
+function Request-DictionaryExplain {
+    $r = $script:dictRequest
+    if ($null -eq $r -or -not $r.To) { return }
+    $script:dictExplain.Children.Clear()
+    [void]$script:dictExplain.Children.Add((New-DictText -Text (T 'Preguntando al modelo...') -Color '8A8A94' -Size 11 -Top 6))
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'explain'; Id = [int]$r.Id; Word = [string]$r.Word; Sentence = [string]$r.Sentence; From = [string]$r.Lang; To = [string]$r.To })
+    [void]$sync.TranslateSignal.Set()
+    Write-ActionEvent 'diccionario_explicar' ([ordered]@{ idioma = [string]$r.Lang })
+}
+
+function Show-DictionaryExplain {
+    # La respuesta del modelo, marcada como suya. Con el 7B (acerto 32 de 32
+    # en la medida) la traduccion de arriba pasa a ser la suya; con el 1.8B,
+    # no (25 de 32): solo se muestra debajo.
+    param([hashtable]$Evento)
+
+    $r = $script:dictRequest
+    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id -or $null -eq $script:dictExplain) { return }
+    $script:dictExplain.Children.Clear()
+    if ($Evento.Error) {
+        [void]$script:dictExplain.Children.Add((New-DictText -Text ((T 'No se pudo explicar: {0}') -f $Evento.Error) -Color '8A8A94' -Size 11 -Top 6))
+        return
+    }
+    [void]$script:dictExplain.Children.Add((New-DictText -Text ([string]$Evento.Model) -Color '8A8A94' -Size 10 -Top 8))
+    if ($Evento.Translation) {
+        $tb = New-DictText -Text '' -Size 13
+        [void]$tb.Inlines.Add((New-DictRun -Text ([string]$Evento.Translation) -Color '9AE6B4'))
+        [void]$script:dictExplain.Children.Add($tb)
+    }
+    if ($Evento.Explanation) { [void]$script:dictExplain.Children.Add((New-DictText -Text ([string]$Evento.Explanation) -Color 'D8D8DC' -Size 12)) }
+    [void]$script:dictExplain.Children.Add((New-DictText -Text (T 'Respuesta de un modelo de lenguaje: puede equivocarse.') -Color '7C7C84' -Size 9 -Top 2))
+    if ($Evento.ModelId -eq 'hymt2-7b' -and $Evento.Translation -and $null -ne $script:dictInSentence) {
+        $script:dictInSentence.Text = [string]$Evento.Translation
+        if ($null -ne $r.View) { $r.View.InSentence = [string]$Evento.Translation }
+    }
+}
+
+$script:dictEjemplos = @{}
+
+function Show-DictionaryExamples {
+    # Los ejemplos de "Mas significados" traducidos (los de WordNet estan en
+    # ingles), debajo de cada uno, cuando llegan del hilo de traduccion.
+    param([hashtable]$Evento)
+
+    $r = $script:dictRequest
+    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id -or $null -eq $Evento.Examples) { return }
+    foreach ($k in @($Evento.Examples.Keys)) {
+        $tb = $script:dictEjemplos[[string]$k]
+        $traduccion = [string]$Evento.Examples[$k]
+        if ($null -eq $tb -or -not $traduccion) { continue }
+        [void]$tb.Inlines.Add((New-DictRun -Text ("`n   " + $traduccion) -Color '7C7C84'))
+    }
+}
+
+function Show-DictionaryResult {
+    # Llega la busqueda: arriba lo de esta frase, abajo "Mas significados",
+    # cerrado, y al pie las fuentes.
+    param([hashtable]$Evento)
+
+    $r = $script:dictRequest
+    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id) { return }
+    $v = $Evento.View
+    $r.View = $v
+    $script:dictEjemplos = @{}
+    $r.To = [string]$Evento.To
+    $r.TranslatedSentence = [string]$Evento.TranslatedSentence
+    if (-not $ui.DictPopup.IsOpen) { return }
+
+    $cuerpo = $ui.DictBody
+    $cuerpo.Children.Clear()
+
+    $fila = New-Object Windows.Controls.WrapPanel
+    $titulo = New-DictText -Text ([string]$r.Word) -Color 'E6E6EA' -Size 15 -Bold
+    $titulo.Margin = New-Object Windows.Thickness(0, 0, 8, 0)
+    [void]$fila.Children.Add($titulo)
+    if ($null -ne $v) {
+        if ($v.Lookup -and $v.Lookup -ne $r.Word.ToLowerInvariant()) {
+            $base = New-DictText -Text ([string]$v.Lookup) -Color 'D8D8DC' -Size 13
+            $base.Margin = New-Object Windows.Thickness(0, 2, 8, 0)
+            [void]$fila.Children.Add($base)
+        }
+        if ($v.Ipa) {
+            $ipa = New-DictText -Text ([string]$v.Ipa) -Color '8A8A94' -Size 12
+            $ipa.Margin = New-Object Windows.Thickness(0, 3, 8, 0)
+            [void]$fila.Children.Add($ipa)
+        }
+        $oir = New-DictButton -Text ([string][char]0xE767) -Icon -Tag @{ Text = [string]$r.Word; Lang = [string]$r.Lang } -Tip (T 'Escuchar') -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }
+        [void]$fila.Children.Add($oir)
+    }
+    [void]$cuerpo.Children.Add($fila)
+
+    if ($Evento.Error -or $null -eq $v) {
+        $nota = $(if ($Evento.Error -eq 'no instalado') { T 'El diccionario no esta instalado: setup.ps1 -OnlyDictionary lo instala.' } elseif ($Evento.Error) { (T 'No se pudo buscar: {0}') -f $Evento.Error } else { T 'No esta en el diccionario.' })
+        [void]$cuerpo.Children.Add((New-DictText -Text $nota -Color '8A8A94' -Size 11 -Top 6))
+        return
+    }
+    if ($v.Irregular) { [void]$cuerpo.Children.Add((New-DictText -Text ('(' + $v.Irregular + ')') -Color '8A8A94' -Size 11)) }
+
+    if ($v.InSentence) {
+        [void]$cuerpo.Children.Add((New-DictText -Text (T 'En esta frase') -Color '8A8A94' -Size 10 -Top 8))
+        $tb = New-DictText -Text '' -Size 13
+        [void]$tb.Inlines.Add((New-DictRun -Text ([string]$v.InSentence) -Color '9AE6B4'))
+        $script:dictInSentence = $tb.Inlines.LastInline
+        $tb.Inlines.LastInline.FontWeight = [Windows.FontWeights]::SemiBold
+        if ($v.InSentencePos) { [void]$tb.Inlines.Add((New-DictRun -Text ('  ' + (T ([string]$v.InSentencePos))) -Color '8A8A94')) }
+        [void]$cuerpo.Children.Add($tb)
+        if (-not $v.FromSentence) { [void]$cuerpo.Children.Add((New-DictText -Text (T 'No depende de la frase: es la primera del diccionario.') -Color '8A8A94' -Size 10)) }
+        if ($r.TranslatedSentence) { [void]$cuerpo.Children.Add((New-DictText -Text ([string][char]0xAB + $r.TranslatedSentence + [char]0xBB) -Color '8A8A94' -Size 11 -Italic)) }
+    }
+
+    if ($v.Definition) {
+        $etiqueta = T ('Definici' + [char]0xF3 + 'n')
+        if ($v.DefinitionsLang -and $v.DefinitionsLang -ne $r.Lang -and $v.InSentence) { $etiqueta = '{0} ({1})' -f $etiqueta, $v.InSentence }
+        [void]$cuerpo.Children.Add((New-DictText -Text $etiqueta -Color '8A8A94' -Size 10 -Top 8))
+        [void]$cuerpo.Children.Add((New-DictText -Text ([string]$v.Definition) -Color 'D8D8DC' -Size 12))
+    }
+
+    $botones = New-Object Windows.Controls.WrapPanel
+    $botones.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
+    [void]$botones.Children.Add((New-DictButton -Text (T 'Escuchar') -Tag @{ Text = [string]$r.Word; Lang = [string]$r.Lang } -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }))
+    [void]$botones.Children.Add((New-DictButton -Text (T 'Guardar') -Tip (T 'Agregar una fila al archivo para Anki') -OnClick { Save-DictionaryWord }))
+    $explicar = (Test-ExplainAvailable) -and [bool]$r.To
+    if ($explicar) {
+        [void]$botones.Children.Add((New-DictButton -Text (T 'Explicar en esta frase') -Tip (T 'Lo pregunta a Hy-MT2, que se abre solo para esto') -OnClick { Request-DictionaryExplain }))
+    }
+    [void]$cuerpo.Children.Add($botones)
+    $script:dictStatus = New-DictText -Text '' -Color '8A8A94' -Size 10 -Top 4
+    [void]$cuerpo.Children.Add($script:dictStatus)
+    # Lo que responde Hy-MT2 al pulsar "Explicar en esta frase".
+    $script:dictExplain = New-Object Windows.Controls.StackPanel
+    [void]$cuerpo.Children.Add($script:dictExplain)
+
+    # Mas significados. Con "Explicar en esta frase" (el 7B), cerrado al
+    # abrir, como en DeepL. Sin el 7B, abierto desde el comienzo (decision
+    # del 30 nov): quien no conoce la palabra ve todos los sentidos y
+    # encuentra el que da sentido a la frase. La traduccion de arriba va
+    # resaltada en su sentido si salio de la frase; si no, nada.
+    $marcado = $null
+    $filaMarcada = $null
+    if ($v.FromSentence -and $v.InSentence) { $marcado = Find-InSentenceSense -More @($v.More) -Translation ([string]$v.InSentence) -Pos ([string]$v.InSentencePos) }
+    $mas = New-Object Windows.Controls.StackPanel
+    $mas.Visibility = $(if ($explicar) { 'Collapsed' } else { 'Visible' })
+    $gi = -1
+    foreach ($g in @($v.More)) {
+        $gi++
+        [void]$mas.Children.Add((New-DictText -Text (T ([string]$g.Pos)) -Color '8A8A94' -Size 10 -Bold -Top 6))
+        $si = -1
+        foreach ($s in @($g.Senses)) {
+            $si++
+            $esta = ($null -ne $marcado -and $marcado.Group -eq $gi -and $marcado.Sense -eq $si)
+            $linea = New-Object Windows.Controls.DockPanel
+            $linea.Margin = New-Object Windows.Thickness(0, 2, 0, 0)
+            if ($esta) { $linea.SetResourceReference([Windows.Controls.Panel]::BackgroundProperty, 'T_26FFFFFF'); $filaMarcada = $linea }
+            if ($s.Translations -and $r.To) {
+                $primera = ([string]$s.Translations -split ',')[0].Trim()
+                $b = New-DictButton -Text ([string][char]0xE767) -Icon -Tag @{ Text = $primera; Lang = $r.To } -Tip (T 'Escuchar') -OnClick { param($x, $e) Invoke-DictionarySpeak -Text $x.Tag.Text -Lang $x.Tag.Lang }
+                $b.VerticalAlignment = 'Top'
+                [Windows.Controls.DockPanel]::SetDock($b, 'Left')
+                [void]$linea.Children.Add($b)
+            }
+            $tb = New-DictText -Text '' -Size 12
+            if ($s.Translations -and $esta) {
+                # La de la frase en el color de acento, las demas como siempre.
+                $partes = @(([string]$s.Translations) -split ',')
+                for ($pi = 0; $pi -lt $partes.Count; $pi++) {
+                    $texto = $(if ($pi -gt 0) { ',' } else { '' }) + $partes[$pi]
+                    $run = New-DictRun -Text $texto -Color $(if ($pi -eq $marcado.Part) { '9AE6B4' } else { 'E6E6EA' })
+                    if ($pi -eq $marcado.Part) { $run.FontWeight = [Windows.FontWeights]::SemiBold }
+                    [void]$tb.Inlines.Add($run)
+                }
+            } elseif ($s.Translations) { [void]$tb.Inlines.Add((New-DictRun -Text ([string]$s.Translations) -Color 'E6E6EA')) }
+            if ($s.Gloss) { [void]$tb.Inlines.Add((New-DictRun -Text ($(if ($s.Translations) { ' ' + [char]0x2014 + ' ' } else { '' }) + [string]$s.Gloss) -Color '8A8A94')) }
+            [void]$linea.Children.Add($tb)
+            [void]$mas.Children.Add($linea)
+        }
+    }
+    if (@($v.Definitions).Count) {
+        [void]$mas.Children.Add((New-DictText -Text (T 'Definiciones (WordNet)') -Color '8A8A94' -Size 10 -Bold -Top 10))
+        foreach ($d in @($v.Definitions)) {
+            [void]$mas.Children.Add((New-DictText -Text (T ([string]$d.Pos)) -Color '8A8A94' -Size 10 -Top 4))
+            foreach ($it in @($d.Items)) {
+                [void]$mas.Children.Add((New-DictText -Text ([string][char]0x2022 + ' ' + $it.Definition) -Color 'D8D8DC' -Size 12))
+                if ($it.Example) {
+                    $ej = New-DictText -Text ('   ' + $it.Example) -Color '8A8A94' -Size 11 -Italic
+                    # Su traduccion llega despues (Show-DictionaryExamples).
+                    $script:dictEjemplos[[string]$it.Example] = $ej
+                    [void]$mas.Children.Add($ej)
+                }
+            }
+        }
+    }
+    if ($script:dictCredits.Count) {
+        [void]$mas.Children.Add((New-DictText -Text (($script:dictCredits) -join "`n") -Color '7C7C84' -Size 9 -Top 10))
+    }
+    if ($mas.Children.Count) {
+        $flecha = $(if ($mas.Visibility -eq [Windows.Visibility]::Visible) { [char]0x25B4 } else { [char]0x25BE })
+        $abrir = New-DictButton -Text ((T ('M' + [char]0xE1 + 's significados')) + ' ' + $flecha) -Tag $mas -OnClick {
+            param($boton, $e)
+            try {
+                $abierto = ($boton.Tag.Visibility -eq [Windows.Visibility]::Visible)
+                $boton.Tag.Visibility = $(if ($abierto) { [Windows.Visibility]::Collapsed } else { [Windows.Visibility]::Visible })
+                $boton.Content = (T ('M' + [char]0xE1 + 's significados')) + ' ' + $(if ($abierto) { [char]0x25BE } else { [char]0x25B4 })
+            } catch { Write-DaemonLog ('Diccionario: Mas significados ({0}).' -f $_.Exception.Message) }
+        }
+        $abrir.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
+        $abrir.HorizontalAlignment = 'Left'
+        [void]$cuerpo.Children.Add($abrir)
+        [void]$cuerpo.Children.Add($mas)
+    }
+    # Abierto desde el comienzo, la fila resaltada puede quedar debajo del
+    # borde (30 nov: la 8 de "bank"): se baja lo justo para verla, cuando la
+    # ventana ya tiene su tamano.
+    if ($null -ne $filaMarcada -and $mas.Visibility -eq [Windows.Visibility]::Visible) {
+        $script:dictFilaMarcada = $filaMarcada
+        [void]$ui.DictScroll.Dispatcher.BeginInvoke([Action]{ try { $script:dictFilaMarcada.BringIntoView() } catch { } }, [Windows.Threading.DispatcherPriority]::Loaded)
+    }
+}
+
+# El clic derecho agrega "Buscar <palabra>" arriba de Copiar y Seleccionar
+# todo, solo si hay una palabra bajo el cursor y el diccionario esta activo.
+$script:dictMenuItem = New-Object Windows.Controls.MenuItem
+$script:dictMenuItem.Visibility = 'Collapsed'
+$script:dictMenuItem.Add_Click({ Request-PanelDictionary -Info $script:dictMenuInfo })
+$script:dictMenuSep = New-Object Windows.Controls.Separator
+$script:dictMenuSep.Visibility = 'Collapsed'
+[void]$ui.TextView.ContextMenu.Items.Insert(0, $script:dictMenuSep)
+[void]$ui.TextView.ContextMenu.Items.Insert(0, $script:dictMenuItem)
+$ui.TextView.Add_ContextMenuOpening({
+    $script:dictMenuInfo = $null
+    $ver = 'Collapsed'
+    if (Test-DictionaryOn) {
+        $info = Get-PanelWordAt -Point ([Windows.Input.Mouse]::GetPosition($ui.TextView))
+        if ($null -ne $info) {
+            $script:dictMenuInfo = $info
+            # Sin "_": en un menu marca la tecla de acceso.
+            $script:dictMenuItem.Header = (T $script:dictBuscar) -f ($info.Word.Replace('_', '__'))
+            $ver = 'Visible'
+        }
+    }
+    $script:dictMenuItem.Visibility = $ver
+    $script:dictMenuSep.Visibility = $ver
+})
 
 # Clic sin arrastrar: salto a la frase. Si al soltar hay seleccion, fue un
 # arrastre para copiar y no se salta.
@@ -2980,6 +3740,18 @@ function Update-Highlight {
 # interlineado, o entre dos palabras de una fila de tabla, no hiciera nada.
 $ui.TextView.Add_PreviewMouseLeftButtonUp({
     param($sender, $e)
+
+    # Ctrl+clic: el diccionario, sin saltar de frase.
+    # No se marca como atendido: el panel tiene que recibir el soltar para
+    # liberar el raton; si no, el primer clic en la ventana solo lo liberaba.
+    # La ventana se abre justo despues, cuando el panel ya lo solto.
+    if (([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) -and (Test-DictionaryOn)) {
+        $script:dictClickInfo = Get-PanelWordAt -Point ($e.GetPosition($sender))
+        if ($null -ne $script:dictClickInfo) {
+            [void]$sender.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Input, [Action]{ Request-PanelDictionary -Info $script:dictClickInfo })
+        }
+        return
+    }
 
     if (-not $sender.Selection.IsEmpty) { return }
 
@@ -3176,9 +3948,17 @@ function Start-Speaking {
     if (($Text -eq $state.LastText) -and ($sinceLast.TotalMilliseconds -lt 1500)) {
         return
     }
+    # Tampoco mientras su primera frase se prepara: el reproductor ya dice
+    # "Preparando el audio..." y empezar de nuevo solo haria esperar mas.
+    $espera = $(if ($null -ne $state.AudioWait) { [string]$state.AudioWait.Kind } else { '' })
+    if (Test-RepeatWhilePreparing -Text $Text -CurrentText $state.LastText -WaitKind $espera -SameKind ($null -eq $state.Translation)) {
+        Write-DaemonLog 'Lectura: el mismo texto otra vez mientras se prepara su audio; sigue la que estaba.'
+        return
+    }
 
     $state.LastText = $Text
     $state.LastTextAt = Get-Date
+    Register-SupportUse
     # La espera del primer audio cuenta desde que llega la orden.
     $relojArranque = [Diagnostics.Stopwatch]::StartNew()
     $inicio = [Diagnostics.Stopwatch]::GetTimestamp()
@@ -3210,7 +3990,8 @@ function Start-Speaking {
 
     Update-Offsets
     Build-TextPanel
-    $ui.LangBadge.Text = $plan.DocumentLang.ToUpperInvariant()
+    $state.Requested = $Requested
+    Update-ModeBadge
     Reset-ReadingBar
     Update-TranslateButtons
     Show-ReadingWindow
@@ -3397,6 +4178,59 @@ function Set-SecondaryText {
     $Paragraph.Inlines.Add($r)
 }
 
+function Set-SubtitleText {
+    # Modo subtitulos: la traduccion del bloque, ya completa, frase por frase
+    # debajo del original, cada frase en su propio trozo para resaltarla al
+    # mismo tiempo que la original. Si no coincide el numero de frases, queda
+    # el parrafo entero, como antes.
+    param([hashtable]$Entry, [hashtable]$Block, [string]$Translation)
+
+    $Entry.Subtitles = $null
+    if ($Entry.ChunkFrom -lt 0 -or $Entry.ChunkTo -lt $Entry.ChunkFrom) { return }
+    $mostrados = New-Object System.Collections.Generic.List[string]
+    for ($i = $Entry.ChunkFrom; $i -le $Entry.ChunkTo; $i++) { [void]$mostrados.Add([string]$state.Chunks[$i].Display) }
+    $frases = Get-SubtitleSentences -Original ([string]$Block.Source) -Translation $Translation -Chunks $mostrados.ToArray()
+    if ($null -eq $frases) { return }
+
+    $Entry.Second.Inlines.Clear()
+    $lista = New-Object System.Collections.Generic.List[object]
+    foreach ($f in @($frases)) {
+        if ($Entry.Second.Inlines.Count -gt 0) { $Entry.Second.Inlines.Add([Windows.Documents.Run]::new(' ')) }
+        $r = [Windows.Documents.Run]::new([string]$f.Text)
+        $r.Foreground = $colores.Leido
+        $Entry.Second.Inlines.Add($r)
+        [void]$lista.Add(@{ Run = $r; First = [int]$f.First; Last = [int]$f.Last; State = '' })
+    }
+    $Entry.Subtitles = $lista.ToArray()
+}
+
+function Update-SubtitleHighlight {
+    # Resalta la frase traducida que va con la frase que suena. Solo en el
+    # modo subtitulos y solo los trozos que cambian de estado.
+    param([int]$Current)
+
+    $t = $state.Translation
+    if ($null -eq $t -or -not $t.ReadOriginal) { return }
+    foreach ($entrada in $t.Paragraphs.Values) {
+        if ($null -eq $entrada -or $null -eq $entrada.Subtitles) { continue }
+        # La posicion del fragmento que suena dentro de los de este bloque.
+        $relativo = $Current - [int]$entrada.ChunkFrom
+        if ($Current -lt 0) { $relativo = -1 }
+        foreach ($s in $entrada.Subtitles) {
+            $estado = Get-SubtitleState -First $s.First -Last $s.Last -Current $relativo
+            if ($estado -eq $s.State) { continue }
+            $s.State = $estado
+            if ($estado -eq 'actual') {
+                $s.Run.Foreground = $colores.Actual
+                $s.Run.Background = $colores.Fondo
+            } else {
+                $s.Run.Foreground = $colores.Leido
+                $s.Run.Background = $colores.Ninguno
+            }
+        }
+    }
+}
+
 function Get-TranslationSpeechPlan {
     # El plan de lectura de un trozo de una traduccion, con la voz del idioma
     # que se lee. El primer fragmento de la lectura entera es corto para que
@@ -3443,6 +4277,14 @@ function Start-TranslationRequest {
         try { $script:tray.ShowBalloonTip(5000, 'Read Aloud', (T 'La traduccion esta desactivada en los ajustes.'), [Windows.Forms.ToolTipIcon]::Info) } catch { }
         return
     }
+    # El mismo texto mientras la traduccion se prepara: sigue la que estaba.
+    $espera = $(if ($null -ne $state.AudioWait) { [string]$state.AudioWait.Kind } else { '' })
+    $actual = $(if ($null -ne $state.Translation) { [string]$state.Translation.Original } else { '' })
+    if (Test-RepeatWhilePreparing -Text $Text -CurrentText $actual -WaitKind $espera -SameKind ($null -ne $state.Translation)) {
+        Write-DaemonLog 'Traducir: el mismo texto otra vez mientras se prepara; sigue la que estaba.'
+        return
+    }
+    Register-SupportUse
 
     $reloj = [Diagnostics.Stopwatch]::StartNew()
     $inicio = [Diagnostics.Stopwatch]::GetTimestamp()
@@ -3475,7 +4317,7 @@ function Start-TranslationRequest {
         Clock        = $reloj
     }
     $sync.TranslateWanted = $id
-    $sync.TranslateJobs.Enqueue(@{ Kind = 'translate'; Id = $id; Text = $Text; Options = @{}; LogText = $false })
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'translate'; Id = $id; Text = $Text; Options = @{}; LogText = $false; Subtitles = (Test-SubtitlesMode -Settings $settings) })
     [void]$sync.TranslateSignal.Set()
     Start-AudioWait -Index 0 -Kind 'arranque' -Clock $reloj
 
@@ -3489,7 +4331,7 @@ function Start-TranslationRequest {
     $espera.Inlines.Add($r)
     $documento.Blocks.Add($espera)
 
-    $ui.LangBadge.Text = '...'
+    Update-ModeBadge
     Update-Offsets
     Reset-ReadingBar
     Update-TranslateButtons
@@ -3513,10 +4355,10 @@ function Start-TranslationPanel {
     if ($bloques -is [Collections.Generic.List[object]]) { $bloques = $bloques.ToArray() }
     $t.Blocks = [object[]]$bloques
     $t.PartBlocks = [int[]]@($Evento.PartBlocks)
-    $modo = Get-TranslationReadingMode -Source $t.Source -Target $t.Target -Practice ([bool]$settings.TranslatePractice)
+    $modo = Get-TranslationReadingMode -Source $t.Source -Target $t.Target -Subtitles (Test-SubtitlesMode -Settings $settings)
     $t.ReadOriginal = [bool]$modo.ReadOriginal
     $t.Requested = [string]$modo.Requested
-    $ui.LangBadge.Text = Format-TranslationBadge -Source $t.Source -Target $t.Target
+    Update-ModeBadge
 
     $documento = $ui.TextView.Document
     $documento.Blocks.Clear()
@@ -3528,7 +4370,7 @@ function Start-TranslationPanel {
         $b = $t.Blocks[$i]
         $principal = New-PanelParagraph -Kind ([string]$b.Kind) -First ($i -eq 0)
         $documento.Blocks.Add($principal)
-        $entrada = @{ Main = $principal; Second = $null; Placeholder = $null }
+        $entrada = @{ Main = $principal; Second = $null; Placeholder = $null; ChunkFrom = -1; ChunkTo = -1; Subtitles = $null }
 
         # Las vinetas llevan su marca: el punto, o el numero de una lista
         # numerada.
@@ -3554,7 +4396,11 @@ function Start-TranslationPanel {
             $original = [string]$b.Source
             if ($t.ReadOriginal) {
                 Set-SecondaryText -Paragraph $segundo -Text '...'
+                # Los fragmentos de este bloque, para emparejar sus frases con
+                # las de la traduccion (modo subtitulos).
+                $entrada.ChunkFrom = $state.Chunks.Count
                 Add-TranslationChunks -Text $original -Block $b -Paragraph $principal -ClosesBlock $true
+                $entrada.ChunkTo = $state.Chunks.Count - 1
             } else {
                 $ph = [Windows.Documents.Run]::new('...')
                 $ph.Foreground = $colores.Leido
@@ -3586,6 +4432,10 @@ function Add-TranslationPart {
 
     if ($t.ReadOriginal) {
         Set-SecondaryText -Paragraph $entrada.Second -Text $t.ByBlock[$b]
+        if (Test-PartClosesBlock -PartBlocks $t.PartBlocks -Index ([int]$Evento.Index)) {
+            Set-SubtitleText -Entry $entrada -Block $t.Blocks[$b] -Translation $t.ByBlock[$b]
+            Update-Highlight -Force
+        }
         return
     }
 
@@ -3611,15 +4461,19 @@ function Complete-TranslationReading {
     Restore-PlayerCorner
 
     $alFinal = $state.WaitingForNext -and (($state.PlayIndex + 1) -ge $state.Chunks.Count)
+    $cerrar = $false
     if ($state.Chunks.Count -eq 0 -or $alFinal) {
         $state.WaitingForNext = $false
         $state.Finished = $true
         $state.IsPlaying = $false
         Set-PlayIcon -Playing $false
         Write-AudioWaitSummary -Reason 'terminada'
+        # Si ya se habia oido todo, se cierra al final de esta funcion (con el
+        # ajuste de las traducciones), despues de anotar la traduccion.
+        $cerrar = ($state.Chunks.Count -gt 0) -and (Test-PlayerAutoClose -Settings $settings -Translation $true)
     }
     Write-DaemonLog ('Traduccion {0}: {1} -> {2} con {3}; se lee {4}, {5} fragmentos, {6} con audio guardado.' -f
-        $t.Id, $t.Source, $t.Target, $Evento.Combo, $(if ($t.ReadOriginal) { 'el original (modo practica)' } else { 'la traduccion' }),
+        $t.Id, $t.Source, $t.Target, $Evento.Combo, $(if ($t.ReadOriginal) { 'el original (modo subtitulos)' } else { 'la traduccion' }),
         $state.Chunks.Count, $t.Reused)
     Write-Event 'traduccion' ([ordered]@{
         lectura    = $state.Generation
@@ -3634,6 +4488,7 @@ function Complete-TranslationReading {
         caracteres = ([string]$t.Text).Length
         ok         = $true
     })
+    if ($cerrar) { Stop-Playback }
 }
 
 function Show-TranslationError {
@@ -3789,8 +4644,9 @@ foreach ($instancia in $players) {
             Set-PlayIcon -Playing $false
             Write-AudioWaitSummary -Reason 'terminada'
 
-            # El panel de una traduccion queda a la vista para leerlo.
-            if ($settings.PlayerAutoClose -and $null -eq $t) {
+            # El panel de una traduccion queda a la vista para leerlo, salvo
+            # que se haya pedido cerrarlo tambien al terminar una traduccion.
+            if (Test-PlayerAutoClose -Settings $settings -Translation ($null -ne $t)) {
                 Stop-Playback
             }
             return
@@ -3913,6 +4769,32 @@ $ui.BtnVoiceBack.Add_Click({ Request-VoiceReturn })
 $ui.BtnClose.Add_Click({
     Stop-Playback
 })
+
+function Update-PinButton {
+    # El alfiler: clavado (y encendido) si el modo que se esta viendo no se
+    # cierra al terminar. La descripcion dice a que modo se aplica.
+    $p = Get-PinState -Settings $settings -Translation ($null -ne $state.Translation)
+    $ui.BtnPin.Content = $(if ($p.Pinned) { [string][char]0xE840 } else { [string][char]0xE718 })
+    $ui.BtnPin.Foreground = $(if ($p.Pinned) { $colores.Encendido } else { $colores.Apagado })
+    $modo = $(if ($p.Translation) { T ('modo traducci' + [char]0xF3 + 'n') } else { T 'modo lectura' })
+    $estado = $(if ($p.Pinned) { T 'activado' } else { T 'desactivado' })
+    $ui.BtnPin.ToolTip = (T 'No cerrar al terminar ({0}): {1}. Clic para cambiarlo.') -f $modo, $estado
+}
+
+function Switch-PinButton {
+    # Clic en el alfiler: cambia "cerrar al terminar" del modo que se esta
+    # viendo, lo guarda y lo marca tambien en el panel de ajustes.
+    $p = Get-PinState -Settings $settings -Translation ($null -ne $state.Translation)
+    # Clavarlo es no cerrar al terminar.
+    $cerrar = $p.Pinned
+    Save-Ajuste $p.Key $cerrar
+    Update-PinButton
+    try { Sync-OpcionesAjuste -Grupo $(if ($p.Translation) { 'CerrarTrad' } else { 'Cerrar' }) } catch { }
+    Write-ActionEvent 'cerrar_al_terminar' ([ordered]@{ traduccion = $p.Translation; activo = $cerrar })
+}
+
+$ui.BtnPin.Add_Click({ Switch-PinButton })
+Update-PinButton
 
 # El salto se decide por el valor de la barra y no por el evento del raton.
 # Con el raton, un clic sobre la linea movia el control pero no llegaba a
@@ -4073,6 +4955,32 @@ function Receive-TranslateEvent {
         return
     }
 
+    if ($tipo -eq 'dictionary-ready') {
+        $script:dictAvailable = [bool]$Evento.Available
+        Write-DaemonLog ('Diccionario del panel: {0}.' -f $(if ($script:dictAvailable) { 'listo' } else { 'no instalado' }))
+        try { Update-DiccionarioAjuste } catch { }
+        return
+    }
+    if ($tipo -eq 'explain') {
+        try { Show-DictionaryExplain -Evento $Evento } catch {
+            Write-DaemonLog ('Explicar: error al mostrarlo (linea {0}): {1}' -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message)
+        }
+        return
+    }
+    if ($tipo -eq 'dictionary-examples') {
+        try { Show-DictionaryExamples -Evento $Evento } catch {
+            Write-DaemonLog ('Diccionario: error al mostrar los ejemplos (linea {0}): {1}' -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message)
+        }
+        return
+    }
+    if ($tipo -eq 'dictionary') {
+        if ($null -ne $Evento.View -and -not $script:dictAvailable) { $script:dictAvailable = $true }
+        try { Show-DictionaryResult -Evento $Evento } catch {
+            Write-DaemonLog ('Diccionario: error al mostrarlo (linea {0}): {1}' -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message)
+        }
+        return
+    }
+
     if ($tipo -eq 'voice') {
         # La voz propia vuelve: el aviso lo dice unos segundos, mientras carga.
         if ([string]$Evento.State -eq 'returned') { $script:voiceBackUntil = [DateTime]::UtcNow.AddSeconds(15) }
@@ -4149,6 +5057,7 @@ $sync.Dispatcher = [Windows.Threading.Dispatcher]::CurrentDispatcher
 
 $timer.Add_Tick({
     Step-UpdateCheck
+    Step-SupportPrompt
 
     # 1. Ordenes que llegaron por la tuberia.
     $line = $null
@@ -4335,6 +5244,9 @@ $timer.Add_Tick({
         }
     }
 
+    # 4b. "Preparando el audio..." si la primera frase se hace esperar.
+    Update-PrepNotice
+
     # 5. Ritmo del pulso.
     $idle = (-not $window.IsVisible) -and (-not $state.IsPlaying) -and
             $sync.Requests.IsEmpty -and $sync.SynthDone.IsEmpty
@@ -4436,6 +5348,7 @@ function Set-AppTheme {
     }
     if ($script:panelVisible) { $ui.BtnText.Foreground = $colores.Encendido } else { $ui.BtnText.Foreground = $colores.Apagado }
     Update-Highlight -Force
+    Update-PinButton
 
     if ($script:tray) {
         $anterior = $script:tray.Icon
@@ -4479,7 +5392,15 @@ $itemSalir.Add_Click({
 })
 $script:tray.ContextMenuStrip = $trayMenu
 $script:tray.Add_DoubleClick({ Show-SettingsWindow })
+$script:ultimoGlobo = ''
+$script:tray.Add_BalloonTipClosed({ $script:ultimoGlobo = '' })
 $script:tray.Add_BalloonTipClicked({
+    if ($script:ultimoGlobo -eq 'apoyo') {
+        $script:ultimoGlobo = ''
+        Write-DaemonLog 'Apoyo: se abrio la pagina de GitHub.'
+        try { Start-Process (Get-RepoUrl) } catch { }
+        return
+    }
     if ($script:avisoActualizacion) {
         Show-SettingsWindow -Mostrar
         Search-Updates
@@ -4515,6 +5436,36 @@ if (-not (Test-UpdateCheckDue -LastCheckUtc $script:estadoActualizaciones.LastCh
     $script:proximaRevision = ([datetime]$script:estadoActualizaciones.LastCheckUtc).AddHours(24)
 }
 
+# Una estrella en GitHub, ofrecida una sola vez despues de un uso minimo
+# (lib\ReadAloud.Update.ps1, runtime\apoyo.json). El clic abre la pagina del
+# repositorio; no se envia nada.
+$script:apoyo = Read-SupportState -Path $paths.SupportStateFile
+$script:apoyoPendiente = $false
+
+function Register-SupportUse {
+    # Cada lectura o traduccion cuenta. Cuando toca, el aviso espera a que no
+    # suene nada (Step-SupportPrompt).
+    if ([bool]$script:apoyo.Shown) { return }
+    try {
+        [void](Add-SupportUse -State $script:apoyo)
+        Write-SupportState -Path $paths.SupportStateFile -State $script:apoyo
+    } catch { }
+    if (Test-SupportPromptDue -State $script:apoyo) { $script:apoyoPendiente = $true }
+}
+
+function Step-SupportPrompt {
+    # En el pulso: con el aviso pendiente y sin nada sonando, el globo de la
+    # bandeja, una sola vez.
+    if (-not $script:apoyoPendiente -or $state.IsPlaying -or $null -eq $script:tray) { return }
+    $script:apoyoPendiente = $false
+    $script:apoyo.Shown = $true
+    try { Write-SupportState -Path $paths.SupportStateFile -State $script:apoyo } catch { }
+    $script:ultimoGlobo = 'apoyo'
+    Write-DaemonLog ('Apoyo: se ofrece una estrella en GitHub, una sola vez ({0} lecturas en {1} dias).' -f $script:apoyo.Uses, @($script:apoyo.Days).Count)
+    $texto = T ([string][char]0xBF + 'Te sirve Read Aloud? Si quieres apoyarlo, haz clic aqu' + [char]0xED + ' y dale una estrella en GitHub. Este aviso no vuelve a salir.')
+    try { $script:tray.ShowBalloonTip(15000, 'Read Aloud', $texto, [Windows.Forms.ToolTipIcon]::Info) } catch { }
+}
+
 function Step-UpdateCheck {
     # Se llama en cada pulso: arranca la consulta cuando toca y recoge su resultado.
     if ($null -eq $script:revisionActual) {
@@ -4543,6 +5494,7 @@ function Step-UpdateCheck {
     if ((Test-NewerVersion -Current $actual -Latest $release.tag_name) -and $script:estadoActualizaciones.NotifiedVersion -ne $release.tag_name) {
         $script:estadoActualizaciones.NotifiedVersion = [string]$release.tag_name
         $script:avisoActualizacion = $true
+        $script:ultimoGlobo = ''
         Write-DaemonLog ('Hay una version nueva: {0} (esta es la {1}).' -f $release.tag_name, $actual)
         $script:tray.ShowBalloonTip(15000, 'Read Aloud', ((T 'Hay una version nueva de Read Aloud: {0}. Haz clic para verla e instalarla.') -f $release.tag_name), [Windows.Forms.ToolTipIcon]::Info)
     }

@@ -22,13 +22,22 @@ El diseño, las mediciones y las alternativas descartadas están en el
 | Copiar la traducción | El botón de copiar del reproductor, mientras se lee una traducción |
 | Desde la consola | `.\read_aloud.ps1 -Translate` traduce el portapapeles |
 
-La etiqueta del idioma del reproductor dice **EN › ES** (o **ES › EN**) mientras
-se lee una traducción. Al terminar, el reproductor no se cierra solo, para que
-puedas leer el panel con calma.
+La etiqueta del modo del reproductor dice **Traducción · auto › ES** (o
+**auto › EN**) mientras se lee una traducción: el idioma de origen se detecta,
+y el de destino es el otro. En una lectura dice **Lectura · auto** (o el
+idioma, si solo hay voz de uno). Al terminar, el reproductor no se cierra solo, para que puedas leer
+el panel con calma, salvo que actives «Cerrar el reproductor al terminar una
+traducción» (en Ajustes, o con el alfiler junto a la X mientras se ve una
+traducción: clavado es «no cerrar al terminar»).
 
-**Modo práctica** (Ajustes, Traducción): con un texto en inglés, lee el
-original con la voz inglesa y muestra la traducción debajo, para practicar el
-oído. Un texto en español se traduce y se lee en inglés, como siempre.
+**Modo subtítulos** (Ajustes, Traducción): lee el original con la voz de su
+idioma y muestra debajo la traducción, frase por frase; la frase traducida se
+resalta al mismo tiempo que la original. Sirve en las dos direcciones: un
+texto en inglés se oye en inglés con el español debajo, y uno en español, al
+revés. La traducción de cada párrafo se parte en frases y se empareja con las
+del original; si no tienen el mismo número de frases, se muestra el párrafo
+traducido entero, sin resaltar. Reemplaza al «modo práctica» de la 1.4, que
+solo servía con textos en inglés: si lo tenías activo, sigue activo.
 
 ## Los dos niveles
 
@@ -70,11 +79,14 @@ lee con Piper.
 ## Medir este equipo
 
 El botón **Medir este equipo** de los ajustes (o `.\read_aloud.ps1
--MeasureDevice`, o la tarea del instalador) mide cuánto tarda cada traductor que
-cabe en tu equipo en traducir una frase, y lo guarda en
+-MeasureDevice`, o la tarea del instalador) mide primero las voces de Piper
+elegidas (cuánto tardan frente a lo que dura su audio, en
+`read_aloud_piper\runtime\voces_equipo.json`; ver «En un equipo lento» en
+[idiomas.md](idiomas.md)) y después cuánto tarda cada traductor que cabe en tu
+equipo en traducir una frase, y lo guarda en
 `read_aloud_piper\runtime\perfil_equipo.json`. Automática usa esas cifras en vez
-de las de un equipo de referencia. Tarda unos segundos por traductor y no hace
-ceder la voz propia.
+de las de un equipo de referencia, también el primer sonido de Piper medido.
+Tarda unos segundos por voz y por traductor y no hace ceder la voz propia.
 
 ## Instalación
 
@@ -109,6 +121,64 @@ traduccion\
   llama\llama-server.exe                        (la versión Vulkan de llama.cpp)
   modelos\Hy-MT2-1.8B-Q4_K_M.gguf               (y Hy-MT2-7B-Q4_K_M.gguf)
 ```
+
+### El diccionario del panel
+
+**Usarlo:** Ctrl+clic en una palabra del panel de texto, o clic derecho y
+«Buscar «palabra»». El clic normal sigue leyendo desde esa frase. Se abre
+una ventana pequeña encima del reproductor con:
+
+- la palabra, su pronunciación (IPA), «Escuchar» y sus formas irregulares;
+- **En esta frase:** la traducción que aparece en la frase traducida (con
+  Bergamot, el traductor básico), y la frase traducida debajo. Si ninguna
+  aparece, la primera del diccionario, con la nota «No depende de la frase»;
+- **Definición:** la primera acepción de WordNet de esa categoría. Con una
+  palabra en español, la de su traducción al inglés;
+- «Escuchar» (con la voz de Piper de su idioma; si se estaba leyendo, la
+  lectura se pausa y sigue después), «Guardar» (una fila en
+  `Documentos\Read Aloud\palabras_anki.csv`: palabra, frase, traducción,
+  definición y fecha, con las líneas de cabecera que Anki lee al importar; no
+  repite la misma palabra con la misma frase) y, si está Hy-MT2 7B con una
+  tarjeta NVIDIA, «Explicar en esta frase»;
+- **Más significados:** los demás sentidos por categoría, con un «Escuchar»
+  en cada traducción, las definiciones de WordNet con un ejemplo y las
+  fuentes con su licencia. Con «Explicar en esta frase» aparece cerrado, como
+  en DeepL. Sin él, aparece abierto, con la traducción de la frase resaltada
+  en su sentido (si salió de la frase; si no, nada resaltado): quien no
+  conoce la palabra ve todos los sentidos y encuentra el que da sentido a la
+  frase.
+
+«Explicar en esta frase» abre Hy-MT2 7B solo al pulsarlo (con la misma regla
+de memoria que la traducción del nivel alto) y le pregunta la traducción de
+la palabra en esa frase y una explicación corta; su traducción reemplaza a la
+de arriba. Acertó 32 de 32 en la medida del ADR. Con el 1.8B (25 de 32) no se
+ofrece: se equivocaba a menudo.
+
+El diccionario se abre en segundo plano al arrancar (1.6 s). El proceso
+residente de prueba ocupó 301 MB, frente a 239 MB del de la 1.4.1 (una
+comparación aproximada, no una medida aislada). La primera búsqueda tarda 0.6 a 0.8 s
+(abre Bergamot) y las siguientes, unos 0.13 s. Se apaga en Ajustes,
+Traducción, «Diccionario en el panel» (`DictionaryPanel`); el archivo para
+Anki se cambia con `DictionaryAnkiFile`.
+
+**Instalarlo:** `setup.ps1` instala también, por defecto, el diccionario del panel
+([ADR 0017](adr/0017-diccionario-en-el-panel.md)): Open English WordNet 2025
+(CC BY 4.0) y WikDict en-es y es-en (CC BY-SA 4.0). Son 15 MB de descarga y
+unos 50 MB instalados, con el índice inverso es-en, que se baja ya armado
+(0.9 MB) del mismo release que la copia de WikDict. Si esa descarga falla,
+setup lo arma en el equipo: unos 20 segundos, y 6.5 minutos en uno lento.
+En el instalador es la tarea «Diccionario», marcada.
+
+```powershell
+.\setup.ps1 -SkipDictionary     # sin diccionario
+.\setup.ps1 -OnlyDictionary     # solo el diccionario
+```
+
+La lista, con el sha256 de cada archivo, está en
+[config/idiomas.psd1](../config/idiomas.psd1), por idioma y por par. WikDict
+rearma sus archivos cada mes, así que se baja una copia sin cambios guardada
+en un release de este repositorio. Todo queda en `read_aloud_piper\diccionario`
+(`oewn2025`, `wikdict-en-es`, `wikdict-es-en` e `inverso\es-en.tsv`).
 
 translateLocally guarda cuántos hilos usar en
 `HKCU\Software\translateLocally` (Read Aloud le pone 4, para no frenar la voz)
@@ -154,7 +224,7 @@ calidad. Para añadir otra familia hace falta su plantilla en
 | `TranslatePriority` | `'auto'` | `'auto'`, `'voice'` o `'translation'`, cuando la voz propia y el mejor traductor no caben juntos |
 | `TranslateAutoReturn` | `$true` | Volver sola a la voz propia |
 | `TranslateReturnMinutes` | `15` | Minutos sin traducir antes de volver |
-| `TranslatePractice` | `$false` | Modo práctica |
+| `TranslateSubtitles` | `$false` | Modo subtítulos (`TranslatePractice`, el nombre de la 1.4, se sigue leyendo) |
 | `TranslateModel` | `''` | El modelo de la sección avanzada (`'hymt2-1.8b'`, `'hymt2-7b'`, `'translategemma-4b'`) |
 | `TranslateDevice` | `'auto'` | Dónde corre el modelo: `'auto'`, `'gpu'` o `'cpu'` |
 | `TranslateIdleMinutes` | `10` | Minutos sin traducir tras los que se cierra el traductor (salvo el que tiene la tarjeta de la voz propia) |

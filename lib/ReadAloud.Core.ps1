@@ -35,14 +35,21 @@ function Get-ReadAloudPaths {
         # Los traductores (ADR 0016), fuera del repositorio: translateLocally
         # con sus modelos, llama-server y los GGUF.
         TranslateDir = Join-Path $PiperBaseDir 'traduccion'
+        # El diccionario del panel (ADR 0017): WordNet, WikDict y el indice
+        # inverso, segun config\idiomas.psd1.
+        DictionaryDir = Join-Path $PiperBaseDir 'diccionario'
         LlamaLog    = Join-Path $runtimeDir 'llama.log'
         LogFile     = Join-Path $runtimeDir 'daemon.log'
         StateFile   = Join-Path $runtimeDir 'player.json'
         UserSettingsFile = Join-Path $runtimeDir 'ajustes.json'
+        # Cuanto tarda cada voz de Piper en este equipo (lib\ReadAloud.Voices.ps1).
+        VoiceSpeedFile = Join-Path $runtimeDir 'voces_equipo.json'
         TermsFile   = Join-Path $root 'config\terms_es.tsv'
         TermsFileEn = Join-Path $root 'config\terms_en.tsv'
         UserTermsFileEs = Join-Path $runtimeDir 'terminos_usuario_es.tsv'
         UpdateStateFile = Join-Path $runtimeDir 'actualizaciones.json'
+        # El uso minimo para ofrecer una estrella en GitHub, una vez.
+        SupportStateFile = Join-Path $runtimeDir 'apoyo.json'
         UserTermsFileEn = Join-Path $runtimeDir 'terminos_usuario_en.tsv'
         SettingsFile= Join-Path $root 'config\settings.psd1'
         LocalSettingsFile = Join-Path $root 'config\settings.local.psd1'
@@ -70,6 +77,7 @@ function Get-ReadAloudSettings {
         FallbackLanguage    = 'es'
         ShowPlayer          = $true
         PlayerAutoClose     = $true
+        PlayerAutoCloseTranslation = $false
         PlayerOpacity       = 0.8
         Language            = 'auto'
         UpdateCheck         = $true
@@ -110,6 +118,9 @@ function Get-ReadAloudSettings {
         TranslateAutoReturn = $true
         TranslateReturnMinutes = 15
         TranslatePractice   = $false
+        TranslateSubtitles  = $false
+        DictionaryPanel     = $true
+        DictionaryAnkiFile  = ''
         TranslateModel      = ''
         TranslateDevice     = 'auto'
         TranslateIdleMinutes = 10
@@ -142,6 +153,12 @@ function Get-ReadAloudSettings {
     $usuario = Get-UserSettings -Paths $Paths
     foreach ($key in @($usuario.Keys)) {
         if ($defaults.ContainsKey($key)) { $defaults[$key] = $usuario[$key] }
+    }
+
+    # El modo practica de la 1.4 pasa a ser el modo subtitulos: quien lo tenia
+    # activo lo sigue teniendo, salvo que ya haya elegido el modo nuevo.
+    if ([bool]$defaults.TranslatePractice -and -not $usuario.ContainsKey('TranslateSubtitles')) {
+        $defaults.TranslateSubtitles = $true
     }
 
     return $defaults

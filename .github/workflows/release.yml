@@ -20,6 +20,9 @@ permissions:
 jobs:
   instalador:
     name: Instalador
+    # Solo las versiones de la app (etiquetas v*): un release de datos, como
+    # datos-diccionario-2026-11, no lleva instalador.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
     runs-on: windows-latest
     env:
       ETIQUETA: ${{ github.event.release.tag_name || inputs.tag }}

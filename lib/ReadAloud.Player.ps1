@@ -223,3 +223,127 @@ function Get-SynthReloadPlan {
     }
     return @{ Piper = $piper; Qwen = $qwen }
 }
+
+# --------------------------------------------------------------------------
+# Cerrar al terminar: un ajuste para las lecturas y otro para las
+# traducciones (PlayerAutoClose y PlayerAutoCloseTranslation).
+# --------------------------------------------------------------------------
+
+function Get-AutoCloseKey {
+    # El ajuste que decide si se cierra el reproductor al terminar.
+    param([bool]$Translation)
+    if ($Translation) { return 'PlayerAutoCloseTranslation' }
+    return 'PlayerAutoClose'
+}
+
+function Test-PlayerAutoClose {
+    # Si el reproductor se cierra solo al terminar una lectura o una
+    # traduccion. Sin el ajuste de las traducciones (una configuracion
+    # anterior a la 1.5), las traducciones no se cierran: el panel queda a la
+    # vista para leerlo, como antes.
+    param([hashtable]$Settings, [bool]$Translation)
+
+    if ($null -eq $Settings) { return (-not $Translation) }
+    $clave = Get-AutoCloseKey -Translation $Translation
+    if (-not $Settings.ContainsKey($clave)) { return (-not $Translation) }
+    return [bool]$Settings[$clave]
+}
+
+# --------------------------------------------------------------------------
+# "Preparando el audio...": la primera frase se hace esperar.
+# --------------------------------------------------------------------------
+
+# Desde cuantos segundos sin el primer audio se avisa en el reproductor.
+$script:RA_PrepNoticeSeconds = 1.0
+
+function Test-PrepNoticeDue {
+    # Si ya paso el tiempo para decir "Preparando el audio...".
+    param([TimeSpan]$Elapsed)
+    return $Elapsed.TotalSeconds -gt $script:RA_PrepNoticeSeconds
+}
+
+function Test-RepeatWhilePreparing {
+    # Una orden de leer (o traducir) el mismo texto mientras su primera frase
+    # todavia se prepara: se ignora. Empezar de nuevo tiraria lo que ya se
+    # esta generando y la espera seria mas larga. En la beta.1, en un equipo
+    # lento, se pulso tres veces el atajo porque no se veia que habia llegado.
+    param(
+        [string]$Text,
+        [string]$CurrentText,
+        [string]$WaitKind,
+        [bool]$SameKind
+    )
+    if (-not $SameKind -or -not $Text -or $Text -ne $CurrentText) { return $false }
+    return $WaitKind -eq 'arranque'
+}
+
+# --------------------------------------------------------------------------
+# El alfiler y la etiqueta del modo (diseno de la beta.2, 30 nov).
+# --------------------------------------------------------------------------
+
+function Get-PinState {
+    # El alfiler del reproductor: "no cerrar al terminar" del modo que se
+    # esta viendo. Clavado = ese modo no se cierra al terminar. Key es el
+    # ajuste que cambia el clic.
+    param([hashtable]$Settings, [bool]$Translation)
+    return @{
+        Pinned      = -not (Test-PlayerAutoClose -Settings $Settings -Translation $Translation)
+        Key         = Get-AutoCloseKey -Translation $Translation
+        Translation = $Translation
+    }
+}
+
+function Get-RequestedLangCode {
+    # El idioma pedido para una lectura, para la etiqueta: 'auto' si se
+    # detecta, o el codigo en mayusculas si se forzo (-Language English).
+    param([string]$Requested)
+    $r = ([string]$Requested).Trim().ToLowerInvariant()
+    if (-not $r -or $r -eq 'auto') { return 'auto' }
+    if ($r -eq 'english' -or $r -eq 'ingles' -or $r -like 'en-*' -or $r -eq 'en') { return 'EN' }
+    if ($r -eq 'spanish' -or $r -eq 'espanol' -or $r -like 'es-*' -or $r -eq 'es') { return 'ES' }
+    if ($r.Length -ge 2) { return $r.Substring(0, 2).ToUpperInvariant() }
+    return 'auto'
+}
+
+function Get-ModeBadgeDetail {
+    # Lo que va despues del modo en la etiqueta del reproductor, que ocupa
+    # el lugar de la del idioma. Dice como se elige el idioma, no el que se
+    # detecto (decision del usuario, 30 nov):
+    #   - Lectura: "auto" si hay voz de mas de un idioma (Languages) y se
+    #     detecta; el idioma si solo hay uno ("ES") o si se forzo.
+    #   - Traduccion: el origen es "auto" si el traductor acepta mas de un
+    #     idioma (Languages), o ese idioma si solo uno; despues, el destino
+    #     cuando se sabe: "auto > ES" (con el angulo de comillas). Antes de
+    #     saberlo, solo el origen, salvo que el destino sea uno solo.
+    param(
+        [bool]$Translation,
+        [string]$Requested = 'Auto',
+        [string]$Source = '',
+        [string]$Target = '',
+        [string[]]$Languages = @('es', 'en'),
+        [string[]]$Targets = @()
+    )
+    $idiomas = @($Languages | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique)
+    if (-not $Translation) {
+        $pedido = Get-RequestedLangCode -Requested $Requested
+        if ($pedido -ne 'auto') { return $pedido }
+        if ($idiomas.Count -eq 1) { return $idiomas[0].ToUpperInvariant() }
+        return 'auto'
+    }
+    $origen = $(if ($idiomas.Count -eq 1) { $idiomas[0].ToUpperInvariant() } else { 'auto' })
+    $destino = ''
+    if ($Target) { $destino = $Target.ToUpperInvariant() }
+    else {
+        $destinos = @($Targets | Where-Object { $_ } | Select-Object -Unique)
+        if ($destinos.Count -eq 1) { $destino = ([string]$destinos[0]).ToUpperInvariant() }
+    }
+    if (-not $destino) { return $origen }
+    return ('{0} {1} {2}' -f $origen, [char]0x203A, $destino)
+}
+
+function Get-VoiceLanguages {
+    # Los idiomas que tienen su propia voz instalada (Ready de
+    # Get-VoiceModelPath): con uno solo, la lectura no detecta nada.
+    param([hashtable]$Voices)
+    return @(foreach ($k in @('es', 'en')) { if ($Voices.ContainsKey($k) -and $Voices[$k]) { $k } })
+}

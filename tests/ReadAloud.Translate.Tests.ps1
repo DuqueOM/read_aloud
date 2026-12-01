@@ -385,6 +385,14 @@ Describe 'Eleccion del traductor' {
             $r.HaveMiB | Should -Be (7800 - 1434 - 5120)
         }
 
+        It 'si lo de la voz propia deja el saldo bajo cero, dice que no queda nada libre' {
+            $sinCargar = New-VoiceState -Available $true -Loaded $false
+            $r = Test-TranslatorFits -Translator $hy7 -Where 'gpu' -Device (New-AdrDevice -Gpu 2030) -Voice $sinCargar -VoiceName 'qwen'
+            $r.HaveMiB | Should -BeLessThan 0
+            $r.Fits | Should -BeFalse
+            $r.Reason | Should -BeLike 'en la tarjeta necesita * MiB y no queda nada libre'
+        }
+
         It 'procesador: 1.25 veces el archivo mas 1.5 GB' {
             $r = Test-TranslatorFits -Translator $hy18 -Where 'cpu' -Device (New-AdrDevice -Ram 2888) -Voice $conVoz -VoiceName 'qwen'
             $r.NeedMiB | Should -Be 2888
@@ -750,10 +758,83 @@ Describe 'La lectura de una traduccion' {
             $m.Requested | Should -Be 'English'
         }
 
-        It 'en el modo practica, un original en espanol se lee traducido al ingles' {
-            $m = Get-TranslationReadingMode -Source 'es' -Target 'en' -Practice $true
+        It 'en el modo subtitulos, un original en espanol se lee en espanol' {
+            $m = Get-TranslationReadingMode -Source 'es' -Target 'en' -Subtitles $true
+            $m.ReadOriginal | Should -BeTrue
+            $m.Lang | Should -Be 'es'
+            $m.Requested | Should -Be 'Spanish'
+        }
+
+        It 'un idioma sin voz conocida no activa el modo subtitulos' {
+            $m = Get-TranslationReadingMode -Source 'fr' -Target 'es' -Subtitles $true
             $m.ReadOriginal | Should -BeFalse
-            $m.Lang | Should -Be 'en'
+            $m.Lang | Should -Be 'es'
+        }
+    }
+
+    Context 'Test-SubtitlesMode' {
+        It '<Nuevo> / <Viejo> da <Esperado>' -ForEach @(
+            @{ Nuevo = $false; Viejo = $false; Esperado = $false }
+            @{ Nuevo = $true; Viejo = $false; Esperado = $true }
+            @{ Nuevo = $false; Viejo = $true; Esperado = $true }
+        ) {
+            Test-SubtitlesMode -Settings @{ TranslateSubtitles = $Nuevo; TranslatePractice = $Viejo } | Should -Be $Esperado
+        }
+
+        It 'sin ajustes, apagado' {
+            Test-SubtitlesMode -Settings $null | Should -BeFalse
+            Test-SubtitlesMode -Settings @{} | Should -BeFalse
+        }
+    }
+
+    Context 'Get-SubtitleSentences' {
+        It 'empareja frase por frase y sabe que fragmentos leen cada una' {
+            $r = @(Get-SubtitleSentences -Original 'The bank is open. It closes at five. See you there.' `
+                -Translation 'El banco esta abierto. Cierra a las cinco. Nos vemos alli.' `
+                -Chunks @('The bank is open. It closes at five.', 'See you there.'))
+            $r.Count | Should -Be 3
+            $r[0].Text | Should -Be 'El banco esta abierto.'
+            $r[0].First | Should -Be 0; $r[0].Last | Should -Be 0
+            $r[1].First | Should -Be 0; $r[1].Last | Should -Be 0
+            $r[2].Text | Should -Be 'Nos vemos alli.'
+            $r[2].First | Should -Be 1; $r[2].Last | Should -Be 1
+        }
+
+        It 'una frase larga partida en dos fragmentos va de uno al otro' {
+            $r = @(Get-SubtitleSentences -Original 'Short one. A very long sentence, which the reader splits in two.' `
+                -Translation 'Una corta. Una frase muy larga, que el lector parte en dos.' `
+                -Chunks @('Short one.', 'A very long sentence,', 'which the reader splits in two.'))
+            $r[1].First | Should -Be 1
+            $r[1].Last | Should -Be 2
+        }
+
+        It 'no importan los saltos de linea ni los espacios de mas' {
+            $r = @(Get-SubtitleSentences -Original "One.`r`n  Two." -Translation 'Uno.  Dos.' -Chunks @('One.', 'Two.'))
+            $r.Count | Should -Be 2
+            $r[1].First | Should -Be 1
+        }
+
+        It 'si no coincide el numero de frases, devuelve nada' {
+            Get-SubtitleSentences -Original 'One. Two.' -Translation 'Uno y dos.' -Chunks @('One. Two.') | Should -BeNullOrEmpty
+        }
+
+        It 'un fragmento que no aparece en el original no rompe la cuenta' {
+            $r = @(Get-SubtitleSentences -Original 'One. Two.' -Translation 'Uno. Dos.' -Chunks @('Uno', 'Two.'))
+            $r.Count | Should -Be 2
+            $r[1].Last | Should -Be 1
+        }
+    }
+
+    Context 'Get-SubtitleState' {
+        It 'frase de los fragmentos <Primero>-<Ultimo> con el <Actual> sonando: <Estado>' -ForEach @(
+            @{ Primero = 1; Ultimo = 2; Actual = 0; Estado = 'pendiente' }
+            @{ Primero = 1; Ultimo = 2; Actual = 1; Estado = 'actual' }
+            @{ Primero = 1; Ultimo = 2; Actual = 2; Estado = 'actual' }
+            @{ Primero = 1; Ultimo = 2; Actual = 3; Estado = 'leido' }
+            @{ Primero = 1; Ultimo = 2; Actual = -1; Estado = 'pendiente' }
+            @{ Primero = -1; Ultimo = -1; Actual = 5; Estado = 'pendiente' }
+        ) {
+            Get-SubtitleState -First $Primero -Last $Ultimo -Current $Actual | Should -Be $Estado
         }
     }
 
@@ -965,5 +1046,51 @@ Describe 'Medir este equipo' {
         $r = Select-TranslationCombo -Translators @($berg, $hy18) -Device $equipo -Voice (New-VoiceState -Available $true -Loaded $true) -Options @{} -Perfil $perfil
         $r.Combo.Id | Should -Be 'qwen+bergamot@cpu'
         $r.Combo.Metrics.Source | Should -Be 'perfil'
+    }
+}
+
+Describe 'Explicar en esta frase' {
+    It 'dos preguntas: la traduccion y la explicacion, en el idioma de destino' {
+        $p = @(Get-WordExplainRequests -Word 'bank' -Sentence 'The bank of the river   was covered.' -Target 'es')
+        $p.Count | Should -Be 2
+        $p[0].Kind | Should -Be 'Translation'
+        $p[0].Content | Should -BeLike '*"The bank of the river was covered."*'
+        $p[0].Content | Should -BeLike '*Spanish translation of the word "bank"*'
+        $p[1].Kind | Should -Be 'Explanation'
+        $p[1].Content | Should -BeLike 'Explain in Spanish*'
+        $p[1].MaxTokens | Should -BeGreaterThan $p[0].MaxTokens
+    }
+
+    It 'hacia el ingles, y sin comillas dobles que rompan la pregunta' {
+        $p = @(Get-WordExplainRequests -Word 'orilla' -Sentence 'Dijo "hola" en la orilla.' -Target 'en')
+        $p[1].Content | Should -BeLike 'Explain in English*'
+        $p[0].Content | Should -BeLike "*Dijo 'hola' en la orilla.*"
+    }
+
+    It 'la respuesta corta queda limpia: <Entrada>' -ForEach @(
+        @{ Entrada = 'orilla'; Esperada = 'orilla' }
+        @{ Entrada = '"orilla".'; Esperada = 'orilla' }
+        @{ Entrada = "proyecto de ley`nmas texto"; Esperada = 'proyecto de ley' }
+        @{ Entrada = '  Banco  '; Esperada = 'Banco' }
+    ) {
+        Format-ModelWordAnswer -Text $Entrada | Should -Be $Esperada
+    }
+}
+
+Describe 'El modo subtitulos no espera al traductor' {
+    It 'avisa el comienzo antes de abrir el traductor solo si se lee el original' {
+        Test-EarlyTranslationStart -Source 'en' -Target 'es' -Subtitles $true | Should -BeTrue
+        Test-EarlyTranslationStart -Source 'es' -Target 'en' -Subtitles $true | Should -BeTrue
+        Test-EarlyTranslationStart -Source 'en' -Target 'es' -Subtitles $false | Should -BeFalse
+        Test-EarlyTranslationStart -Source 'fr' -Target 'es' -Subtitles $true | Should -BeFalse
+    }
+
+    It 'el hilo manda el comienzo antes de Use-Combo, una sola vez, y el lector le pasa el modo' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $f = [regex]::Match($d, '(?s)function Invoke-TranslateJob \{.*?\n    \}').Value
+        $f.IndexOf("if (`$temprano) {") | Should -BeLessThan $f.IndexOf('Use-Combo -Combo $combo')
+        $f | Should -Match "if \(-not \`$temprano\) \{\s+Send-TranslateEvent @\{ Kind = 'start'"
+        $f | Should -Match 'FirstSentence:\(\(-not \$temprano\) -and'
+        $d | Should -Match "Kind = 'translate'; Id = \`$id; Text = \`$Text; Options = @\{\}; LogText = \`$false; Subtitles = \(Test-SubtitlesMode -Settings \`$settings\)"
     }
 }

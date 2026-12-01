@@ -342,3 +342,127 @@ Describe 'Get-SynthReloadPlan' {
         (Get-SynthReloadPlan -Before (New-Estado) -After (New-Estado -MotorEn 'piper')).Qwen | Should -BeExactly 'none'
     }
 }
+
+Describe 'Cerrar el reproductor al terminar' {
+    It 'una lectura usa PlayerAutoClose (<Valor>)' -ForEach @(@{ Valor = $true }, @{ Valor = $false }) {
+        Test-PlayerAutoClose -Settings @{ PlayerAutoClose = $Valor; PlayerAutoCloseTranslation = (-not $Valor) } -Translation $false | Should -Be $Valor
+    }
+
+    It 'una traduccion usa PlayerAutoCloseTranslation (<Valor>)' -ForEach @(@{ Valor = $true }, @{ Valor = $false }) {
+        Test-PlayerAutoClose -Settings @{ PlayerAutoClose = (-not $Valor); PlayerAutoCloseTranslation = $Valor } -Translation $true | Should -Be $Valor
+    }
+
+    It 'sin los ajustes, se cierran las lecturas y no las traducciones' {
+        Test-PlayerAutoClose -Settings @{} -Translation $false | Should -BeTrue
+        Test-PlayerAutoClose -Settings @{} -Translation $true | Should -BeFalse
+        Test-PlayerAutoClose -Settings $null -Translation $true | Should -BeFalse
+    }
+
+    It 'la clave de cada caso' {
+        Get-AutoCloseKey -Translation $false | Should -Be 'PlayerAutoClose'
+        Get-AutoCloseKey -Translation $true | Should -Be 'PlayerAutoCloseTranslation'
+    }
+
+}
+
+Describe 'Preparando el audio' {
+    It 'se avisa pasado un segundo sin el primer audio, no antes' {
+        Test-PrepNoticeDue -Elapsed ([TimeSpan]::FromMilliseconds(400)) | Should -BeFalse
+        Test-PrepNoticeDue -Elapsed ([TimeSpan]::FromMilliseconds(1000)) | Should -BeFalse
+        Test-PrepNoticeDue -Elapsed ([TimeSpan]::FromMilliseconds(1200)) | Should -BeTrue
+        Test-PrepNoticeDue -Elapsed ([TimeSpan]::FromSeconds(50)) | Should -BeTrue
+    }
+
+    It 'el mismo texto mientras se prepara su primera frase se ignora' {
+        Test-RepeatWhilePreparing -Text 'hola' -CurrentText 'hola' -WaitKind 'arranque' -SameKind $true | Should -BeTrue
+    }
+
+    It 'otro texto, una lectura que ya suena o una espera de otra clase empiezan de nuevo' {
+        Test-RepeatWhilePreparing -Text 'otro' -CurrentText 'hola' -WaitKind 'arranque' -SameKind $true | Should -BeFalse
+        Test-RepeatWhilePreparing -Text 'hola' -CurrentText 'hola' -WaitKind '' -SameKind $true | Should -BeFalse
+        Test-RepeatWhilePreparing -Text 'hola' -CurrentText 'hola' -WaitKind 'frase' -SameKind $true | Should -BeFalse
+        Test-RepeatWhilePreparing -Text 'hola' -CurrentText 'hola' -WaitKind 'salto' -SameKind $true | Should -BeFalse
+    }
+
+    It 'leer lo que se esta traduciendo (o al reves) no cuenta como repetir' {
+        Test-RepeatWhilePreparing -Text 'hola' -CurrentText 'hola' -WaitKind 'arranque' -SameKind $false | Should -BeFalse
+    }
+
+    It 'el reproductor lo muestra en lugar de la barra, lo revisa en cada pulso y no repite la lectura' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $d | Should -Match '<TextBlock x:Name="PrepNotice" Text="Preparando el audio\.\.\." Visibility="Collapsed"'
+        $d | Should -Match "'PrepNotice','SeekTrack'"
+        $f = [regex]::Match($d, '(?s)function Update-PrepNotice \{.*?\n\}').Value
+        $f | Should -Match "Kind -eq 'arranque'"
+        $f | Should -Match 'Test-PrepNoticeDue'
+        $f | Should -Match "T 'Traduciendo\.\.\.'"
+        $f | Should -Match "'Hidden'"
+        $d | Should -Match '(?s)\$timer\.Add_Tick\(\{.*Update-PrepNotice.*# 5\. Ritmo del pulso'
+        $s = [regex]::Match($d, '(?s)function Start-Speaking \{.*?\n\}').Value
+        $s.IndexOf('Test-RepeatWhilePreparing') | Should -BeGreaterThan 0
+        $s.IndexOf('Test-RepeatWhilePreparing') | Should -BeLessThan $s.IndexOf('Stop-Playback')
+        $t = [regex]::Match($d, '(?s)function Start-TranslationRequest \{.*?\n\}').Value
+        $t.IndexOf('Test-RepeatWhilePreparing') | Should -BeGreaterThan 0
+        $t.IndexOf('Test-RepeatWhilePreparing') | Should -BeLessThan $t.IndexOf('Stop-Playback')
+    }
+}
+
+Describe 'El alfiler y la etiqueta del modo' {
+    It 'el alfiler esta clavado si el modo que se ve no se cierra al terminar' {
+        $s = @{ PlayerAutoClose = $true; PlayerAutoCloseTranslation = $false }
+        $l = Get-PinState -Settings $s -Translation $false
+        $l.Pinned | Should -BeFalse
+        $l.Key | Should -Be 'PlayerAutoClose'
+        $t = Get-PinState -Settings $s -Translation $true
+        $t.Pinned | Should -BeTrue
+        $t.Key | Should -Be 'PlayerAutoCloseTranslation'
+    }
+
+    It 'sin el ajuste de las traducciones (antes de la 1.5) se ven clavadas, como se comportaban' {
+        (Get-PinState -Settings @{ PlayerAutoClose = $true } -Translation $true).Pinned | Should -BeTrue
+    }
+
+    It 'la lectura dice auto, o el idioma forzado' {
+        Get-ModeBadgeDetail -Translation $false -Requested 'Auto' | Should -Be 'auto'
+        Get-ModeBadgeDetail -Translation $false -Requested '' | Should -Be 'auto'
+        Get-ModeBadgeDetail -Translation $false -Requested 'English' | Should -Be 'EN'
+        Get-ModeBadgeDetail -Translation $false -Requested 'Spanish' | Should -Be 'ES'
+        Get-ModeBadgeDetail -Translation $false -Requested 'es' | Should -Be 'ES'
+    }
+
+    It 'con voz de un solo idioma, la lectura dice ese idioma; con dos, auto' {
+        Get-ModeBadgeDetail -Translation $false -Languages @('es') | Should -Be 'ES'
+        Get-ModeBadgeDetail -Translation $false -Languages @('es', 'en') | Should -Be 'auto'
+        Get-ModeBadgeDetail -Translation $false -Requested 'English' -Languages @('es') | Should -Be 'EN'
+        Get-VoiceLanguages -Voices @{ es = $true; en = $false } | Should -Be @('es')
+        Get-VoiceLanguages -Voices @{ es = $true; en = $true } | Should -Be @('es', 'en')
+    }
+
+    It 'la traduccion dice auto y el destino, porque el origen se detecta' {
+        Get-ModeBadgeDetail -Translation $true -Source 'en' -Target 'es' -Languages @('en', 'es') | Should -Be ('auto ' + [char]0x203A + ' ES')
+        Get-ModeBadgeDetail -Translation $true -Languages @('en', 'es') | Should -Be 'auto'
+    }
+
+    It 'con un solo idioma de origen, la traduccion lo dice; con un solo destino, se sabe antes' {
+        Get-ModeBadgeDetail -Translation $true -Source 'en' -Target 'es' -Languages @('en') | Should -Be ('EN ' + [char]0x203A + ' ES')
+        Get-ModeBadgeDetail -Translation $true -Languages @('en', 'fr') -Targets @('es') | Should -Be ('auto ' + [char]0x203A + ' ES')
+    }
+
+    It 'el reproductor tiene un solo alfiler en lugar de los dos botones, y la etiqueta del modo en lugar de la del idioma' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $d | Should -Match '<Button x:Name="BtnPin" Content="&#xE718;"'
+        $d | Should -Not -Match 'BtnAutoCloseRead'
+        $d | Should -Not -Match 'BtnAutoCloseTranslation'
+        $d | Should -Match '\$ui\.BtnPin\.Add_Click\(\{ Switch-PinButton \}\)'
+        $p = [regex]::Match($d, '(?s)function Update-PinButton \{.*?\n\}').Value
+        $p | Should -Match 'Get-PinState -Settings \$settings -Translation \(\$null -ne \$state\.Translation\)'
+        $p | Should -Match "T 'No cerrar al terminar \(\{0\}\): \{1\}\. Clic para cambiarlo\.'"
+        $m = [regex]::Match($d, '(?s)function Update-ModeBadge \{.*?\n\}').Value
+        $m | Should -Match 'Get-ModeBadgeDetail'
+        $m | Should -Match 'Update-PinButton'
+        $d | Should -Not -Match 'LangBadge\.Text = \$plan\.DocumentLang'
+        $d | Should -Not -Match 'Set-ChunkBadge'
+        $s = [regex]::Match($d, '(?s)function Start-Speaking \{.*?\n\}').Value
+        $s | Should -Match '\$state\.Requested = \$Requested\s+Update-ModeBadge'
+    }
+}

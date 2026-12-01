@@ -477,7 +477,13 @@ function Test-TranslatorFits {
     if (-not $r.Fits) {
         $lugar = 'la tarjeta'
         if ($Where -ne 'gpu') { $lugar = 'la RAM' }
-        $r.Reason = ('en {0} necesita {1:N0} MiB y hay {2:N0}' -f $lugar, $necesita, $tiene)
+        # Lo que toma la voz propia puede dejar el saldo por debajo de cero:
+        # "y hay -4,524" confunde, asi que se dice que no queda nada.
+        if ($tiene -lt 0) {
+            $r.Reason = ('en {0} necesita {1:N0} MiB y no queda nada libre' -f $lugar, $necesita)
+        } else {
+            $r.Reason = ('en {0} necesita {1:N0} MiB y hay {2:N0}' -f $lugar, $necesita, $tiene)
+        }
     }
     return $r
 }
@@ -871,6 +877,37 @@ function Test-TranslatorIdle {
     return ($Now - $LastUse).TotalMinutes -ge $Minutes
 }
 
+function Get-WordExplainRequests {
+    # "Explicar en esta frase" (ADR 0017, parte 4): las dos preguntas a Hy-MT2,
+    # medidas el 28 nov con 32 frases (la instruccion directa acierta 32 de 32
+    # con el 7B y 25 de 32 con el 1.8B; la plantilla con contexto, menos):
+    #  - Translation: la traduccion de la palabra en esa frase, en su forma de
+    #    diccionario;
+    #  - Explanation: una explicacion corta, en el idioma de la traduccion.
+    # Devuelve una lista de @{ Kind; Content; MaxTokens }.
+    param([string]$Word, [string]$Sentence, [string]$Target)
+
+    $a = $script:RA_LanguageNames[$Target]
+    if (-not $a) { $a = 'Spanish' }
+    $w = ([string]$Word).Trim().Replace('"', "'")
+    $s = (([string]$Sentence) -replace '\s+', ' ').Trim().Replace('"', "'")
+    return @(
+        @{ Kind = 'Translation'; MaxTokens = 24
+           Content = "In the sentence `"$s`", what is the $a translation of the word `"$w`"? Answer with only the $a word or phrase, in its dictionary form, without any additional explanation." }
+        @{ Kind = 'Explanation'; MaxTokens = 96
+           Content = "Explain in $a, in one short sentence, what the word `"$w`" means in this sentence: `"$s`"" }
+    )
+}
+
+function Format-ModelWordAnswer {
+    # La respuesta corta del modelo: una linea, sin comillas ni punto final.
+    param([string]$Text)
+    $t = ((([string]$Text) -split "`r?`n")[0]).Trim()
+    $comillas = [char[]]@([char]34, [char]39, [char]0x201C, [char]0x201D, [char]0xAB, [char]0xBB, [char]0x2018, [char]0x2019)
+    $t = $t.TrimEnd('.').Trim().Trim($comillas).Trim()
+    return $t.TrimEnd('.').Trim()
+}
+
 function Format-PartTranslation {
     # Lo que devuelve el traductor para una parte: sin espacios en los bordes
     # y en una sola linea, porque cada parte es de un solo bloque.
@@ -909,20 +946,129 @@ function Join-TranslatedBlocks {
 function Get-TranslationReadingMode {
     # Que se lee de una traduccion y con que voz. Normalmente, la traduccion,
     # con la voz del idioma de destino, y el original va debajo. En el modo
-    # practica, si el original es ingles, se lee el original y la traduccion
-    # queda debajo: la voz siempre es la inglesa.
+    # subtitulos se lee el original con la voz de su idioma, en las dos
+    # direcciones, y la traduccion queda debajo, frase por frase.
+    # -Practice es el nombre viejo del mismo modo.
     param(
         [string]$Source,
         [string]$Target,
-        [bool]$Practice = $false
+        [Alias('Practice')][bool]$Subtitles = $false
     )
 
-    if ($Practice -and $Source -eq 'en') {
-        return @{ ReadOriginal = $true; Lang = 'en'; Requested = 'English' }
+    if ($Subtitles -and $script:RA_LanguageNames.ContainsKey($Source)) {
+        return @{ ReadOriginal = $true; Lang = $Source; Requested = $script:RA_LanguageNames[$Source] }
     }
     $pedido = 'Spanish'
-    if ($Target -eq 'en') { $pedido = 'English' }
+    if ($script:RA_LanguageNames.ContainsKey($Target)) { $pedido = $script:RA_LanguageNames[$Target] }
     return @{ ReadOriginal = $false; Lang = $Target; Requested = $pedido }
+}
+
+function Test-EarlyTranslationStart {
+    # Si el comienzo de la traduccion se avisa antes de abrir el traductor:
+    # en el modo subtitulos se lee el original, que no espera a nada (antes
+    # esperaba a que el traductor estuviera listo: 3.4 s con el 1.8B en la
+    # tarjeta). Entonces las partes no dependen del traductor (sin la primera
+    # frase aparte), para que no cambien si al abrirlo se pasa al basico.
+    param(
+        [string]$Source,
+        [string]$Target,
+        [bool]$Subtitles
+    )
+    return [bool](Get-TranslationReadingMode -Source $Source -Target $Target -Subtitles $Subtitles).ReadOriginal
+}
+
+function Test-SubtitlesMode {
+    # Si el modo subtitulos esta activo. TranslateSubtitles es el ajuste
+    # nuevo; TranslatePractice (el modo practica de la 1.4) se sigue leyendo,
+    # y el panel de ajustes guarda los dos con el mismo valor.
+    param([hashtable]$Settings)
+
+    if ($null -eq $Settings) { return $false }
+    return ([bool]$Settings['TranslateSubtitles'] -or [bool]$Settings['TranslatePractice'])
+}
+
+function Get-CollapsedText {
+    # El texto con cada grupo de espacios y saltos de linea en un solo espacio.
+    param([string]$Text)
+    return ((([string]$Text) -replace '\s+', ' ').Trim())
+}
+
+function Get-TextSpans {
+    # Donde esta cada trozo dentro de un texto (los dos ya sin espacios de
+    # mas), buscando cada uno despues del anterior. Un trozo que no aparece
+    # (la voz lo cambio) se pone justo despues del anterior, con su largo.
+    # Devuelve una tabla @{ Start; End } por trozo.
+    param([string]$Text, [string[]]$Pieces)
+
+    $salida = New-Object System.Collections.Generic.List[object]
+    $cursor = 0
+    foreach ($p in @($Pieces)) {
+        $t = Get-CollapsedText -Text $p
+        $i = -1
+        if ($t -ne '' -and $cursor -le $Text.Length) { $i = $Text.IndexOf($t, $cursor, [StringComparison]::Ordinal) }
+        if ($i -lt 0) { $i = [Math]::Min($cursor, $Text.Length) }
+        $fin = [Math]::Min($Text.Length, $i + $t.Length)
+        [void]$salida.Add(@{ Start = $i; End = $fin })
+        $cursor = $fin
+    }
+    return $salida.ToArray()
+}
+
+function Get-SubtitleSentences {
+    # El modo subtitulos: la traduccion de un bloque partida en frases,
+    # emparejadas con las del original, y para cada frase traducida los
+    # fragmentos de la lectura (por su posicion en la lista Chunks) que leen
+    # su frase original. Asi se resalta la frase traducida al mismo tiempo
+    # que la original.
+    #
+    # Original: el texto del bloque que se lee. Translation: su traduccion.
+    # Chunks: lo que se muestra de cada fragmento del bloque, en orden.
+    # Devuelve $null si el numero de frases no coincide (entonces se muestra
+    # el parrafo entero, sin resaltar), o una lista de @{ Text; First; Last }
+    # (First y Last: el primer y el ultimo fragmento de esa frase; -1 si
+    # ninguno la toca).
+    param(
+        [string]$Original,
+        [string]$Translation,
+        [string[]]$Chunks
+    )
+
+    $o = Get-CollapsedText -Text $Original
+    $frasesO = [string[]](Split-IntoSentences -Text $o).ToArray()
+    $frasesT = [string[]](Split-IntoSentences -Text (Get-CollapsedText -Text $Translation)).ToArray()
+    if ($frasesO.Count -eq 0 -or $frasesO.Count -ne $frasesT.Count) { return $null }
+
+    $rangosO = @(Get-TextSpans -Text $o -Pieces $frasesO)
+    $rangosC = @(Get-TextSpans -Text $o -Pieces @($Chunks))
+    $salida = New-Object System.Collections.Generic.List[object]
+    for ($k = 0; $k -lt $frasesO.Count; $k++) {
+        $primero = -1
+        $ultimo = -1
+        for ($c = 0; $c -lt $rangosC.Count; $c++) {
+            $r = $rangosC[$c]
+            # Un fragmento toca la frase si se solapan (al menos un caracter).
+            if ($r.Start -lt $rangosO[$k].End -and $rangosO[$k].Start -lt $r.End) {
+                if ($primero -lt 0) { $primero = $c }
+                $ultimo = $c
+            }
+        }
+        [void]$salida.Add(@{ Text = [string]$frasesT[$k]; First = $primero; Last = $ultimo })
+    }
+    return $salida.ToArray()
+}
+
+function Get-SubtitleState {
+    # Como se pinta una frase traducida segun el fragmento que suena
+    # (Current, su posicion en la lista del bloque; -1 si suena otro bloque
+    # que va antes, o un numero mayor que todos si ya paso): 'actual' si
+    # alguno de sus fragmentos suena, 'leido' si ya pasaron todos,
+    # 'pendiente' si no.
+    param([int]$First, [int]$Last, [int]$Current)
+
+    if ($First -lt 0) { return 'pendiente' }
+    if ($Current -ge $First -and $Current -le $Last) { return 'actual' }
+    if ($Current -gt $Last) { return 'leido' }
+    return 'pendiente'
 }
 
 function Test-PartClosesBlock {

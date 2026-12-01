@@ -299,6 +299,14 @@ $xamlAjustes = @'
           <WrapPanel x:Name="VocesEn"/>
           <TextBlock Style="{StaticResource Nota}"
                      Text="Piper lee cuando no hay voz propia y mientras otro paso ocupa la tarjeta gráfica."/>
+          <!-- Una voz que en este equipo tarda mas que su audio
+               (runtime\voces_equipo.json, de la instalacion o de Medir este
+               equipo): la lectura espera entre frases. -->
+          <StackPanel x:Name="VozLentaFila" Visibility="Collapsed" Margin="0,6,0,0">
+            <TextBlock x:Name="VozLentaNota" Style="{StaticResource Nota}" Foreground="#E6E6EA"/>
+            <Button x:Name="BtnVozRapida" Content="Usar la voz más rápida" Padding="12,5" Margin="0,6,0,0"
+                    HorizontalAlignment="Left" Background="#14FFFFFF"/>
+          </StackPanel>
 
           <TextBlock Style="{StaticResource Etiqueta}" Text="Rendimiento"/>
           <WrapPanel>
@@ -324,11 +332,17 @@ $xamlAjustes = @'
 
           <TextBlock Style="{StaticResource Seccion}" Text="LECTURA"/>
 
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Cerrar el reproductor al terminar"/>
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Cerrar el reproductor al terminar una lectura"/>
           <WrapPanel>
             <RadioButton GroupName="Cerrar" Tag="True" Content="Sí"/>
             <RadioButton GroupName="Cerrar" Tag="False" Content="No"/>
           </WrapPanel>
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Cerrar el reproductor al terminar una traducción"/>
+          <WrapPanel>
+            <RadioButton GroupName="CerrarTrad" Tag="True" Content="Sí"/>
+            <RadioButton GroupName="CerrarTrad" Tag="False" Content="No"/>
+          </WrapPanel>
+          <TextBlock Style="{StaticResource Nota}" Text="También se cambia con el alfiler del reproductor, para el modo que se está viendo: lectura o traducción."/>
 
           <TextBlock Style="{StaticResource Etiqueta}" Text="Salto de los botones de retroceder y avanzar"/>
           <WrapPanel>
@@ -404,12 +418,26 @@ $xamlAjustes = @'
                 </StackPanel>
                 <TextBlock Style="{StaticResource Nota}" Text="Nunca vuelve a mitad de una lectura. También se vuelve a mano desde el reproductor o la bandeja."/>
               </StackPanel>
-              <TextBlock Style="{StaticResource Etiqueta}" Text="Modo práctica"/>
+              <TextBlock Style="{StaticResource Etiqueta}" Text="Modo subtítulos"/>
               <WrapPanel>
                 <RadioButton GroupName="TradPractica" Tag="True" Content="Sí"/>
                 <RadioButton GroupName="TradPractica" Tag="False" Content="No"/>
               </WrapPanel>
-              <TextBlock Style="{StaticResource Nota}" Text="Con un texto en inglés, lee el original y muestra la traducción debajo."/>
+              <TextBlock Style="{StaticResource Nota}" Text="Lee el original con la voz de su idioma y muestra debajo la traducción, frase por frase, resaltada al mismo tiempo."/>
+              <StackPanel x:Name="DicPanelFila" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource Etiqueta}" Text="Diccionario en el panel"/>
+                <WrapPanel>
+                  <RadioButton GroupName="DicPanel" Tag="True" Content="Sí"/>
+                  <RadioButton GroupName="DicPanel" Tag="False" Content="No"/>
+                </WrapPanel>
+                <TextBlock Style="{StaticResource Nota}" Text="Ctrl+clic en una palabra del panel, o clic derecho y «Buscar». «Guardar» la agrega a un archivo CSV para importarla en Anki."/>
+                <TextBlock Style="{StaticResource Etiqueta}" Text="Archivo para Anki"/>
+                <TextBlock x:Name="AnkiRuta" Style="{StaticResource Nota}"/>
+                <WrapPanel Margin="0,4,0,0">
+                  <Button x:Name="BtnAnkiCambiar" Content="Cambiar..." Padding="12,5" Margin="0,0,6,6" Background="#14FFFFFF"/>
+                  <Button x:Name="BtnAnkiAbrir" Content="Abrir la carpeta" Padding="12,5" Margin="0,0,6,6" Background="#14FFFFFF"/>
+                </WrapPanel>
+              </StackPanel>
               <StackPanel x:Name="TradModeloFila">
                 <TextBlock Style="{StaticResource Etiqueta}" Text="Avanzado: modelo"/>
                 <WrapPanel x:Name="TradModelos">
@@ -425,7 +453,7 @@ $xamlAjustes = @'
                 </WrapPanel>
               </StackPanel>
               <TextBlock Style="{StaticResource Etiqueta}" Text="Medir este equipo"/>
-              <TextBlock Style="{StaticResource Nota}" Text="Prueba de uno o dos minutos que mide cuánto tarda cada traductor que cabe en este equipo, para que Automática elija mejor. Usa el procesador y la tarjeta mientras tanto."/>
+              <TextBlock Style="{StaticResource Nota}" Text="Prueba de uno o dos minutos que mide cuánto tardan las voces de Piper frente a lo que dura su audio, y cada traductor que cabe en este equipo, para que Automática elija mejor. Usa el procesador y la tarjeta mientras tanto."/>
               <Button x:Name="BtnMedir" Content="Medir este equipo" Padding="12,5" Margin="0,6,0,0" HorizontalAlignment="Left" Background="#14FFFFFF"/>
               <TextBlock x:Name="MedirNota" Style="{StaticResource Nota}"/>
             </StackPanel>
@@ -474,6 +502,12 @@ $xamlAjustes = @'
           <TextBlock x:Name="AcercaVersion" Style="{StaticResource Etiqueta}" Margin="0,2,0,4"/>
           <TextBlock Style="{StaticResource Nota}"
                      Text="Gratis y de código abierto. ¿Encontraste un error o tienes una idea? Abre una incidencia en GitHub o escribe a duqueortegamutis@gmail.com."/>
+          <!-- Las fuentes de terceros que se instalan, con su licencia: las del
+               diccionario salen del catalogo (config\idiomas.psd1). -->
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Hecho con"/>
+          <TextBlock x:Name="AcercaCreditos" Style="{StaticResource Nota}"/>
+          <Button x:Name="BtnNotice" Content="Ver todas las licencias (NOTICE)" Padding="12,5" Margin="0,4,0,0"
+                  HorizontalAlignment="Left" Background="#14FFFFFF"/>
           <TextBlock Style="{StaticResource Etiqueta}" Text="Avisarme cuando haya una versión nueva"/>
           <WrapPanel>
             <RadioButton GroupName="AvisoUpdate" Tag="True" Content="Sí"/>
@@ -520,8 +554,9 @@ foreach ($nombre in @('Titulo', 'Cerrar', 'Scroll', 'Opacidad', 'OpacidadValor',
                       'TerminoPalabra', 'TerminoDice', 'TerminoDiceEtiqueta', 'BtnTerminoProbar', 'BtnTerminoGuardar',
                       'BtnTerminoQuitar', 'TerminoNota', 'DicMotorNota', 'DicBuscar', 'DicLista', 'DicConteo',
                       'TraduccionNota', 'TraduccionOpciones', 'TraduccionDetalle', 'TradCalidadFila', 'TradBasica', 'TradAlta',
-                      'TradPrioridadFila', 'TradMinutosFila', 'TradModeloFila', 'TradModelos', 'TradDondeFila', 'TradDondeGpu',
-                      'BtnMedir', 'MedirNota')) {
+                      'TradPrioridadFila', 'TradMinutosFila', 'TradModeloFila', 'DicPanelFila', 'TradModelos', 'TradDondeFila', 'TradDondeGpu',
+                      'BtnMedir', 'MedirNota', 'VozLentaFila', 'VozLentaNota', 'BtnVozRapida',
+                      'AnkiRuta', 'BtnAnkiCambiar', 'BtnAnkiAbrir', 'AcercaCreditos', 'BtnNotice')) {
     $aj[$nombre] = $ajustesVentana.FindName($nombre)
 }
 
@@ -660,6 +695,8 @@ function Update-MedirNota {
             'done'  { $script:midiendo = $false }
             'error' { $script:midiendo = $false; $script:medirError = [string]$Evento.Error }
         }
+        # Las voces se miden primero: al terminar (bien o mal), el aviso.
+        if ([string]$Evento.State -ne 'start') { try { Update-VozAviso } catch { } }
     }
     $aj.BtnMedir.IsEnabled = -not $script:midiendo
     if ($script:midiendo) {
@@ -684,11 +721,24 @@ function Update-MedirNota {
     }
 }
 
+function Get-VocesPiper {
+    # La voz de Piper elegida para cada idioma, si esta instalada: idioma ->
+    # modelo.
+    $voces = @{}
+    foreach ($lang in @('es', 'en')) {
+        $v = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $lang
+        if ($v.Ready) { $voces[$lang] = $v.Model }
+    }
+    return $voces
+}
+
 function Start-DeviceMeasure {
-    # El boton de los ajustes y la orden "measure" de la tuberia.
+    # El boton de los ajustes y la orden "measure" de la tuberia. Lleva las
+    # voces de Piper elegidas, que se miden primero.
     if ($script:midiendo) { return }
     $script:midiendo = $true
-    $sync.TranslateJobs.Enqueue(@{ Kind = 'measure'; Id = 0 })
+    $sintesis = @{ LengthScale = $settings.LengthScale; SentenceSilence = $settings.SentenceSilence; NoiseScale = $settings.NoiseScale; NoiseW = $settings.NoiseW }
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'measure'; Id = 0; Voices = (Get-VocesPiper); Synth = $sintesis })
     [void]$sync.TranslateSignal.Set()
     Write-DaemonLog 'Medir este equipo: pedido.'
     Update-MedirNota
@@ -725,7 +775,8 @@ $gruposAjustes = @{
     AvisoUpdate = @{ Clave = 'UpdateCheck'; Tipo = 'bool' }
     EsperaQwen  = @{ Clave = 'QwenLoadWaitSeconds'; Tipo = 'double'; Aplicar = { param($v) $synthConfig.Qwen.WaitSeconds = [double]$v } }
     Minutos     = @{ Clave = 'SaverIdleMinutes'; Tipo = 'double'; Aplicar = { param($v) Request-SynthApply } }
-    Cerrar      = @{ Clave = 'PlayerAutoClose'; Tipo = 'bool' }
+    Cerrar      = @{ Clave = 'PlayerAutoClose'; Tipo = 'bool'; Aplicar = { param($v) Update-PinButton } }
+    CerrarTrad  = @{ Clave = 'PlayerAutoCloseTranslation'; Tipo = 'bool'; Aplicar = { param($v) Update-PinButton } }
     Salto       = @{ Clave = 'SkipSeconds'; Tipo = 'double'; Aplicar = { param($v) Update-SkipLabels } }
     Idioma      = @{ Clave = 'FallbackLanguage' }
     # Traduccion (ADR 0016): el hilo de traduccion lee $translateConfig en cada
@@ -735,11 +786,39 @@ $gruposAjustes = @{
     TradPrioridad = @{ Clave = 'TranslatePriority'; Aplicar = { param($v) $translateConfig.Priority = [string]$v } }
     TradVuelta    = @{ Clave = 'TranslateAutoReturn'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.AutoReturn = [bool]$v; Update-TraduccionPanel } }
     TradMinutos   = @{ Clave = 'TranslateReturnMinutes'; Tipo = 'double'; Aplicar = { param($v) $translateConfig.ReturnMinutes = [double]$v } }
-    TradPractica  = @{ Clave = 'TranslatePractice'; Tipo = 'bool' }
+    # El modo subtitulos guarda tambien el ajuste viejo (modo practica), con
+    # el mismo valor, para que una version anterior lo lea igual.
+    TradPractica  = @{ Clave = 'TranslateSubtitles'; Tipo = 'bool'; Tambien = 'TranslatePractice' }
+    DicPanel      = @{ Clave = 'DictionaryPanel'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.DictEnabled = [bool]$v } }
     TradModelo    = @{ Clave = 'TranslateModel'; Aplicar = { param($v) $translateConfig.Model = [string]$v } }
     TradDonde     = @{ Clave = 'TranslateDevice'; Aplicar = { param($v) $translateConfig.Where = [string]$v } }
     DicIdioma   = @{ Clave = ''; Defecto = 'es'; Aplicar = { param($v) $script:dicIdioma = $v; Update-DicLista } }
     DicMotor    = @{ Clave = ''; Defecto = 'piper'; Aplicar = { param($v) $script:dicMotor = $v; Update-DicLista } }
+}
+
+function Update-DiccionarioAjuste {
+    # "Diccionario en el panel" solo se muestra si esta instalado.
+    $aj.DicPanelFila.Visibility = $(if ($script:dictAvailable) { 'Visible' } else { 'Collapsed' })
+}
+
+function Sync-OpcionesAjuste {
+    # Marca en el panel de ajustes la opcion de un grupo que corresponde al
+    # valor actual, cuando el ajuste cambio desde otro sitio (los botones del
+    # reproductor).
+    param([string]$Grupo)
+
+    $g = $gruposAjustes[$Grupo]
+    if ($null -eq $g -or -not $g.Clave) { return }
+    $script:cargandoAjustes = $true
+    try {
+        foreach ($opcion in @(Get-OpcionesAjuste $ajustesVentana)) {
+            if ($opcion.GroupName -ne $Grupo) { continue }
+            $valor = ConvertTo-ValorAjuste ([string]$opcion.Tag) $g.Tipo
+            $opcion.IsChecked = (Test-MismoValor $settings[$g.Clave] $valor)
+        }
+    } finally {
+        $script:cargandoAjustes = $false
+    }
 }
 
 function ConvertTo-ValorAjuste {
@@ -774,26 +853,145 @@ $calidades = @{ x_low = (T 'muy baja'); low = (T 'baja'); medium = (T 'media'); 
 $instaladas = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | Sort-Object Name |
     Where-Object { Test-Path -LiteralPath ($_.FullName + '.json') })
 $visibles = @(Select-VisibleVoice -Names @($instaladas | ForEach-Object { $_.BaseName }) -Configured @($settings.VoiceEs, $settings.VoiceEn))
-foreach ($modelo in $instaladas) {
-    if ($visibles -notcontains $modelo.BaseName) { continue }
-    $nombreVoz = $modelo.BaseName
+
+function Add-VozOpcion {
+    # La pastilla de una voz en su idioma. Devuelve la pastilla, o $null si
+    # la voz no es de espanol ni de ingles.
+    param([string]$Nombre)
+
     $caja = $null
     $grupo = ''
-    if ($nombreVoz -like 'es_*') { $caja = $aj.VocesEs; $grupo = 'VozEs' }
-    elseif ($nombreVoz -like 'en_*') { $caja = $aj.VocesEn; $grupo = 'VozEn' }
-    if ($null -eq $caja) { continue }
+    if ($Nombre -like 'es_*') { $caja = $aj.VocesEs; $grupo = 'VozEs' }
+    elseif ($Nombre -like 'en_*') { $caja = $aj.VocesEn; $grupo = 'VozEn' }
+    if ($null -eq $caja) { return $null }
 
-    $etiqueta = $nombreVoz
-    if ($nombreVoz -match '^[a-z]{2}_([A-Z]{2})-(.+)-(x_low|low|medium|high)$') {
+    $etiqueta = $Nombre
+    if ($Nombre -match '^[a-z]{2}_([A-Z]{2})-(.+)-(x_low|low|medium|high)$') {
         $etiqueta = '{0} · {1} · {2}' -f $Matches[2], $Matches[1], $calidades[$Matches[3]]
     }
     $opcion = New-Object Windows.Controls.RadioButton
     $opcion.GroupName = $grupo
-    $opcion.Tag = $nombreVoz
+    $opcion.Tag = $Nombre
     $opcion.Content = $etiqueta
-    $opcion.ToolTip = $nombreVoz
+    $opcion.ToolTip = $Nombre
     [void]$caja.Children.Add($opcion)
+    return $opcion
 }
+
+foreach ($modelo in $instaladas) {
+    if ($visibles -notcontains $modelo.BaseName) { continue }
+    [void](Add-VozOpcion -Nombre $modelo.BaseName)
+}
+
+# Al elegir una pastilla: guarda su ajuste y lo aplica. Tambien para las que
+# se agregan despues (la voz mas rapida, abajo).
+$script:alElegirOpcion = {
+    param($sender, $e)
+    if ($script:cargandoAjustes) { return }
+    $g = $gruposAjustes[$sender.GroupName]
+    $v = ConvertTo-ValorAjuste ([string]$sender.Tag) $g.Tipo
+    if ($g.Clave -ne '') { Save-Ajuste $g.Clave $v }
+    if ($g.Tambien) { Save-Ajuste $g.Tambien $v }
+    if ($g.Aplicar) { & $g.Aplicar $v }
+}
+
+# --------------------------------------------------------------------------
+# Una voz que en este equipo tarda mas que su audio (lib\ReadAloud.Voices.ps1):
+# el aviso y "Usar la voz mas rapida". Si la mas rapida no esta instalada, la
+# baja setup.ps1 -AddVoice en segundo plano (unos 60 MB) y la mide.
+# --------------------------------------------------------------------------
+$script:vozConsejos = @()
+$script:vozBajando = $null
+$script:vozBajandoTimer = New-Object Windows.Threading.DispatcherTimer
+$script:vozBajandoTimer.Interval = [timespan]::FromSeconds(1)
+
+function Update-VozAviso {
+    if ($null -ne $script:vozBajando) { return }
+    $voces = @{ es = [string]$settings.VoiceEs; en = [string]$settings.VoiceEn }
+    $nombres = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
+    $script:vozConsejos = @(Get-SlowVoiceAdvice -Voices $voces -Speeds (Read-VoiceSpeeds -Path $paths.VoiceSpeedFile) -Installed $nombres)
+    if ($script:vozConsejos.Count -eq 0) {
+        $aj.VozLentaFila.Visibility = 'Collapsed'
+        return
+    }
+    $lineas = foreach ($c in $script:vozConsejos) {
+        (T 'En este equipo, la voz {0} tarda {1:N1} veces lo que dura su audio: la lectura espera entre frases. La más rápida es {2}.') -f $c.Voice, [double]$c.Factor, $c.Faster
+    }
+    $aj.VozLentaNota.Text = ($lineas -join "`n")
+    $aj.BtnVozRapida.IsEnabled = $true
+    $aj.VozLentaFila.Visibility = 'Visible'
+}
+
+function Set-VozElegida {
+    # Pasa un idioma a otra voz (ya instalada): el ajuste, su pastilla y los
+    # procesos de voz.
+    param([string]$Lang, [string]$Nombre)
+
+    $clave = $(if ($Lang -eq 'en') { 'VoiceEn' } else { 'VoiceEs' })
+    Save-Ajuste $clave $Nombre
+    $caja = $(if ($Lang -eq 'en') { $aj.VocesEn } else { $aj.VocesEs })
+    $opcion = @($caja.Children | Where-Object { [string]$_.Tag -eq $Nombre })[0]
+    if ($null -eq $opcion) {
+        $opcion = Add-VozOpcion -Nombre $Nombre
+        if ($null -ne $opcion) { $opcion.Add_Checked($script:alElegirOpcion) }
+    }
+    if ($null -ne $opcion) {
+        $script:cargandoAjustes = $true
+        try { $opcion.IsChecked = $true } finally { $script:cargandoAjustes = $false }
+    }
+    Request-SynthApply
+    Write-DaemonLog ('Voz mas rapida: {0} pasa a {1}.' -f $Lang, $Nombre)
+}
+
+function Start-VozRapida {
+    # El boton: cada voz lenta pasa a la mas rapida. Solo se elige al momento
+    # una que ya se midio aqui (asi se sabe que carga): la que falta, o la que
+    # esta pero nunca se midio, pasa antes por setup.ps1 -AddVoice, que la
+    # comprueba (sha256), la mide y sale con 1 si no genera audio. Una a la
+    # vez; al terminar, se elige y se sigue con el resto.
+    foreach ($c in @($script:vozConsejos)) {
+        if ($c.FasterInstalled -and [double]$c.FasterFactor -ge 0) {
+            Set-VozElegida -Lang $c.Lang -Nombre $c.Faster
+            continue
+        }
+        $setup = Join-Path $paths.Root 'setup.ps1'
+        try {
+            $proceso = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList @(
+                '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $setup + '"'), '-NoStartupPrompt', '-AddVoice', $c.Faster)
+        } catch {
+            $aj.VozLentaNota.Text = (T 'No se pudo bajar la voz: {0}') -f $_.Exception.Message
+            return
+        }
+        $script:vozBajando = @{ Proceso = $proceso; Consejo = $c }
+        $aj.BtnVozRapida.IsEnabled = $false
+        $aj.VozLentaNota.Text = $(if ($c.FasterInstalled) { (T 'Comprobando y midiendo la voz {0}...') -f $c.Faster } else { (T 'Bajando la voz {0} (unos 60 MB) y midiéndola...') -f $c.Faster })
+        Write-DaemonLog ('Voz mas rapida: se baja {0}.' -f $c.Faster)
+        $script:vozBajandoTimer.Start()
+        return
+    }
+    Update-VozAviso
+}
+
+$script:vozBajandoTimer.Add_Tick({
+    $b = $script:vozBajando
+    if ($null -eq $b) { $script:vozBajandoTimer.Stop(); return }
+    if (-not $b.Proceso.HasExited) { return }
+    $script:vozBajandoTimer.Stop()
+    $script:vozBajando = $null
+    $codigo = $b.Proceso.ExitCode
+    Write-DaemonLog ('Voz mas rapida: setup.ps1 -AddVoice {0} termino con {1}.' -f $b.Consejo.Faster, $codigo)
+    if ($codigo -eq 0) {
+        Set-VozElegida -Lang $b.Consejo.Lang -Nombre $b.Consejo.Faster
+        Update-VozAviso
+        # Quedaba otra voz lenta: sigue con esa.
+        if ($script:vozConsejos.Count -gt 0) { Start-VozRapida }
+    } else {
+        Update-VozAviso
+        $aj.VozLentaNota.Text = (T 'No se pudo bajar la voz: el detalle queda en read_aloud_piper\runtime\setup.log.')
+    }
+})
+
+$aj.BtnVozRapida.Add_Click({ Start-VozRapida })
 
 # "Alta" comparte clave con "alta" (la calidad de las voces de Piper, en
 # minuscula) en la tabla de textos, que no distingue mayusculas.
@@ -819,15 +1017,7 @@ foreach ($opcion in @(Get-OpcionesAjuste $ajustesVentana)) {
         if ([string]$opcion.Tag -eq $grupo.Defecto) { $opcion.IsChecked = $true }
     } elseif (Test-MismoValor $settings[$grupo.Clave] $valor) { $opcion.IsChecked = $true }
 
-    $opcion.Add_Checked({
-        param($sender, $e)
-        if ($script:cargandoAjustes) { return }
-        $g = $gruposAjustes[$sender.GroupName]
-        $v = ConvertTo-ValorAjuste ([string]$sender.Tag) $g.Tipo
-        if ($g.Clave -ne '') { Save-Ajuste $g.Clave $v }
-        if ($g.Tambien) { Save-Ajuste $g.Tambien $v }
-        if ($g.Aplicar) { & $g.Aplicar $v }
-    })
+    $opcion.Add_Checked($script:alElegirOpcion)
 }
 
 # --------------------------------------------------------------------------
@@ -922,7 +1112,11 @@ function Show-SettingsWindow {
     }
     Update-MotorNota
     Update-RendimientoNota
+    Update-VozAviso
     Update-TraduccionPanel
+    Update-DiccionarioAjuste
+    Update-AnkiRuta
+    Update-AcercaCreditos
     Update-AtajosLista
     Update-DicLista
     $aj.AcercaVersion.Text = 'Read Aloud ' + (Get-ReadAloudVersion -Root $paths.Root)
@@ -1280,6 +1474,62 @@ $aj.BtnDiagnostico.Add_Click({
 })
 
 $aj.BtnGitHub.Add_Click({ Start-Process 'https://github.com/DuqueOM/read_aloud' })
+
+# --------------------------------------------------------------------------
+# El archivo para Anki del diccionario del panel (DictionaryAnkiFile): donde
+# esta, cambiarlo y abrir su carpeta.
+# --------------------------------------------------------------------------
+function Update-AnkiRuta {
+    $aj.AnkiRuta.Text = Get-AnkiFilePath
+}
+
+$aj.BtnAnkiCambiar.Add_Click({
+    $dialogo = New-Object Microsoft.Win32.SaveFileDialog
+    $actual = Get-AnkiFilePath
+    $dialogo.FileName = Split-Path -Leaf $actual
+    $carpeta = Split-Path -Parent $actual
+    if ($carpeta -and (Test-Path -LiteralPath $carpeta)) { $dialogo.InitialDirectory = $carpeta }
+    $dialogo.Filter = (T 'Archivo CSV') + ' (*.csv)|*.csv'
+    $dialogo.DefaultExt = '.csv'
+    # "Guardar" agrega filas: elegir un archivo que ya existe no lo borra.
+    $dialogo.OverwritePrompt = $false
+    $dialogo.Title = T 'Archivo para Anki'
+    if ($dialogo.ShowDialog($ajustesVentana) -eq $true) {
+        Save-Ajuste 'DictionaryAnkiFile' $dialogo.FileName
+        Update-AnkiRuta
+        Write-DaemonLog 'Diccionario: cambiado el archivo para Anki.'
+    }
+})
+
+$aj.BtnAnkiAbrir.Add_Click({
+    $ruta = Get-AnkiFilePath
+    try {
+        if (Test-Path -LiteralPath $ruta) {
+            Start-Process -FilePath 'explorer.exe' -ArgumentList ('/select,"' + $ruta + '"')
+        } else {
+            $carpeta = Split-Path -Parent $ruta
+            if (-not (Test-Path -LiteralPath $carpeta)) { New-Item -ItemType Directory -Path $carpeta -Force | Out-Null }
+            Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $carpeta + '"')
+        }
+    } catch { Write-DaemonLog ('Diccionario: no se pudo abrir la carpeta de Anki ({0}).' -f $_.Exception.Message) }
+})
+
+# --------------------------------------------------------------------------
+# "Hecho con": lo de terceros que se instala, con su licencia. Lo del
+# diccionario sale del catalogo; el resto, como en NOTICE.
+# --------------------------------------------------------------------------
+function Update-AcercaCreditos {
+    $lineas = New-Object System.Collections.Generic.List[string]
+    $lineas.Add((T 'Voz: Piper (MIT, con espeak-ng, GPL-3.0) y sus voces, cada una con su licencia.'))
+    $lineas.Add((T 'Traducción: translateLocally (MIT) con los modelos Bergamot de Mozilla (MPL 2.0), y llama.cpp (MIT) con Hy-MT2 de Tencent (Apache 2.0).'))
+    foreach ($c in @($script:dictCredits)) { $lineas.Add(((T 'Diccionario: {0}.') -f $c)) }
+    $aj.AcercaCreditos.Text = ($lineas -join "`n")
+}
+
+$aj.BtnNotice.Add_Click({
+    $notice = Join-Path $paths.Root 'NOTICE'
+    try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $notice + '"') } catch { Write-DaemonLog ('No se pudo abrir NOTICE ({0}).' -f $_.Exception.Message) }
+})
 
 function Search-Updates {
     # Consulta el ultimo release y deja el resultado en la seccion Acerca de.

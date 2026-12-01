@@ -214,3 +214,58 @@ function Write-UpdateState {
         [IO.File]::WriteAllText($Path, $json, (New-Object Text.UTF8Encoding($false)))
     } catch { }
 }
+
+# --------------------------------------------------------------------------
+# Una estrella en GitHub: se ofrece una sola vez, despues de un uso minimo
+# (runtime\apoyo.json). El clic solo abre la pagina del repositorio: dar la
+# estrella lo hace la persona alli, con su cuenta. No se envia nada.
+# --------------------------------------------------------------------------
+
+# Cuanto uso hace falta antes de ofrecerlo: lecturas y dias distintos.
+$script:RA_SupportMinUses = 20
+$script:RA_SupportMinDays = 3
+
+function Get-RepoUrl {
+    return 'https://github.com/' + $script:RA_Repo
+}
+
+function Read-SupportState {
+    # @{ Uses; Days (los ultimos dias distintos de uso, yyyy-MM-dd); Shown }.
+    param([string]$Path)
+    $estado = @{ Uses = 0; Days = @(); Shown = $false }
+    if (-not $Path -or -not [IO.File]::Exists($Path)) { return $estado }
+    try {
+        $json = [IO.File]::ReadAllText($Path) | ConvertFrom-Json
+        if ($null -ne $json.lecturas) { $estado.Uses = [int]$json.lecturas }
+        if ($null -ne $json.dias) { $estado.Days = @($json.dias | ForEach-Object { [string]$_ }) }
+        if ($null -ne $json.mostrado) { $estado.Shown = [bool]$json.mostrado }
+    } catch { }
+    return $estado
+}
+
+function Write-SupportState {
+    param([string]$Path, [hashtable]$State)
+    $datos = [ordered]@{ lecturas = [int]$State.Uses; dias = @($State.Days); mostrado = [bool]$State.Shown }
+    $dir = Split-Path -Parent $Path
+    if ($dir -and -not [IO.Directory]::Exists($dir)) { [void][IO.Directory]::CreateDirectory($dir) }
+    [IO.File]::WriteAllText($Path, (ConvertTo-Json -InputObject $datos), (New-Object Text.UTF8Encoding($false)))
+}
+
+function Add-SupportUse {
+    # Una lectura o traduccion mas. Guarda como mucho los ultimos diez dias.
+    param([hashtable]$State, [DateTime]$Now = (Get-Date))
+    $State.Uses = [int]$State.Uses + 1
+    $dia = $Now.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    $dias = @($State.Days)
+    if ($dias -notcontains $dia) { $dias = @($dias + $dia) }
+    if ($dias.Count -gt 10) { $dias = @($dias[($dias.Count - 10)..($dias.Count - 1)]) }
+    $State.Days = $dias
+    return $State
+}
+
+function Test-SupportPromptDue {
+    # Si toca ofrecer la estrella: nunca antes, y con el uso minimo.
+    param([hashtable]$State)
+    if ([bool]$State.Shown) { return $false }
+    return ([int]$State.Uses -ge $script:RA_SupportMinUses) -and (@($State.Days).Count -ge $script:RA_SupportMinDays)
+}

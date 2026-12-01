@@ -7,6 +7,110 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A dictionary in the text panel: Ctrl+click a word, or right-click it and
+  choose "Look up", and a small window shows its pronunciation, the
+  translation that fits its sentence, the English definition, "Listen",
+  "Save" (a row in `Documents\Read Aloud\palabras_anki.csv` to import into
+  Anki) and "More meanings", with the other senses by part of speech. It
+  works with English and Spanish words, offline. With Hy-MT2 7B and an
+  NVIDIA card, "Explain in this sentence" asks the model, which opens only
+  for this, and "More meanings" starts collapsed, as in DeepL. Without the
+  7B (the 1.8B was often wrong), "More meanings" starts open, with the
+  translation chosen for the sentence highlighted in its sense. The window
+  opens above the player, in line with the word. It can be turned off in
+  Settings, Translation.
+- Subtitles mode replaces practice mode: it reads the original with the
+  voice of its language, in both directions, and shows the translation
+  below sentence by sentence, highlighting the translated sentence at the
+  same time as the one being read. If practice mode was on, it stays on.
+  The original starts right away, without waiting for the translator to
+  load.
+- In "More meanings", the English examples of the definitions are also
+  shown translated (with Bergamot, after the window opens, so it does not
+  wait for them).
+- Settings, Translation: the file for Anki, with "Change..." and "Open the
+  folder". Settings, About: what Read Aloud is made with and its licenses,
+  and a button that opens NOTICE, which now also lists the translation
+  components (translateLocally, the Bergamot models, llama.cpp and Hy-MT2).
+- Two settings: close the player when a reading ends, and when a
+  translation ends (off by default, as before). A pin next to the X of the
+  player changes the one of the mode on screen; pinned means "keep open",
+  and its tooltip says which mode it applies to.
+- The label at the left of the player shows the mode instead of the
+  language: "Reading · auto" (or the forced language, "Reading · EN", or the
+  only language with a voice) and "Translation · auto › ES" (the source
+  language is detected).
+- After a minimum of use (20 readings on 3 different days), a one-time
+  notice in the notification area offers to support the project with a star
+  on GitHub; clicking it opens the repository page. It never appears again
+  and sends nothing (`read_aloud_piper\runtime\apoyo.json`).
+- The offline dictionary data: Open English WordNet 2025 for English definitions and WikDict
+  English-Spanish and Spanish-English for translations, about 15 MB to
+  download and 50 MB installed. `setup.ps1` installs it by default
+  (`-SkipDictionary` leaves it out, `-OnlyDictionary` installs only it),
+  checks the SHA-256 of each file and downloads a Spanish-English reverse
+  index, already built (0.9 MB); it builds the index on the computer only if
+  that download fails (20 seconds, several minutes on a slow computer). The
+  installer has a "Dictionary" task, checked, and removes it when
+  uninstalling. The files are listed by language and language pair in
+  `config/idiomas.psd1`; `tools/armar_indice_inverso.ps1` builds the index
+  for a new copy of WikDict.
+- Voices that fit the computer. `setup.ps1` measures how long each Piper
+  voice takes to make its audio compared with how long the audio lasts. If a
+  high-quality voice is slower than its audio (the English one took 4 to 8
+  times as long on a slow test computer, so reading waited up to a minute
+  between sentences), it installs the lighter voice of that language
+  (`en_US-lessac-medium`, new in the catalog), measures it and uses it,
+  unless a voice was already chosen in Settings. "Measure this computer" now
+  measures the voices too, and its Piper figure replaces the reference one.
+  Settings warns when the chosen voice is slower than its audio, with a "Use
+  the faster voice" button that downloads it if needed (`setup.ps1
+  -AddVoice`). The results are in `read_aloud_piper\runtime\voces_equipo.json`.
+- "Preparing the audio..." in the player, in place of the progress bar, when
+  the first sentence takes more than a second ("Translating..." while a
+  translation has not started), and pressing the shortcut again with the
+  same text while it is being prepared no longer starts it over. On a slow
+  computer the same text was read three times in a row because nothing
+  showed that the shortcut had worked.
+- The installer runs `setup.ps1` without a console window, which made people
+  wonder whether they had to do something, and shows its own progress page:
+  the step ("Step 3 of 8: downloading the English voice"), the MB downloaded,
+  how long the step and the whole installation have taken, and "You don't
+  need to do anything; this can take several minutes". If something fails,
+  the message says how to continue and why it failed. `setup.ps1
+  -ProgressFile` writes that progress.
+- `lib/ReadAloud.Dictionary.ps1`: looking a word up, with the translation
+  that fits its sentence, definitions, irregular forms and a CSV for Anki.
+
+### Fixed
+
+- Since 9 November, the official Piper voices repository has retrained many
+  medium voices with two-letter phonemes, and the Piper engine Read Aloud
+  installs (2023.11.14-2) cannot load them: among them `es_MX-ald-medium`,
+  `es_ES-davefx-medium`, `en_US-amy-medium` and `en_GB-alba-medium`.
+  `setup.ps1` now downloads the voices from a fixed version of that
+  repository (2 November) and checks the SHA-256 of both files of each
+  voice; a copy that does not match is downloaded again. The default voices
+  did not change.
+- When the own voice had given up the graphics card, the reason a translator
+  did not fit could read "needs 5,923 MiB and there are -4,524". It now says
+  that nothing is left.
+- "Install or repair the voices" in the Start menu, and the offer the reader
+  makes when the voices are missing, ran `setup.ps1` without the choices
+  made in the installer: they installed the basic translation and the
+  dictionary even when they had been unchecked, and did not repair the high
+  translation. The installer now saves those choices and `setup.ps1` uses
+  them when it gets no options.
+- The release workflow built an installer for every release, also for a
+  data release. It now runs only for app versions (`v*` tags).
+- Windows PowerShell 5.1 opened from PowerShell 7 (a PowerShell 7 terminal,
+  or the installer started from one) loaded the PowerShell 7 modules, and
+  `setup.ps1` stopped at its first step: "Cannot find an overload for
+  ExtractToDirectory". `setup.ps1` now leaves out the PowerShell 7 module
+  folders.
+
 ## [1.4.1] - 2026-11-28
 
 An event log to see where and why a reading waits for its audio, and a

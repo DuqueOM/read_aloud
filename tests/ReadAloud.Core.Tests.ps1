@@ -126,6 +126,22 @@ Describe 'Get-ReadAloudSettings' {
         $r.Ajustes.QwenWorkDir | Should -BeExactly ''
     }
 
+    It 'las traducciones no cierran el reproductor por defecto; las lecturas si' {
+        $a = (Invoke-Settings -Paths $p).Ajustes
+        $a.PlayerAutoClose | Should -BeTrue
+        $a.PlayerAutoCloseTranslation | Should -BeFalse
+    }
+
+    It 'el modo practica de la 1.4 activa el modo subtitulos' {
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "TranslatePractice": true }'
+        (Invoke-Settings -Paths $p).Ajustes.TranslateSubtitles | Should -BeTrue
+    }
+
+    It 'si ya se eligio el modo subtitulos, manda sobre el modo practica' {
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "TranslatePractice": true, "TranslateSubtitles": false }'
+        (Invoke-Settings -Paths $p).Ajustes.TranslateSubtitles | Should -BeFalse
+    }
+
     It 'settings.local.psd1 manda sobre settings.psd1, y el panel sobre los dos' {
         Set-Content -LiteralPath $p.SettingsFile -Value "@{ MinChunkChars = 30; SkipSeconds = 5; PlayerOpacity = 0.9 }"
         Set-Content -LiteralPath $p.LocalSettingsFile -Value "@{ MinChunkChars = 40; QwenWorkDir = 'D:\voz' }"

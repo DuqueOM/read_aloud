@@ -18,15 +18,28 @@
 #   .\setup.ps1 -Translation7B   Tambien Hy-MT2 7B (4.6 GB), para la tarjeta grafica
 #   .\setup.ps1 -SkipTranslation Sin traduccion
 #   .\setup.ps1 -OnlyTranslation Solo la traduccion, sin el motor ni las voces
+#
+# Diccionario del panel (docs\adr\0017-diccionario-en-el-panel.md), lo que
+# baja config\idiomas.psd1:
+#   (sin nada)                   Open English WordNet y WikDict en-es y es-en
+#                                (15 MB), con el indice inverso es-en ya armado
+#   .\setup.ps1 -SkipDictionary  Sin diccionario
+#   .\setup.ps1 -OnlyDictionary  Solo el diccionario
+#
 #   .\setup.ps1 -LocalSource C:\carpeta   Toma los archivos de esa carpeta (con
 #                                su nombre original) en vez de bajarlos; se
 #                                comprueban igual
+#   .\setup.ps1 -ProgressFile <ruta>       Escribe ahi el avance (paso, MB bajados,
+#                                tiempo): lo lee la pagina del instalador, que
+#                                corre esto sin consola (lib\ReadAloud.Setup.ps1)
 #
-# Se descargan unos 200 MB la primera vez, mas la traduccion. Despues, nada.
-# Todo lo que se ve aqui queda tambien en read_aloud_piper\runtime\setup.log.
+# Se descargan unos 200 MB la primera vez, mas la traduccion y el diccionario.
+# Despues, nada. Todo lo que se ve aqui queda tambien en
+# read_aloud_piper\runtime\setup.log.
 #
 # Codigo de salida: 0 todo bien; 1 el motor o las voces fallaron; 2 las voces
-# estan bien pero alguna parte de la traduccion no se pudo instalar.
+# estan bien pero alguna parte de la traduccion o del diccionario no se pudo
+# instalar.
 #
 # Si algo falla, se puede volver a ejecutar sin riesgo: lo que ya esta no se
 # descarga otra vez.
@@ -41,7 +54,14 @@ param(
     [switch]$Translation7B,
     [switch]$SkipTranslation,
     [switch]$OnlyTranslation,
+    [switch]$SkipDictionary,
+    [switch]$OnlyDictionary,
     [string]$LocalSource = '',
+    # El archivo de avance para el instalador (lib\ReadAloud.Setup.ps1).
+    [string]$ProgressFile = '',
+    # Solo esta voz del catalogo, y la mide (el boton "Usar la voz mas
+    # rapida" de Ajustes, si no esta instalada).
+    [string]$AddVoice = '',
     # Para probar la instalacion en otra carpeta.
     [string]$PiperBaseDir = ''
 )
@@ -52,9 +72,46 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translate.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translators.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Setup.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
+
+# En Windows PowerShell 5.1, sin las carpetas de modulos de PowerShell 7 (si
+# se abrio desde alli, su Expand-Archive falla aqui): Get-DesktopPSModulePath.
+if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = Get-DesktopPSModulePath -Path $env:PSModulePath }
 
 $paths = Get-ReadAloudPaths -PiperBaseDir $PiperBaseDir
 $settings = Get-ReadAloudSettings -Paths $paths
+
+# Sin ninguna opcion de traduccion ni de diccionario (el acceso "Instalar o
+# reparar las voces", o el aviso del lector cuando faltan las voces): lo que
+# se eligio en el asistente, que el instalador guarda en
+# runtime\opciones_instalacion.txt. Solo se aceptan estas cuatro opciones.
+$opcionesElegibles = @('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipDictionary')
+$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
+$archivoOpciones = Join-Path $paths.RuntimeDir 'opciones_instalacion.txt'
+if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
+    $guardadas = @(([IO.File]::ReadAllText($archivoOpciones)).Split(@(' ', "`t", "`r", "`n"), [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.TrimStart('-') })
+    foreach ($o in $guardadas) {
+        if ($opcionesElegibles -contains $o) { Set-Variable -Name $o -Value ([switch]$true) }
+    }
+    if ($guardadas.Count) { Write-Host ('Opciones del asistente: -' + ($guardadas -join ' -')) }
+}
+
+# El avance para la pagina del instalador; sin -ProgressFile no se escribe
+# nada. El plan sirve para decir "paso 3 de 9".
+$planDePasos = Get-SetupStepPlan -Engine (-not $OnlyTranslation -and -not $OnlyDictionary) -English (-not $SkipEnglish) `
+    -Translation (-not $SkipTranslation -and -not $OnlyDictionary) -TranslationHigh ([bool]$TranslationHigh) `
+    -Translation7B ([bool]$Translation7B) -Dictionary (-not $SkipDictionary -and -not $OnlyTranslation)
+# -AddVoice instala solo esa voz: ni la traduccion ni el diccionario.
+if ($AddVoice) {
+    $planDePasos = @('voz_rapida')
+    $SkipTranslation = [switch]$true
+    $SkipDictionary = [switch]$true
+}
+$script:avance = New-SetupProgress -Path $ProgressFile -Plan $planDePasos
+# El ultimo motivo de algo que no se instalo, para el aviso del instalador.
+$script:ultimoFallo = ''
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -62,22 +119,37 @@ $piperRelease = '2023.11.14-2'
 $piperUrl = "https://github.com/rhasspy/piper/releases/download/$piperRelease/piper_windows_amd64.zip"
 $vcRedistUrl = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'
 
-# Cada voz apunta a su ruta en el repositorio oficial de voces de Piper.
+# Las voces se bajan de una version fija del repositorio oficial de voces de
+# Piper, el commit del 2 nov 2026, y se comprueba el sha256 de los dos
+# archivos. Desde el 9 nov ese repositorio reentreno muchas voces medias con
+# fonemas de dos letras en phoneme_id_map, y piper.exe 2023.11.14-2 no las
+# carga ("Phonemes must be one codepoint"): entre ellas es_MX-ald-medium, la
+# mas rapida en espanol. Las de esta version son piper_version 1.0.0, como las
+# que ya funcionan. Bytes y Sha256 son los del .onnx (los da la API de Hugging
+# Face sin bajarlo); JsonSha256, el del .onnx.json.
+$voicesCommit = 'e7229f7d33a10e145e109b886d661984201ac3c4'
 $voiceCatalog = @{
-    'es_MX-claude-high'     = 'es/es_MX/claude/high/es_MX-claude-high'
-    'es_MX-ald-medium'      = 'es/es_MX/ald/medium/es_MX-ald-medium'
-    'es_ES-davefx-medium'   = 'es/es_ES/davefx/medium/es_ES-davefx-medium'
-    'en_US-lessac-high'     = 'en/en_US/lessac/high/en_US-lessac-high'
-    'en_US-amy-medium'      = 'en/en_US/amy/medium/en_US-amy-medium'
-    'en_GB-alba-medium'     = 'en/en_GB/alba/medium/en_GB-alba-medium'
+    'es_MX-claude-high'   = @{ Ruta = 'es/es_MX/claude/high/es_MX-claude-high'; Bytes = 63122309; Sha256 = '3ef40a71ea63852cd8ab7e6fa7d2ecdcfa67a0b47c9c48e3f10e02ee02083ea0'; JsonSha256 = '1afc81f703c0e4cb3b4d7c0dca096b8b54a98806807f0170cf5eb5557723c12d' }
+    # La mas rapida de la espanola alta (lib\ReadAloud.Voices.ps1).
+    'es_MX-ald-medium'    = @{ Ruta = 'es/es_MX/ald/medium/es_MX-ald-medium'; Bytes = 63201294; Sha256 = '019b3803293c93e34a206dd2e53a3889209a514e786fd7144f7b70196c579b63'; JsonSha256 = '5a71498158e04afc8099bfd019c7e87c68eb9d042505a2b1a87e5c1ac2b1a61d' }
+    'es_ES-davefx-medium' = @{ Ruta = 'es/es_ES/davefx/medium/es_ES-davefx-medium'; Bytes = 63201294; Sha256 = '6658b03b1a6c316ee4c265a9896abc1393353c2d9e1bca7d66c2c442e222a917'; JsonSha256 = '0e0dda87c732f6f38771ff274a6380d9252f327dca77aa2963d5fbdf9ec54842' }
+    'en_US-lessac-high'   = @{ Ruta = 'en/en_US/lessac/high/en_US-lessac-high'; Bytes = 113895201; Sha256 = '4cabf7c3a638017137f34a1516522032d4fe3f38228a843cc9b764ddcbcd9e09'; JsonSha256 = 'db42b97d9859f257bc1561b8ed980e7fb2398402050a74ddd6cbec931a92412f' }
+    # La mas rapida de la inglesa: se instala si en este equipo la alta tarda
+    # mas que su audio.
+    'en_US-lessac-medium' = @{ Ruta = 'en/en_US/lessac/medium/en_US-lessac-medium'; Bytes = 63201294; Sha256 = '5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f'; JsonSha256 = 'efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0' }
+    'en_US-amy-medium'    = @{ Ruta = 'en/en_US/amy/medium/en_US-amy-medium'; Bytes = 63201294; Sha256 = 'b3a6e47b57b8c7fbe6a0ce2518161a50f59a9cdd8a50835c02cb02bdd6206c18'; JsonSha256 = '95a23eb4d42909d38df73bb9ac7f45f597dbfcde2d1bf9526fdeaf5466977d77' }
+    'en_GB-alba-medium'   = @{ Ruta = 'en/en_GB/alba/medium/en_GB-alba-medium'; Bytes = 63201294; Sha256 = '401369c4a81d09fdd86c32c5c864440811dbdcc66466cde2d64f7133a66ad03b'; JsonSha256 = 'aa965a2f02ecced632c2694e1fc72bbff6d65f265fab567ca945918c73dd89f4' }
 }
 
-$voicesBaseUrl = 'https://huggingface.co/rhasspy/piper-voices/resolve/main'
+$voicesBaseUrl = "https://huggingface.co/rhasspy/piper-voices/resolve/$voicesCommit"
 
 function Write-Step {
-    param([string]$Message)
+    # Un paso, en la consola y en el archivo de avance (Code es el codigo
+    # que la pagina del instalador traduce a su texto).
+    param([string]$Message, [string]$Code = '')
     Write-Host ''
     Write-Host "==> $Message" -ForegroundColor Cyan
+    if ($Code) { Set-SetupProgressStep -Progress $script:avance -Step $Code }
 }
 
 function Get-RemoteFile {
@@ -89,6 +161,7 @@ function Get-RemoteFile {
     )
 
     $name = Split-Path -Leaf $Destination
+    Set-SetupProgressDetail -Progress $script:avance -Detail $name
 
     $directory = Split-Path -Parent $Destination
     if (-not (Test-Path -LiteralPath $directory)) {
@@ -111,16 +184,18 @@ function Get-RemoteFile {
     $temp = "$Destination.part"
     $last = $null
 
+    # Lo bajado va al archivo de avance: en un equipo lento o con una red
+    # lenta, ver que los MB suben es lo que dice que no se trabo.
+    # Sin GetNewClosure: un cierre no ve las funciones de este script.
+    $avance = $script:avance
+    $alBajar = { param($hecho, $total) Set-SetupProgressBytes -Progress $script:avance -Done $hecho -Total $total }
+
     for ($attempt = 1; $attempt -le 3; $attempt++) {
-        $client = New-Object Net.WebClient
         try {
-            $proxy = [Net.WebRequest]::GetSystemWebProxy()
-            if ($proxy) {
-                $proxy.Credentials = [Net.CredentialCache]::DefaultCredentials
-                $client.Proxy = $proxy
-            }
-            $client.DownloadFile($Url, $temp)
-            if ((Get-Item -LiteralPath $temp).Length -lt 1024) { throw 'El archivo descargado esta vacio.' }
+            [void](Save-UrlToFile -Url $Url -Path $temp -OnProgress $alBajar)
+            $largo = (Get-Item -LiteralPath $temp).Length
+            Set-SetupProgressBytes -Progress $avance -Done $largo -Total $largo -Force
+            if ($largo -lt 1024) { throw 'El archivo descargado esta vacio.' }
             Move-Item -LiteralPath $temp -Destination $Destination -Force
             $last = $null
             break
@@ -131,7 +206,6 @@ function Get-RemoteFile {
                 Start-Sleep -Seconds (3 * $attempt)
             }
         } finally {
-            $client.Dispose()
             if (Test-Path -LiteralPath $temp) {
                 Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
             }
@@ -139,7 +213,7 @@ function Get-RemoteFile {
     }
 
     if ($null -ne $last) {
-        throw ("No pude descargar {0}: {1}`nRevisa tu conexion a internet y que ningun firewall, proxy o antivirus bloquee github.com y huggingface.co." -f $name, $last)
+        throw ("No pude descargar {0}: {1}`nRevisa tu conexion a internet y que ningun firewall, proxy o antivirus bloquee {2}." -f $name, $last, ([Uri]$Url).Host)
     }
 
     $size = (Get-Item -LiteralPath $Destination).Length / 1MB
@@ -237,15 +311,52 @@ function Install-Voice {
 
     $model = Join-Path $paths.VoicesDir ($Name + '.onnx')
     $config = $model + '.json'
+    $v = $voiceCatalog[$Name]
 
     if ((Test-Path -LiteralPath $model) -and (Test-Path -LiteralPath $config) -and -not $Force) {
-        Write-Host ("    {0} ya estaba instalada" -f $Name) -ForegroundColor DarkGray
-        return
+        if (Test-VoiceFiles -Name $Name) {
+            Write-Host ("    {0} ya estaba instalada" -f $Name) -ForegroundColor DarkGray
+            return
+        }
+        # Otra copia (una reentrenada que piper.exe no carga) o una a medias.
+        Write-Host ("    {0} no es la de la version que usa Read Aloud: se baja otra vez" -f $Name) -ForegroundColor Yellow
     }
 
-    $remote = $voiceCatalog[$Name]
-    Get-RemoteFile -Url "$voicesBaseUrl/$remote.onnx" -Destination $model
-    Get-RemoteFile -Url "$voicesBaseUrl/$remote.onnx.json" -Destination $config
+    # Se baja aparte y se comprueba antes de reemplazar nada.
+    $trabajo = Join-Path $paths.VoicesDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
+    try {
+        $nuevoModelo = Join-Path $trabajo ($Name + '.onnx')
+        $nuevaConfig = $nuevoModelo + '.json'
+        Get-RemoteFile -Url "$voicesBaseUrl/$($v.Ruta).onnx" -Destination $nuevoModelo
+        Get-RemoteFile -Url "$voicesBaseUrl/$($v.Ruta).onnx.json" -Destination $nuevaConfig
+        Write-Host '    comprobando el sha256' -ForegroundColor Gray
+        foreach ($par in @(@($nuevoModelo, $v.Sha256), @($nuevaConfig, $v.JsonSha256))) {
+            $hash = Get-FileSha256 -Path $par[0]
+            if ($hash -ne ([string]$par[1]).ToLowerInvariant()) {
+                throw ("{0} no es el archivo esperado (sha256 {1}, se esperaba {2}). No se instala." -f (Split-Path -Leaf $par[0]), $hash, $par[1])
+            }
+        }
+        if (-not (Test-Path -LiteralPath $paths.VoicesDir)) { New-Item -ItemType Directory -Path $paths.VoicesDir -Force | Out-Null }
+        Move-Item -LiteralPath $nuevoModelo -Destination $model -Force
+        Move-Item -LiteralPath $nuevaConfig -Destination $config -Force
+    } finally {
+        if (Test-Path -LiteralPath $trabajo) { Remove-Item -LiteralPath $trabajo -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Test-VoiceFiles {
+    # Si los dos archivos instalados de la voz son los del catalogo: el
+    # tamano y el sha256 del .onnx y el sha256 del .onnx.json.
+    param([string]$Name)
+
+    $v = $voiceCatalog[$Name]
+    $model = Join-Path $paths.VoicesDir ($Name + '.onnx')
+    $config = $model + '.json'
+    if (-not (Test-Path -LiteralPath $model) -or -not (Test-Path -LiteralPath $config)) { return $false }
+    if ((Get-Item -LiteralPath $model).Length -ne [long]$v.Bytes) { return $false }
+    if ((Get-FileSha256 -Path $config) -ne ([string]$v.JsonSha256).ToLowerInvariant()) { return $false }
+    return (Get-FileSha256 -Path $model) -eq ([string]$v.Sha256).ToLowerInvariant()
 }
 
 function Install-VcRuntime {
@@ -287,59 +398,91 @@ function Install-VcRuntime {
 }
 
 function Test-Installation {
-    $probe = Join-Path $paths.TmpDir 'setup_probe.wav'
-
+    # La prueba de funcionamiento: cada voz instalada genera audio y se mide
+    # cuanto tarda frente a lo que dura (lib\ReadAloud.Voices.ps1; queda en
+    # runtime\voces_equipo.json para Ajustes). La voz en espanol tiene que
+    # funcionar. Despues, la que tarde mas que su audio pasa a la mas rapida
+    # de su idioma.
     if (-not (Test-Path -LiteralPath $paths.TmpDir)) {
         New-Item -ItemType Directory -Path $paths.TmpDir -Force | Out-Null
     }
 
-    $voice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang 'es'
-    if (-not $voice.Ready) {
-        Write-Host '    no puedo probar: falta la voz en espanol' -ForegroundColor Yellow
-        return $false
+    $idiomas = @('es')
+    if (-not $SkipEnglish) { $idiomas += 'en' }
+    $lentas = New-Object System.Collections.Generic.List[object]
+    foreach ($lang in $idiomas) {
+        $voice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $lang
+        if (-not $voice.Ready) {
+            if ($lang -eq 'es') {
+                Write-Host '    no puedo probar: falta la voz en espanol' -ForegroundColor Yellow
+                return $false
+            }
+            continue
+        }
+        $r = Test-VoiceSpeed -Name $voice.Name -Model $voice.Model -Lang $lang
+        if ($lang -eq 'es' -and -not $r.Ok) { return $false }
+        if ($r.Ok -and (Test-VoiceTooSlow -Factor $r.Factor)) { $lentas.Add(@{ Lang = $lang; Result = $r }) }
     }
+    foreach ($l in $lentas) { Use-FasterVoice -Lang $l.Lang -Slow $l.Result }
+    return $true
+}
 
-    $arguments = @(
-        '--model', ('"' + $voice.Model + '"')
-        '--espeak_data', ('"' + $paths.EspeakData + '"')
-        '--output_file', ('"' + $probe + '"')
-        '--quiet'
-    ) -join ' '
+function Get-SetupSynth {
+    # Las opciones de Piper que usa el lector, para medir como suena de verdad.
+    return @{ LengthScale = $settings.LengthScale; SentenceSilence = $settings.SentenceSilence; NoiseScale = $settings.NoiseScale; NoiseW = $settings.NoiseW }
+}
 
-    $psi = New-Object Diagnostics.ProcessStartInfo
-    $psi.FileName = $paths.PiperExe
-    $psi.Arguments = $arguments
-    $psi.WorkingDirectory = $paths.PiperDir
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardInput = $true
-    $psi.RedirectStandardOutput = $true
-    $psi.CreateNoWindow = $true
+function Test-VoiceSpeed {
+    # Genera con una voz y la mide; lo guarda en voces_equipo.json. Devuelve
+    # lo de Measure-PiperVoice.
+    param([string]$Name, [string]$Model, [string]$Lang)
 
-    try {
-        $process = [Diagnostics.Process]::Start($psi)
-        $process.StandardInput.WriteLine('Instalacion completa.')
-        $process.StandardInput.Close()
-        [void]$process.StandardOutput.ReadToEnd()
-        [void]$process.WaitForExit(30000)
-    } catch {
-        Write-Host ("    piper.exe no arranco: {0}" -f $_.Exception.Message) -ForegroundColor Red
-        return $false
-    }
-
-    $ok = (Test-Path -LiteralPath $probe) -and ((Get-Item -LiteralPath $probe).Length -gt 1000)
-
-    if ($ok) {
-        $duration = Get-WavDuration -Path $probe
-        Write-Host ("    prueba correcta: {0:N1} segundos de audio" -f $duration) -ForegroundColor Green
+    Set-SetupProgressDetail -Progress $script:avance -Detail $Name
+    $r = Measure-PiperVoice -PiperExe $paths.PiperExe -EspeakData $paths.EspeakData -Model $Model -Lang $Lang -WorkDir $paths.TmpDir -Synth (Get-SetupSynth)
+    if ($r.Ok) {
+        Write-Host ("    {0}: {1:N1} s de audio en {2:N1} s (factor {3:N2})" -f $Name, $r.Audio, $r.Generate, $r.Factor) -ForegroundColor Green
+        if (Test-VoiceTooSlow -Factor $r.Factor) {
+            Write-Host '    en este equipo tarda mas que su audio: la lectura esperaria entre frases' -ForegroundColor Yellow
+        }
+        try { Save-VoiceSpeed -Path $paths.VoiceSpeedFile -Result $r -Source 'instalacion' } catch { Write-Host ("    no pude guardar la medida: {0}" -f $_.Exception.Message) -ForegroundColor Yellow }
     } else {
-        Write-Host '    la prueba no genero audio' -ForegroundColor Red
+        Write-Host ("    {0}: la prueba no genero audio ({1})" -f $Name, $r.Error) -ForegroundColor Red
         if (-not (Test-VcRuntime)) {
             Write-Host '    probable causa: falta el Visual C++ Redistributable (https://aka.ms/vs/17/release/vc_redist.x64.exe)' -ForegroundColor Yellow
         }
     }
+    return $r
+}
 
-    Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
-    return $ok
+function Use-FasterVoice {
+    # La voz de Lang tarda mas que su audio en este equipo: se instala la mas
+    # rapida de su idioma, se mide y, si de verdad es mas rapida, pasa a ser
+    # la de ese idioma (runtime\ajustes.json). La otra queda instalada. Si la
+    # persona ya eligio la voz en Ajustes no se cambia: Ajustes avisa con el
+    # boton "Usar la voz mas rapida". Si algo falla, sigue la que estaba.
+    param([string]$Lang, [hashtable]$Slow)
+
+    $rapida = Get-FasterVoice -Name $Slow.Voice
+    if (-not $rapida) { return }
+    $clave = $(if ($Lang -eq 'en') { 'VoiceEn' } else { 'VoiceEs' })
+    if ((Get-UserSettings -Paths $paths).ContainsKey($clave)) {
+        Write-Host ("    esa voz se eligio en Ajustes: no la cambio (Ajustes ofrece {0})" -f $rapida) -ForegroundColor Gray
+        return
+    }
+    Write-Step ("Voz mas rapida para este equipo: {0}" -f $rapida) 'voz_rapida'
+    try {
+        Install-Voice -Name $rapida
+        $r = Test-VoiceSpeed -Name $rapida -Model (Join-Path $paths.VoicesDir ($rapida + '.onnx')) -Lang $Lang
+        if ($r.Ok -and $r.Factor -lt $Slow.Factor) {
+            Save-UserSetting -Paths $paths -Name $clave -Value $rapida
+            $settings[$clave] = $rapida
+            Write-Host ("    desde ahora lee con {0}; {1} sigue instalada (Ajustes, Voz)" -f $rapida, $Slow.Voice) -ForegroundColor Green
+        } else {
+            Write-Host ("    {0} no resulto mas rapida: sigue {1}" -f $rapida, $Slow.Voice) -ForegroundColor Yellow
+        }
+    } catch {
+        Write-Host ("    no se pudo instalar la voz mas rapida: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
+    }
 }
 
 # --------------------------------------------------------------------------
@@ -530,6 +673,7 @@ function Install-TranslationLevel {
         return $true
     } catch {
         Write-Host ("    no se pudo instalar {0}: {1}" -f $Nombre, $_.Exception.Message) -ForegroundColor Yellow
+        $script:ultimoFallo = $_.Exception.Message
         return $false
     }
 }
@@ -540,13 +684,15 @@ function Install-Translation {
     $ok = $true
     if (-not (Test-Path -LiteralPath $paths.TranslateDir)) { New-Item -ItemType Directory -Path $paths.TranslateDir -Force | Out-Null }
 
-    Write-Step 'Traduccion basica (Bergamot, unos 112 MB)'
+    Write-Step 'Traduccion basica (Bergamot, unos 112 MB)' 'trad_basica'
     if (Install-TranslationLevel -Nombre 'la traduccion basica' -Items @($translateCatalog.Basica)) {
         try {
             Initialize-BergamotModels
-            if (-not (Test-BergamotWorks)) { $ok = $false }
+            Set-SetupProgressDetail -Progress $script:avance -Detail 'prueba'
+            if (-not (Test-BergamotWorks)) { $ok = $false; $script:ultimoFallo = 'la prueba de la traduccion fallo' }
         } catch {
             Write-Host ("    no se pudieron preparar los modelos de Bergamot: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
+            $script:ultimoFallo = $_.Exception.Message
             $ok = $false
         }
     } else {
@@ -559,16 +705,124 @@ function Install-Translation {
     $teniaLlama = Test-Path -LiteralPath (Join-Path $paths.TranslateDir 'llama\llama-server.exe')
 
     if ($TranslationHigh -or $Translation7B -or $tenia18 -or $teniaLlama) {
-        Write-Step 'Traduccion alta (Hy-MT2 1.8B y llama.cpp, unos 1.17 GB)'
+        Write-Step 'Traduccion alta (Hy-MT2 1.8B y llama.cpp, unos 1.17 GB)' 'trad_alta'
         Write-Host '    Hy-MT2 de Tencent, licencia Apache 2.0: https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF' -ForegroundColor DarkGray
         if (-not (Install-TranslationLevel -Nombre 'la traduccion alta' -Items @($translateCatalog.Alta))) { $ok = $false }
     }
     if ($Translation7B -or $tenia7) {
-        Write-Step 'Hy-MT2 7B para la tarjeta grafica (unos 4.6 GB)'
+        Write-Step 'Hy-MT2 7B para la tarjeta grafica (unos 4.6 GB)' 'trad_7b'
         Write-Host '    licencia Apache 2.0: https://huggingface.co/tencent/Hy-MT2-7B-GGUF' -ForegroundColor DarkGray
         if (-not (Install-TranslationLevel -Nombre 'Hy-MT2 7B' -Items @($translateCatalog.Modelo7B))) { $ok = $false }
     }
     return $ok
+}
+
+# --------------------------------------------------------------------------
+# Diccionario del panel (docs\adr\0017-diccionario-en-el-panel.md).
+# --------------------------------------------------------------------------
+$dictionaryCatalog = Read-PowerShellDataFile -Path (Join-Path $paths.ConfigDir 'idiomas.psd1')
+
+function Install-DictionaryItem {
+    # Baja (o copia de -LocalSource) una pieza del diccionario y la instala
+    # con Install-DictionaryPiece, que comprueba el sha256 antes de extraer:
+    # lo que no coincide no se instala.
+    param([hashtable]$Item)
+
+    $nombre = ([Uri]$Item.Url).Segments[-1]
+    if ((Test-DictionaryPiece -Piece $Item -DictionaryDir $paths.DictionaryDir) -and -not $Force) {
+        Write-Host ("    {0} ya estaba" -f $nombre) -ForegroundColor DarkGray
+        return
+    }
+
+    Assert-FreeSpace -Bytes ([long]$Item.Bytes)
+    $trabajo = Join-Path $paths.DictionaryDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
+    try {
+        $bajado = Join-Path $trabajo $nombre
+        Get-RemoteFile -Url $Item.Url -Destination $bajado
+        Write-Host '    comprobando el sha256 y descomprimiendo' -ForegroundColor Gray
+        Install-DictionaryPiece -ZipPath $bajado -Piece $Item -DictionaryDir $paths.DictionaryDir
+        Write-Host ("    {0} instalado en diccionario\{1}" -f $nombre, $Item.Destino) -ForegroundColor DarkGray
+    } finally {
+        if (Test-Path -LiteralPath $trabajo) { Remove-Item -LiteralPath $trabajo -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Install-Dictionary {
+    # Cada pieza por su lado: si una falla, las otras se instalan igual. Al
+    # final, los indices inversos cuyo diccionario de origen quedo instalado.
+    # Devuelve $true si quedo todo.
+    Write-Step 'Diccionario del panel (Open English WordNet y WikDict, unos 15 MB)' 'diccionario'
+    Write-Host '    Open English WordNet, licencia CC BY 4.0: https://en-word.net' -ForegroundColor DarkGray
+    Write-Host '    WikDict de Karl Bartel, con datos de Wiktionary via DBnary, licencia CC BY-SA 4.0: https://www.wikdict.com' -ForegroundColor DarkGray
+    if (-not (Test-Path -LiteralPath $paths.DictionaryDir)) { New-Item -ItemType Directory -Path $paths.DictionaryDir -Force | Out-Null }
+
+    $ok = $true
+    $piezas = @(Get-DictionaryPieces -Catalog $dictionaryCatalog)
+    foreach ($p in $piezas) {
+        try {
+            Install-DictionaryItem -Item $p
+        } catch {
+            Write-Host ("    no se pudo instalar {0}: {1}" -f $p.Id, $_.Exception.Message) -ForegroundColor Yellow
+            $script:ultimoFallo = $_.Exception.Message
+            $ok = $false
+        }
+    }
+
+    Set-SetupProgressStep -Progress $script:avance -Step 'indice'
+
+    foreach ($i in @(Get-DictionaryReverseIndexes -Catalog $dictionaryCatalog -DictionaryDir $paths.DictionaryDir)) {
+        $origen = @($piezas | Where-Object { $_.Pair -eq $i.From })[0]
+        if ($null -eq $origen -or -not (Test-DictionaryPiece -Piece $origen -DictionaryDir $paths.DictionaryDir)) {
+            Write-Host ("    sin el indice inverso {0}: falta el diccionario {1}" -f $i.Pair, $i.From) -ForegroundColor Yellow
+            $ok = $false
+            continue
+        }
+        if ((Test-DictionaryReverseIndex -Index $i -Source $origen) -and -not $Force) {
+            Write-Host ("    el indice inverso {0} ya estaba" -f $i.Pair) -ForegroundColor DarkGray
+            continue
+        }
+        # Primero el ya armado del release de datos (menos de 1 MB): armarlo
+        # aqui tarda 21 s en un equipo normal y 6.5 min en uno lento.
+        if (Test-DictionaryReversePrebuilt -Index $i -Source $origen) {
+            if (Install-DictionaryReverseDownload -Index $i -Source $origen) { continue }
+        }
+        Set-SetupProgressStep -Progress $script:avance -Step 'indice_armar' -Replace
+        Write-Host ("    armando el indice inverso {0} con {1} (unos 20 segundos; en un equipo lento, varios minutos)" -f $i.Pair, $i.From) -ForegroundColor Gray
+        try {
+            $reloj = [Diagnostics.Stopwatch]::StartNew()
+            $claves = Install-DictionaryReverseIndex -Index $i -Source $origen -DictionaryDir $paths.DictionaryDir
+            Write-Host ("    indice inverso {0}: {1} palabras en {2:N1} s" -f $i.Pair, $claves, $reloj.Elapsed.TotalSeconds) -ForegroundColor DarkGray
+        } catch {
+            Write-Host ("    no se pudo armar el indice inverso {0}: {1}" -f $i.Pair, $_.Exception.Message) -ForegroundColor Yellow
+            $script:ultimoFallo = $_.Exception.Message
+            $ok = $false
+        }
+    }
+    return $ok
+}
+
+function Install-DictionaryReverseDownload {
+    # Baja el indice ya armado y lo instala (Install-DictionaryReverseIndexFile
+    # comprueba el sha256). Devuelve $false si algo falla: entonces se arma aqui.
+    param([hashtable]$Index, [hashtable]$Source)
+
+    $nombre = ([Uri]$Index.Prebuilt.Url).Segments[-1]
+    $trabajo = Join-Path $paths.DictionaryDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
+    try {
+        $bajado = Join-Path $trabajo $nombre
+        Get-RemoteFile -Url $Index.Prebuilt.Url -Destination $bajado
+        Write-Host '    comprobando el sha256 y descomprimiendo' -ForegroundColor Gray
+        $claves = Install-DictionaryReverseIndexFile -Index $Index -Source $Source -GzPath $bajado
+        Write-Host ("    indice inverso {0} instalado ya armado: {1} palabras" -f $Index.Pair, $claves) -ForegroundColor DarkGray
+        return $true
+    } catch {
+        Write-Host ("    no se pudo usar el indice inverso ya armado ({0}); se arma en este equipo" -f $_.Exception.Message) -ForegroundColor Yellow
+        return $false
+    } finally {
+        if (Test-Path -LiteralPath $trabajo) { Remove-Item -LiteralPath $trabajo -Recurse -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 # Lo que se ve aqui queda tambien en un archivo, para poder ver despues que fallo
@@ -586,32 +840,49 @@ try {
     Write-Host 'Read Aloud - instalacion' -ForegroundColor White
     Write-Host ("Carpeta destino: {0}" -f $paths.BaseDir) -ForegroundColor Gray
 
-    if (-not $OnlyTranslation) {
-        Write-Step 'Motor Piper'
+    if ($AddVoice) {
+        # Solo esa voz, medida (el boton "Usar la voz mas rapida" de Ajustes).
+        Write-Step ("Voz {0}" -f $AddVoice) 'voz_rapida'
+        if (-not $voiceCatalog.ContainsKey($AddVoice)) { throw ("No conozco la voz '{0}'." -f $AddVoice) }
+        Install-Voice -Name $AddVoice
+        $medida = Test-VoiceSpeed -Name $AddVoice -Model (Join-Path $paths.VoicesDir ($AddVoice + '.onnx')) -Lang (Get-VoiceLang -Name $AddVoice)
+        if (-not $medida.Ok) { throw ("La voz {0} no genero audio: {1}" -f $AddVoice, $medida.Error) }
+    } elseif (-not $OnlyTranslation -and -not $OnlyDictionary) {
+        Write-Step 'Motor Piper' 'motor'
         Install-Piper
 
-        Write-Step 'Voz en espanol'
+        Write-Step 'Voz en espanol' 'voz_es'
         Install-Voice -Name $settings.VoiceEs
 
         if (-not $SkipEnglish) {
-            Write-Step 'Voz en ingles'
+            Write-Step 'Voz en ingles' 'voz_en'
             Write-Host '    sin esta voz, el texto en ingles se lee con acento espanol' -ForegroundColor DarkGray
             Install-Voice -Name $settings.VoiceEn
         }
 
-        Write-Step 'Visual C++ (lo que necesita Piper para arrancar)'
+        Write-Step 'Visual C++ (lo que necesita Piper para arrancar)' 'vcredist'
         Install-VcRuntime
 
-        Write-Step 'Prueba de funcionamiento'
+        Write-Step 'Prueba de funcionamiento' 'prueba'
         if (-not (Test-Installation)) { throw 'La prueba de funcionamiento no genero audio.' }
     }
 
     # La traduccion va despues de las voces: si falla, la lectura funciona.
-    if (-not $SkipTranslation) {
+    if (-not $SkipTranslation -and -not $OnlyDictionary) {
         if (-not (Install-Translation)) {
             $exitCode = 2
             Write-Host ''
             Write-Host 'La lectura funciona, pero alguna parte de la traduccion no se pudo instalar (arriba esta el motivo).' -ForegroundColor Yellow
+            Write-Host 'Se puede reintentar: menu Inicio, "Instalar o reparar las voces", o .\setup.ps1' -ForegroundColor Yellow
+        }
+    }
+
+    # El diccionario, al final: si falla, la lectura y la traduccion funcionan.
+    if (-not $SkipDictionary -and -not $OnlyTranslation) {
+        if (-not (Install-Dictionary)) {
+            $exitCode = 2
+            Write-Host ''
+            Write-Host 'La lectura funciona, pero alguna parte del diccionario no se pudo instalar (arriba esta el motivo).' -ForegroundColor Yellow
             Write-Host 'Se puede reintentar: menu Inicio, "Instalar o reparar las voces", o .\setup.ps1' -ForegroundColor Yellow
         }
     }
@@ -628,6 +899,7 @@ try {
     }
 } catch {
     $exitCode = 1
+    $script:ultimoFallo = $_.Exception.Message
     Write-Host ''
     Write-Host 'La instalacion quedo incompleta:' -ForegroundColor Red
     Write-Host ('  ' + $_.Exception.Message) -ForegroundColor Red
@@ -637,6 +909,10 @@ try {
 } finally {
     if ($transcript) { try { Stop-Transcript | Out-Null } catch { } }
 }
+
+# La pagina del instalador termina con esto: el codigo y, si algo fallo, el
+# ultimo motivo, para decirlo en el aviso.
+Complete-SetupProgress -Progress $script:avance -Code $exitCode -ErrorText $(if ($exitCode -ne 0) { $script:ultimoFallo } else { '' })
 
 if ($exitCode -ne 0 -and $PauseOnError) {
     Write-Host ''
