@@ -1,8 +1,8 @@
 # 0018. Paquetes de idiomas: más idiomas para la voz, la traducción y el diccionario
 
-- **Estado:** Propuesta (borrador del 30 de noviembre de 2026, con las
-  decisiones del usuario del mismo día). Es la fase 3 y va después de publicar
-  la 1.5.0.
+- **Estado:** aceptada el 30 de noviembre de 2026, con las decisiones del
+  usuario de ese día (ver «Decisiones del usuario»); sin preguntas abiertas.
+  Falta implementarla: es la fase 3, en la versión 1.6.0.
 - **Fecha:** 30 de noviembre de 2026
 
 ## Contexto
