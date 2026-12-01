@@ -1,0 +1,18 @@
+{
+  "Nombre": "Français",
+  "Funcionales": [
+    "le", "la", "les", "des", "du", "de", "un", "une", "et", "est", "sont", "pas", "ne", "qui", "que", "dans",
+    "pour", "sur", "avec", "par", "au", "aux", "ce", "cette", "ces", "il", "elle", "ils", "elles", "nous", "vous",
+    "je", "sa", "ses", "leur", "leurs", "notre", "votre", "mais", "ou", "donc", "plus", "tout", "tous", "toute",
+    "toutes", "aussi", "comme", "quand", "sans", "sous", "chez", "avant", "après", "depuis", "pendant", "alors",
+    "encore", "toujours", "jamais", "rien", "peu", "beaucoup", "être", "avoir", "fait", "faire", "peut", "doit",
+    "ont", "avait", "était", "été", "cela", "ceci", "ici", "voici", "voilà", "quoi", "dont", "lequel", "laquelle",
+    "oui", "puis", "ainsi", "parce", "lorsque", "chaque", "même", "autre", "autres", "celui", "celle", "ceux",
+    "aujourd", "pourquoi"
+  ],
+  "Letras": ["à", "â", "ç", "è", "ê", "ë", "î", "ï", "ô", "ù", "û", "œ", "À", "Â", "Ç", "È", "Ê", "Î", "Ô", "Œ", "é", "É"],
+  "Terminaciones": ["aient", "ais", "eux", "euse", "iez", "oir"],
+  "Patrones": ["(?i)\\b(?:qu|[ldjmnstc])['’]\\p{L}"],
+  "Abreviaturas": ["mme", "mlle", "dr", "pr", "st", "ste", "p.ex", "cf", "env", "vol", "chap", "av", "bd"],
+  "AbreviaturasAntesDeNumero": ["no", "n", "p", "art", "vol", "janv", "fevr", "avr", "juil", "sept", "oct", "nov", "dec"]
+}

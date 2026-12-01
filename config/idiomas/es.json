@@ -1,3 +1,21 @@
 {
-  "Nombre": "Español"
+  "Nombre": "Español",
+  "Funcionales": [
+    "que", "de", "la", "el", "en", "los", "se", "del", "las", "un", "por", "con", "una", "su", "para", "es", "al", "lo",
+    "como", "mas", "pero", "sus", "le", "ya", "este", "esta", "esto", "estos", "estas", "tambien", "cuando", "muy",
+    "todo", "todos", "toda", "todas", "porque", "hay", "ser", "fue", "han", "sin", "sobre", "quien", "donde", "desde",
+    "hasta", "ni", "nos", "les", "ellos", "ella", "aunque", "entre", "cada", "mismo", "tiene", "tienen", "hacer",
+    "puede", "pueden", "debe", "deben", "asi", "entonces", "ademas", "sino", "segun", "ante", "tras", "durante",
+    "mientras", "siempre", "nunca", "tanto", "cual", "cuales", "otro", "otra", "otros", "otras", "algun", "alguna",
+    "nuestro", "nuestra", "vamos", "estan", "estaba", "habia", "seria", "sera", "hacia", "dentro", "fuera", "luego",
+    "ahora", "antes", "despues", "aqui", "alli", "solamente", "tal", "vez", "poco", "mucho", "bien", "mejor"
+  ],
+  "Letras": ["á", "é", "í", "ó", "ú", "Á", "É", "Í", "Ó", "Ú", "ñ", "Ñ", "¿", "¡"],
+  "Terminaciones": ["cion", "ciones", "dad", "mente", "ando", "iendo", "aron", "aban"],
+  "Patrones": [],
+  "Abreviaturas": [
+    "sr", "sra", "srta", "sres", "sras", "dr", "dra", "dres", "lic", "ing", "prof", "ud", "uds",
+    "pag", "num", "aprox", "p.ej", "ee.uu", "a.m", "p.m"
+  ],
+  "AbreviaturasAntesDeNumero": ["no"]
 }

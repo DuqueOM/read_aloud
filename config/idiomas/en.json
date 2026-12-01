@@ -1,3 +1,18 @@
 {
-  "Nombre": "English"
+  "Nombre": "English",
+  "Funcionales": [
+    "the", "be", "to", "of", "and", "in", "that", "have", "it", "for", "not", "on", "with", "as", "you", "do", "at",
+    "this", "but", "his", "by", "from", "they", "we", "say", "her", "she", "or", "an", "will", "my", "one", "all",
+    "would", "there", "their", "is", "are", "what", "which", "when", "can", "if", "about", "more", "use", "how",
+    "was", "were", "has", "had", "been", "being", "into", "than", "then", "them", "its", "our", "your", "who", "why",
+    "because", "should", "could", "also", "only", "just", "like", "make", "need", "want", "get", "these", "those",
+    "each", "other", "some", "any", "most", "such", "through", "while", "after", "before", "between", "both",
+    "does", "did", "doing", "here", "where", "very", "much", "many", "few", "first", "next", "last", "new", "same",
+    "over", "under", "again", "still", "even", "well", "back", "down", "out", "off", "own", "said", "made"
+  ],
+  "Letras": [],
+  "Terminaciones": ["ing", "tion", "ness", "ment", "ful", "less"],
+  "Patrones": ["\\b\\p{L}+'s\\b"],
+  "Abreviaturas": ["mr", "mrs", "ms", "st", "vs", "e.g", "i.e", "u.s", "u.k", "a.m", "p.m"],
+  "AbreviaturasAntesDeNumero": ["no", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"]
 }

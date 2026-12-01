@@ -74,6 +74,15 @@
                 Fuente     = 'https://en-word.net'
             }
         }
+        # El primero de los nuevos, como prueba de todo el sistema (ADR 0018,
+        # "Los primeros idiomas"). Por ahora solo su deteccion: la voz, la
+        # traduccion y el diccionario llegan en las partes 4 a 6.
+        fr = @{
+            Estado       = 'beta'
+            Orden        = 3
+            NombreIngles = 'French'
+            Voz          = 'fr_FR-siwis-medium'
+        }
     }
 
     Pares = @{
