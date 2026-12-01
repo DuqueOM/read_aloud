@@ -3627,6 +3627,7 @@ function Show-DictionaryResult {
     # encuentra el que da sentido a la frase. La traduccion de arriba va
     # resaltada en su sentido si salio de la frase; si no, nada.
     $marcado = $null
+    $filaMarcada = $null
     if ($v.FromSentence -and $v.InSentence) { $marcado = Find-InSentenceSense -More @($v.More) -Translation ([string]$v.InSentence) -Pos ([string]$v.InSentencePos) }
     $mas = New-Object Windows.Controls.StackPanel
     $mas.Visibility = $(if ($explicar) { 'Collapsed' } else { 'Visible' })
@@ -3640,7 +3641,7 @@ function Show-DictionaryResult {
             $esta = ($null -ne $marcado -and $marcado.Group -eq $gi -and $marcado.Sense -eq $si)
             $linea = New-Object Windows.Controls.DockPanel
             $linea.Margin = New-Object Windows.Thickness(0, 2, 0, 0)
-            if ($esta) { $linea.SetResourceReference([Windows.Controls.Panel]::BackgroundProperty, 'T_26FFFFFF') }
+            if ($esta) { $linea.SetResourceReference([Windows.Controls.Panel]::BackgroundProperty, 'T_26FFFFFF'); $filaMarcada = $linea }
             if ($s.Translations -and $r.To) {
                 $primera = ([string]$s.Translations -split ',')[0].Trim()
                 $b = New-DictButton -Text ([string][char]0xE767) -Icon -Tag @{ Text = $primera; Lang = $r.To } -Tip (T 'Escuchar') -OnClick { param($x, $e) Invoke-DictionarySpeak -Text $x.Tag.Text -Lang $x.Tag.Lang }
@@ -3696,6 +3697,13 @@ function Show-DictionaryResult {
         $abrir.HorizontalAlignment = 'Left'
         [void]$cuerpo.Children.Add($abrir)
         [void]$cuerpo.Children.Add($mas)
+    }
+    # Abierto desde el comienzo, la fila resaltada puede quedar debajo del
+    # borde (30 nov: la 8 de "bank"): se baja lo justo para verla, cuando la
+    # ventana ya tiene su tamano.
+    if ($null -ne $filaMarcada -and $mas.Visibility -eq [Windows.Visibility]::Visible) {
+        $script:dictFilaMarcada = $filaMarcada
+        [void]$ui.DictScroll.Dispatcher.BeginInvoke([Action]{ try { $script:dictFilaMarcada.BringIntoView() } catch { } }, [Windows.Threading.DispatcherPriority]::Loaded)
     }
 }
 

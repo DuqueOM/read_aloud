@@ -105,6 +105,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them when it gets no options.
 - The release workflow built an installer for every release, also for a
   data release. It now runs only for app versions (`v*` tags).
+- Windows PowerShell 5.1 opened from PowerShell 7 (a PowerShell 7 terminal,
+  or the installer started from one) loaded the PowerShell 7 modules, and
+  `setup.ps1` stopped at its first step: "Cannot find an overload for
+  ExtractToDirectory". `setup.ps1` now leaves out the PowerShell 7 module
+  folders.
 
 ## [1.4.1] - 2026-11-28
 

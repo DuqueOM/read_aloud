@@ -1180,9 +1180,91 @@ function Get-DictionaryPosLabel {
     return $p
 }
 
+function Get-IpaEditDistance {
+    # Distancia de edicion (Levenshtein) entre dos pronunciaciones.
+    param([string]$A, [string]$B)
+    $n = $A.Length; $m = $B.Length
+    $prev = New-Object int[] ($m + 1)
+    $cur = New-Object int[] ($m + 1)
+    for ($j = 0; $j -le $m; $j++) { $prev[$j] = $j }
+    for ($i = 1; $i -le $n; $i++) {
+        $cur[0] = $i
+        for ($j = 1; $j -le $m; $j++) {
+            $c = 1
+            if ($A[$i - 1] -eq $B[$j - 1]) { $c = 0 }
+            $v = $prev[$j] + 1
+            if ($cur[$j - 1] + 1 -lt $v) { $v = $cur[$j - 1] + 1 }
+            if ($prev[$j - 1] + $c -lt $v) { $v = $prev[$j - 1] + $c }
+            $cur[$j] = $v
+        }
+        $t = $prev; $prev = $cur; $cur = $t
+    }
+    return $prev[$m]
+}
+
+function Get-IpaPenalty {
+    # Cuanto se aleja una pronunciacion inglesa de WikDict de la de un
+    # diccionario (la estadounidense o la britanica, en forma amplia). WikDict
+    # trae todas las de Wiktionary en orden alfabetico, con dialectos y
+    # pedazos: "river" empieza por la neozelandesa, "water" por un pedazo.
+    # Suma por cada simbolo fuera de los fonemas del ingles, por los pedazos
+    # ("-te", con parentesis o barras), por lo demasiado corto para la palabra,
+    # por las vocales sueltas a/o/e (en ingles van en diptongo), por i/u
+    # escritas como "ij"/"uw" y por los diptongos de dialecto. Resta un poco
+    # a la r de la estadounidense (er) si la palabra tiene r, y a la ae si la
+    # palabra tiene a.
+    param([string]$Ipa, [string]$Word)
+    $vocales = 'ieaou\u026A\u025B\u00E6\u0251\u0252\u0254\u028A\u028C\u0259\u025A\u025D\u025C'
+    $letras = 'pbtdkgfvszhmnlrjw\u0261\u03B8\u00F0\u0283\u0292\u014B\u0279' + $vocales
+    $marcas = '\u02C8\u02CC\u02D0.\u032F\u0329\u0361'
+    $pen = 0.0
+    $pen += 2 * [regex]::Matches($Ipa, "[^$letras$marcas]").Count
+    if ($Ipa -match '^[-~]|[-~]$|[()\[\]/]') { $pen += 5 }
+    $largo = ($Word -replace '[^\p{L}]', '').Length
+    $minimo = [Math]::Max(1, [Math]::Floor($largo / 2))
+    if ([regex]::Matches($Ipa, "[$letras]").Count -lt $minimo) { $pen += 5 }
+    $pen += [regex]::Matches($Ipa, 'a(?![\u026A\u028A])').Count
+    $pen += [regex]::Matches($Ipa, 'o(?!\u028A)').Count
+    $pen += [regex]::Matches($Ipa, 'e(?!\u026A)').Count
+    $pen += [regex]::Matches($Ipa, "[$vocales][jw]").Count
+    $pen += [regex]::Matches($Ipa, '[i\u026Ae\u025B\u00E6\u0251\u0252\u0254u\u028C\u025C]\u028A').Count
+    $pen += [regex]::Matches($Ipa, '[i\u026A\u025B\u00E6\u0251\u0252u\u028A\u028C\u0259\u025C]\u026A').Count
+    if ($Word -match 'r' -and $Ipa -match '[\u025A\u025D]') { $pen -= 0.5 }
+    if ($Word -match 'a' -and $Ipa.Contains([string][char]0x00E6)) { $pen -= 0.25 }
+    return $pen
+}
+
+function Select-DictionaryIpa {
+    # La pronunciacion que se muestra. En ingles, la de menos Get-IpaPenalty;
+    # entre las empatadas, la mas parecida a las demas (los dialectos se
+    # apartan cada uno por su lado), despues la que marca vocales largas, y
+    # despues la primera. En otros idiomas, la primera (WikDict suele traer
+    # una sola).
+    param([string[]]$Candidates, [string]$Word, [string]$Lang = 'en')
+    $c = @(@($Candidates) | Where-Object { $_ } | Select-Object -First 40)
+    if ($c.Count -eq 0) { return '' }
+    if ($c.Count -eq 1 -or $Lang -ne 'en') { return [string]$c[0] }
+    $penas = @(foreach ($x in $c) { Get-IpaPenalty -Ipa $x -Word $Word })
+    $menor = ($penas | Measure-Object -Minimum).Minimum
+    $mejor = -1
+    $mejorDist = 0
+    $mejorLarga = 0
+    for ($i = 0; $i -lt $c.Count; $i++) {
+        if ($penas[$i] -ne $menor) { continue }
+        $dist = 0
+        foreach ($o in $c) { $dist += Get-IpaEditDistance -A $c[$i] -B $o }
+        $larga = 1
+        if ($c[$i].Contains([string][char]0x02D0)) { $larga = 0 }
+        if ($mejor -lt 0 -or $dist -lt $mejorDist -or ($dist -eq $mejorDist -and $larga -lt $mejorLarga)) {
+            $mejor = $i; $mejorDist = $dist; $mejorLarga = $larga
+        }
+    }
+    return [string]$c[$mejor]
+}
+
 function ConvertTo-DictionaryView {
     # Lo que muestra la ventana, en texto, a partir de Find-DictionaryEntry:
-    #   Word, Lookup, Ipa (la primera), Irregular ('meant, meaning')
+    #   Word, Lookup, Ipa (Select-DictionaryIpa), Irregular ('meant, meaning')
     #   InSentence, InSentencePos, FromSentence: la traduccion de arriba
     #   Definition, DefinitionPos: la definicion de arriba
     #   More: por categoria, @{ Pos; Senses = @(@{ Translations; Gloss }) }
@@ -1198,7 +1280,7 @@ function ConvertTo-DictionaryView {
 
     if ($null -eq $Entry) { return $null }
     $ipa = ''
-    if (@($Entry.Ipa).Count) { $ipa = [string]@($Entry.Ipa)[0] }
+    if (@($Entry.Ipa).Count) { $ipa = Select-DictionaryIpa -Candidates @($Entry.Ipa) -Word ([string]$Entry.Lookup) -Lang ([string]$Entry.From) }
     $en = ''
     $enPos = ''
     $deLaFrase = $false
@@ -1276,22 +1358,34 @@ function Find-InSentenceSense {
     if (-not $Translation -or $null -eq $More) { return $null }
     $buscadas = @(Get-TranslationAlternatives -Translation $Translation | ForEach-Object { $_.ToLowerInvariant() })
     $grupos = @(for ($g = 0; $g -lt @($More).Count; $g++) { $g })
+    $deEsa = @()
     if ($Pos) {
         $deEsa = @($grupos | Where-Object { $p = [string]@($More)[$_].Pos; $p -eq $Pos -or $p.StartsWith($Pos + ' (') })
         $grupos = @($deEsa) + @($grupos | Where-Object { $deEsa -notcontains $_ })
     }
+    # En la primera categoria que la tenga, el sentido donde va antes entre
+    # sus traducciones: "rio" en "rio" (el rio) y no en "calle, rio" (la
+    # tipografia), aunque este venga primero (30 nov, "river").
+    $mejor = $null
     foreach ($g in $grupos) {
+        if ($null -ne $mejor -and $mejor.Group -ne $g) { break }
         $sentidos = @(@($More)[$g].Senses)
         for ($s = 0; $s -lt $sentidos.Count; $s++) {
             $partes = @(([string]$sentidos[$s].Translations) -split ',')
-            for ($p = 0; $p -lt $partes.Count; $p++) {
+            $hallada = -1
+            for ($p = 0; $p -lt $partes.Count -and $hallada -lt 0; $p++) {
                 foreach ($alt in @(Get-TranslationAlternatives -Translation $partes[$p].Trim())) {
-                    if ($buscadas -contains $alt.ToLowerInvariant()) { return @{ Group = $g; Sense = $s; Part = $p } }
+                    if ($buscadas -contains $alt.ToLowerInvariant()) { $hallada = $p; break }
                 }
+            }
+            if ($hallada -lt 0) { continue }
+            if ($null -eq $mejor -or $hallada -lt $mejor.Part -or ($hallada -eq $mejor.Part -and $partes.Count -lt $mejor.Count)) {
+                $mejor = @{ Group = $g; Sense = $s; Part = $hallada; Count = $partes.Count }
             }
         }
     }
-    return $null
+    if ($null -eq $mejor) { return $null }
+    return @{ Group = $mejor.Group; Sense = $mejor.Sense; Part = $mejor.Part }
 }
 
 function Get-DictionaryExamples {

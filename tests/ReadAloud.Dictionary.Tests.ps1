@@ -800,3 +800,83 @@ Describe 'Los ejemplos de Mas significados, traducidos' {
         $s | Should -Match '\[int\]\$Evento\.Id -ne \[int\]\$r\.Id'
     }
 }
+
+Describe 'La pronunciacion que se muestra (Select-DictionaryIpa)' {
+    # WikDict trae todas las de Wiktionary en orden alfabetico: la primera
+    # era a veces un dialecto o un pedazo (30 nov, en pantalla). Listas
+    # reales de wikdict-en-es, escritas con \u para que el archivo siga en
+    # ASCII.
+    BeforeAll {
+        function U { param([string]$s) [regex]::Unescape($s) }
+        $script:listas = @{
+            river   = @('\u02C8\u0279\u0258v\u0258', '\u02C8\u0279\u026Av\u0259', '\u02C8\u0279\u026Av\u0259\u0279', '\u02C8\u0279\u026Av\u025A', '\u02C8\u027E\u026Av\u0259', '\u02C8\u027E\u026Av\u0259\u027E') | ForEach-Object { U $_ }
+            mean    = @('mij\u0259n', 'min', 'mi\u02D0n') | ForEach-Object { U $_ }
+            water   = @('\u0252', '\u0254\u02D0', '\u02C8wa.t\u0250', '\u02C8wa.t\u0259', '\u02C8w\u0251.t\u025A', '\u02C8w\u0252-', '\u02C8w\u0254.t\u025A', '\u02C8w\u0254\u02D0.t\u0259', '-\u027E\u025A') | ForEach-Object { U $_ }
+            bank    = @('\u02C8ba\u014Bk', '\u02C8be\u026A\u032F\u014Bk', '\u02C8b\u00E6\u014Bk', '\u02C8b\u025B\u014Bk', '\u02C8b\u025B\u0303\u014Bk') | ForEach-Object { U $_ }
+            thought = @('\u03B8a\u028At', '\u03B8o\u02D0t', '\u03B8\u0251t', '\u03B8\u0254t', '\u03B8\u0254\u02D0t', '\u03B8\u0252(\u02D0)t', '\u03B8\u0254(\u02D0)t') | ForEach-Object { U $_ }
+            about   = @('\u0259\u02C8ba\u028A\u032Ft', '\u0259\u02C8ba\u02D0t', '\u0259\u02C8bu\u02D0t', '\u0259\u02C8b\u00E6\u028A\u032Ft', '\u0259\u02C8b\u025B\u028A\u032Ft', '\u0259\u02C8b\u025C\u028A\u032Ft') | ForEach-Object { U $_ }
+        }
+    }
+
+    It 'elige la de un diccionario y no la de un dialecto: <Palabra>' -ForEach @(
+        @{ Palabra = 'river'; Esperada = '\u02C8\u0279\u026Av\u025A' }
+        @{ Palabra = 'mean'; Esperada = 'mi\u02D0n' }
+        @{ Palabra = 'bank'; Esperada = '\u02C8b\u00E6\u014Bk' }
+        @{ Palabra = 'thought'; Esperada = '\u03B8\u0254\u02D0t' }
+        @{ Palabra = 'about'; Esperada = '\u0259\u02C8ba\u028A\u032Ft' }
+    ) {
+        Select-DictionaryIpa -Candidates $script:listas[$Palabra] -Word $Palabra | Should -BeExactly ([regex]::Unescape($Esperada))
+    }
+
+    It 'no muestra un pedazo ("water" empezaba por una vocal sola)' {
+        $ipa = Select-DictionaryIpa -Candidates $script:listas.water -Word 'water'
+        $ipa | Should -Not -BeExactly ([regex]::Unescape('\u0252'))
+        $ipa | Should -Not -Match '^-|-$'
+        $ipa.Length | Should -BeGreaterThan 4
+    }
+
+    It 'con una sola, o en otro idioma, la primera; sin ninguna, nada' {
+        Select-DictionaryIpa -Candidates @('kasa') -Word 'casa' -Lang 'es' | Should -Be 'kasa'
+        Select-DictionaryIpa -Candidates @('uno', 'dos') -Word 'x' -Lang 'es' | Should -Be 'uno'
+        Select-DictionaryIpa -Candidates @() -Word 'x' | Should -Be ''
+        Select-DictionaryIpa -Candidates @('', $null) -Word 'x' | Should -Be ''
+    }
+
+    It 'la vista la usa con el idioma de la palabra' {
+        $vista = ConvertTo-DictionaryView -Entry @{ Word = 'mean'; Lookup = 'mean'; From = 'en'; To = 'es'; Ipa = $script:listas.mean; Groups = @(); Definitions = @() }
+        $vista.Ipa | Should -BeExactly ([regex]::Unescape('mi\u02D0n'))
+    }
+}
+
+Describe 'El sentido resaltado: donde la traduccion va primero' {
+    It 'prefiere "rio" en "rio" (el rio) y no en "calle, rio" (tipografia)' {
+        $more = @(@{ Pos = 'sustantivo'; Senses = @(@{ Translations = 'calle, rio'; Gloss = 'typography' }, @{ Translations = 'rio'; Gloss = 'large stream' }) })
+        $m = Find-InSentenceSense -More $more -Translation 'rio' -Pos 'sustantivo'
+        $m.Sense | Should -Be 1
+        $m.Part | Should -Be 0
+    }
+
+    It 'en el mismo lugar, el sentido con menos traducciones; si no, el primero' {
+        $more = @(@{ Pos = 'sustantivo'; Senses = @(@{ Translations = 'orilla, ribera, margen'; Gloss = 'a' }, @{ Translations = 'orilla, costa'; Gloss = 'b' }, @{ Translations = 'orilla, playa'; Gloss = 'c' }) })
+        (Find-InSentenceSense -More $more -Translation 'orilla' -Pos 'sustantivo').Sense | Should -Be 1
+    }
+
+    It 'no salta a otra categoria si ya la encontro en la de arriba' {
+        $more = @(
+            @{ Pos = 'sustantivo'; Senses = @(@{ Translations = 'calle, rio'; Gloss = 'a' }) }
+            @{ Pos = 'verbo'; Senses = @(@{ Translations = 'rio'; Gloss = 'b' }) }
+        )
+        $m = Find-InSentenceSense -More $more -Translation 'rio' -Pos 'sustantivo'
+        $m.Group | Should -Be 0
+        $m.Part | Should -Be 1
+    }
+}
+
+Describe 'La ventana lleva a la vista la fila resaltada' {
+    It 'el lector baja lo justo cuando Mas significados abre desplegado' {
+        $lector = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'))
+        $lector | Should -Match '\$filaMarcada = \$linea'
+        $lector | Should -Match 'if \(\$null -ne \$filaMarcada -and \$mas\.Visibility -eq \[Windows\.Visibility\]::Visible\)'
+        $lector | Should -Match '\$script:dictFilaMarcada\.BringIntoView\(\)'
+    }
+}
