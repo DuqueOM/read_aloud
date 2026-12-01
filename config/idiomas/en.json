@@ -14,5 +14,15 @@
   "Terminaciones": ["ing", "tion", "ness", "ment", "ful", "less"],
   "Patrones": ["\\b\\p{L}+'s\\b"],
   "Abreviaturas": ["mr", "mrs", "ms", "st", "vs", "e.g", "i.e", "u.s", "u.k", "a.m", "p.m"],
-  "AbreviaturasAntesDeNumero": ["no", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"]
+  "AbreviaturasAntesDeNumero": ["no", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"],
+  "Unidades": [
+    { "Patron": "TB", "Palabra": "terabyte" },
+    { "Patron": "GB", "Palabra": "gigabyte" },
+    { "Patron": "MB", "Palabra": "megabyte" },
+    { "Patron": "[kK]B", "Palabra": "kilobyte" }
+  ],
+  "PalabrasDePlural": ["the", "many", "few", "several", "some"],
+  "Flechas": { "=>": "produces", "->": "to" },
+  "Barra": "slash",
+  "SiglaML": "M L"
 }

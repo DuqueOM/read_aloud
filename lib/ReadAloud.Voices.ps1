@@ -52,8 +52,21 @@ function Get-VoiceLang {
 function Get-VoiceMeasureTexts {
     # Una frase corta, del tamano del primer fragmento de una lectura, y una
     # larga, del tamano de los demas. Sin tildes: no se oyen y asi el archivo
-    # sigue en ASCII.
-    param([string]$Lang)
+    # sigue en ASCII. Los demas idiomas (ADR 0018) las traen en su .json
+    # (TextosDeMedida: Corta y Larga, en config\idiomas); sin ellas, las del
+    # ingles.
+    param([string]$Lang, [string]$DataDir = '')
+    if ($Lang -ne 'en' -and $Lang -ne 'es') {
+        if (-not $DataDir -and $PSScriptRoot) { $DataDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'config\idiomas' }
+        $archivo = $(if ($DataDir -and $Lang -cmatch '^[a-z]{2}$') { Join-Path $DataDir ($Lang + '.json') } else { '' })
+        if ($archivo -and (Test-Path -LiteralPath $archivo)) {
+            try {
+                $t = ([IO.File]::ReadAllText($archivo, [Text.Encoding]::UTF8) | ConvertFrom-Json).TextosDeMedida
+                if ($null -ne $t -and [string]$t.Corta -and [string]$t.Larga) { return @{ Short = [string]$t.Corta; Long = [string]$t.Larga } }
+            } catch { Write-Verbose ("TextosDeMedida de {0}: {1}" -f $Lang, $_.Exception.Message) }
+        }
+        $Lang = 'en'
+    }
     if ($Lang -eq 'en') {
         return @{
             Short = 'This is a short test to see how fast this voice speaks.'

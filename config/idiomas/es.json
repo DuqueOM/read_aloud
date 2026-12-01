@@ -17,5 +17,19 @@
     "sr", "sra", "srta", "sres", "sras", "dr", "dra", "dres", "lic", "ing", "prof", "ud", "uds",
     "pag", "num", "aprox", "p.ej", "ee.uu", "a.m", "p.m"
   ],
-  "AbreviaturasAntesDeNumero": ["no"]
+  "AbreviaturasAntesDeNumero": ["no"],
+  "Unidades": [
+    { "Patron": "TB", "Palabra": "terabyte" },
+    { "Patron": "GB", "Palabra": "gigabyte" },
+    { "Patron": "MB", "Palabra": "megabyte" },
+    { "Patron": "[kK]B", "Palabra": "kilobyte" },
+    { "Patron": "ms", "Palabra": "milisegundo", "SoloConNumero": true },
+    { "Patron": "s", "Palabra": "segundo", "SoloConNumero": true },
+    { "Patron": "min", "Palabra": "minuto", "SoloConNumero": true },
+    { "Patron": "h", "Palabra": "hora", "SoloConNumero": true }
+  ],
+  "PalabrasDePlural": ["los", "unos", "varios", "muchos", "pocos", "cuantos", "cuántos"],
+  "Flechas": { "=>": "produce", "->": "hacia" },
+  "Barra": "barra",
+  "SiglaML": "eme ele"
 }

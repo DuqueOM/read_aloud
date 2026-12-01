@@ -58,6 +58,7 @@ $script:RA_DetectionLanguages = @('es', 'en')
 $script:RA_DetectionTables = @{}
 $script:RA_Abbreviations = @()
 $script:RA_AbbreviationsBeforeNumber = @()
+$script:RA_PluralWordsRegex = $null
 
 function Get-DetectionField {
     # Una lista de los datos de un idioma (hashtable u objeto de
@@ -103,6 +104,82 @@ function ConvertTo-DetectionProfile {
         Script     = $(if ($alfabeto.Count -gt 0) { [string]$alfabeto[0] } else { '' })
         Abbr       = [string[]](ConvertTo-ComparableWords (Get-DetectionField $Data 'Abreviaturas'))
         AbbrNumber = [string[]](ConvertTo-ComparableWords (Get-DetectionField $Data 'AbreviaturasAntesDeNumero'))
+        Speech     = ConvertTo-SpeechWords -Data $Data
+    }
+}
+
+function Get-DataValue {
+    # Un campo de un hashtable o de un objeto de ConvertFrom-Json; $null si no
+    # esta.
+    param($Data, [string]$Name)
+    if ($Data -is [Collections.IDictionary]) { return $Data[$Name] }
+    if ($null -ne $Data -and $null -ne $Data.PSObject.Properties[$Name]) { return $Data.PSObject.Properties[$Name].Value }
+    return $null
+}
+
+function ConvertTo-SpeechWords {
+    # Lo que la normalizacion dice en cada idioma (Normalize-ForSpeech y
+    # Expand-Units), de su .json:
+    #   Unidades          en orden: Patron (expresion regular), Palabra,
+    #                     Plural (si no, la palabra con s) y SoloConNumero
+    #   PalabrasDePlural  detras de estas, una unidad sin numero va en plural
+    #   Flechas           lo que se dice por => y por -> (y la flecha)
+    #   Barra             la barra entre letras de una ruta
+    #   SiglaML           ML dicho letra por letra
+    # Lo que falta queda vacio: Get-SpeechWords usa el del ingles.
+    param($Data)
+
+    $unidades = New-Object System.Collections.Generic.List[object]
+    foreach ($u in @(Get-DataValue $Data 'Unidades')) {
+        if ($null -eq $u) { continue }
+        $patron = [string](Get-DataValue $u 'Patron')
+        $palabra = [string](Get-DataValue $u 'Palabra')
+        if (-not $patron -or -not $palabra) { continue }
+        $plural = [string](Get-DataValue $u 'Plural')
+        if (-not $plural) { $plural = $palabra + 's' }
+        $unidades.Add(@{ Pattern = $patron; Word = $palabra; Plural = $plural; NumberOnly = [bool](Get-DataValue $u 'SoloConNumero') })
+    }
+    $flechas = @{}
+    $f = Get-DataValue $Data 'Flechas'
+    foreach ($k in @('=>', '->')) {
+        $v = [string](Get-DataValue $f $k)
+        if ($v) { $flechas[$k] = $v }
+    }
+    return @{
+        Units       = $unidades.ToArray()
+        PluralWords = [string[]](Get-DetectionField $Data 'PalabrasDePlural')
+        Arrows      = $flechas
+        Slash       = [string](Get-DataValue $Data 'Barra')
+        MlLetters   = [string](Get-DataValue $Data 'SiglaML')
+    }
+}
+
+function Get-SpeechWords {
+    # Las palabras de la normalizacion de un idioma. Lo que su .json no trae
+    # sale del ingles, como en la 1.5 con todo lo que no era espanol; sin el
+    # .json del ingles, las palabras inglesas escritas aqui.
+    param([string]$Lang)
+
+    $base = @{ Units = @(); PluralWords = @(); Arrows = @{ '=>' = 'produces'; '->' = 'to' }; Slash = 'slash'; MlLetters = 'M L' }
+    if ($script:RA_LangProfiles.ContainsKey('en')) {
+        $en = $script:RA_LangProfiles['en'].Speech
+        if ($en.Units.Count) { $base.Units = $en.Units }
+        foreach ($k in @($en.Arrows.Keys)) { $base.Arrows[$k] = $en.Arrows[$k] }
+        if ($en.Slash) { $base.Slash = $en.Slash }
+        if ($en.MlLetters) { $base.MlLetters = $en.MlLetters }
+    }
+    $lang = ([string]$Lang).ToLowerInvariant()
+    if (-not $script:RA_LangProfiles.ContainsKey($lang)) { return $base }
+    $p = $script:RA_LangProfiles[$lang].Speech
+    $flechas = @{}
+    foreach ($k in @($base.Arrows.Keys)) { $flechas[$k] = $base.Arrows[$k] }
+    foreach ($k in @($p.Arrows.Keys)) { $flechas[$k] = $p.Arrows[$k] }
+    return @{
+        Units       = $(if ($p.Units.Count) { $p.Units } else { $base.Units })
+        PluralWords = $p.PluralWords
+        Arrows      = $flechas
+        Slash       = $(if ($p.Slash) { $p.Slash } else { $base.Slash })
+        MlLetters   = $(if ($p.MlLetters) { $p.MlLetters } else { $base.MlLetters })
     }
 }
 
@@ -169,6 +246,19 @@ function Set-DetectionLanguages {
     }
     $script:RA_Abbreviations = $abrev.ToArray()
     $script:RA_AbbreviationsBeforeNumber = $antesDeNumero.ToArray()
+
+    # Las palabras tras las que una unidad sin numero va en plural ("los MB",
+    # "many GB"): las de todos los idiomas activos, como en la 1.5, que
+    # miraba las del espanol y las del ingles en cualquier texto.
+    $plurales = New-Object System.Collections.Generic.List[string]
+    foreach ($c in $lista) {
+        foreach ($w in $script:RA_LangProfiles[$c].Speech.PluralWords) { if (-not $plurales.Contains($w)) { $plurales.Add($w) } }
+    }
+    $script:RA_PluralWordsRegex = $null
+    if ($plurales.Count -gt 0) {
+        $alternativas = @($plurales | Sort-Object Length -Descending | ForEach-Object { [regex]::Escape($_) })
+        $script:RA_PluralWordsRegex = New-Object regex(('(?i)\b(?:' + ($alternativas -join '|') + ')\s+$'))
+    }
 }
 
 function Get-DetectionTables {
@@ -496,7 +586,7 @@ function Import-SpeechTerms {
 
     $map = New-Object System.Collections.Specialized.OrderedDictionary
 
-    if (-not (Test-Path -LiteralPath $Path)) {
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) {
         return $map
     }
 
@@ -673,15 +763,36 @@ function Set-SpeechTerms {
         ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Compiled))
 }
 
-function Initialize-SpeechTerms {
-    # Carga los dos diccionarios (espanol e ingles), cada uno con el de fabrica
-    # y el del usuario, y para Piper y para la voz propia.
-    param([hashtable]$Paths)
+function Get-SpeechTermsPaths {
+    # El diccionario de pronunciacion de un idioma: el de fabrica
+    # (config\terms_<codigo>.tsv) y el del usuario
+    # (runtime\terminos_usuario_<codigo>.tsv). Para es y en, las rutas de
+    # siempre (TermsFile, TermsFileEn...). @{ Base; User }, vacias si Paths
+    # no dice donde.
+    param([hashtable]$Paths, [string]$Lang)
 
-    Set-SpeechTerms (Import-AllSpeechTerms -BasePath $Paths.TermsFile -UserPath $Paths.UserTermsFileEs) `
-        (Import-AllSpeechTerms -BasePath $Paths.TermsFile -UserPath $Paths.UserTermsFileEs -Engine 'qwen') -Lang 'es'
-    Set-SpeechTerms (Import-AllSpeechTerms -BasePath $Paths.TermsFileEn -UserPath $Paths.UserTermsFileEn) `
-        (Import-AllSpeechTerms -BasePath $Paths.TermsFileEn -UserPath $Paths.UserTermsFileEn -Engine 'qwen') -Lang 'en'
+    $lang = ([string]$Lang).ToLowerInvariant()
+    if ($lang -eq 'es') { return @{ Base = [string]$Paths.TermsFile; User = [string]$Paths.UserTermsFileEs } }
+    if ($lang -eq 'en') { return @{ Base = [string]$Paths.TermsFileEn; User = [string]$Paths.UserTermsFileEn } }
+    $r = @{ Base = ''; User = '' }
+    if ($lang -cmatch '^[a-z]{2}$') {
+        if ($Paths.ConfigDir) { $r.Base = Join-Path $Paths.ConfigDir "terms_$lang.tsv" }
+        if ($Paths.RuntimeDir) { $r.User = Join-Path $Paths.RuntimeDir "terminos_usuario_$lang.tsv" }
+    }
+    return $r
+}
+
+function Initialize-SpeechTerms {
+    # Carga el diccionario de cada idioma (por defecto, espanol e ingles), con
+    # el de fabrica y el del usuario, y para Piper y para la voz propia. Un
+    # idioma sin terms_<codigo>.tsv queda sin diccionario: se lee igual.
+    param([hashtable]$Paths, [string[]]$Languages = @('es', 'en'))
+
+    foreach ($lang in $Languages) {
+        $r = Get-SpeechTermsPaths -Paths $Paths -Lang $lang
+        Set-SpeechTerms (Import-AllSpeechTerms -BasePath $r.Base -UserPath $r.User) `
+            (Import-AllSpeechTerms -BasePath $r.Base -UserPath $r.User -Engine 'qwen') -Lang ([string]$lang).ToLowerInvariant()
+    }
 }
 
 function Get-SpeechTerms {
@@ -722,44 +833,37 @@ function Expand-Units {
     # Las de tiempo solo cuentan pegadas a un numero: una "s" o una "h" sueltas
     # pueden ser cualquier cosa. Las de tamano siempre, porque "MB" o "GB" no
     # significan otra cosa. Con 1 va en singular.
+    #
+    # Las unidades y sus palabras son las del idioma (Unidades en su .json,
+    # Get-SpeechWords): en espanol tambien las de tiempo; en ingles, solo las
+    # de tamano, como en la 1.5.
     param([string]$Text, [string]$Lang)
 
-    $units = @(
-        @{ Pattern = 'TB';  Es = 'terabyte';  En = 'terabyte' }
-        @{ Pattern = 'GB';  Es = 'gigabyte';  En = 'gigabyte' }
-        @{ Pattern = 'MB';  Es = 'megabyte';  En = 'megabyte' }
-        @{ Pattern = '[kK]B'; Es = 'kilobyte'; En = 'kilobyte' }
-    )
-    if ($Lang -eq 'es') {
-        $units += @(
-            @{ Pattern = 'ms';  Es = 'milisegundo'; NumberOnly = $true }
-            @{ Pattern = 's';   Es = 'segundo';     NumberOnly = $true }
-            @{ Pattern = 'min'; Es = 'minuto';      NumberOnly = $true }
-            @{ Pattern = 'h';   Es = 'hora';        NumberOnly = $true }
-        )
-    }
+    $palabras = Get-SpeechWords -Lang $Lang
+    $plurales = $script:RA_PluralWordsRegex
 
     $t = $Text
-    foreach ($unit in $units) {
-        $word = if ($Lang -eq 'es') { $unit.Es } else { $unit.En }
+    foreach ($unit in $palabras.Units) {
+        $word = $unit.Word
+        $wordPlural = $unit.Plural
 
         # Con numero delante: singular solo si el numero es exactamente 1.
         $t = [regex]::Replace($t, "(?<![\p{L}\p{N}.,])(\d+(?:[.,]\d+)?)\s?$($unit.Pattern)(?![\p{L}\p{N}])", {
             param($m)
             $number = $m.Groups[1].Value
-            $plural = if ($number -eq '1') { '' } else { 's' }
-            return "$number $word$plural"
+            if ($number -eq '1') { return "$number $word" }
+            return "$number $wordPlural"
         }.GetNewClosure())
 
         # Sin numero: en singular ("el MB"), salvo detras de una palabra que
-        # pide plural ("los MB", "many GB").
+        # pide plural ("los MB", "many GB": PalabrasDePlural de los idiomas
+        # activos).
         if (-not $unit.NumberOnly) {
             $t = [regex]::Replace($t, "(?<![\p{L}\p{N}])$($unit.Pattern)(?![\p{L}\p{N}])", {
                 param($m)
                 $before = $t.Substring(0, $m.Index)
-                # La tilde va como \u00e1: el archivo es ASCII (ver arriba).
-                $plural = $before -match '(?i)\b(los|unos|varios|muchos|pocos|cu[a\u00e1]ntos|the|many|few|several|some)\s+$'
-                return $word + $(if ($plural) { 's' } else { '' })
+                if ($null -ne $plurales -and $plurales.IsMatch($before)) { return $wordPlural }
+                return $word
             }.GetNewClosure())
         }
     }
@@ -777,6 +881,8 @@ function Normalize-ForSpeech {
     )
 
     $t = $Text
+    # Lo que se dice en este idioma (las flechas, la barra, ML), de su .json.
+    $palabras = Get-SpeechWords -Lang $Lang
 
     $t = $t -replace ([string][char]0x201C), '"'
     $t = $t -replace ([string][char]0x201D), '"'
@@ -802,9 +908,7 @@ function Normalize-ForSpeech {
     if ($MlMode -eq 'MachineLearning') {
         $t = [regex]::Replace($t, '(?<![\p{L}\p{N}])ml(?![\p{L}\p{N}])', 'machine learning', 'IgnoreCase')
     } elseif ($MlMode -eq 'Letters') {
-        $replacement = 'M L'
-        if ($Lang -eq 'es') { $replacement = 'eme ele' }
-        $t = [regex]::Replace($t, '(?<![\p{L}\p{N}])ml(?![\p{L}\p{N}])', $replacement, 'IgnoreCase')
+        $t = [regex]::Replace($t, '(?<![\p{L}\p{N}])ml(?![\p{L}\p{N}])', $palabras.MlLetters, 'IgnoreCase')
     }
 
     $t = Expand-Units -Text $t -Lang $Lang
@@ -813,15 +917,9 @@ function Normalize-ForSpeech {
         $t = Expand-EnglishTerms -Text $t -Engine $Engine -Lang $Lang
     }
 
-    if ($Lang -eq 'es') {
-        $t = $t -replace '=>', ' produce '
-        $t = $t -replace '->', ' hacia '
-        $t = $t.Replace([string][char]0x2192, ' hacia ')
-    } else {
-        $t = $t -replace '=>', ' produces '
-        $t = $t -replace '->', ' to '
-        $t = $t.Replace([string][char]0x2192, ' to ')
-    }
+    $t = $t.Replace('=>', ' ' + $palabras.Arrows['=>'] + ' ')
+    $t = $t.Replace('->', ' ' + $palabras.Arrows['->'] + ' ')
+    $t = $t.Replace([string][char]0x2192, ' ' + $palabras.Arrows['->'] + ' ')
 
     # La flecha que apunta al texto que sigue introduce un comentario
     # ("carpeta  <- nota"): se dice como una pausa. Sin espacio antes de la coma.
@@ -831,9 +929,7 @@ function Normalize-ForSpeech {
 
     # Las barras de rutas se leen mejor dichas. Se limita a barras entre letras
     # para no romper fechas ni fracciones numericas.
-    $spokenSlash = ' slash '
-    if ($Lang -eq 'es') { $spokenSlash = ' barra ' }
-    $t = [regex]::Replace($t, '(?<=\p{L})/(?=\p{L})', $spokenSlash)
+    $t = [regex]::Replace($t, '(?<=\p{L})/(?=\p{L})', ' ' + $palabras.Slash + ' ')
 
     return $t
 }
@@ -1175,7 +1271,11 @@ function Build-SpeechPlan {
         [int]$FirstChunkChars = 70,
         [int]$MaxChunkChars = 180,
         [string]$Engine = 'piper',
-        [string]$EngineEn = ''
+        [string]$EngineEn = '',
+        # El motor de cada idioma (@{ es = 'qwen'; en = 'piper'; fr = 'piper' }).
+        # Sin el, Engine es el del espanol y EngineEn el del ingles; los demas
+        # idiomas van con Piper: la voz propia solo existe en es y en.
+        [hashtable]$Engines = $null
     )
 
     if ($EngineEn -eq '') { $EngineEn = $Engine }
@@ -1210,7 +1310,11 @@ function Build-SpeechPlan {
                 )
 
                 foreach ($pieza in @(Split-LongText -Text $unidad -Limits $limites)) {
-                    $normalized = Normalize-ForSpeech -Text $pieza -Lang $segment.Lang -MlMode $MlMode -Engine $(if ($segment.Lang -eq 'en') { $EngineEn } else { $Engine })
+                    $motor = 'piper'
+                    if ($null -ne $Engines -and $Engines.ContainsKey([string]$segment.Lang)) { $motor = [string]$Engines[[string]$segment.Lang] }
+                    elseif ($segment.Lang -eq 'en') { $motor = $EngineEn }
+                    elseif ($segment.Lang -eq 'es') { $motor = $Engine }
+                    $normalized = Normalize-ForSpeech -Text $pieza -Lang $segment.Lang -MlMode $MlMode -Engine $motor
                     $prepared = (Prepare-TextForPiper -Text $normalized).Trim()
                     if ($prepared -eq '') { continue }
 

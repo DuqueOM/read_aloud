@@ -14,5 +14,27 @@
   "Terminaciones": ["aient", "ais", "eux", "euse", "iez", "oir"],
   "Patrones": ["(?i)\\b(?:qu|[ldjmnstc])['’]\\p{L}"],
   "Abreviaturas": ["mme", "mlle", "dr", "pr", "st", "ste", "p.ex", "cf", "env", "vol", "chap", "av", "bd"],
-  "AbreviaturasAntesDeNumero": ["no", "n", "p", "art", "vol", "janv", "fevr", "avr", "juil", "sept", "oct", "nov", "dec"]
+  "AbreviaturasAntesDeNumero": ["no", "n", "p", "art", "vol", "janv", "fevr", "avr", "juil", "sept", "oct", "nov", "dec"],
+  "Unidades": [
+    { "Patron": "TB", "Palabra": "téraoctet" },
+    { "Patron": "GB", "Palabra": "gigaoctet" },
+    { "Patron": "MB", "Palabra": "mégaoctet" },
+    { "Patron": "[kK]B", "Palabra": "kilooctet" },
+    { "Patron": "To", "Palabra": "téraoctet", "SoloConNumero": true },
+    { "Patron": "Go", "Palabra": "gigaoctet", "SoloConNumero": true },
+    { "Patron": "Mo", "Palabra": "mégaoctet", "SoloConNumero": true },
+    { "Patron": "[kK]o", "Palabra": "kilooctet", "SoloConNumero": true },
+    { "Patron": "ms", "Palabra": "milliseconde", "SoloConNumero": true },
+    { "Patron": "s", "Palabra": "seconde", "SoloConNumero": true },
+    { "Patron": "min", "Palabra": "minute", "SoloConNumero": true },
+    { "Patron": "h", "Palabra": "heure", "SoloConNumero": true }
+  ],
+  "PalabrasDePlural": ["les", "des", "plusieurs", "quelques", "combien de"],
+  "Flechas": { "=>": "donne", "->": "vers" },
+  "Barra": "slash",
+  "SiglaML": "M L",
+  "TextosDeMedida": {
+    "Corta": "Ceci est un court essai pour voir à quelle vitesse parle cette voix.",
+    "Larga": "L'installation est terminée. Cette phrase plus longue mesure à quelle vitesse cet ordinateur transforme le texte en parole avec cette voix, par rapport à la durée du son."
+  }
 }
