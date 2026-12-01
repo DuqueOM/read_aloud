@@ -222,6 +222,65 @@ function Get-LanguageSettings {
     return @{ Active = $activos; Main = $principal; Second = $segundo; Languages = $porIdioma }
 }
 
+function Get-ReaderLanguages {
+    # Los idiomas con los que lee el lector (el proceso residente, y
+    # read_aloud.ps1 -Direct y -ShowPlan), segun los activos y las voces que
+    # hay instaladas:
+    #   Active     los activos del catalogo (Get-ActiveLanguages)
+    #   Voices     idioma -> Get-VoiceModelPath (la voz de los ajustes o la
+    #              del catalogo) de cada activo
+    #   WithVoice  los activos con su propia voz lista, en orden
+    #   Detect     los que se detectan al leer: el espanol; el ingles si esta
+    #              activo, con su voz o, como en la 1.5, con la espanola; y
+    #              cada idioma nuevo activo solo si su voz esta lista (sin
+    #              ella, el lector no tendria con que leerlo)
+    #   Models     idioma -> .onnx de los que se detectan; el ingles, siempre
+    #              (sin su voz, o sin estar activo, con la espanola, como en
+    #              la 1.5: -Language English lo pide aunque no se detecte)
+    #   Missing    los idiomas nuevos activos sin su voz
+    # Con es y en activos, lo mismo que la 1.5.
+    param([hashtable]$Paths, [hashtable]$Settings, [hashtable]$Catalog = $null)
+
+    $activos = @(Get-ActiveLanguages -Settings $Settings -Catalog $Catalog)
+    $voces = @{}
+    $conVoz = New-Object System.Collections.Generic.List[string]
+    foreach ($lang in $activos) {
+        $v = Get-VoiceModelPath -Paths $Paths -Settings $Settings -Lang $lang -Default (Get-LanguageDefaultVoice -Catalog $Catalog -Lang $lang)
+        $voces[$lang] = $v
+        if ($v.Ready) { $conVoz.Add($lang) }
+    }
+
+    $detectar = New-Object System.Collections.Generic.List[string]
+    $modelos = @{}
+    $faltan = New-Object System.Collections.Generic.List[string]
+    $es = $voces['es']
+    foreach ($lang in $activos) {
+        $v = $voces[$lang]
+        if ($v.Ready) {
+            $detectar.Add($lang)
+            $modelos[$lang] = $v.Model
+        } elseif ($lang -eq 'es') {
+            # Sin la voz espanola el proceso residente ofrece repararla.
+            $detectar.Add('es')
+        } elseif ($lang -eq 'en') {
+            $detectar.Add('en')
+            if ($null -ne $es -and $es.Ready) { $modelos['en'] = $es.Model }
+        } else {
+            $faltan.Add($lang)
+        }
+    }
+    if (-not $modelos.ContainsKey('en') -and $null -ne $es -and $es.Ready) { $modelos['en'] = $es.Model }
+
+    return @{
+        Active    = $activos
+        Voices    = $voces
+        WithVoice = $conVoz.ToArray()
+        Detect    = $detectar.ToArray()
+        Models    = $modelos
+        Missing   = $faltan.ToArray()
+    }
+}
+
 # --------------------------------------------------------------------------
 # Las voces de Piper del catalogo (Voces y Origenes.VocesPiper).
 # --------------------------------------------------------------------------

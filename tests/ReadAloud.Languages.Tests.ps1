@@ -305,6 +305,127 @@ Describe 'config\idiomas.psd1 del repositorio' {
     }
 }
 
+Describe 'Get-ReaderLanguages (con que idiomas y voces lee el lector)' {
+    BeforeAll {
+        $script:catL = @{ Idiomas = @{
+                es = @{ Voz = 'es_MX-a-high' }; en = @{ Voz = 'en_US-b-high' }; fr = @{ Voz = 'fr_FR-c-medium' }
+            } }
+        function New-ReaderDir {
+            # Una carpeta de voces con las que se pidan (archivos falsos:
+            # Get-VoiceModelPath solo mira que esten los dos).
+            param([string[]]$Voces)
+            $d = Join-Path $TestDrive ('v' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+            New-Item -ItemType Directory -Path $d | Out-Null
+            foreach ($v in $Voces) {
+                [IO.File]::WriteAllText((Join-Path $d "$v.onnx"), 'x')
+                [IO.File]::WriteAllText((Join-Path $d "$v.onnx.json"), '{}')
+            }
+            return @{ VoicesDir = $d }
+        }
+    }
+
+    It 'con es y en y sus voces, como la 1.5' {
+        $p = New-ReaderDir -Voces 'es_MX-a-high', 'en_US-b-high'
+        $r = Get-ReaderLanguages -Paths $p -Settings @{ Languages = @('es', 'en') } -Catalog $script:catL
+        $r.Detect | Should -Be @('es', 'en')
+        $r.WithVoice | Should -Be @('es', 'en')
+        $r.Models.en | Should -BeExactly (Join-Path $p.VoicesDir 'en_US-b-high.onnx')
+        @($r.Missing).Count | Should -Be 0
+    }
+
+    It 'sin la voz inglesa, el ingles se detecta igual y se lee con la espanola, como en la 1.5' {
+        $p = New-ReaderDir -Voces 'es_MX-a-high'
+        $r = Get-ReaderLanguages -Paths $p -Settings @{ Languages = @('es', 'en') } -Catalog $script:catL
+        $r.Detect | Should -Be @('es', 'en')
+        $r.WithVoice | Should -Be @('es')
+        $r.Models.en | Should -BeExactly $r.Models.es
+    }
+
+    It 'el frances con su voz se detecta y se lee con ella' {
+        $p = New-ReaderDir -Voces 'es_MX-a-high', 'en_US-b-high', 'fr_FR-c-medium'
+        $r = Get-ReaderLanguages -Paths $p -Settings @{ Languages = @('es', 'en', 'fr') } -Catalog $script:catL
+        $r.Detect | Should -Be @('es', 'en', 'fr')
+        $r.Models.fr | Should -BeExactly (Join-Path $p.VoicesDir 'fr_FR-c-medium.onnx')
+    }
+
+    It 'el frances sin su voz no se detecta: queda en Missing' {
+        $p = New-ReaderDir -Voces 'es_MX-a-high', 'en_US-b-high'
+        $r = Get-ReaderLanguages -Paths $p -Settings @{ Languages = @('es', 'en', 'fr') } -Catalog $script:catL
+        $r.Detect | Should -Be @('es', 'en')
+        $r.Missing | Should -Be @('fr')
+        $r.Models.ContainsKey('fr') | Should -BeFalse
+    }
+
+    It 'la voz del frances elegida en los ajustes manda sobre la del catalogo' {
+        $p = New-ReaderDir -Voces 'es_MX-a-high', 'fr_FR-propia-high'
+        $r = Get-ReaderLanguages -Paths $p -Settings @{ Languages = @('es', 'fr'); Voices = @{ fr = 'fr_FR-propia-high' } } -Catalog $script:catL
+        $r.Models.fr | Should -BeExactly (Join-Path $p.VoicesDir 'fr_FR-propia-high.onnx')
+    }
+
+    It 'sin el ingles activo no se detecta, pero -Language English sigue teniendo voz' {
+        $p = New-ReaderDir -Voces 'es_MX-a-high', 'en_US-b-high'
+        $r = Get-ReaderLanguages -Paths $p -Settings @{ Languages = @('es') } -Catalog $script:catL
+        $r.Detect | Should -Be @('es')
+        $r.Models.en | Should -BeExactly $r.Models.es
+    }
+
+    It 'sin catalogo (uno roto), un idioma nuevo no tiene voz y no se detecta' {
+        $p = New-ReaderDir -Voces 'es_MX-a-high', 'fr_FR-c-medium'
+        $r = Get-ReaderLanguages -Paths $p -Settings @{ Languages = @('es', 'fr'); VoiceEs = 'es_MX-a-high' } -Catalog $null
+        $r.Detect | Should -Be @('es')
+        $r.Missing | Should -Be @('fr')
+    }
+}
+
+Describe 'El proceso residente con los idiomas activos (ADR 0018, parte 4b)' {
+    BeforeAll {
+        $raiz = Split-Path -Parent $PSScriptRoot
+        $script:daemonL = [IO.File]::ReadAllText((Join-Path $raiz 'read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $script:lectorL = [IO.File]::ReadAllText((Join-Path $raiz 'read_aloud.ps1'), [Text.Encoding]::UTF8)
+        $script:synthL = [regex]::Match($script:daemonL, '(?s)function Update-SynthSettings \{.*?\n\}').Value
+    }
+
+    It 'carga lib\ReadAloud.Languages.ps1 antes que el texto' {
+        $script:daemonL.IndexOf("lib\ReadAloud.Languages.ps1") | Should -BeGreaterThan 0
+        $script:daemonL.IndexOf("lib\ReadAloud.Languages.ps1") | Should -BeLessThan $script:daemonL.IndexOf("lib\ReadAloud.Text.ps1")
+    }
+
+    It 'al arrancar, detecta los idiomas con voz lista y les da Piper' {
+        $script:daemonL | Should -Match '\$lectorIdiomas = Get-ReaderLanguages -Paths \$paths -Settings \$settings -Catalog \$languageCatalog'
+        $script:daemonL | Should -Match 'Set-ReaderEngines -Languages \$lectorIdiomas\.Detect'
+        $script:daemonL | Should -Match 'Set-ReaderLanguages -Languages \$lectorIdiomas\.Detect'
+        $f = [regex]::Match($script:daemonL, '(?s)function Set-ReaderEngines \{.*?\n\}').Value
+        $f | Should -Match "\`$engines\[\`$l\] = 'piper'"
+    }
+
+    It 'el diccionario de pronunciacion es el de los idiomas que se detectan' {
+        $script:daemonL | Should -Match 'Initialize-SpeechTerms -Paths \$paths -Languages \$script:idiomasLectura'
+    }
+
+    It 'las voces van en el mismo hashtable que lee el hilo de voz, que nunca se reemplaza' {
+        @([regex]::Matches($script:daemonL, '(?m)^\s*\$models = ')).Count | Should -Be 1
+        $script:daemonL | Should -Match 'Models\s+= \$models'
+        $script:synthL | Should -Not -Match '\$models = '
+    }
+
+    It 'los cambios de Ajustes recalculan los idiomas, las voces y los motores' {
+        $script:synthL | Should -Match 'Get-ReaderLanguages -Paths \$paths -Settings \$settings -Catalog \$languageCatalog'
+        $script:synthL | Should -Match 'Set-ReaderEngines -Languages \$lectura\.Detect'
+        $script:synthL | Should -Match 'Set-ReaderLanguages -Languages \$lectura\.Detect'
+    }
+
+    It 'cada plan lleva el motor de cada idioma' {
+        @([regex]::Matches($script:daemonL, 'Build-SpeechPlan -Text \$Text -Requested \$Requested')).Count | Should -Be 2
+        @([regex]::Matches($script:daemonL, "-EngineEn \`$engines\['en'\] -Engines \`$engines")).Count | Should -Be 2
+    }
+
+    It 'read_aloud.ps1 acepta codigos en -Language y usa los mismos idiomas en -ShowPlan y -Direct' {
+        $script:lectorL | Should -Match "\[ValidatePattern\('\^\(\?i\)\(auto\|spanish\|english\|\[a-z\]\{2\}\)\`$'\)\]"
+        @([regex]::Matches($script:lectorL, '(?m)^\s+Initialize-ReaderLanguages\s*$')).Count | Should -Be 2
+        $script:lectorL | Should -Not -Match '(?m)^\s+Initialize-SpeechTerms -Paths \$paths\s*$'
+    }
+}
+
 Describe 'Get-PiperVoiceCatalog y las voces de un idioma' {
     BeforeAll {
         $script:catV = @{

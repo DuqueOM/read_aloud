@@ -21,6 +21,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Core.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Languages.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translate.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Player.ps1')
@@ -142,8 +143,12 @@ $audioCacheBytes = [long]([double]$settings.AudioCacheMB * 1MB)
 $purgedCache = Clear-AudioCache -CacheDir $paths.AudioCacheDir -Minutes ([double]$settings.AudioCacheMinutes) -MaxBytes $audioCacheBytes
 Write-DaemonLog "Inicio. Temporales eliminados: $purged; audio guardado caducado: $purgedCache"
 
+# Los idiomas que se detectan al leer (ADR 0018): el espanol y el ingles hasta
+# saber que voces hay (Set-ReaderLanguages, mas abajo).
+$script:idiomasLectura = @('es', 'en')
+
 function Update-SpeechDictionary {
-    Initialize-SpeechTerms -Paths $paths
+    Initialize-SpeechTerms -Paths $paths -Languages $script:idiomasLectura
 }
 Update-SpeechDictionary
 
@@ -221,7 +226,51 @@ foreach ($par in @(@{ Lang = 'es'; Ajuste = 'EngineEs' }, @{ Lang = 'en'; Ajuste
     }
     $engines[$par.Lang] = $resolved.Engine
 }
-Write-DaemonLog ('Motores: es={0}, en={1}' -f $engines['es'], $engines['en'])
+
+# Los idiomas (ADR 0018): los activos (Languages) con su voz de Piper. Un
+# idioma nuevo se detecta solo si su voz esta instalada, y siempre va con
+# Piper (la voz propia existe solo en es y en). Con es y en, como en la 1.5.
+$languageCatalog = $null
+try {
+    $languageCatalog = Import-LanguageCatalog -Path (Join-Path $paths.ConfigDir 'idiomas.psd1')
+} catch {
+    Write-DaemonLog ('No pude leer config\idiomas.psd1 ({0}): se lee solo en espanol e ingles.' -f $_.Exception.Message)
+}
+
+function Set-ReaderLanguages {
+    # Los idiomas que se detectan al leer y sus diccionarios de pronunciacion.
+    param([string[]]$Languages)
+    $antes = @($script:idiomasLectura) -join ','
+    Set-DetectionLanguages -Languages $Languages
+    $script:idiomasLectura = @($Languages)
+    if ((@($Languages) -join ',') -ne $antes) { Update-SpeechDictionary }
+}
+
+function Set-ReaderEngines {
+    # El motor de los idiomas nuevos que se detectan (Piper) y fuera los de
+    # los que ya no; es y en los resuelve Resolve-VoiceEngine.
+    param([string[]]$Languages)
+    foreach ($l in @($engines.Keys)) {
+        if ($l -ne 'es' -and $l -ne 'en' -and @($Languages) -notcontains $l) { $engines.Remove($l) }
+    }
+    foreach ($l in @($Languages)) { if ($l -ne 'es' -and $l -ne 'en') { $engines[$l] = 'piper' } }
+}
+
+function Get-EnginesForLog {
+    # Los motores para el registro: es y en primero, despues los demas.
+    $m = [ordered]@{ es = $engines['es']; en = $engines['en'] }
+    foreach ($k in @(@($engines.Keys) | Sort-Object)) { if (-not $m.Contains($k)) { $m[$k] = $engines[$k] } }
+    return $m
+}
+
+$lectorIdiomas = Get-ReaderLanguages -Paths $paths -Settings $settings -Catalog $languageCatalog
+foreach ($l in @($lectorIdiomas.Missing)) {
+    Write-DaemonLog ("Falta la voz de '{0}' ({1}): no se detecta hasta instalarla (setup.ps1 -AddLanguage {0})." -f $l, $lectorIdiomas.Voices[$l].Name)
+}
+Set-ReaderEngines -Languages $lectorIdiomas.Detect
+Set-ReaderLanguages -Languages $lectorIdiomas.Detect
+Write-DaemonLog ('Idiomas que se detectan: {0}' -f (@($lectorIdiomas.Detect) -join ', '))
+Write-DaemonLog ('Motores: {0}' -f (@((Get-EnginesForLog).GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ', '))
 
 # Rendimiento. 'rapido': la voz de Qwen se carga al arrancar y se queda
 # cargada, asi cada lectura empieza en 1 o 2 s, a cambio de unos 5 GB de la
@@ -234,7 +283,7 @@ if ($ahorro) { Write-DaemonLog "Rendimiento: ahorro de recursos ($($settings.Sav
 Write-Event 'inicio' ([ordered]@{
     version         = Get-ReadAloudVersion -Root $paths.Root
     powershell      = $PSVersionTable.PSVersion.ToString()
-    motores         = [ordered]@{ es = $engines['es']; en = $engines['en'] }
+    motores         = Get-EnginesForLog
     rendimiento     = [string]$settings.Performance
     qwen_lote       = [int]$settings.QwenBatch
     qwen_caracteres = [int]$settings.QwenBatchChars
@@ -925,12 +974,14 @@ $synthScript = {
     }
 }
 
+# La voz de cada idioma que se lee (Get-ReaderLanguages): el ingles sin voz
+# usa la espanola, como en la 1.5. El hilo de voz lee este mismo hashtable
+# ($synthConfig.Models): se cambia en su lugar, nunca se reemplaza.
 $models = @{}
-if ($voiceEs.Ready) { $models['es'] = $voiceEs.Model }
-if ($voiceEn.Ready) { $models['en'] = $voiceEn.Model } elseif ($voiceEs.Ready) { $models['en'] = $voiceEs.Model }
+foreach ($k in @($lectorIdiomas.Models.Keys)) { $models[$k] = $lectorIdiomas.Models[$k] }
 # Los idiomas con voz propia de Piper, para la etiqueta del modo (con uno
 # solo, la lectura no detecta: dice ese idioma).
-$script:idiomasConVoz = Get-VoiceLanguages -Voices @{ es = [bool]$voiceEs.Ready; en = [bool]$voiceEn.Ready }
+$script:idiomasConVoz = @($lectorIdiomas.WithVoice)
 
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 
@@ -1860,17 +1911,22 @@ function Update-SynthSettings {
     # Aplica en caliente la voz, el motor, las pausas y el rendimiento que se
     # acaban de cambiar en los ajustes ($settings ya tiene los valores nuevos).
     $antes = Get-SynthSnapshot
-    $vEs = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang 'es'
-    $vEn = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang 'en'
-    if ($vEs.Ready) { $models['es'] = $vEs.Model }
-    if ($vEn.Ready) { $models['en'] = $vEn.Model } elseif ($vEs.Ready) { $models['en'] = $vEs.Model }
-    $script:idiomasConVoz = Get-VoiceLanguages -Voices @{ es = [bool]$vEs.Ready; en = [bool]$vEn.Ready }
+    # Las voces y los idiomas que se leen (ADR 0018). Una voz que falta no
+    # quita la que ya habia: el espanol y el ingles, como en la 1.5.
+    $lectura = Get-ReaderLanguages -Paths $paths -Settings $settings -Catalog $languageCatalog
+    foreach ($k in @($models.Keys)) {
+        if ($k -ne 'es' -and $k -ne 'en' -and -not $lectura.Models.ContainsKey($k)) { $models.Remove($k) }
+    }
+    foreach ($k in @($lectura.Models.Keys)) { $models[$k] = $lectura.Models[$k] }
+    $script:idiomasConVoz = @($lectura.WithVoice)
 
     foreach ($par in @(@{ Lang = 'es'; Ajuste = 'EngineEs' }, @{ Lang = 'en'; Ajuste = 'EngineEn' })) {
         $resolved = Resolve-VoiceEngine -Requested $settings[$par.Ajuste] -QwenVoice $qwenVoice `
             -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
         $engines[$par.Lang] = $resolved.Engine
     }
+    Set-ReaderEngines -Languages $lectura.Detect
+    Set-ReaderLanguages -Languages $lectura.Detect
 
     $script:ahorro = ([string]$settings.Performance).ToLowerInvariant() -eq 'ahorro'
     $synthConfig.SentenceSilence = ([double]$settings.SentenceSilence).ToString($invariant)
@@ -1878,7 +1934,7 @@ function Update-SynthSettings {
     $synthConfig.Qwen.Reopen = (-not $script:ahorro) -and [bool]$settings.QwenReopen
 
     $plan = Get-SynthReloadPlan -Before $antes -After (Get-SynthSnapshot)
-    Write-DaemonLog ('Ajustes de voz aplicados: es={0}, en={1}, rendimiento {2}; Piper {3}, Qwen {4}' -f $engines['es'], $engines['en'], $settings.Performance, $(if ($plan.Piper) { 'se recarga' } else { 'sigue' }), $plan.Qwen)
+    Write-DaemonLog ('Ajustes de voz aplicados: {0}, rendimiento {1}; Piper {2}, Qwen {3}' -f (@((Get-EnginesForLog).GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ', '), $settings.Performance, $(if ($plan.Piper) { 'se recarga' } else { 'sigue' }), $plan.Qwen)
     if (-not $plan.Piper -and $plan.Qwen -eq 'none') { return }
     $sync.ReloadSynth = $plan
     [void]$sync.SynthSignal.Set()
@@ -1887,11 +1943,15 @@ function Update-SynthSettings {
 
 function Get-SynthSnapshot {
     # Lo que leen los procesos de voz al arrancar, para saber cuales recargar.
+    $modelos = @{ es = [string]$models['es']; en = [string]$models['en'] }
+    foreach ($k in @($models.Keys)) { $modelos[$k] = [string]$models[$k] }
+    $motores = @{ es = [string]$engines['es']; en = [string]$engines['en'] }
+    foreach ($k in @($engines.Keys)) { $motores[$k] = [string]$engines[$k] }
     return @{
-        Models   = @{ es = [string]$models['es']; en = [string]$models['en'] }
+        Models   = $modelos
         Silence  = [string]$synthConfig.SentenceSilence
         QwenIdle = [string]$synthConfig.Qwen.IdleMinutes
-        Engines  = @{ es = [string]$engines['es']; en = [string]$engines['en'] }
+        Engines  = $motores
     }
 }
 
@@ -3975,7 +4035,7 @@ function Start-Speaking {
     $plan = Build-SpeechPlan -Text $Text -Requested $Requested `
         -MinChunkChars $settings.MinChunkChars `
         -FirstChunkChars $settings.FirstChunkChars -MaxChunkChars $settings.MaxChunkChars `
-        -Fallback $settings.FallbackLanguage -Pauses (Get-ConfiguredPauses) -Engine $engines['es'] -EngineEn $engines['en']
+        -Fallback $settings.FallbackLanguage -Pauses (Get-ConfiguredPauses) -Engine $engines['es'] -EngineEn $engines['en'] -Engines $engines
     $planMs = Get-ReadingMs
 
     $pausas = 0.0
@@ -4241,7 +4301,7 @@ function Get-TranslationSpeechPlan {
         -FirstChunkChars ([int]$settings.FirstChunkChars) -MaxChunkChars ([int]$settings.MaxChunkChars)
     return Build-SpeechPlan -Text $Text -Requested $Requested `
         -MinChunkChars $settings.MinChunkChars -FirstChunkChars $primero -MaxChunkChars $settings.MaxChunkChars `
-        -Fallback $settings.FallbackLanguage -Pauses (Get-ConfiguredPauses) -Engine $engines['es'] -EngineEn $engines['en']
+        -Fallback $settings.FallbackLanguage -Pauses (Get-ConfiguredPauses) -Engine $engines['es'] -EngineEn $engines['en'] -Engines $engines
 }
 
 function Add-TranslationChunks {

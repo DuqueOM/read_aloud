@@ -204,7 +204,9 @@ function Get-SynthReloadPlan {
     param($Before, $After)
 
     $piper = $false
-    foreach ($lang in 'es', 'en') {
+    # Los idiomas de antes y de despues: uno que entra o sale tambien cuenta.
+    $idiomas = @(@('es', 'en') + @($Before.Models.Keys) + @($After.Models.Keys) | Where-Object { $_ } | Select-Object -Unique)
+    foreach ($lang in $idiomas) {
         if ([string]$Before.Models[$lang] -ne [string]$After.Models[$lang]) { $piper = $true }
     }
     if ([string]$Before.Silence -ne [string]$After.Silence) { $piper = $true }
@@ -343,7 +345,9 @@ function Get-ModeBadgeDetail {
 
 function Get-VoiceLanguages {
     # Los idiomas que tienen su propia voz instalada (Ready de
-    # Get-VoiceModelPath): con uno solo, la lectura no detecta nada.
+    # Get-VoiceModelPath): con uno solo, la lectura no detecta nada. El
+    # espanol y el ingles primero; los demas (ADR 0018), por codigo.
     param([hashtable]$Voices)
-    return @(foreach ($k in @('es', 'en')) { if ($Voices.ContainsKey($k) -and $Voices[$k]) { $k } })
+    $orden = @('es', 'en') + @(@($Voices.Keys) | Where-Object { $_ -ne 'es' -and $_ -ne 'en' } | Sort-Object)
+    return @(foreach ($k in $orden) { if ($Voices.ContainsKey($k) -and $Voices[$k]) { $k } })
 }

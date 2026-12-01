@@ -18,7 +18,8 @@
 #   .\read_aloud.ps1 -Toggle               Pausa o continua
 #   .\read_aloud.ps1 -Quit                 Cierra Read Aloud del todo
 #   .\read_aloud.ps1 -Settings             Abre los ajustes (arranca el programa si hace falta)
-#   .\read_aloud.ps1 -Language English     Fuerza el idioma
+#   .\read_aloud.ps1 -Language English     Fuerza el idioma (Spanish, English o el
+#                                          codigo de un idioma activo con su voz: fr)
 #   .\read_aloud.ps1 -ShowPlan             Muestra como se va a segmentar, sin leer
 #   .\read_aloud.ps1 -Diagnose             Revisa la instalacion
 #   .\read_aloud.ps1 -ListVoices           Lista las voces disponibles
@@ -26,7 +27,10 @@
 
 [CmdletBinding()]
 param(
-    [ValidateSet('Auto', 'Spanish', 'English')]
+    # Auto, Spanish y English (los de la 1.5) o un codigo de dos letras (ADR
+    # 0018). Un idioma que no se detecta (no esta activo o no tiene su voz) se
+    # lee como Auto.
+    [ValidatePattern('^(?i)(auto|spanish|english|[a-z]{2})$')]
     [string]$Language = 'Auto',
 
     [string]$InputText = '',
@@ -52,10 +56,21 @@ param(
 $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Core.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Languages.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')
 
 $paths = Get-ReadAloudPaths -PiperBaseDir $PiperBaseDir
 $settings = Get-ReadAloudSettings -Paths $paths
+
+function Initialize-ReaderLanguages {
+    # Los idiomas que se detectan y sus voces, como en el proceso residente
+    # (Get-ReaderLanguages): para -ShowPlan y -Direct.
+    $catalogo = $null
+    try { $catalogo = Import-LanguageCatalog -Path (Join-Path $paths.ConfigDir 'idiomas.psd1') } catch { Write-Verbose $_.Exception.Message }
+    $script:lectura = Get-ReaderLanguages -Paths $paths -Settings $settings -Catalog $catalogo
+    Set-DetectionLanguages -Languages $script:lectura.Detect
+    Initialize-SpeechTerms -Paths $paths -Languages $script:lectura.Detect
+}
 
 function Get-ClipboardText {
     try {
@@ -221,7 +236,7 @@ if ($ShowPlan) {
     # heredada, y aqui se imprimen pronunciaciones acentuadas.
     try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false) } catch { }
 
-    Initialize-SpeechTerms -Paths $paths
+    Initialize-ReaderLanguages
 
     $plan = Build-SpeechPlan -Text $text -Requested $Language -MlMode $MlMode `
         -MinChunkChars $settings.MinChunkChars `
@@ -231,12 +246,13 @@ if ($ShowPlan) {
     $profile = Get-LanguageProfile -Text $text
 
     Write-Host ('Idioma del texto: {0}' -f $plan.DocumentLang) -ForegroundColor Cyan
-    Write-Host ('Puntajes: es={0:N3}  en={1:N3}  palabras={2}' -f $profile.EsScore, $profile.EnScore, $profile.Tokens) -ForegroundColor Gray
+    $puntajes = @(foreach ($l in @($script:lectura.Detect)) { '{0}={1:N3}' -f $l, [double]$profile.Scores[$l] })
+    Write-Host ('Puntajes: {0}  palabras={1}' -f ($puntajes -join '  '), $profile.Tokens) -ForegroundColor Gray
     Write-Host ''
 
     $index = 0
     foreach ($chunk in $plan.Chunks) {
-        $color = if ($chunk.Lang -eq 'en') { 'Yellow' } else { 'Green' }
+        $color = if ($chunk.Lang -eq 'en') { 'Yellow' } elseif ($chunk.Lang -eq 'es') { 'Green' } else { 'Magenta' }
         Write-Host ('[{0,2}] {1}  ' -f $index, $chunk.Lang.ToUpperInvariant()) -ForegroundColor $color -NoNewline
         Write-Host $chunk.Text
 
@@ -257,14 +273,17 @@ if ($ShowPlan) {
 function Invoke-DirectRead {
     param([string]$Text)
 
-    Initialize-SpeechTerms -Paths $paths
+    Initialize-ReaderLanguages
 
     $plan = Build-SpeechPlan -Text $Text -Requested $Language -MlMode $MlMode `
         -MinChunkChars $settings.MinChunkChars `
         -FirstChunkChars $settings.FirstChunkChars -MaxChunkChars $settings.MaxChunkChars `
         -Fallback $settings.FallbackLanguage
 
-    $voice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $plan.DocumentLang
+    # La voz de cada idioma (Get-ReaderLanguages); un idioma sin la suya usa
+    # la del idioma del texto, como en la 1.5.
+    $voice = $script:lectura.Voices[$plan.DocumentLang]
+    if ($null -eq $voice) { $voice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $plan.DocumentLang }
 
     if (-not ((Test-PiperInstalled -Paths $paths) -and $voice.Ready)) {
         Write-Host 'Piper no esta disponible; uso la voz SAPI de Windows.' -ForegroundColor Yellow
@@ -280,11 +299,13 @@ function Invoke-DirectRead {
     $wavFiles = New-Object System.Collections.Generic.List[string]
 
     try {
-        foreach ($lang in @('es', 'en')) {
+        $idiomasDelPlan = @(@('es', 'en') + @($plan.Chunks | ForEach-Object { [string]$_.Lang }) | Select-Object -Unique)
+        foreach ($lang in $idiomasDelPlan) {
             $langChunks = @($plan.Chunks | Where-Object { $_.Lang -eq $lang })
             if ($langChunks.Count -eq 0) { continue }
 
-            $langVoice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $lang
+            $langVoice = $script:lectura.Voices[$lang]
+            if ($null -eq $langVoice) { $langVoice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $lang }
             if (-not $langVoice.Ready) { $langVoice = $voice }
 
             $piperArgs = @(
@@ -362,6 +383,12 @@ function Invoke-SapiRead {
         foreach ($culture in $preferred) {
             $chosen = $voices | Where-Object { $_.VoiceInfo.Culture.Name -eq $culture } | Select-Object -First 1
             if ($chosen) { break }
+        }
+        # Otro idioma (ADR 0018): cualquier voz de ese idioma, antes que una
+        # espanola.
+        if ($Lang -ne 'es' -and $Lang -ne 'en') {
+            $propia = $voices | Where-Object { $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq $Lang } | Select-Object -First 1
+            if ($propia) { $chosen = $propia }
         }
 
         if (-not $chosen) { $chosen = $voices | Select-Object -First 1 }

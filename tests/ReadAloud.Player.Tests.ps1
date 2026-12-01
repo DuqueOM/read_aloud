@@ -341,6 +341,17 @@ Describe 'Get-SynthReloadPlan' {
         (Get-SynthReloadPlan -Before (New-Estado -MotorEs 'piper' -MotorEn 'piper') -After (New-Estado)).Qwen | Should -BeExactly 'start'
         (Get-SynthReloadPlan -Before (New-Estado) -After (New-Estado -MotorEn 'piper')).Qwen | Should -BeExactly 'none'
     }
+
+    It 'un idioma que entra, sale o cambia de voz recarga Piper (ADR 0018)' {
+        $con = New-Estado; $con.Models.fr = 'fr.onnx'; $con.Engines.fr = 'piper'
+        (Get-SynthReloadPlan -Before (New-Estado) -After $con).Piper | Should -BeTrue
+        (Get-SynthReloadPlan -Before $con -After (New-Estado)).Piper | Should -BeTrue
+        $otra = New-Estado; $otra.Models.fr = 'fr2.onnx'; $otra.Engines.fr = 'piper'
+        (Get-SynthReloadPlan -Before $con -After $otra).Piper | Should -BeTrue
+        (Get-SynthReloadPlan -Before $con -After $con).Piper | Should -BeFalse
+        # Un idioma con Piper no carga ni cierra Qwen.
+        (Get-SynthReloadPlan -Before (New-Estado) -After $con).Qwen | Should -BeExactly 'none'
+    }
 }
 
 Describe 'Cerrar el reproductor al terminar' {
@@ -436,6 +447,7 @@ Describe 'El alfiler y la etiqueta del modo' {
         Get-ModeBadgeDetail -Translation $false -Requested 'English' -Languages @('es') | Should -Be 'EN'
         Get-VoiceLanguages -Voices @{ es = $true; en = $false } | Should -Be @('es')
         Get-VoiceLanguages -Voices @{ es = $true; en = $true } | Should -Be @('es', 'en')
+        Get-VoiceLanguages -Voices @{ fr = $true; es = $true; de = $false; en = $true } | Should -Be @('es', 'en', 'fr')
     }
 
     It 'la traduccion dice auto y el destino, porque el origen se detecta' {
