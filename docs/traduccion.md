@@ -32,10 +32,14 @@ traducción: clavado es «no cerrar al terminar»).
 
 En el panel, cada frase va con la otra versión justo debajo, en pequeño: la
 traducción que se oye arriba y su frase original debajo, que se resalta al
-mismo tiempo. Así se siguen los dos textos frase por frase. Desde la 1.5.1 se
-traduce frase por frase (antes, párrafo por párrafo), y por eso cada frase
-siempre tiene la suya. Bergamot traduce frase por frase de todos modos; Hy-MT2
-pierde el contexto del resto del párrafo, que a veces ayuda con un pronombre.
+mismo tiempo. Así se siguen los dos textos frase por frase (desde la 1.5.1;
+antes iba el párrafo traducido entero arriba y el original entero abajo). La
+traducción no cambia por eso: a Bergamot se le pide frase por frase, como
+traduce de todos modos, y cada frase siempre tiene la suya; a Hy-MT2 se le
+sigue pidiendo el párrafo entero, que le da el contexto (de quién habla un
+pronombre, el género de un adjetivo), y su traducción se parte en frases. Si
+Hy-MT2 junta o parte frases y no salen las mismas, ese trozo va entero con sus
+frases originales debajo.
 
 **Modo subtítulos** (Ajustes, Traducción, o el botón de subtítulos del
 reproductor mientras se lee una traducción): lee el original con la voz de su

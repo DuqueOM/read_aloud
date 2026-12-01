@@ -17,10 +17,12 @@ highlighted.
   large type with its original in small type right below it (in subtitles
   mode, the original above and its translation below), both highlighted at
   the same time. Before, the whole translated paragraph went above and the
-  whole original below, and subtitles mode fell back to the whole paragraph
-  when the sentences did not match. To pair them always, the text is now
-  translated one sentence at a time: Bergamot already did that inside;
-  Hy-MT2 loses the context of the rest of the paragraph.
+  whole original below. The translation itself does not change: Bergamot
+  gets one sentence at a time (it translated sentence by sentence inside
+  anyway, so each sentence always has its pair), and Hy-MT2 still gets the
+  whole paragraph, for the context, and its translation is split into
+  sentences. When Hy-MT2 joins or splits sentences and the counts do not
+  match, that piece is shown whole with its original sentences below.
 
 ### Added
 

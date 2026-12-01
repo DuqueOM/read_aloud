@@ -110,10 +110,10 @@ The detailed documentation in [docs/](docs/) is in Spanish.
   sentence is translated on its own and plays while the rest is translated.
   Quality was measured with two blind judges on 20 texts, and the time to the
   first sound and the voice slowdown for each combination
-  ([ADR 0016](docs/adr/0016-traduccion-local.md)). It translates sentence by
-  sentence, so each one keeps its own below; in subtitles mode it reads the
-  original with the voice of its language and the translation goes below,
-  highlighted at the same time.
+  ([ADR 0016](docs/adr/0016-traduccion-local.md)). Each sentence keeps its
+  pair right below (the language model still translates the whole paragraph,
+  for the context); in subtitles mode it reads the original with the voice of
+  its language and the translation goes below, highlighted at the same time.
 - **A dictionary in the text panel, offline.** Ctrl+click a word: its
   pronunciation, the translation that fits its sentence, the definition and
   the other meanings, with "Listen" and "Save" (a CSV file for Anki). Open

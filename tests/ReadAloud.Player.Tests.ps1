@@ -547,13 +547,21 @@ Describe 'El panel con la palabra y las frases emparejadas (1.5.1)' {
         $f | Should -Match '\(Get-ActivePlayer\)\.Position\.TotalSeconds'
     }
 
-    It 'la traduccion se pide frase por frase y cada frase lleva su otra version debajo' {
-        $script:dPanel | Should -Match 'Split-TranslationParts -Text \$texto -Sentences'
+    It 'Bergamot traduce frase por frase y un modelo de lenguaje por parrafos, con su contexto' {
+        $script:dPanel | Should -Match "\`$porFrases = \(\`$combo\.Translator\.Engine -ne 'llama'\)"
+        @([regex]::Matches($script:dPanel, 'Split-TranslationParts -Text \$texto -Sentences:\$porFrases -FirstSentence:\(-not \$porFrases\)')).Count | Should -Be 2
+        $script:dPanel | Should -Match 'SentenceFrom = \[int\]\$p\.SentenceFrom; SentenceTo = \[int\]\$p\.SentenceTo; Closes = \[bool\]\$p\.Closes'
+    }
+
+    It 'cada frase lleva su otra version debajo; una parte que no casa va entera' {
         $f = [regex]::Match($script:dPanel, '(?s)function Start-TranslationPanel \{.*?\n\}').Value
         $f | Should -Match 'New-SecondaryParagraph -Kind \(\[string\]\$b\.Kind\) -Last \$ultima'
         $f | Should -Match '\[void\]\$t\.Pairs\.Add\(\$par\)'
+        $f | Should -Match '\$t\.FirstPair\[\$i\] = \$t\.Pairs\.Count'
         $g = [regex]::Match($script:dPanel, '(?s)function Add-TranslationPart \{.*?\n\}').Value
-        $g | Should -Match '\$par = \$t\.Pairs\[\$n\]'
+        $g | Should -Match 'Get-PartSentences -Translation \$texto -Count'
+        $g | Should -Match 'Set-PairTranslation -Index'
+        $g | Should -Match 'Join-PairTranslation -First \$primero -Last \$ultimo'
         $script:dPanel | Should -Match 'Update-PairHighlight -Current \$actual'
     }
 

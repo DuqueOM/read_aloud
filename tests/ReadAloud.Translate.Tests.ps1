@@ -109,7 +109,9 @@ Describe 'Split-TranslationParts' {
         $r.Parts.Count | Should -Be 3
         @($r.Parts | ForEach-Object { $_.Text }) | Should -Be @('The bank is open.', 'It closes at five.', 'See you there.')
         @($r.Parts | ForEach-Object { $_.Block }) | Should -Be @(0, 0, 1)
-        @($r.Parts | ForEach-Object { $_.Sentence }) | Should -Be @(0, 1, 0)
+        @($r.Parts | ForEach-Object { $_.SentenceFrom }) | Should -Be @(0, 1, 0)
+        @($r.Parts | ForEach-Object { $_.SentenceTo }) | Should -Be @(0, 1, 0)
+        @($r.Parts | ForEach-Object { $_.Closes }) | Should -Be @($false, $true, $true)
         $r.Parts[0].First | Should -BeTrue
         $r.Parts[1].First | Should -BeFalse
     }
@@ -132,12 +134,21 @@ Describe 'Split-TranslationParts' {
         @($r.Parts | Where-Object { $_.Text -match 'src|12345' }).Count | Should -Be 0
     }
 
-    It 'con -Sentences, cada parte cierra o no su bloque (Test-PartClosesBlock)' {
-        $r = Split-TranslationParts -Text "First one. Second one.`n`nThird." -Sentences
-        $bloques = [int[]]@($r.Parts | ForEach-Object { $_.Block })
-        Test-PartClosesBlock -PartBlocks $bloques -Index 0 | Should -BeFalse
-        Test-PartClosesBlock -PartBlocks $bloques -Index 1 | Should -BeTrue
-        Test-PartClosesBlock -PartBlocks $bloques -Index 2 | Should -BeTrue
+    It 'sin -Sentences, cada parte dice que frases de su bloque trae (un modelo de lenguaje)' {
+        $r = Split-TranslationParts -Text "First one here. Second one there. Third.`n`nAnother paragraph. With two." -FirstSentence
+        $r.Parts.Count | Should -Be 3
+        @($r.Parts | ForEach-Object { '{0}:{1}-{2}' -f $_.Block, $_.SentenceFrom, $_.SentenceTo }) | Should -Be @('0:0-0', '0:1-2', '1:0-1')
+        @($r.Parts | ForEach-Object { $_.Closes }) | Should -Be @($false, $true, $true)
+        $r.Parts[1].Text | Should -BeExactly 'Second one there. Third.'
+    }
+
+    It 'un bloque largo partido entre frases sigue sabiendo sus frases' {
+        $frases = 1..6 | ForEach-Object { "This is sentence number $_ of the long paragraph." }
+        $r = Split-TranslationParts -Text ($frases -join ' ') -MaxChars 120
+        $r.Parts.Count | Should -BeGreaterThan 1
+        $r.Parts[0].SentenceFrom | Should -Be 0
+        $r.Parts[$r.Parts.Count - 1].SentenceTo | Should -Be 5
+        for ($i = 1; $i -lt $r.Parts.Count; $i++) { $r.Parts[$i].SentenceFrom | Should -Be ($r.Parts[$i - 1].SentenceTo + 1) }
     }
 }
 
@@ -823,6 +834,28 @@ Describe 'La lectura de una traduccion' {
         }
     }
 
+    Context 'Get-PartSentences' {
+        It 'parte la traduccion de un parrafo en las mismas frases que el original' {
+            $r = Get-PartSentences -Translation 'El banco abre.  Cierra a las cinco.' -Count 2
+            $r | Should -Be @('El banco abre.', 'Cierra a las cinco.')
+        }
+
+        It 'si el modelo junto o partio frases, nada: el panel la muestra entera' {
+            Get-PartSentences -Translation 'El banco abre y cierra a las cinco.' -Count 2 | Should -BeNullOrEmpty
+            Get-PartSentences -Translation 'Uno. Dos. Tres.' -Count 2 | Should -BeNullOrEmpty
+        }
+
+        It 'una frase sola va tal cual, aunque el modelo la parta' {
+            $r = Get-PartSentences -Translation ' Uno. Dos. ' -Count 1
+            $r | Should -Be @('Uno. Dos.')
+        }
+
+        It 'devuelve una lista aunque tenga una sola frase: [0] es la frase, no su primera letra' {
+            $r = Get-PartSentences -Translation 'El banco abre hoy.' -Count 1
+            $r[0] | Should -BeExactly 'El banco abre hoy.'
+            (Get-PartSentences -Translation 'Uno. Dos.' -Count 2)[1] | Should -BeExactly 'Dos.'
+        }
+    }
     Context 'Get-TranslationPairAt' {
         BeforeAll {
             # Tres frases: la primera no se lee (antes de StartAt), la segunda
@@ -854,29 +887,6 @@ Describe 'La lectura de una traduccion' {
             @{ Primero = -1; Ultimo = -1; Actual = 5; Estado = 'pendiente' }
         ) {
             Get-SubtitleState -First $Primero -Last $Ultimo -Current $Actual | Should -Be $Estado
-        }
-    }
-
-    Context 'Test-PartClosesBlock' {
-        It 'la parte <Indice> de 0,0,1,2 cierra su bloque: <Cierra>' -ForEach @(
-            @{ Indice = 0; Cierra = $false }
-            @{ Indice = 1; Cierra = $true }
-            @{ Indice = 2; Cierra = $true }
-            @{ Indice = 3; Cierra = $true }
-        ) {
-            Test-PartClosesBlock -PartBlocks @(0, 0, 1, 2) -Index $Indice | Should -Be $Cierra
-        }
-
-        It 'sin la lista, o fuera de ella, cierra' {
-            Test-PartClosesBlock -PartBlocks $null -Index 0 | Should -BeTrue
-            Test-PartClosesBlock -PartBlocks @(0) -Index 5 | Should -BeTrue
-        }
-
-        It 'coincide con las partes de Split-TranslationParts' {
-            $r = Split-TranslationParts -Text "First one. Second one.`n`nThird." -FirstSentence
-            $bloques = [int[]]@($r.Parts | ForEach-Object { $_.Block })
-            Test-PartClosesBlock -PartBlocks $bloques -Index 0 | Should -BeFalse
-            Test-PartClosesBlock -PartBlocks $bloques -Index 1 | Should -BeTrue
         }
     }
 

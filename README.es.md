@@ -107,10 +107,10 @@ cómo se dice en cada idioma y con cada voz, y probarla. Ver
   primera frase se traduce sola y suena mientras se traduce el resto. La
   calidad se midió con dos jueces a ciegas sobre 20 textos, y el tiempo hasta
   el primer sonido y el freno de la voz en cada combinación
-  ([ADR 0016](docs/adr/0016-traduccion-local.md)). Se traduce frase por
-  frase, así cada una queda con la suya debajo; en el modo subtítulos se lee
-  el original con la voz de su idioma y la traducción va debajo, resaltada al
-  mismo tiempo.
+  ([ADR 0016](docs/adr/0016-traduccion-local.md)). Cada frase queda con la
+  suya debajo (el modelo de lenguaje sigue traduciendo el párrafo entero, por
+  el contexto); en el modo subtítulos se lee el original con la voz de su
+  idioma y la traducción va debajo, resaltada al mismo tiempo.
 - **Un diccionario en el panel de texto, sin conexión.** Ctrl+clic en una
   palabra: su pronunciación, la traducción que le corresponde en su frase, la
   definición y los demás significados, con «Escuchar» y «Guardar» (un archivo

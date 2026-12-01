@@ -1349,15 +1349,17 @@ $translateScript = {
         # En el modo subtitulos se lee el original: el comienzo se avisa ya,
         # sin esperar a que el traductor se abra (Test-EarlyTranslationStart).
         $temprano = Test-EarlyTranslationStart -Source $dir.Source -Target $dir.Target -Subtitles ([bool]$Job.Subtitles)
-        # Una parte por frase (1.5.1): el panel pone cada frase con su
-        # traduccion debajo. Las partes no dependen del traductor.
-        $partes = Split-TranslationParts -Text $texto -Sentences
+        # Las partes (1.5.1): con Bergamot, una por frase (traduce frase por
+        # frase de todos modos); con un modelo de lenguaje, por parrafos, para
+        # que tenga el contexto, y la primera frase sola. El panel no depende
+        # de las partes: cada una dice que frases de su bloque trae.
+        $porFrases = ($combo.Translator.Engine -ne 'llama')
+        $partes = Split-TranslationParts -Text $texto -Sentences:$porFrases -FirstSentence:(-not $porFrases)
         $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir
         $faltan = 0
         foreach ($g in $guardadas) { if ($null -eq $g) { $faltan++ } }
-        $bloquesDeParte = [int[]]@($partes.Parts | ForEach-Object { [int]$_.Block })
         if ($temprano) {
-            Send-TranslateEvent @{ Kind = 'start'; Id = $n; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id; Blocks = $partes.Blocks.ToArray(); PartBlocks = $bloquesDeParte }
+            Send-TranslateEvent @{ Kind = 'start'; Id = $n; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id; Blocks = $partes.Blocks.ToArray() }
             Write-TranslateLog ('Traduccion {0}: modo subtitulos, el original se lee sin esperar al traductor.' -f $n)
         }
         # Si todo estaba guardado no hace falta abrir ningun traductor.
@@ -1372,18 +1374,17 @@ $translateScript = {
                 $combo = Use-Combo -Combo $basico -Options $opciones -Translators $instalados -Number $n
             }
             if ($combo.Translator.Id -ne $antes) {
-                # Las partes no cambian; solo lo guardado de otro modelo.
+                # Otro traductor: sus partes y lo guardado de ese modelo.
+                $porFrases = ($combo.Translator.Engine -ne 'llama')
+                $partes = Split-TranslationParts -Text $texto -Sentences:$porFrases -FirstSentence:(-not $porFrases)
                 $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir
             }
         }
 
-        # PartBlocks es el bloque de cada parte: el reproductor sabe asi cual
-        # cierra su parrafo y lleva la pausa.
-        $bloquesDeParte = [int[]]@($partes.Parts | ForEach-Object { [int]$_.Block })
         # Blocks va como arreglo: @() sobre una List creada en otro hilo falla
         # en el hilo de la interfaz ("Argument types do not match").
         if (-not $temprano) {
-            Send-TranslateEvent @{ Kind = 'start'; Id = $n; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id; Blocks = $partes.Blocks.ToArray(); PartBlocks = $bloquesDeParte }
+            Send-TranslateEvent @{ Kind = 'start'; Id = $n; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id; Blocks = $partes.Blocks.ToArray() }
         }
 
         $porBloque = @{}
@@ -1422,7 +1423,8 @@ $translateScript = {
             if ($primera -lt 0) { $primera = $reloj.Elapsed.TotalSeconds }
             $b = [int]$p.Block
             if ($porBloque.ContainsKey($b)) { $porBloque[$b] = ($porBloque[$b] + ' ' + $traducida).Trim() } else { $porBloque[$b] = $traducida }
-            Send-TranslateEvent @{ Kind = 'part'; Id = $n; Index = $i; Block = $b; Text = $traducida; First = [bool]$p.First; Cached = $esGuardada }
+            Send-TranslateEvent @{ Kind = 'part'; Id = $n; Index = $i; Block = $b; Text = $traducida; First = [bool]$p.First; Cached = $esGuardada
+                                   SentenceFrom = [int]$p.SentenceFrom; SentenceTo = [int]$p.SentenceTo; Closes = [bool]$p.Closes }
         }
 
         $final = Join-TranslatedBlocks -Blocks $partes.Blocks -Translations $porBloque
@@ -4384,7 +4386,6 @@ function Start-TranslationRequest {
         ReadOriginal = $false
         Requested    = ''
         Blocks       = @()
-        PartBlocks   = [int[]]@()
         # Cada frase con su otra version debajo (Start-TranslationPanel).
         Pairs        = $null
         StartAt      = [Math]::Max(0, $StartAt)
@@ -4446,11 +4447,12 @@ function Start-TranslationPanel {
     $bloques = $Evento.Blocks
     if ($bloques -is [Collections.Generic.List[object]]) { $bloques = $bloques.ToArray() }
     $t.Blocks = [object[]]$bloques
-    $t.PartBlocks = [int[]]@($Evento.PartBlocks)
     $modo = Get-TranslationReadingMode -Source $t.Source -Target $t.Target -Subtitles (Test-SubtitlesMode -Settings $settings)
     $t.ReadOriginal = [bool]$modo.ReadOriginal
     $t.Requested = [string]$modo.Requested
     $t.Pairs = New-Object System.Collections.Generic.List[object]
+    # La posicion en Pairs de la primera frase de cada bloque.
+    $t.FirstPair = @{}
     Update-ModeBadge
 
     $documento = $ui.TextView.Document
@@ -4484,6 +4486,7 @@ function Start-TranslationPanel {
 
         $frases = [string[]]@($b.Sentences)
         if ($frases.Count -eq 0) { $frases = [string[]]@([string]$b.Source) }
+        $t.FirstPair[$i] = $t.Pairs.Count
         for ($k = 0; $k -lt $frases.Count; $k++) {
             $ultima = ($k -eq $frases.Count - 1)
             # Solo la primera frase de un bloque lleva el aire de arriba (un
@@ -4525,9 +4528,12 @@ function Start-TranslationPanel {
 }
 
 function Add-TranslationPart {
-    # Llega una frase traducida (cada parte es una frase: Split-TranslationParts
-    # -Sentences): se pone en su sitio y, si lo que se lee es la traduccion,
-    # se anade a la lectura en curso.
+    # Llega una parte traducida: una frase (Bergamot) o varias de un mismo
+    # bloque (un modelo de lenguaje, que traduce por parrafos para tener el
+    # contexto). Cada frase traducida va con su original; si el modelo junto
+    # o partio frases y no salen las mismas, esa parte va entera con sus
+    # frases originales debajo. Si lo que se lee es la traduccion, se anade a
+    # la lectura en curso.
     param([hashtable]$Evento)
 
     $t = $state.Translation
@@ -4535,34 +4541,115 @@ function Add-TranslationPart {
     $texto = [string]$Evento.Text
     if ($t.ByBlock.ContainsKey($b)) { $t.ByBlock[$b] = ($t.ByBlock[$b] + ' ' + $texto).Trim() } else { $t.ByBlock[$b] = $texto }
 
-    $n = [int]$Evento.Index
-    if ($null -eq $t.Pairs -or $n -lt 0 -or $n -ge $t.Pairs.Count) { return }
-    $par = $t.Pairs[$n]
+    if ($null -eq $t.Pairs -or $null -eq $t.FirstPair -or -not $t.FirstPair.ContainsKey($b)) { return }
+    $desde = [int]$Evento.SentenceFrom
+    $hasta = [int]$Evento.SentenceTo
+    if ($desde -lt 0 -or $hasta -lt $desde) { return }
+    $primero = [int]$t.FirstPair[$b] + $desde
+    $ultimo = [int]$t.FirstPair[$b] + $hasta
+    if ($ultimo -ge $t.Pairs.Count) { return }
+    $cierra = [bool]$Evento.Closes
 
+    $frases = Get-PartSentences -Translation $texto -Count ($hasta - $desde + 1)
+    if ($null -ne $frases) {
+        $frases = [string[]]@($frases)
+        for ($j = 0; $j -le ($ultimo - $primero); $j++) {
+            Set-PairTranslation -Index ($primero + $j) -Text ([string]$frases[$j]) -Closes ($cierra -and ($primero + $j) -eq $ultimo)
+        }
+    } else {
+        Join-PairTranslation -First $primero -Last $ultimo -Text $texto -Closes $cierra
+    }
+    Update-Highlight -Force
+}
+
+function Set-PairTranslation {
+    # La traduccion de una frase: debajo de su original (modo subtitulos) o
+    # en su lugar, con su original debajo, y a la lectura (Closes: la ultima
+    # del bloque, que lleva la pausa de fin de parrafo).
+    param([int]$Index, [string]$Text, [bool]$Closes)
+
+    $t = $state.Translation
+    $par = $t.Pairs[$Index]
     if ($t.ReadOriginal) {
-        $par.SecondRun = Set-SecondaryText -Paragraph $par.Second -Text $texto
+        $par.SecondRun = Set-SecondaryText -Paragraph $par.Second -Text $Text
         $par.State = ''
-        Update-Highlight -Force
         return
     }
-
     if ($null -ne $par.Placeholder) {
         [void]$par.Main.Inlines.Remove($par.Placeholder)
         $par.Placeholder = $null
     }
-    if ($n -lt [int]$t.StartAt) {
-        Add-ReadText -Paragraph $par.Main -Text $texto
+    if ($Index -lt [int]$t.StartAt) {
+        Add-ReadText -Paragraph $par.Main -Text $Text
         return
     }
-    $cierra = Test-PartClosesBlock -PartBlocks $t.PartBlocks -Index $n
     $par.ChunkFrom = $state.Chunks.Count
-    Add-TranslationChunks -Text $texto -Block $t.Blocks[$b] -Paragraph $par.Main -ClosesBlock $cierra
+    Add-TranslationChunks -Text $Text -Block $t.Blocks[[int]$par.Block] -Paragraph $par.Main -ClosesBlock $Closes
     $par.ChunkTo = $state.Chunks.Count - 1
     if ($par.ChunkTo -lt $par.ChunkFrom) { $par.ChunkFrom = -1; $par.ChunkTo = -1 }
     $par.State = ''
-    Update-Highlight -Force
 }
 
+function Join-PairTranslation {
+    # Una parte cuya traduccion no tiene las mismas frases que su original:
+    # va entera en el lugar de la primera frase, con todas sus frases
+    # originales debajo (en el modo subtitulos, debajo de la primera frase
+    # original, y se resalta mientras suena cualquiera de ellas). Las demas
+    # frases quedan sin texto pequeno propio.
+    param([int]$First, [int]$Last, [string]$Text, [bool]$Closes)
+
+    $t = $state.Translation
+    $documento = $ui.TextView.Document
+    $par = $t.Pairs[$First]
+    $abajo = $(if ($Closes) { 10 } else { 5 })
+
+    if ($t.ReadOriginal) {
+        $par.SecondRun = Set-SecondaryText -Paragraph $par.Second -Text $Text
+        $par.State = ''
+        for ($k = $First + 1; $k -le $Last; $k++) {
+            $o = $t.Pairs[$k]
+            if ($o.ChunkFrom -ge 0 -and $par.ChunkFrom -lt 0) { $par.ChunkFrom = $o.ChunkFrom }
+            if ($o.ChunkTo -ge 0) { $par.ChunkTo = $o.ChunkTo }
+            if ($null -ne $o.Second) { [void]$documento.Blocks.Remove($o.Second) }
+            $o.Second = $null
+            $o.SecondRun = $null
+        }
+        # La ultima frase original del grupo lleva el aire que llevaba su
+        # texto pequeno.
+        $m = $t.Pairs[$Last].Main.Margin
+        if ($Last -gt $First) { $t.Pairs[$Last].Main.Margin = New-Object Windows.Thickness($m.Left, $m.Top, $m.Right, $abajo) }
+        return
+    }
+
+    $originales = New-Object System.Collections.Generic.List[string]
+    for ($k = $First; $k -le $Last; $k++) {
+        $o = $t.Pairs[$k]
+        if ($null -ne $o.Placeholder) { [void]$o.Main.Inlines.Remove($o.Placeholder); $o.Placeholder = $null }
+        $frase = ''
+        if ($null -ne $o.SecondRun) { $frase = [string]$o.SecondRun.Text }
+        if ($frase) { [void]$originales.Add($frase) }
+        if ($k -gt $First) {
+            [void]$documento.Blocks.Remove($o.Main)
+            if ($null -ne $o.Second) { [void]$documento.Blocks.Remove($o.Second) }
+            $o.Second = $null
+            $o.SecondRun = $null
+            $o.ChunkFrom = -1
+            $o.ChunkTo = -1
+        }
+    }
+    $par.SecondRun = Set-SecondaryText -Paragraph $par.Second -Text ($originales -join ' ')
+    $m = $par.Second.Margin
+    $par.Second.Margin = New-Object Windows.Thickness($m.Left, $m.Top, $m.Right, $abajo)
+    if ($Last -lt [int]$t.StartAt) {
+        Add-ReadText -Paragraph $par.Main -Text $Text
+        return
+    }
+    $par.ChunkFrom = $state.Chunks.Count
+    Add-TranslationChunks -Text $Text -Block $t.Blocks[[int]$par.Block] -Paragraph $par.Main -ClosesBlock $Closes
+    $par.ChunkTo = $state.Chunks.Count - 1
+    if ($par.ChunkTo -lt $par.ChunkFrom) { $par.ChunkFrom = -1; $par.ChunkTo = -1 }
+    $par.State = ''
+}
 function Switch-SubtitlesMode {
     # El boton de subtitulos del reproductor (solo en una traduccion): cambia
     # el ajuste (el mismo de Ajustes, Traduccion) y vuelve a armar la

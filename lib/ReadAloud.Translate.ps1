@@ -87,25 +87,28 @@ function Get-TranslationDirection {
 
 function Split-TranslationParts {
     # Parte el texto en lo que se pide al traductor, bloque por bloque (un
-    # parrafo, un titulo, una fila o una vineta).
+    # parrafo, un titulo, una fila o una vineta). Cada bloque trae sus frases
+    # (Sentences): el panel pone cada frase con su otra version justo debajo
+    # (1.5.1).
     #
-    # Con -Sentences (lo que usa el lector desde la 1.5.1) cada frase es una
-    # parte: el panel pone cada frase con su traduccion justo debajo, y asi
-    # siempre se emparejan (partir la traduccion de un parrafo entero en
-    # frases no sirve, porque las traducciones no cortan en el mismo sitio).
-    # Bergamot traduce frase por frase de todos modos; el modelo de lenguaje
-    # pierde el contexto del resto del parrafo.
+    # Con -Sentences (Bergamot) cada frase es una parte: Bergamot traduce
+    # frase por frase de todos modos, asi que la traduccion es la misma y
+    # cada frase siempre tiene la suya.
     #
-    # Sin -Sentences, por bloques: con -FirstSentence (los modelos de
-    # lenguaje) la primera frase del primer bloque va sola, para que la voz
-    # empiece pronto, y el resto de ese bloque despues; un bloque mas largo
-    # que MaxChars se parte entre frases.
+    # Sin -Sentences (los modelos de lenguaje), por bloques, como en la 1.5.0:
+    # el modelo ve el parrafo entero, que le da el contexto (de quien habla un
+    # pronombre, el genero de un adjetivo). Con -FirstSentence la primera
+    # frase del primer bloque va sola, para que la voz empiece pronto, y el
+    # resto de ese bloque despues; un bloque mas largo que MaxChars se parte
+    # entre frases. El panel parte despues la traduccion en frases
+    # (Get-PartSentences).
     # Las lineas de un arbol de carpetas no se traducen.
     #
     # Devuelve Blocks (Index, Kind, Prefix, Source, PauseAfter, Translate y
-    # Sentences, las frases del bloque) y Parts (Block, Sentence, Text, First),
-    # en el orden en que se piden. Sentence es el numero de la frase dentro
-    # del bloque con -Sentences, o -1.
+    # Sentences) y Parts (Block, SentenceFrom, SentenceTo, Closes, Text,
+    # First), en el orden en que se piden. SentenceFrom y SentenceTo son las
+    # frases del bloque que van en la parte; Closes, si es la ultima parte de
+    # su bloque (la que lleva la pausa de fin de parrafo).
     param(
         [string]$Text,
         [switch]$FirstSentence,
@@ -147,39 +150,40 @@ function Split-TranslationParts {
         [void]$bloques.Add($fila)
 
         if ($traducir) {
-            $frases = (Split-IntoSentences -Text $texto).ToArray()
+            $frases = [string[]](Split-IntoSentences -Text $texto).ToArray()
             if ($frases.Count -eq 0) { $frases = [string[]]@($texto) }
-            $fila.Sentences = [string[]]$frases
+            $fila.Sentences = $frases
+            $ultima = $frases.Count - 1
 
+            # Los grupos de frases: @(desde, hasta).
+            $grupos = New-Object System.Collections.Generic.List[object]
             if ($Sentences) {
-                for ($k = 0; $k -lt $frases.Count; $k++) {
-                    [void]$partes.Add(@{ Block = $indice; Sentence = $k; Text = [string]$frases[$k]; First = ($partes.Count -eq 0) })
+                for ($k = 0; $k -le $ultima; $k++) { [void]$grupos.Add(@($k, $k)) }
+            } else {
+                $k = 0
+                if ($primeraPendiente -and $frases.Count -gt 1) {
+                    [void]$grupos.Add(@(0, 0))
+                    $k = 1
                 }
-                $indice++
-                continue
-            }
-
-            $piezas = New-Object System.Collections.Generic.List[string]
-
-            if ($primeraPendiente -and $frases.Count -gt 1 -and $texto.StartsWith($frases[0])) {
-                [void]$piezas.Add($frases[0])
-                $resto = $texto.Substring($frases[0].Length).Trim()
-                $frases = (Split-IntoSentences -Text $resto).ToArray()
+                $desde = $k
+                $largo = 0
+                for (; $k -le $ultima; $k++) {
+                    $f = $frases[$k]
+                    if ($k -gt $desde -and ($largo + 1 + $f.Length) -gt $MaxChars) {
+                        [void]$grupos.Add(@($desde, ($k - 1)))
+                        $desde = $k
+                        $largo = 0
+                    }
+                    $largo += $(if ($largo -gt 0) { 1 + $f.Length } else { $f.Length })
+                }
+                if ($desde -le $ultima) { [void]$grupos.Add(@($desde, $ultima)) }
             }
             $primeraPendiente = $false
 
-            $actual = ''
-            foreach ($f in $frases) {
-                if ($actual -ne '' -and ($actual.Length + 1 + $f.Length) -gt $MaxChars) {
-                    [void]$piezas.Add($actual)
-                    $actual = ''
-                }
-                if ($actual -eq '') { $actual = $f } else { $actual = "$actual $f" }
-            }
-            if ($actual -ne '') { [void]$piezas.Add($actual) }
-
-            foreach ($p in $piezas) {
-                [void]$partes.Add(@{ Block = $indice; Sentence = -1; Text = $p; First = ($partes.Count -eq 0) })
+            foreach ($g in $grupos) {
+                $pieza = ($frases[$g[0]..$g[1]] -join ' ')
+                [void]$partes.Add(@{ Block = $indice; SentenceFrom = [int]$g[0]; SentenceTo = [int]$g[1]; Closes = ($g[1] -eq $ultima)
+                                     Text = $pieza; First = ($partes.Count -eq 0) })
             }
         }
 
@@ -189,6 +193,20 @@ function Split-TranslationParts {
     return @{ Blocks = $bloques; Parts = $partes }
 }
 
+function Get-PartSentences {
+    # La traduccion de una parte de varias frases (Split-TranslationParts sin
+    # -Sentences), partida en Count frases para ponerlas debajo de las
+    # originales. $null si no sale el mismo numero de frases (el modelo junto
+    # o partio alguna): entonces el panel la muestra entera.
+    param([string]$Translation, [int]$Count)
+
+    # Con la coma la lista llega entera aunque tenga una sola frase (sin
+    # ella, PowerShell la deja en un texto y [0] seria su primera letra).
+    if ($Count -le 1) { return ,([string[]]@(([string]$Translation).Trim())) }
+    $frases = [string[]](Split-IntoSentences -Text ((([string]$Translation) -replace '\s+', ' ').Trim())).ToArray()
+    if ($frases.Count -ne $Count) { return $null }
+    return ,$frases
+}
 # --------------------------------------------------------------------------
 # Peticiones a los motores.
 # --------------------------------------------------------------------------
@@ -1039,19 +1057,6 @@ function Get-TranslationPairAt {
         if ($desde -ge 0 -and $desde -le $Current) { $mejor = $k }
     }
     return $mejor
-}
-
-function Test-PartClosesBlock {
-    # Si la parte Index es la ultima de su bloque: la que lleva despues la
-    # pausa de fin de parrafo. PartBlocks es el bloque de cada parte, en orden.
-    param(
-        [int[]]$PartBlocks,
-        [int]$Index
-    )
-
-    if ($null -eq $PartBlocks -or $Index -lt 0 -or $Index -ge $PartBlocks.Count) { return $true }
-    if ($Index + 1 -ge $PartBlocks.Count) { return $true }
-    return ($PartBlocks[$Index + 1] -ne $PartBlocks[$Index])
 }
 
 function ConvertTo-ReadingChunks {
