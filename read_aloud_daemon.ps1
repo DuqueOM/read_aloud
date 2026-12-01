@@ -5777,7 +5777,13 @@ function Step-UpdateCheck {
     $script:proximaRevision = [DateTime]::UtcNow.AddHours(24)
     $actual = Get-ReadAloudVersion -Root $paths.Root
     if (Test-NewerVersion -Current $actual -Latest $release.tag_name) {
-        if ([bool]$settings.UpdateAuto) {
+        # Con el instalador, si ya se intento instalar esta version las veces
+        # del tope y se sigue en la anterior, no se insiste: se avisa.
+        $autoPermitida = ((Get-AutoUpdateKind -Root $paths.Root) -eq 'git') -or (Test-AutoInstallAllowed -State $script:estadoActualizaciones -Version ([string]$release.tag_name))
+        if ([bool]$settings.UpdateAuto -and -not $autoPermitida) {
+            Write-DaemonLog ('Actualizar solo: la {0} ya se intento instalar {1} veces y sigue la {2}; solo se avisa.' -f $release.tag_name, $script:estadoActualizaciones.AutoAttempts, $actual)
+        }
+        if ([bool]$settings.UpdateAuto -and $autoPermitida) {
             Start-AutoUpdate -Release $release
         } elseif ($script:estadoActualizaciones.NotifiedVersion -ne $release.tag_name) {
             $script:estadoActualizaciones.NotifiedVersion = [string]$release.tag_name
@@ -5869,6 +5875,8 @@ function Step-AutoUpdate {
     try { $script:tray.ShowBalloonTip(8000, 'Read Aloud', ((T ('Read Aloud se actualiza a la {0}: se cierra y vuelve a abrirse solo en un minuto.')) -f $u.Version), [Windows.Forms.ToolTipIcon]::Info) } catch { }
     try {
         Save-PlayerState
+        Add-AutoInstallAttempt -State $script:estadoActualizaciones -Version $u.Version
+        Write-UpdateState -Path $paths.UpdateStateFile -State $script:estadoActualizaciones
         Start-Process -FilePath ([string]$u.Result.Path) -ArgumentList (Get-SilentInstallArguments)
     } catch {
         Write-DaemonLog ('Actualizar solo: no se pudo abrir el instalador ({0}).' -f $_.Exception.Message)

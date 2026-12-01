@@ -191,18 +191,22 @@ function Test-UpdateCheckDue {
 }
 
 function Read-UpdateState {
-    # { LastCheckUtc, NotifiedVersion, LastRunVersion } de
-    # runtime\actualizaciones.json. LastRunVersion: la version con la que
-    # arranco la vez anterior, para decir "se actualizo a la X" (1.5.4).
+    # { LastCheckUtc, NotifiedVersion, LastRunVersion, AutoVersion,
+    # AutoAttempts } de runtime\actualizaciones.json. LastRunVersion: la
+    # version con la que arranco la vez anterior, para decir "se actualizo a
+    # la X" (1.5.4). AutoVersion y AutoAttempts: a que version y cuantas veces
+    # se corrio el instalador sin ventanas (Test-AutoInstallAllowed).
     param([string]$Path)
 
-    $state = @{ LastCheckUtc = $null; NotifiedVersion = ''; LastRunVersion = '' }
+    $state = @{ LastCheckUtc = $null; NotifiedVersion = ''; LastRunVersion = ''; AutoVersion = ''; AutoAttempts = 0 }
     if (-not (Test-Path -LiteralPath $Path)) { return $state }
     try {
         $j = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
         if ($j.LastCheckUtc) { $state.LastCheckUtc = [datetime]::Parse([string]$j.LastCheckUtc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal) }
         if ($j.NotifiedVersion) { $state.NotifiedVersion = [string]$j.NotifiedVersion }
         if ($j.LastRunVersion) { $state.LastRunVersion = [string]$j.LastRunVersion }
+        if ($j.AutoVersion) { $state.AutoVersion = [string]$j.AutoVersion }
+        if ($j.AutoAttempts) { $state.AutoAttempts = [int]$j.AutoAttempts }
     } catch { }
     return $state
 }
@@ -215,7 +219,7 @@ function Write-UpdateState {
         if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
         $last = ''
         if ($null -ne $State.LastCheckUtc) { $last = ([datetime]$State.LastCheckUtc).ToUniversalTime().ToString('o', [Globalization.CultureInfo]::InvariantCulture) }
-        $json = @{ LastCheckUtc = $last; NotifiedVersion = [string]$State.NotifiedVersion; LastRunVersion = [string]$State.LastRunVersion } | ConvertTo-Json
+        $json = @{ LastCheckUtc = $last; NotifiedVersion = [string]$State.NotifiedVersion; LastRunVersion = [string]$State.LastRunVersion; AutoVersion = [string]$State.AutoVersion; AutoAttempts = [int]$State.AutoAttempts } | ConvertTo-Json
         [IO.File]::WriteAllText($Path, $json, (New-Object Text.UTF8Encoding($false)))
     } catch { }
 }
@@ -237,6 +241,26 @@ function Get-AutoUpdateKind {
     param([string]$Root)
     if ($Root -and (Test-Path -LiteralPath (Join-Path $Root '.git'))) { return 'git' }
     return 'installer'
+}
+
+# Veces que se corre el instalador sin ventanas para una misma version. Si
+# despues de eso Read Aloud sigue en la version anterior (un archivo en uso,
+# un corte), no se insiste: se avisa, como con "Actualizar solo" en No. Sin
+# este tope, una instalacion que falla siempre cerraria Read Aloud en cada
+# arranque.
+$script:RA_AutoInstallMaxAttempts = 2
+
+function Test-AutoInstallAllowed {
+    param($State, [string]$Version)
+    if ([string]$State.AutoVersion -ne $Version) { return $true }
+    return ([int]$State.AutoAttempts -lt $script:RA_AutoInstallMaxAttempts)
+}
+
+function Add-AutoInstallAttempt {
+    # Anota un intento antes de correr el instalador.
+    param($State, [string]$Version)
+    if ([string]$State.AutoVersion -ne $Version) { $State.AutoVersion = $Version; $State.AutoAttempts = 0 }
+    $State.AutoAttempts = [int]$State.AutoAttempts + 1
 }
 
 function Get-SilentInstallArguments {

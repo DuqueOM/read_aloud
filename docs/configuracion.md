@@ -340,7 +340,10 @@ Cómo se aplica depende de cómo está instalado:
 Al arrancar con una versión distinta de la anterior, un globo lo dice (la
 versión queda en `runtime\actualizaciones.json`). Si algo falla (sin
 internet, una suma que no coincide), se vuelve a intentar a las 6 horas y la
-lectura sigue con la versión que había.
+lectura sigue con la versión que había. El instalador se corre como mucho dos
+veces para una misma versión: si después Read Aloud sigue en la anterior (un
+archivo en uso, un corte de luz), deja de insistir y solo avisa, como con
+«Actualizar solo» apagado. «Descargar e instalar» sigue a mano.
 
 La suma SHA-256 asegura que el instalador es el del release, sin cambios en
 el camino; no lo firma nadie (el instalador no tiene firma de código). Si

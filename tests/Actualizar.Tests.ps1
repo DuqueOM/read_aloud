@@ -45,6 +45,27 @@ Describe 'Como se actualiza cada copia' {
         (Read-UpdateState -Path $p).LastRunVersion | Should -BeExactly '1.5.3'
         (Read-UpdateState -Path (Join-Path $TestDrive 'no.json')).LastRunVersion | Should -BeExactly ''
     }
+
+    It 'el instalador se intenta como mucho dos veces por version; una version nueva empieza de cero' {
+        $e = @{ LastCheckUtc = $null; NotifiedVersion = ''; LastRunVersion = '1.5.4'; AutoVersion = ''; AutoAttempts = 0 }
+        Test-AutoInstallAllowed -State $e -Version 'v1.6.0' | Should -BeTrue
+        Add-AutoInstallAttempt -State $e -Version 'v1.6.0'
+        Test-AutoInstallAllowed -State $e -Version 'v1.6.0' | Should -BeTrue
+        Add-AutoInstallAttempt -State $e -Version 'v1.6.0'
+        $e.AutoAttempts | Should -Be 2
+        Test-AutoInstallAllowed -State $e -Version 'v1.6.0' | Should -BeFalse
+        Test-AutoInstallAllowed -State $e -Version 'v1.6.1' | Should -BeTrue
+        Add-AutoInstallAttempt -State $e -Version 'v1.6.1'
+        $e.AutoVersion | Should -BeExactly 'v1.6.1'
+        $e.AutoAttempts | Should -Be 1
+        # Se guarda en actualizaciones.json.
+        $p = Join-Path $TestDrive 'intentos.json'
+        Write-UpdateState -Path $p -State $e
+        $l = Read-UpdateState -Path $p
+        $l.AutoVersion | Should -BeExactly 'v1.6.1'
+        $l.AutoAttempts | Should -Be 1
+        (Read-UpdateState -Path (Join-Path $TestDrive 'no.json')).AutoAttempts | Should -Be 0
+    }
 }
 
 Describe 'Update-GitCheckout, con repositorios de verdad' -Skip:(-not (Get-Command git -ErrorAction SilentlyContinue)) {
@@ -122,7 +143,15 @@ Describe 'Actualizar solo en el proceso residente' {
     It 'busca con Actualizar solo o con el aviso, y con Actualizar solo prepara la version nueva' {
         $f = [regex]::Match($script:daemonA, '(?s)function Step-UpdateCheck \{.*?\n\}').Value
         $f | Should -Match 'if \(-not \(\[bool\]\$settings\.UpdateAuto -or \[bool\]\$settings\.UpdateCheck\)\) \{ return \}'
-        $f | Should -Match '(?s)if \(\[bool\]\$settings\.UpdateAuto\) \{\s+Start-AutoUpdate -Release \$release'
+        $f | Should -Match '(?s)if \(\[bool\]\$settings\.UpdateAuto -and \$autoPermitida\) \{\s+Start-AutoUpdate -Release \$release'
+        # Con el instalador, tras el tope de intentos de una version, solo se avisa.
+        $f | Should -Match 'Test-AutoInstallAllowed -State \$script:estadoActualizaciones -Version'
+    }
+
+    It 'anota cada intento antes de correr el instalador' {
+        $g = [regex]::Match($script:daemonA, '(?s)function Step-AutoUpdate \{.*?\n\}').Value
+        $g.IndexOf('Add-AutoInstallAttempt') | Should -BeGreaterThan 0
+        $g.IndexOf('Add-AutoInstallAttempt') | Should -BeLessThan $g.IndexOf('Get-SilentInstallArguments')
     }
 
     It 'con Actualizar solo busca cada vez que se abre Read Aloud' {

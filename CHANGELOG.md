@@ -21,7 +21,10 @@ Read Aloud updates itself.
   `.git`), it runs `git pull --ff-only` on `main` instead, only if the copy
   is on `main` with no local changes or commits, and restarts. With it off,
   the earlier option shows up again: "Notify me when there is a new version"
-  (`UpdateCheck`). The setting is `UpdateAuto`.
+  (`UpdateCheck`). The setting is `UpdateAuto`. The installer runs at most
+  twice for the same version: if Read Aloud is still on the earlier version
+  after that (a file in use, a power cut), it stops trying and only notifies,
+  so a failing installation cannot close Read Aloud at every start.
 - After an update, a balloon by the clock says the new version, once.
 - The installer accepts `/AUTOACTUALIZAR=1`: in a silent installation it
   opens Read Aloud again when it ends.
