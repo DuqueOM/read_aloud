@@ -878,6 +878,17 @@ $instaladas = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -Er
     Where-Object { Test-Path -LiteralPath ($_.FullName + '.json') })
 $visibles = @(Select-VisibleVoice -Names @($instaladas | ForEach-Object { $_.BaseName }) -Configured @($settings.VoiceEs, $settings.VoiceEn))
 
+function Get-VozEtiqueta {
+    # Como se muestra una voz: "claude · MX · alta"; un nombre que no tiene esa
+    # forma, tal cual. La usan las pastillas y el aviso de la voz lenta, que
+    # antes decia el nombre tecnico.
+    param([string]$Nombre)
+    if ($Nombre -match '^[a-z]{2}_([A-Z]{2})-(.+)-(x_low|low|medium|high)$') {
+        return '{0} · {1} · {2}' -f $Matches[2], $Matches[1], $calidades[$Matches[3]]
+    }
+    return $Nombre
+}
+
 function Add-VozOpcion {
     # La pastilla de una voz en su idioma. Devuelve la pastilla, o $null si
     # la voz no es de espanol ni de ingles.
@@ -889,10 +900,7 @@ function Add-VozOpcion {
     elseif ($Nombre -like 'en_*') { $caja = $aj.VocesEn; $grupo = 'VozEn' }
     if ($null -eq $caja) { return $null }
 
-    $etiqueta = $Nombre
-    if ($Nombre -match '^[a-z]{2}_([A-Z]{2})-(.+)-(x_low|low|medium|high)$') {
-        $etiqueta = '{0} · {1} · {2}' -f $Matches[2], $Matches[1], $calidades[$Matches[3]]
-    }
+    $etiqueta = Get-VozEtiqueta -Nombre $Nombre
     $opcion = New-Object Windows.Controls.RadioButton
     $opcion.GroupName = $grupo
     $opcion.Tag = $Nombre
@@ -940,7 +948,7 @@ function Update-VozAviso {
         return
     }
     $lineas = foreach ($c in $script:vozConsejos) {
-        (T 'En este equipo, la voz {0} tarda {1:N1} veces lo que dura su audio: la lectura espera entre frases. La más rápida es {2}.') -f $c.Voice, [double]$c.Factor, $c.Faster
+        (T 'En este equipo, la voz {0} tarda {1:N1} veces lo que dura su audio: la lectura espera entre frases. La más rápida es {2}.') -f (Get-VozEtiqueta -Nombre $c.Voice), [double]$c.Factor, (Get-VozEtiqueta -Nombre $c.Faster)
     }
     $aj.VozLentaNota.Text = ($lineas -join "`n")
     $aj.BtnVozRapida.IsEnabled = $true
@@ -988,7 +996,7 @@ function Start-VozRapida {
         }
         $script:vozBajando = @{ Proceso = $proceso; Consejo = $c }
         $aj.BtnVozRapida.IsEnabled = $false
-        $aj.VozLentaNota.Text = $(if ($c.FasterInstalled) { (T 'Comprobando y midiendo la voz {0}...') -f $c.Faster } else { (T 'Bajando la voz {0} (unos 60 MB) y midiéndola...') -f $c.Faster })
+        $aj.VozLentaNota.Text = $(if ($c.FasterInstalled) { (T 'Comprobando y midiendo la voz {0}...') -f (Get-VozEtiqueta -Nombre $c.Faster) } else { (T 'Bajando la voz {0} (unos 60 MB) y midiéndola...') -f (Get-VozEtiqueta -Nombre $c.Faster) })
         Write-DaemonLog ('Voz mas rapida: se baja {0}.' -f $c.Faster)
         $script:vozBajandoTimer.Start()
         return
