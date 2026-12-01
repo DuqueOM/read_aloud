@@ -86,10 +86,10 @@ Describe 'La marca del texto pequeno de una traduccion (1.5.3)' {
         $script:ajTexto | Should -Match '(?s)TradMarca.*?\$p\.Mark = \$null.*?Update-Highlight -Force'
     }
 
-    It 'va con la traduccion, a la vista (no en las avanzadas), y por defecto es Automatico' {
+    It 'va con la traduccion, a la vista (no en las avanzadas), y por defecto es Siempre (1.5.4)' {
         foreach ($a in 'AvanzadoMotor', 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') { Get-Grupos (Get-Nodo $a) | Should -Not -Contain 'TradMarca' }
         . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\ReadAloud.Core.ps1')
-        (Get-ReadAloudSettings -Paths @{ SettingsFile = ''; LocalSettingsFile = ''; UserSettingsFile = (Join-Path $TestDrive 'no.json') }).TranslateMarkOther | Should -BeExactly 'auto'
+        (Get-ReadAloudSettings -Paths @{ SettingsFile = ''; LocalSettingsFile = ''; UserSettingsFile = (Join-Path $TestDrive 'no.json') }).TranslateMarkOther | Should -BeExactly 'always'
     }
 
     It 'el panel marca con el color de acento, por partes, y la marca avanza con la palabra' {

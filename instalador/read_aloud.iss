@@ -191,6 +191,10 @@ Name: "{userstartup}\Read Aloud"; Filename: "{sys}\wscript.exe"; Parameters: """
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\crear_icono.ps1"""; WorkingDir: "{app}"; Flags: runhidden waituntilterminated
 Filename: "{sys}\wscript.exe"; Parameters: """{app}\iniciar_read_aloud.vbs"""; WorkingDir: "{app}"; Description: "{cm:RunNow}"; Flags: postinstall nowait skipifsilent
+; Actualizar solo (1.5.4): Read Aloud corre este instalador sin ventanas
+; (/VERYSILENT /AUTOACTUALIZAR=1) y el instalador lo cierra antes de copiar.
+; La casilla de arriba es solo del asistente: en silencio, esta lo vuelve a abrir.
+Filename: "{sys}\wscript.exe"; Parameters: """{app}\iniciar_read_aloud.vbs"""; WorkingDir: "{app}"; Flags: nowait runhidden; Check: EsActualizacionAutomatica
 
 [UninstallRun]
 Filename: "{sys}\wscript.exe"; Parameters: """{app}\cerrar_read_aloud.vbs"""; RunOnceId: "CerrarReadAloud"; Flags: runhidden waituntilterminated
@@ -284,6 +288,13 @@ begin
     Result := ' -SkipTranslation';
   if Alta then Result := Result + ' -TranslationHigh';
   if WizardIsTaskSelected('trans7b') then Result := Result + ' -Translation7B';
+end;
+
+// La actualizacion que hace Read Aloud solo (/AUTOACTUALIZAR=1, 1.5.4): al
+// terminar se vuelve a abrir Read Aloud aunque el instalador corra en silencio.
+function EsActualizacionAutomatica: Boolean;
+begin
+  Result := ExpandConstant('{param:AUTOACTUALIZAR|0}') = '1';
 end;
 
 function ArgumentosDiccionario: String;

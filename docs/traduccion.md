@@ -46,9 +46,10 @@ sola frase: va entera, con la suya debajo, aunque ocupe varias líneas. Para no
 perderse en esas, el texto pequeño marca con el color de acento la parte que
 va con lo que suena: sus frases, o sus trozos entre comas si es una sola. Es
 una aproximación por proporción (el español y el inglés ordenan parecido las
-palabras, pero no igual). En una frase corta no marca nada: la suya ya está
-justo debajo. Se cambia en Ajustes, Traducción, «Marcar en la otra versión lo
-que se lee»: Automático (así), Siempre (también las cortas, enteras) o Nunca.
+palabras, pero no igual). Desde la 1.5.4, de fábrica, también se marcan las
+frases cortas, enteras: así se distingue cada idioma de un vistazo. Se cambia en
+Ajustes, Traducción, «Marcar en la otra versión lo que se lee»: Siempre (de
+fábrica), Automático (solo las largas y los trozos sin separar) o Nunca.
 
 **Modo subtítulos** (Ajustes, Traducción, o el botón de subtítulos del
 reproductor mientras se lee una traducción): lee el original con la voz de su

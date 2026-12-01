@@ -217,7 +217,7 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | `PlayerScale` | `1.0` | Tamaño de todo el reproductor, de `0.8` a `1.6` |
 | `TextFontSize` | `13` | Tamaño de la letra del panel de texto, de `10` a `22` |
 | `PanelOnShow` | `'recordar'` | Panel de texto al aparecer: `'recordar'` (como lo dejaste), `'abierto'` o `'cerrado'` |
-| `TranslateMarkOther` | `'auto'` | Qué se marca, con el color de acento, en el texto pequeño de una traducción (el original, o la traducción en el modo subtítulos) mientras suena su frase: `'auto'` solo en las frases largas y en los trozos que no se pudieron separar, la parte que va sonando (por proporción: aproximada); `'always'` también las frases cortas, enteras; `'never'` nada |
+| `TranslateMarkOther` | `'always'` | Qué se marca, con el color de acento, en el texto pequeño de una traducción (el original, o la traducción en el modo subtítulos) mientras suena su frase, para distinguir los idiomas de un vistazo: `'always'` (de fábrica desde la 1.5.4) las frases cortas enteras y, en las largas, la parte que va sonando (por proporción: aproximada); `'auto'` solo las frases largas y los trozos que no se pudieron separar; `'never'` nada |
 | `ShowAdvancedSettings` | `$false` | El panel de ajustes muestra también las opciones técnicas: el motor y el rendimiento de la voz propia, la prioridad de la tarjeta gráfica, el modelo del traductor, dónde corre y «Medir este equipo». Sin ellas, Read Aloud elige solo |
 | `HighlightWord` | `$true` | Resalta en el panel, dentro de la frase que suena, la palabra que se está diciendo. Piper y la voz propia no dicen cuándo suena cada palabra: se estima por lo que dura el audio, así que puede ir una palabra por delante o por detrás |
 
@@ -315,6 +315,39 @@ fragmento en curso termina y los siguientes salen con la voz nueva; lo demás
 | Voz cargada | Al arrancar el lector, y otra vez en cuanto la tarjeta queda libre | Con la primera lectura |
 | Primera frase | 1 o 2 s | Unos 20 s la primera vez; después, 1 o 2 s mientras siga cargada |
 | Sin leer | Ocupa unos 5 GB de la tarjeta y 2.3 GB de RAM, que cede si otro programa los pide | Se libera tras `SaverIdleMinutes` (5 por defecto) sin leer, y no ocupa nada |
+
+## Actualizaciones
+
+| Valor | Por defecto | Qué hace |
+|---|---|---|
+| `UpdateAuto` | `$true` | Actualizar solo (desde la 1.5.4): al abrir Read Aloud, y una vez al día, busca el último release en GitHub; si es posterior, lo prepara en segundo plano y lo aplica cuando no suena nada (ni una traducción a medias, con los ajustes cerrados, tras un minuto sin sonar) |
+| `UpdateCheck` | `$true` | Con `UpdateAuto` apagado: una consulta al día que solo avisa con un globo |
+
+Cómo se aplica depende de cómo está instalado:
+
+- **Con el instalador:** baja `ReadAloud-Setup-<versión>.exe`, comprueba su
+  SHA-256 con el `.sha256` del mismo release y lo corre sin ventanas
+  (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOACTUALIZAR=1`), con las
+  tareas que elegiste la vez anterior. El instalador cierra Read Aloud, lo
+  actualiza y lo vuelve a abrir.
+- **En una copia del repositorio** (la carpeta tiene `.git`): no corre el
+  instalador, que dejaría una segunda instalación en otra carpeta. Hace
+  `git fetch` y avanza `main` con `--ff-only`, solo si la copia está en
+  `main`, sin cambios en archivos del repositorio y sin commits propios; si
+  no, lo dice en `daemon.log` y no toca nada. Después se reinicia. El botón
+  «Descargar e instalar» hace lo mismo en una copia.
+
+Al arrancar con una versión distinta de la anterior, un globo lo dice (la
+versión queda en `runtime\actualizaciones.json`). Si algo falla (sin
+internet, una suma que no coincide), se vuelve a intentar a las 6 horas y la
+lectura sigue con la versión que había. El instalador se corre como mucho dos
+veces para una misma versión: si después Read Aloud sigue en la anterior (un
+archivo en uso, un corte de luz), deja de insistir y solo avisa, como con
+«Actualizar solo» apagado. «Descargar e instalar» sigue a mano.
+
+La suma SHA-256 asegura que el instalador es el del release, sin cambios en
+el camino; no lo firma nadie (el instalador no tiene firma de código). Si
+prefieres revisar cada versión antes de instalarla, apaga «Actualizar solo».
 
 ## Limpieza
 

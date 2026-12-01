@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Read Aloud updates itself.
+
+### Added
+
+- Settings, About, "Update automatically" (on by default). When Read Aloud
+  starts, and once a day, it looks for a new version on GitHub. If there is
+  one, it downloads the installer, checks its SHA-256 sum and installs it
+  when nothing is being read (nothing playing, no translation in progress,
+  the settings closed, one minute since the last sound): Read Aloud closes,
+  updates without windows and opens again by itself. Settings and
+  pronunciation changes are kept. In a copy of the repository (a folder with
+  `.git`), it runs `git pull --ff-only` on `main` instead, only if the copy
+  is on `main` with no local changes or commits, and restarts. With it off,
+  the earlier option shows up again: "Notify me when there is a new version"
+  (`UpdateCheck`). The setting is `UpdateAuto`. The installer runs at most
+  twice for the same version: if Read Aloud is still on the earlier version
+  after that (a file in use, a power cut), it stops trying and only notifies,
+  so a failing installation cannot close Read Aloud at every start.
+- After an update, a balloon by the clock says the new version, once.
+- The installer accepts `/AUTOACTUALIZAR=1`: in a silent installation it
+  opens Read Aloud again when it ends.
+
+### Changed
+
+- In a translation, the small text of the sentence being read is now marked
+  with the accent color by default also in short sentences, whole, so each
+  language is easy to tell apart at a glance. Long sentences still mark the
+  part being read. Settings, Translation, "Mark what is being read in the
+  other version" now defaults to Always (`TranslateMarkOther = 'always'`);
+  Automatic keeps the 1.5.3 behavior.
+- In a copy of the repository, "Download and install" updates it with git
+  instead of running the installer, which would install a second copy in
+  another folder.
+
 ## [1.5.3] - 2026-12-01
 
 The other language of a translation is marked in its own color, and only
