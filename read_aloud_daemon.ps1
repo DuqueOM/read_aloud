@@ -4302,10 +4302,10 @@ function Update-PairHighlight {
     # traduccion) lo que va con la frase que suena, con el color de acento y
     # sin fondo: asi se distingue de la frase de arriba, resaltada en azul
     # (1.5.3). Que se marca lo dice el ajuste TranslateMarkOther
-    # (Get-PairMarkMode): por defecto, solo en las frases largas y en los
-    # trozos que no se pudieron separar, la parte que va sonando
-    # (Get-MarkIndex, por proporcion y por la palabra resaltada). Solo cambia
-    # lo que cambia de estado.
+    # (Get-PairMarkMode): por defecto (1.5.4), las frases cortas enteras y, en
+    # las largas y en los trozos que no se pudieron separar, la parte que va
+    # sonando (Get-MarkIndex, por proporcion y por la palabra resaltada). Solo
+    # cambia lo que cambia de estado.
     param([int]$Current)
 
     $t = $state.Translation

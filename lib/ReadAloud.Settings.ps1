@@ -460,7 +460,7 @@ $xamlAjustes = @'
                 <RadioButton GroupName="TradMarca" Tag="always" Content="Siempre"/>
                 <RadioButton GroupName="TradMarca" Tag="never" Content="Nunca"/>
               </WrapPanel>
-              <TextBlock Style="{StaticResource Nota}" Text="El texto pequeño (el original, o la traducción en el modo subtítulos) se marca con el color de acento. Automático: solo en las frases largas y en los trozos que no se pudieron separar, la parte que va sonando, más o menos; una frase corta ya tiene la suya justo debajo. Siempre: también las cortas, enteras."/>
+              <TextBlock Style="{StaticResource Nota}" Text="El texto pequeño (el original, o la traducción en el modo subtítulos) se marca con el color de acento, y así se distingue cada idioma de un vistazo. Siempre: las frases cortas enteras y, en las largas, la parte que va sonando, más o menos. Automático: solo las frases largas y los trozos que no se pudieron separar."/>
               <StackPanel x:Name="DicPanelFila" Visibility="Collapsed">
                 <TextBlock Style="{StaticResource Etiqueta}" Text="Diccionario en el panel"/>
                 <WrapPanel>
@@ -1674,7 +1674,7 @@ $aj.BtnInstalarUpdate.Add_Click({
     # reinicia, como "Actualizar solo".
     if ((Get-AutoUpdateKind -Root $paths.Root) -eq 'git') {
         Start-AutoUpdate -Release $script:actualizacionRelease
-        Set-ActualizarNota (T 'Esta es una copia del repositorio: se pone al día con git pull y se reinicia en cuanto no suene nada.')
+        Set-ActualizarNota (T 'Esta es una copia del repositorio: se pone al día con git pull y se reinicia cuando cierres los ajustes y no suene nada.')
         $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
         return
     }

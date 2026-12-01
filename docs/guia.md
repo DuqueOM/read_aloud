@@ -95,8 +95,9 @@ Selecciona un texto en inglés o en español y pulsa **Ctrl+Alt+T** (o el botón
 Traducir del reproductor mientras lees). Read Aloud traduce al otro idioma,
 sin conexión, y lee la traducción. En el panel, cada frase traducida va en
 grande con su original en pequeño justo debajo, así puedes seguirlos a la vez.
-En una frase larga, el texto pequeño marca con el color de acento la parte que
-va con lo que suena (Ajustes, Traducción, «Marcar en la otra versión lo que se
+El texto pequeño de la frase que suena va con el color de acento, y así se
+distingue cada idioma de un vistazo; en una frase larga, solo la parte que va
+con lo que suena (Ajustes, Traducción, «Marcar en la otra versión lo que se
 lee»).
 
 El **modo subtítulos** hace lo contrario: lee el original, con la voz de su

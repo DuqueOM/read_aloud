@@ -31,6 +31,12 @@ Read Aloud updates itself.
 
 ### Changed
 
+- In a translation, the small text of the sentence being read is now marked
+  with the accent color by default also in short sentences, whole, so each
+  language is easy to tell apart at a glance. Long sentences still mark the
+  part being read. Settings, Translation, "Mark what is being read in the
+  other version" now defaults to Always (`TranslateMarkOther = 'always'`);
+  Automatic keeps the 1.5.3 behavior.
 - In a copy of the repository, "Download and install" updates it with git
   instead of running the installer, which would install a second copy in
   another folder.
