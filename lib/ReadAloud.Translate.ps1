@@ -1027,19 +1027,80 @@ function Test-SubtitlesMode {
     return ([bool]$Settings['TranslateSubtitles'] -or [bool]$Settings['TranslatePractice'])
 }
 
-function Get-SubtitleState {
-    # Como se pinta el texto pequeno de una frase de una traduccion (el
-    # original, o la traduccion en el modo subtitulos) segun el fragmento
-    # que suena: First y Last son el primer y el ultimo fragmento que leen
-    # esa frase (-1 si aun no tiene), y Current el que suena (-1 si ninguno).
-    # 'actual' si alguno de sus fragmentos suena, 'leido' si ya pasaron
-    # todos, 'pendiente' si no.
-    param([int]$First, [int]$Last, [int]$Current)
+function Get-MarkSegments {
+    # El texto pequeno de una frase de una traduccion, en partes, para marcar
+    # la que va sonando (1.5.3): sus frases si tiene varias; si es una sola,
+    # sus trozos entre comas, punto y coma o dos puntos. Un trozo de menos de
+    # MinChars letras se junta con el de al lado. Juntas, con un espacio, dan
+    # el texto (sin espacios de mas). Con la coma la lista llega entera.
+    param([string]$Text, [int]$MinChars = 25)
 
-    if ($First -lt 0) { return 'pendiente' }
-    if ($Current -ge $First -and $Current -le $Last) { return 'actual' }
-    if ($Current -gt $Last) { return 'leido' }
-    return 'pendiente'
+    $t = (([string]$Text) -replace '\s+', ' ').Trim()
+    $salida = New-Object System.Collections.Generic.List[string]
+    if (-not $t) { return ,$salida.ToArray() }
+    $frases = [string[]](Split-IntoSentences -Text $t).ToArray()
+    $piezas = $(if ($frases.Count -gt 1) { $frases } else { [regex]::Split($t, '(?<=[,;:])\s+') })
+    foreach ($pieza in $piezas) {
+        $p = ([string]$pieza).Trim()
+        if (-not $p) { continue }
+        $ultimo = $salida.Count - 1
+        if ($ultimo -ge 0 -and ($p.Length -lt $MinChars -or $salida[$ultimo].Length -lt $MinChars)) {
+            $salida[$ultimo] = $salida[$ultimo] + ' ' + $p
+        } else {
+            [void]$salida.Add($p)
+        }
+    }
+    return ,$salida.ToArray()
+}
+
+function Get-MarkIndex {
+    # Que parte del texto pequeno va con lo que suena, por proporcion (1.5.3).
+    # Lengths: el largo de cada fragmento que lee esa frase (o ese trozo);
+    # Current: la posicion del que suena entre ellos; Within: cuanto lleva de
+    # el, de 0 a 1 (por la palabra resaltada). Segments: el largo de cada
+    # parte del texto pequeno (Get-MarkSegments). El espanol y el ingles
+    # ordenan parecido las palabras, pero no igual: es una aproximacion. -1
+    # si no hay partes.
+    param([int[]]$Lengths, [int]$Current, [double]$Within = 0.5, [int[]]$Segments)
+
+    $n = @($Segments).Count
+    if ($n -eq 0) { return -1 }
+    $total = 0
+    foreach ($l in @($Lengths)) { $total += [Math]::Max(0, $l) }
+    if ($total -le 0 -or $Current -lt 0 -or $Current -ge @($Lengths).Count) { return 0 }
+    $antes = 0
+    for ($k = 0; $k -lt $Current; $k++) { $antes += [Math]::Max(0, $Lengths[$k]) }
+    $dentro = [Math]::Max(0.0, [Math]::Min(1.0, $Within))
+    $f = ($antes + $dentro * [Math]::Max(0, $Lengths[$Current])) / $total
+    $totalPartes = 0
+    foreach ($s in @($Segments)) { $totalPartes += [Math]::Max(0, $s) }
+    $objetivo = $f * $totalPartes
+    $acumulado = 0
+    for ($k = 0; $k -lt $n; $k++) {
+        $acumulado += [Math]::Max(0, $Segments[$k])
+        if ($objetivo -lt $acumulado) { return $k }
+    }
+    return $n - 1
+}
+
+function Get-PairMarkMode {
+    # Que se marca en el texto pequeno de la frase que suena (ajuste
+    # TranslateMarkOther, 1.5.3): 'none', 'all' (la linea entera) o 'part' (la
+    # parte que va sonando). auto: solo si la frase se lee en varios
+    # fragmentos (una frase larga, o un trozo que no se pudo separar en
+    # frases); una corta ya tiene la suya justo debajo. always: tambien las
+    # cortas, enteras. never: nada.
+    param([string]$Setting, [int]$ChunkCount, [int]$SegmentCount)
+
+    $varios = ($ChunkCount -gt 1)
+    switch (([string]$Setting).ToLowerInvariant()) {
+        'never' { return 'none' }
+        'always' { if ($varios -and $SegmentCount -gt 1) { return 'part' } else { return 'all' } }
+        default {
+            if (-not $varios) { return 'none' }
+            if ($SegmentCount -gt 1) { return 'part' } else { return 'all' }
+        }
+    }
 }
 
 function Get-TranslationPairAt {

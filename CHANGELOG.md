@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The other language of a translation is marked in its own color, and only
+where it helps.
+
+### Changed
+
+- In a translation, the small text (the original, or the translation in
+  subtitles mode) is no longer highlighted like the sentence being read,
+  which made it look as if everything was highlighted. It is marked with the
+  accent color, without a background, and by default only where it helps:
+  in long sentences and in pieces that could not be split into sentences, it
+  marks the part that goes with what is being read (its sentences, or its
+  pieces between commas, semicolons or colons), following the reading
+  fragment by fragment and word by word. It is a proportional estimate:
+  Spanish and English order words similarly, not identically. A short
+  sentence is not marked: its pair is already right below it. Settings,
+  Translation, "Mark what is being read in the other version": Automatic,
+  Always (also short sentences, whole) or Never.
+
 ## [1.5.2] - 2026-12-01
 
 A simpler settings panel, a user guide, and a way to restart Read Aloud.
