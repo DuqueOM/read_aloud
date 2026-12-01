@@ -452,7 +452,7 @@ $xamlAjustes = @'
                 <RadioButton GroupName="TradPractica" Tag="True" Content="Sí"/>
                 <RadioButton GroupName="TradPractica" Tag="False" Content="No"/>
               </WrapPanel>
-              <TextBlock Style="{StaticResource Nota}" Text="Lee el original con la voz de su idioma y pone la traducción debajo de cada frase, resaltada al mismo tiempo. También se cambia con el botón de subtítulos del reproductor."/>
+              <TextBlock Style="{StaticResource Nota}" Text="Lee el original con la voz de su idioma y pone la traducción debajo de cada frase. También se cambia con el botón de subtítulos del reproductor."/>
               <!-- La marca del texto pequeno (1.5.3): TranslateMarkOther. -->
               <TextBlock Style="{StaticResource Etiqueta}" Text="Marcar en la otra versión lo que se lee"/>
               <WrapPanel>
