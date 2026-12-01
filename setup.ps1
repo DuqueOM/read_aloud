@@ -76,6 +76,10 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Setup.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
 
+# En Windows PowerShell 5.1, sin las carpetas de modulos de PowerShell 7 (si
+# se abrio desde alli, su Expand-Archive falla aqui): Get-DesktopPSModulePath.
+if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = Get-DesktopPSModulePath -Path $env:PSModulePath }
+
 $paths = Get-ReadAloudPaths -PiperBaseDir $PiperBaseDir
 $settings = Get-ReadAloudSettings -Paths $paths
 

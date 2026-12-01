@@ -300,3 +300,25 @@ function Save-UrlToFile {
     }
     return $bajado
 }
+
+function Get-DesktopPSModulePath {
+    # Las carpetas de modulos para Windows PowerShell 5.1, sin las de
+    # PowerShell 7. Un 5.1 abierto desde PowerShell 7 (una terminal, o un
+    # programa abierto desde ella, como el instalador) hereda su
+    # PSModulePath y carga sus modulos: el Expand-Archive de la 7 falla en
+    # 5.1 con "Cannot find an overload for ExtractToDirectory and the argument
+    # count: 3" (visto el 30 nov al probar el instalador). Se quitan
+    # Documentos\PowerShell\Modules, Program Files\PowerShell\Modules, las de
+    # PowerShell\7 y las de la version de la Microsoft Store.
+    param([string]$Path)
+    $quedan = foreach ($p in @(([string]$Path) -split ';')) {
+        $t = $p.Trim()
+        if (-not $t) { continue }
+        $sin = $t.TrimEnd('\')
+        if ($sin -match '(^|\\)PowerShell\\Modules$') { continue }
+        if ($sin -match '(^|\\)PowerShell\\\d+(\\|$)') { continue }
+        if ($sin -match '\\Microsoft\.PowerShell_[^\\]*(\\|$)') { continue }
+        $t
+    }
+    return (@($quedan) -join ';')
+}

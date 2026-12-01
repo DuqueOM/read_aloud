@@ -235,3 +235,40 @@ Describe 'El asistente corre setup.ps1 sin consola, con su pagina de avance' {
         $script:pasoB | Should -Not -Match 'ewWaitUntilTerminated'
     }
 }
+
+Describe 'Get-DesktopPSModulePath' {
+    # Windows PowerShell 5.1 abierto desde PowerShell 7 hereda sus carpetas
+    # de modulos y su Expand-Archive falla (30 nov, instalador de prueba).
+    It 'quita las carpetas de PowerShell 7 y deja las de Windows PowerShell' {
+        $heredado = @(
+            'C:\Users\ana\OneDrive\Documents\PowerShell\Modules'
+            'C:\Program Files\PowerShell\Modules'
+            'c:\program files\windowsapps\microsoft.powershell_7.7.0.0_x64__8wekyb3d8bbwe\Modules'
+            'C:\Program Files\PowerShell\7\Modules'
+            'C:\Program Files\WindowsPowerShell\Modules'
+            'C:\Windows\system32\WindowsPowerShell\v1.0\Modules'
+            'C:\Users\ana\Documents\WindowsPowerShell\Modules'
+        ) -join ';'
+        Get-DesktopPSModulePath -Path $heredado | Should -Be (@(
+            'C:\Program Files\WindowsPowerShell\Modules'
+            'C:\Windows\system32\WindowsPowerShell\v1.0\Modules'
+            'C:\Users\ana\Documents\WindowsPowerShell\Modules'
+        ) -join ';')
+    }
+
+    It 'no cambia la de un Windows PowerShell abierto normalmente' {
+        $normal = 'C:\Users\ana\Documents\WindowsPowerShell\Modules;C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules;C:\Program Files\Mi programa\Modules\'
+        Get-DesktopPSModulePath -Path $normal | Should -Be $normal
+    }
+
+    It 'sin nada, nada' {
+        Get-DesktopPSModulePath -Path '' | Should -Be ''
+        Get-DesktopPSModulePath -Path ';;' | Should -Be ''
+    }
+
+    It 'setup.ps1 la aplica en Windows PowerShell antes de instalar' {
+        $setup = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\setup.ps1'))
+        $setup | Should -Match "if \(\`$PSVersionTable\.PSEdition -ne 'Core'\) \{ \`$env:PSModulePath = Get-DesktopPSModulePath -Path \`$env:PSModulePath \}"
+        $setup.IndexOf('Get-DesktopPSModulePath -Path') | Should -BeLessThan $setup.IndexOf('Expand-Archive -LiteralPath')
+    }
+}
