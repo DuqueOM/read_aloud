@@ -27,9 +27,23 @@ jobs:
     env:
       ETIQUETA: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
+      # Siempre la etiqueta (refs/tags/...): la rama de cada version se llama
+      # igual (v1.5.4) y, si aun existe, checkout la prefiere. Asi se compilo el
+      # instalador de la 1.5.4 desde la rama, con VERSION 1.5.4-dev.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.ETIQUETA }}
+          ref: refs/tags/${{ env.ETIQUETA }}
+
+      # El archivo VERSION debe decir lo mismo que la etiqueta: si no, una
+      # instalacion se veria siempre atrasada y "Actualizar solo" la
+      # reinstalaria.
+      - name: Comprobar VERSION
+        shell: pwsh
+        run: |
+          $esperada = $env:ETIQUETA.TrimStart('v')
+          $archivo = (Get-Content VERSION -TotalCount 1).Trim()
+          if ($archivo -ne $esperada) { throw "VERSION dice '$archivo' y la etiqueta es '$esperada'" }
+          "VERSION $archivo"
 
       # Los runners de Windows ya traen Inno Setup; solo se instala si falta.
       - name: Preparar Inno Setup

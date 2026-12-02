@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The installer of 1.5.4 was built from the `v1.5.4` branch instead of the
+  `v1.5.4` tag (both have the same name), so an installed 1.5.4 said
+  `1.5.4-dev` in About and "Update automatically" saw the 1.5.4 release as
+  newer and reinstalled it (twice at most). The release workflow now checks
+  out `refs/tags/<tag>` and stops if `VERSION` does not match the tag.
+
 ## [1.5.4] - 2026-12-01
 
 Read Aloud updates itself.
