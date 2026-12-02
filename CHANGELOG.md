@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `1.5.4-dev` in About and "Update automatically" saw the 1.5.4 release as
   newer and reinstalled it (twice at most). The release workflow now checks
   out `refs/tags/<tag>` and stops if `VERSION` does not match the tag.
+- After updating itself, Read Aloud opened again before the installer had
+  finished setting up the voices, translation and dictionary (Inno Setup runs
+  `[Run]` before the post-install step). It now opens again at the very end.
 
 ## [1.5.4] - 2026-12-01
 

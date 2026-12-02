@@ -198,8 +198,14 @@ Describe 'Actualizar solo en el panel de ajustes' {
 
 Describe 'El instalador vuelve a abrir Read Aloud tras actualizarse solo' {
     It 'con /AUTOACTUALIZAR=1, aunque corra en silencio' {
-        $script:issA | Should -Match 'Flags: nowait runhidden; Check: EsActualizacionAutomatica'
         $script:issA | Should -Match "ExpandConstant\('\{param:AUTOACTUALIZAR\|0\}'\) = '1'"
+        # Despues de setup.ps1 (CurStepChanged), no en [Run]: [Run] corre antes
+        # de ssPostInstall y el lector arrancaba sin lo que setup.ps1 instala.
+        $script:issA | Should -Not -Match 'Check: EsActualizacionAutomatica'
+        $despues = $script:issA.Substring($script:issA.IndexOf("if CurStep = ssPostInstall then"))
+        $despues.IndexOf('setup.ps1') | Should -BeGreaterThan -1
+        $despues.IndexOf('if EsActualizacionAutomatica then') | Should -BeGreaterThan $despues.IndexOf('setup.ps1')
+        $despues | Should -Match "iniciar_read_aloud\.vbs'\) \+ '`"',\s+ExpandConstant\('\{app\}'\), SW_HIDE, ewNoWait"
         # La casilla del asistente sigue sin abrir nada en silencio.
         $script:issA | Should -Match 'Description: "\{cm:RunNow\}"; Flags: postinstall nowait skipifsilent'
     }

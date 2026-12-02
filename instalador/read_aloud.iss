@@ -193,8 +193,9 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 Filename: "{sys}\wscript.exe"; Parameters: """{app}\iniciar_read_aloud.vbs"""; WorkingDir: "{app}"; Description: "{cm:RunNow}"; Flags: postinstall nowait skipifsilent
 ; Actualizar solo (1.5.4): Read Aloud corre este instalador sin ventanas
 ; (/VERYSILENT /AUTOACTUALIZAR=1) y el instalador lo cierra antes de copiar.
-; La casilla de arriba es solo del asistente: en silencio, esta lo vuelve a abrir.
-Filename: "{sys}\wscript.exe"; Parameters: """{app}\iniciar_read_aloud.vbs"""; WorkingDir: "{app}"; Flags: nowait runhidden; Check: EsActualizacionAutomatica
+; La casilla de arriba es solo del asistente: en silencio, lo vuelve a abrir
+; CurStepChanged, despues de setup.ps1 (1.5.5). Aqui no: [Run] corre antes de
+; ssPostInstall, y el lector arrancaba sin lo que setup.ps1 aun no instalaba.
 
 [UninstallRun]
 Filename: "{sys}\wscript.exe"; Parameters: """{app}\cerrar_read_aloud.vbs"""; RunOnceId: "CerrarReadAloud"; Flags: runhidden waituntilterminated
@@ -545,6 +546,12 @@ begin
     if Ok and (Codigo <> 1) and WizardIsTaskSelected('measure') then
       EjecutarConAvance('-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\read_aloud.ps1') + '" -MeasureDevice',
         Runtime + '\progreso_medir.txt', CustomMessage('StepMeasure'), Codigo, Motivo);
+
+    // Actualizar solo: Read Aloud se vuelve a abrir al final, con todo lo que
+    // setup.ps1 instalo ya en su sitio.
+    if EsActualizacionAutomatica then
+      Exec(ExpandConstant('{sys}\wscript.exe'), '"' + ExpandConstant('{app}\iniciar_read_aloud.vbs') + '"',
+        ExpandConstant('{app}'), SW_HIDE, ewNoWait, Codigo);
   end;
 end;
 
