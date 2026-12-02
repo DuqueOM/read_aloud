@@ -329,6 +329,26 @@ function Get-RepoUrl {
     return 'https://github.com/' + $script:RA_Repo
 }
 
+function Find-OtherReaderRoot {
+    # La carpeta de otro Read Aloud abierto (otra copia u otra instalacion),
+    # a partir de las lineas de comando de los procesos de PowerShell, o ''
+    # si no hay ninguno de otra carpeta. El instalador solo cierra el lector
+    # de su carpeta: uno de otra se queda con la instancia unica, el nuevo no
+    # arranca y se sigue viendo la version anterior (P3, 1 dic 2026).
+    param([string]$Root, [object[]]$CommandLines = @())
+
+    $propia = ''
+    try { $propia = [IO.Path]::GetFullPath($Root).TrimEnd('\') } catch { $propia = ([string]$Root).TrimEnd('\') }
+    foreach ($linea in $CommandLines) {
+        $texto = [string]$linea
+        if ($texto -notmatch '(?i)-File\s+"?([^"]*?read_aloud_daemon\.ps1)"?') { continue }
+        $carpeta = ''
+        try { $carpeta = [IO.Path]::GetFullPath((Split-Path -Parent $Matches[1])).TrimEnd('\') } catch { continue }
+        if ($carpeta -and ($carpeta -ne $propia)) { return $carpeta }
+    }
+    return ''
+}
+
 function Get-DocUrl {
     # Una guia de docs\ en GitHub, donde se ve con sus imagenes (1.5.2): la
     # de uso (guia.md) y la de la voz propia (voz-personalizada.md).

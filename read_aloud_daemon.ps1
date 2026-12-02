@@ -56,6 +56,23 @@ $mutexCreated = $false
 $mutex = New-Object Threading.Mutex($true, 'Global\read_aloud_daemon_v2', [ref]$mutexCreated)
 if (-not $mutexCreated) {
     Write-Verbose 'Ya hay un proceso residente activo. Salgo.'
+    # Si el que esta abierto es de otra carpeta (otra copia, otra
+    # instalacion), se avisa: si no, tras actualizar se sigue viendo la
+    # version anterior sin saber por que. Si es de esta carpeta, nada.
+    $otra = ''
+    try {
+        $lineas = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction Stop |
+            Where-Object { $_.ProcessId -ne $PID } | ForEach-Object { $_.CommandLine })
+        $otra = Find-OtherReaderRoot -Root $paths.Root -CommandLines $lineas
+    } catch { }
+    if ($otra) {
+        try {
+            if (-not (Test-Path -LiteralPath $paths.RuntimeDir)) { New-Item -ItemType Directory -Path $paths.RuntimeDir -Force | Out-Null }
+            Add-Content -LiteralPath $paths.LogFile -Value ('{0}  No arranca: ya hay otro Read Aloud abierto, de otra carpeta: {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $otra) -Encoding UTF8
+        } catch { }
+        $texto = (T 'Ya hay otro Read Aloud abierto, de otra carpeta: {0}. Por eso se sigue viendo esa version. Cierralo (su icono junto al reloj, Salir de Read Aloud) y vuelve a abrir Read Aloud.') -f $otra
+        try { [void][Windows.Forms.MessageBox]::Show($texto, 'Read Aloud', [Windows.Forms.MessageBoxButtons]::OK, [Windows.Forms.MessageBoxIcon]::Warning) } catch { }
+    }
     exit 0
 }
 

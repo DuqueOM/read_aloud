@@ -198,9 +198,45 @@ Describe 'Actualizar solo en el panel de ajustes' {
 
 Describe 'El instalador vuelve a abrir Read Aloud tras actualizarse solo' {
     It 'con /AUTOACTUALIZAR=1, aunque corra en silencio' {
-        $script:issA | Should -Match 'Flags: nowait runhidden; Check: EsActualizacionAutomatica'
         $script:issA | Should -Match "ExpandConstant\('\{param:AUTOACTUALIZAR\|0\}'\) = '1'"
+        # Despues de setup.ps1 (CurStepChanged), no en [Run]: [Run] corre antes
+        # de ssPostInstall y el lector arrancaba sin lo que setup.ps1 instala.
+        $script:issA | Should -Not -Match 'Check: EsActualizacionAutomatica'
+        $despues = $script:issA.Substring($script:issA.IndexOf("if CurStep = ssPostInstall then"))
+        $despues.IndexOf('setup.ps1') | Should -BeGreaterThan -1
+        $despues.IndexOf('if EsActualizacionAutomatica then') | Should -BeGreaterThan $despues.IndexOf('setup.ps1')
+        $despues | Should -Match "iniciar_read_aloud\.vbs'\) \+ '`"',\s+ExpandConstant\('\{app\}'\), SW_HIDE, ewNoWait"
         # La casilla del asistente sigue sin abrir nada en silencio.
         $script:issA | Should -Match 'Description: "\{cm:RunNow\}"; Flags: postinstall nowait skipifsilent'
+    }
+}
+
+Describe 'Otro Read Aloud abierto de otra carpeta (P3)' {
+    BeforeAll {
+        . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\ReadAloud.Update.ps1')
+    }
+    It 'encuentra el lector de otra carpeta' {
+        $lineas = @(
+            '"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File "C:\Viejo\Read Aloud\read_aloud_daemon.ps1"',
+            'powershell.exe -File C:\Otra\cosa.ps1'
+        )
+        Find-OtherReaderRoot -Root 'C:\Nuevo\Read Aloud' -CommandLines $lineas | Should -Be 'C:\Viejo\Read Aloud'
+    }
+    It 'no cuenta el de la misma carpeta, aunque cambien las mayusculas o la barra final' {
+        $lineas = @('powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "c:\nuevo\read aloud\read_aloud_daemon.ps1"')
+        Find-OtherReaderRoot -Root 'C:\Nuevo\Read Aloud\' -CommandLines $lineas | Should -Be ''
+    }
+    It 'sin comillas y sin procesos' {
+        Find-OtherReaderRoot -Root 'C:\A' -CommandLines @('powershell.exe -File C:\B\read_aloud_daemon.ps1 -Verbose') | Should -Be 'C:\B'
+        Find-OtherReaderRoot -Root 'C:\A' -CommandLines @() | Should -Be ''
+        Find-OtherReaderRoot -Root 'C:\A' -CommandLines @($null) | Should -Be ''
+    }
+    It 'el lector avisa solo si el otro es de otra carpeta, y despues sale' {
+        $daemon = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'read_aloud_daemon.ps1'))
+        $bloque = $daemon.Substring($daemon.IndexOf('if (-not $mutexCreated) {'))
+        $bloque = $bloque.Substring(0, $bloque.IndexOf('exit 0'))
+        $bloque | Should -Match 'Find-OtherReaderRoot -Root \$paths\.Root'
+        $bloque | Should -Match 'if \(\$otra\)'
+        $bloque | Should -Match 'MessageBox\]::Show'
     }
 }
