@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - After updating itself, Read Aloud opened again before the installer had
   finished setting up the voices, translation and dictionary (Inno Setup runs
   `[Run]` before the post-install step). It now opens again at the very end.
+- If another Read Aloud from a different folder (another copy or an older
+  installation) is already open, the new one cannot start and the old version
+  stays on screen. Read Aloud now says so, with that folder and how to close
+  it, instead of exiting without a word. This is the likely cause of an
+  update from 1.3.5 that seemed to keep the old panel without translation.
 
 ## [1.5.4] - 2026-12-01
 
