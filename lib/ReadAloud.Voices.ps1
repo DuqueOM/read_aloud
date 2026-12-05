@@ -93,6 +93,24 @@ function Get-WavSeconds {
     return 0.0
 }
 
+function Get-PiperErrorLine {
+    # La ultima linea que piper.exe escribio en error, para decir por que
+    # fallo (" - ..."), o vacio. Espera como mucho 2 s a que termine de leerla.
+    param($Task)
+
+    if ($null -eq $Task) { return '' }
+    try {
+        if (-not $Task.Wait(2000)) { return '' }
+        $lineas = @(([string]$Task.Result) -split "`r?`n" | Where-Object { $_.Trim() -ne '' })
+        if ($lineas.Count -eq 0) { return '' }
+        $ultima = $lineas[-1].Trim()
+        if ($ultima.Length -gt 200) { $ultima = $ultima.Substring(0, 200) }
+        return (' - piper: ' + $ultima)
+    } catch {
+        return ''
+    }
+}
+
 function Measure-PiperVoice {
     # Genera con una voz, ya cargada (como en el lector, que deja Piper
     # abierto), una frase corta y una larga, y mide cuanto tarda frente a lo
@@ -109,10 +127,13 @@ function Measure-PiperVoice {
         [int]$TimeoutSeconds = 180
     )
 
+    # Code: por que fallo, en una palabra (el asistente lo traduce): no_piper,
+    # no_voice, closed, timeout, no_audio, error. Detalle: lo que dijo piper
+    # (en ingles), para el aviso del instalador.
     $nombre = [IO.Path]::GetFileNameWithoutExtension($Model)
-    $r = @{ Ok = $false; Voice = $nombre; First = 0.0; Generate = 0.0; Audio = 0.0; Factor = 0.0; Error = '' }
-    if (-not (Test-Path -LiteralPath $PiperExe)) { $r.Error = 'no esta piper.exe'; return $r }
-    if (-not (Test-Path -LiteralPath $Model)) { $r.Error = 'no esta la voz'; return $r }
+    $r = @{ Ok = $false; Voice = $nombre; First = 0.0; Generate = 0.0; Audio = 0.0; Factor = 0.0; Error = ''; Code = ''; Detalle = '' }
+    if (-not (Test-Path -LiteralPath $PiperExe)) { $r.Error = 'no esta piper.exe'; $r.Code = 'no_piper'; return $r }
+    if (-not (Test-Path -LiteralPath $Model)) { $r.Error = 'no esta la voz'; $r.Code = 'no_voice'; return $r }
 
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $argumentos = New-Object System.Collections.Generic.List[string]
@@ -146,7 +167,8 @@ function Measure-PiperVoice {
         $psi.RedirectStandardError = $true
         $psi.CreateNoWindow = $true
         $proceso = [Diagnostics.Process]::Start($psi)
-        $null = $proceso.StandardError.ReadToEndAsync()
+        # Lo que piper escribe en error: antes se tiraba y no se sabia por que fallo.
+        $errorPiper = $proceso.StandardError.ReadToEndAsync()
         $escritor = New-Object IO.StreamWriter($proceso.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
         $escritor.AutoFlush = $true
 
@@ -162,12 +184,18 @@ function Measure-PiperVoice {
             $reloj = [Diagnostics.Stopwatch]::StartNew()
             $escritor.WriteLine($linea)
             $leer = $proceso.StandardOutput.ReadLineAsync()
-            if (-not $leer.Wait($TimeoutSeconds * 1000)) { throw ('no termino en {0} s' -f $TimeoutSeconds) }
-            if ($null -eq $leer.Result) { throw 'piper.exe se cerro sin generar el audio' }
+            if (-not $leer.Wait($TimeoutSeconds * 1000)) { $r.Code = 'timeout'; throw ('no termino en {0} s' -f $TimeoutSeconds) }
+            if ($null -eq $leer.Result) {
+                $r.Code = 'closed'
+                $codigoSalida = '?'
+                try { [void]$proceso.WaitForExit(2000); $codigoSalida = $proceso.ExitCode } catch { }
+                $r.Detalle = ('exit code {0}{1}' -f $codigoSalida, (Get-PiperErrorLine -Task $errorPiper))
+                throw ('piper.exe se cerro sin generar el audio (codigo {0})' -f $codigoSalida)
+            }
             $segundos = $reloj.Elapsed.TotalSeconds
             if ($k -eq 'Warm') { continue }
             $dura = Get-WavSeconds -Path $wavs[$k]
-            if ($dura -le 0) { throw 'la prueba no genero audio' }
+            if ($dura -le 0) { $r.Code = 'no_audio'; throw 'la prueba no genero audio (WAV vacio)' }
             if ($k -eq 'Short') { $r.First = [Math]::Round($segundos, 3) }
             $generar += $segundos
             $audio += $dura
@@ -180,9 +208,11 @@ function Measure-PiperVoice {
         $r.Ok = $true
     } catch {
         $r.Error = $_.Exception.Message
+        if ($r.Code -eq '') { $r.Code = 'error'; $r.Detalle = $r.Error }
     } finally {
         if ($null -ne $proceso) {
             try { if (-not $proceso.WaitForExit(5000)) { $proceso.Kill() } } catch { }
+            if ($r.Code -eq 'timeout') { $r.Detalle = (Get-PiperErrorLine -Task $errorPiper) }
             $proceso.Dispose()
         }
         foreach ($w in $wavs.Values) { Remove-Item -LiteralPath $w -Force -ErrorAction SilentlyContinue }

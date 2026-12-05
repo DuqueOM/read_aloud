@@ -415,12 +415,17 @@ function Test-Installation {
         if (-not $voice.Ready) {
             if ($lang -eq 'es') {
                 Write-Host '    no puedo probar: falta la voz en espanol' -ForegroundColor Yellow
+                $script:pruebaFallo = @{ Voice = $voice.Name; Code = 'no_voice'; Detail = '' }
                 return $false
             }
             continue
         }
         $r = Test-VoiceSpeed -Name $voice.Name -Model $voice.Model -Lang $lang
-        if ($lang -eq 'es' -and -not $r.Ok) { return $false }
+        if ($lang -eq 'es' -and -not $r.Ok) {
+            # Lo guarda para el aviso del instalador: la voz, por que fallo.
+            $script:pruebaFallo = @{ Voice = $r.Voice; Code = $r.Code; Detail = $r.Detalle }
+            return $false
+        }
         if ($r.Ok -and (Test-VoiceTooSlow -Factor $r.Factor)) { $lentas.Add(@{ Lang = $lang; Result = $r }) }
     }
     foreach ($l in $lentas) { Use-FasterVoice -Lang $l.Lang -Slow $l.Result }
@@ -864,7 +869,11 @@ try {
         Install-VcRuntime
 
         Write-Step 'Prueba de funcionamiento' 'prueba'
-        if (-not (Test-Installation)) { throw 'La prueba de funcionamiento no genero audio.' }
+        if (-not (Test-Installation)) {
+            $f = $script:pruebaFallo
+            if ($f) { throw ('La prueba de funcionamiento no genero audio con la voz {0}: {1}' -f $f.Voice, $f.Detail) }
+            throw 'La prueba de funcionamiento no genero audio.'
+        }
     }
 
     # La traduccion va despues de las voces: si falla, la lectura funciona.
@@ -912,7 +921,17 @@ try {
 
 # La pagina del instalador termina con esto: el codigo y, si algo fallo, el
 # ultimo motivo, para decirlo en el aviso.
-Complete-SetupProgress -Progress $script:avance -Code $exitCode -ErrorText $(if ($exitCode -ne 0) { $script:ultimoFallo } else { '' })
+$textoFallo = ''
+if ($exitCode -ne 0) {
+    $textoFallo = $script:ultimoFallo
+    # Si fue la prueba de funcionamiento: prueba|voz|codigo|detalle. Inno lo
+    # dice en su idioma; el codigo es una palabra fija (lib\ReadAloud.Voices.ps1).
+    if ($script:pruebaFallo) {
+        $pf = $script:pruebaFallo
+        $textoFallo = ('prueba|{0}|{1}|{2}' -f $pf.Voice, $pf.Code, $pf.Detail)
+    }
+}
+Complete-SetupProgress -Progress $script:avance -Code $exitCode -ErrorText $textoFallo
 
 if ($exitCode -ne 0 -and $PauseOnError) {
     Write-Host ''

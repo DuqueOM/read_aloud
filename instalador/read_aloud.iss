@@ -63,8 +63,8 @@ en.KeepData=Read Aloud was removed.%n%nDo you want to keep your settings and pro
 en.IconVoices=Install or repair the voices
 es.StatusVoices=Descargando el motor de voz, las voces, y la traducción y el diccionario que elegiste. Puede tardar unos minutos...
 en.StatusVoices=Downloading the voice engine, the voices, and the translation and dictionary you chose. This can take a few minutes...
-es.VoicesFailed=No se pudieron descargar el motor de voz y las voces (suele ser la conexión a internet, un firewall o un antivirus).%n%nRead Aloud queda instalado: abre «Instalar o reparar las voces» en el menú Inicio para reintentar, o te lo ofrecerá la primera vez que lo abras. El detalle queda en read_aloud_piper\runtime\setup.log.
-en.VoicesFailed=The voice engine and voices could not be downloaded (usually the internet connection, a firewall or an antivirus).%n%nRead Aloud is installed: open "Install or repair the voices" in the Start menu to retry, or it will offer to do it the first time you open it. The details are in read_aloud_piper\runtime\setup.log.
+es.VoicesFailed=No se pudieron instalar el motor de voz y las voces (suele ser la conexión a internet, un firewall o un antivirus).%n%nRead Aloud queda instalado: abre «Instalar o reparar las voces» en el menú Inicio para reintentar, o te lo ofrecerá la primera vez que lo abras. El detalle queda en read_aloud_piper\runtime\setup.log.
+en.VoicesFailed=The voice engine and voices could not be installed (usually the internet connection, a firewall or an antivirus).%n%nRead Aloud is installed: open "Install or repair the voices" in the Start menu to retry, or it will offer to do it the first time you open it. The details are in read_aloud_piper\runtime\setup.log.
 es.LockedLeft=Algunos archivos de Read Aloud estaban en uso y no se pudieron borrar. Reinicia el equipo y borra la carpeta de instalacion a mano.
 en.LockedLeft=Some Read Aloud files were in use and could not be deleted. Restart the computer and delete the installation folder by hand.
 es.RunNow=Iniciar Read Aloud ahora
@@ -137,6 +137,20 @@ es.TimeMinutes=%1 min %2 s
 en.TimeMinutes=%1 min %2 s
 es.FailReason=Motivo: %1
 en.FailReason=Reason: %1
+es.VoiceTestFailed=El motor de voz se instaló, pero la prueba de funcionamiento no generó audio con la voz %1.%n%nMotivo: %2.%n%nRead Aloud queda instalado: abre «Instalar o reparar las voces» en el menú Inicio para reintentar. El detalle queda en read_aloud_piper\runtime\setup.log.
+en.VoiceTestFailed=The voice engine was installed, but the test did not produce audio with the voice %1.%n%nReason: %2.%n%nRead Aloud is installed: open "Install or repair the voices" in the Start menu to retry. The details are in read_aloud_piper\runtime\setup.log.
+es.Reason_no_piper=no está el motor de voz (piper.exe)
+en.Reason_no_piper=the voice engine (piper.exe) is missing
+es.Reason_no_voice=no está el archivo de la voz
+en.Reason_no_voice=the voice file is missing
+es.Reason_closed=el motor de voz se cerró sin generar el audio
+en.Reason_closed=the voice engine closed without producing audio
+es.Reason_timeout=el motor de voz no respondió a tiempo
+en.Reason_timeout=the voice engine did not respond in time
+es.Reason_no_audio=generó un archivo de audio vacío
+en.Reason_no_audio=it produced an empty audio file
+es.Reason_error=otro error
+en.Reason_error=another error
 
 [Tasks]
 Name: "autostart"; Description: "{cm:TaskAutostart}"
@@ -510,6 +524,26 @@ begin
     Result := Result + #13#10#13#10 + FmtMessage(CustomMessage('FailReason'), [Motivo]);
 end;
 
+// El aviso de una prueba de funcionamiento que no genero audio. setup.ps1 deja
+// en error= "prueba|voz|codigo|detalle": el codigo se dice en el idioma del asistente.
+function AvisoDePrueba(const Motivo: String): String;
+var
+  Resto, Voz, Codigo, Detalle, Razon: String;
+  P: Integer;
+begin
+  Resto := Copy(Motivo, 8, MaxInt);
+  P := Pos('|', Resto);
+  Voz := Copy(Resto, 1, P - 1);
+  Resto := Copy(Resto, P + 1, MaxInt);
+  P := Pos('|', Resto);
+  Codigo := Copy(Resto, 1, P - 1);
+  Detalle := Copy(Resto, P + 1, MaxInt);
+  Razon := CustomMessage('Reason_' + Codigo);
+  if Detalle <> '' then
+    Razon := Razon + ' (' + Detalle + ')';
+  Result := FmtMessage(CustomMessage('VoiceTestFailed'), [Voz, Razon]);
+end;
+
 // Despues de copiar los archivos se baja el motor de voz y las voces. Si falla,
 // la instalacion no se da por buena en silencio: se avisa y se dice como seguir.
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -538,7 +572,12 @@ begin
     if Ok and (Codigo = 2) then
       SuppressibleMsgBox(ConMotivo(CustomMessage('TranslationFailed'), Motivo), mbInformation, MB_OK, IDOK)
     else if (not Ok) or (Codigo <> 0) then
-      SuppressibleMsgBox(ConMotivo(CustomMessage('VoicesFailed'), Motivo), mbError, MB_OK, IDOK);
+    begin
+      if Copy(Motivo, 1, 7) = 'prueba|' then
+        SuppressibleMsgBox(AvisoDePrueba(Motivo), mbError, MB_OK, IDOK)
+      else
+        SuppressibleMsgBox(ConMotivo(CustomMessage('VoicesFailed'), Motivo), mbError, MB_OK, IDOK);
+    end;
 
     // Medir este equipo: el proceso residente arranca oculto y mide en segundo
     // plano; el resultado lo usa la traduccion Automatica. Con la misma pagina,

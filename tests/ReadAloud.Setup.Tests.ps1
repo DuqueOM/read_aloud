@@ -272,3 +272,27 @@ Describe 'Get-DesktopPSModulePath' {
         $setup.IndexOf('Get-DesktopPSModulePath -Path') | Should -BeLessThan $setup.IndexOf('Expand-Archive -LiteralPath')
     }
 }
+
+Describe 'La prueba de funcionamiento que falla dice la voz y el motivo, en el idioma del asistente' {
+    BeforeAll {
+        $script:setupT = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\setup.ps1') -Raw
+        $script:issT = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\instalador\read_aloud.iss'), [Text.Encoding]::UTF8)
+    }
+
+    It 'setup.ps1 deja prueba|voz|codigo|detalle en el archivo de avance' {
+        $script:setupT | Should -Match "'prueba\|\{0\}\|\{1\}\|\{2\}'"
+    }
+
+    It 'cada codigo tiene su texto en espanol y en ingles, y el aviso de la prueba tambien' {
+        foreach ($c in @('no_piper', 'no_voice', 'closed', 'timeout', 'no_audio', 'error')) {
+            $script:issT | Should -Match ("(?m)^es\.Reason_" + $c + "=")
+            $script:issT | Should -Match ("(?m)^en\.Reason_" + $c + "=")
+        }
+        $script:issT | Should -Match '(?m)^es\.VoiceTestFailed='
+        $script:issT | Should -Match '(?m)^en\.VoiceTestFailed='
+    }
+
+    It 'el aviso de las voces ya no dice que se descargaron' {
+        $script:issT | Should -Not -Match '(?m)^en\.VoicesFailed=.*could not be downloaded'
+    }
+}

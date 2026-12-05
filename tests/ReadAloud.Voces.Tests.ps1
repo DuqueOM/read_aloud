@@ -234,6 +234,26 @@ Describe 'Measure-PiperVoice' {
         $r.Error | Should -Not -BeNullOrEmpty
     }
 
+    It 'sin piper.exe dice por que (no_piper) y no lanza' {
+        $r = Measure-PiperVoice -PiperExe (Join-Path $TestDrive 'no\piper.exe') -EspeakData 'x' -Model (Join-Path $TestDrive 'v.onnx') -Lang 'es' -WorkDir $TestDrive
+        $r.Code | Should -Be 'no_piper'
+    }
+
+    It 'sin el archivo de la voz dice no_voice' {
+        $exe = Join-Path $TestDrive 'piper.exe'
+        Set-Content -LiteralPath $exe -Value 'x'
+        $r = Measure-PiperVoice -PiperExe $exe -EspeakData 'x' -Model (Join-Path $TestDrive 'falta.onnx') -Lang 'es' -WorkDir $TestDrive
+        $r.Code | Should -Be 'no_voice'
+        $r.Ok | Should -BeFalse
+    }
+
+    It 'la ultima linea de error de piper va al detalle, sin lanzar' {
+        $t = [Threading.Tasks.Task]::FromResult("aviso viejo`r`nerror de piper`r`n")
+        Get-PiperErrorLine -Task $t | Should -Be ' - piper: error de piper'
+        Get-PiperErrorLine -Task $null | Should -Be ''
+        Get-PiperErrorLine -Task ([Threading.Tasks.Task]::FromResult('  ')) | Should -Be ''
+    }
+
     It 'con Piper instalado junto al repositorio, mide la voz espanola y no deja archivos' -Skip:(-not (Test-Path -LiteralPath (Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'read_aloud_piper') 'bin\piper\piper.exe'))) {
         $dir = Join-Path $TestDrive 'medir'
         $r = Measure-PiperVoice -PiperExe (Join-Path $script:piperDir 'bin\piper\piper.exe') -EspeakData (Join-Path $script:piperDir 'bin\piper\espeak-ng-data') `
@@ -260,7 +280,7 @@ Describe 'setup.ps1 mide las voces y pasa a la mas rapida' {
     }
 
     It 'la espanola tiene que funcionar; las lentas pasan a la mas rapida despues de medir todas' {
-        $script:pruebaV | Should -Match "if \(\`$lang -eq 'es' -and -not \`$r\.Ok\) \{ return \`$false \}"
+        $script:pruebaV | Should -Match "if \(\`$lang -eq 'es' -and -not \`$r\.Ok\) \{"
         $script:pruebaV.IndexOf('Use-FasterVoice') | Should -BeGreaterThan $script:pruebaV.IndexOf('foreach ($lang in $idiomas)')
         $script:pruebaV | Should -Match 'Test-VoiceTooSlow'
     }
