@@ -60,3 +60,48 @@ Describe 'read_aloud_daemon.ps1: la barra y el ancho' {
         $script:daemonT | Should -Match 'Set-BarLayout -Bar'
     }
 }
+
+Describe 'La posicion llega hasta la hora: el hueco con el XAML real' {
+    # Mide con tools\medir_barra.ps1 en un proceso STA aparte (WPF), sin mostrar
+    # ventanas ni abrir el lector. Cada linea es HUECO;ancho;traduccion;filas;hueco.
+    BeforeAll {
+        $script:script = Join-Path $PSScriptRoot '..\tools\medir_barra.ps1'
+        function Get-Huecos {
+            param([switch]$Traduciendo)
+            $salida = Join-Path $TestDrive ('barra' + [string]$Traduciendo.IsPresent)
+            $cmd = "& '$script' -Salida '$salida' -SinImagen -Anchos @(385,480,700) " + $(if ($Traduciendo) { '-Traduciendo' } else { '' })
+            $lineas = & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -Command $cmd 2>&1
+            $mapa = @{}
+            foreach ($l in $lineas) {
+                if ("$l" -match '^HUECO;(\d+);(True|False);(\d);(-?[\d.]+)$') {
+                    $mapa[[int]$matches[1]] = @{ Filas = [int]$matches[3]; Hueco = [double]$matches[4] }
+                }
+            }
+            return $mapa
+        }
+    }
+
+    It 'a 385 y 480 px en dos filas, sin botones de traduccion: hueco de 16 px o menos' {
+        $m = Get-Huecos
+        foreach ($a in @(385, 480)) {
+            $m[$a].Filas | Should -Be 2
+            $m[$a].Hueco | Should -BeGreaterOrEqual 0
+            $m[$a].Hueco | Should -BeLessOrEqual 16
+        }
+    }
+
+    It 'a 385 y 480 px en dos filas, con los botones de traduccion: hueco de 16 px o menos' {
+        $m = Get-Huecos -Traduciendo
+        foreach ($a in @(385, 480)) {
+            $m[$a].Filas | Should -Be 2
+            $m[$a].Hueco | Should -BeGreaterOrEqual 0
+            $m[$a].Hueco | Should -BeLessOrEqual 16
+        }
+    }
+
+    It 'a 700 px, la fila unica, con el mismo hueco de siempre (16 px o menos)' {
+        $m = Get-Huecos -Traduciendo
+        $m[700].Filas | Should -Be 1
+        $m[700].Hueco | Should -BeLessOrEqual 16
+    }
+}

@@ -15,7 +15,8 @@
 param(
     [string]$Salida = (Join-Path $env:TEMP 'barra_png'),
     [double[]]$Anchos = @(360, 480, 700, 900),
-    [switch]$Traduciendo
+    [switch]$Traduciendo,
+    [switch]$SinImagen
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,6 +44,16 @@ $btnMore = $win.FindName('BtnMore')
 
 if ($Traduciendo) {
     foreach ($n in @('BtnTranslate', 'BtnCopyTranslation', 'BtnSubtitles')) { $win.FindName($n).Visibility = 'Visible' }
+}
+
+function Get-Hueco {
+    # Hueco, en pixeles de diseno, entre el borde derecho de la posicion (SeekHost)
+    # y el izquierdo de la hora (TimeLabel), medido sobre la barra ya dibujada.
+    $seek = $win.FindName('SeekHost')
+    $hora = $win.FindName('TimeLabel')
+    $rs = $seek.TransformToAncestor($bar).TransformBounds((New-Object Windows.Rect(0, 0, $seek.ActualWidth, $seek.ActualHeight)))
+    $rt = $hora.TransformToAncestor($bar).TransformBounds((New-Object Windows.Rect(0, 0, $hora.ActualWidth, $hora.ActualHeight)))
+    return [Math]::Round($rt.Left - $rs.Right, 1)
 }
 
 function Set-Disposicion {
@@ -84,6 +95,13 @@ foreach ($ancho in $Anchos) {
     $alto = [Math]::Max(60, [Math]::Max($win.DesiredSize.Height, $bar.DesiredSize.Height + 40))
     $win.Arrange((New-Object Windows.Rect(0, 0, $ancho, $alto)))
     $win.UpdateLayout()
+
+    $win.Content.Measure((New-Object Windows.Size($ancho, $alto)))
+    $win.Content.Arrange((New-Object Windows.Rect(0, 0, $ancho, $alto)))
+    $win.UpdateLayout()
+    $hueco = Get-Hueco
+    "HUECO;{0};{1};{2};{3}" -f [int]$ancho, [bool]$Traduciendo, $r.Filas, $hueco
+    if ($SinImagen) { continue }
 
     $mapa = New-Object Windows.Media.Imaging.RenderTargetBitmap([int][Math]::Ceiling($ancho * 2), [int][Math]::Ceiling($alto * 2), 192, 192, [Windows.Media.PixelFormats]::Pbgra32)
     $fondo = New-Object Windows.Media.DrawingVisual

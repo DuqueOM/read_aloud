@@ -63,8 +63,10 @@ function Set-BarLayout {
     $posiciones = @{}
     foreach ($n in @('Lang', 'Back', 'Play', 'Fwd', 'Speed', 'Volume')) { $posiciones[$n] = @(0, $script:RA_BarIzquierda[$n], 1) }
     if ($Filas -ge 2) {
-        $posiciones['Seek'] = @(0, 0, 7)
-        $posiciones['Time'] = @(0, 7, 8)
+        # La posicion ocupa toda la fila de arriba y deja a la derecha el hueco de
+        # la hora (86 px mas 8 de margen): la hora va encima del mismo ancho.
+        $posiciones['Seek'] = @(0, 0, 15)
+        $posiciones['Time'] = @(0, 0, 15)
         foreach ($n in @('Lang', 'Back', 'Play', 'Fwd', 'Speed', 'Volume')) { $posiciones[$n] = @(1, $script:RA_BarIzquierda[$n], 1) }
         if ($Menu) {
             $posiciones['Translate'] = @(1, 8, 1)
@@ -99,8 +101,13 @@ function Set-BarLayout {
         [Windows.Controls.Grid]::SetColumn($control, [int]$p[1])
         [Windows.Controls.Grid]::SetColumnSpan($control, [int]$p[2])
     }
-    if ($Filas -ge 2 -and $null -ne $Items['Time']) { $Items['Time'].HorizontalAlignment = 'Right' }
-    elseif ($null -ne $Items['Time']) { $Items['Time'].HorizontalAlignment = 'Left' }
+    if ($null -ne $Items['Seek']) {
+        # Dos filas: la posicion termina donde empieza la hora (86 px y 8 de margen).
+        $Items['Seek'].Margin = $(if ($Filas -ge 2) { [Windows.Thickness]::new(8, 0, 94, 0) } else { [Windows.Thickness]::new(8, 0, 8, 0) })
+    }
+    if ($null -ne $Items['Time']) {
+        $Items['Time'].HorizontalAlignment = $(if ($Filas -ge 2) { 'Right' } else { 'Left' })
+    }
 
     if ($null -ne $BtnMore) {
         $BtnMore.Visibility = $(if ($Menu) { 'Visible' } else { 'Collapsed' })
