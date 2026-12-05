@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The player can be made narrower, down to about 360 px at 100 %: the position
+  bar shrinks first; then the bar takes two rows (position and time above, the
+  buttons below); and at the narrowest, copy translation, subtitles, settings and
+  the pin move into a `...` menu. Drag its left or right side, with the text
+  panel open or closed. The width is that of the whole player and is remembered
+  (a width saved for the text panel in an earlier version now applies to the
+  player as well).
+
+### Fixed
+
+- On a computer whose user folder has an accented letter or an ñ (or any other
+  non-ASCII character), the installation ended with "The voice test did not
+  produce audio" and Read Aloud could not read at all: `piper.exe` 2023.11.14-2
+  cannot open its voice or its `espeak-ng-data` through such a path. It now
+  gets the path relative to its own folder; plain ASCII paths are unchanged.
+- When the voice test fails, the installer now says that the test failed (not
+  that the download did), with the voice, the cause and what `piper.exe` or
+  Windows reported, in the language of the wizard. `setup.log` also records the
+  exit code and the last line `piper.exe` wrote.
+- If the engine was already installed and the voice test fails, `setup.ps1`
+  now installs the engine again once: "Install or repair the voices" used to
+  leave a damaged engine as it was.
+
 ## [1.5.5] - 2026-12-01
 
 ### Fixed

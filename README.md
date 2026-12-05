@@ -54,8 +54,11 @@ speed and position. It closes on its own when the reading ends.
 The `≡` button on that bar opens the text being read, with the current
 sentence highlighted and what was already read dimmed, so you don't lose your
 place when you switch windows. Clicking a sentence jumps to it, and the text
-can be selected and copied with a right click. With the text open, the window
-can be resized from any side or corner, and it moves with the tab on top.
+can be selected and copied with a right click. The window can be widened or
+narrowed from its left and right sides: when it is narrow, the buttons move to a
+second row and, at the narrowest, the least used ones go into a `...` menu. With
+the text open it can also be resized from the top, the bottom and the corners.
+It moves with the tab on top, and the width you choose is remembered.
 
 ![The text panel: the current sentence highlighted and what was read dimmed](docs/media/panel.png)
 

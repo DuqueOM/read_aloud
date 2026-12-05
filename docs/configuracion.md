@@ -257,11 +257,20 @@ si estaba en pausa. Arrastrar en cambio selecciona texto, sin saltar, y el
 clic derecho sobre la selección ofrece copiarla. También funcionan `Ctrl+C` y
 `Ctrl+A`.
 
-Con el panel abierto, el tamaño se cambia como el de cualquier ventana,
-arrastrando su contorno: cada lado mueve solo ese lado y deja quieto el
-opuesto, y cada esquina mueve los dos lados que la forman. Lo que crece es el
-panel; la barra de controles conserva su tamaño. No baja de 80 píxeles de
-alto ni de lo ancha que es la barra, y no se estira más allá del escritorio.
+El tamaño se cambia como el de cualquier ventana, arrastrando su contorno:
+cada lado mueve solo ese lado y deja quieto el opuesto, y cada esquina mueve
+los dos lados que la forman. Los lados izquierdo y derecho sirven con el panel
+abierto o cerrado; el alto, con el panel abierto. El panel no baja de 80
+píxeles de alto y nada se estira más allá del escritorio.
+
+Desde la 1.5.6 el ancho es el de todo el reproductor y se puede angostar (al
+100 %, hasta unos 305 píxeles leyendo y 330 al traducir). Los botones
+conservan su tamaño y la barra de controles se acomoda: primero se achica la
+barra de posición; más angosta pasa a dos filas, arriba la etiqueta del modo,
+la posición y el reloj, y abajo los botones; en lo más angosto, copiar la
+traducción, subtítulos, ajustes y el alfiler pasan a un menú `...`. El ancho
+guardado en versiones anteriores para el panel vale ahora para el reproductor
+entero.
 
 El panel recuerda si lo dejaste abierto y el tamaño que le diste. Se muestra el texto original, no el
 que se pronuncia: verás `deploy`, aunque la voz diga `diplói`.
@@ -292,7 +301,7 @@ sobre `settings.psd1`, y "Restablecer todo" lo borra y vuelve a los de
 
 | Sección | Ajuste | Cuándo se nota |
 |---|---|---|
-| Apariencia | Opacidad en reposo, tamaño del reproductor, letra del texto, panel de texto al aparecer y su alto y ancho | Al momento |
+| Apariencia | Opacidad en reposo, tamaño y ancho del reproductor, letra del texto, panel de texto al aparecer y su alto | Al momento |
 | Voz | Motor (automático, voz propia o Piper), voz de Piper en español y en inglés | En unos segundos (se recargan las voces) |
 | Voz | Rendimiento: rápido o ahorro de recursos, y en ahorro, a los cuántos minutos sin leer se libera la voz | En unos segundos (se recargan las voces) |
 | Lectura | Cerrar al terminar, salto de los botones, idioma de los textos ambiguos, pausa entre párrafos | Al momento o en la próxima lectura |

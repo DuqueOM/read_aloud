@@ -74,6 +74,11 @@ La etiqueta de la izquierda dice el modo: **Lectura · auto** (o el idioma, si
 solo hay voz de uno) o **Traducción · auto › ES**. La barra se mueve con la
 pestaña de arriba; doble clic en ella la devuelve a la esquina.
 
+Arrastrando sus lados se ensancha o se angosta (desde la 1.5.6): primero se
+achica la barra de posición, después los controles pasan a dos filas y, en lo
+más angosto, Copiar, Subtítulos, la tuerca y el alfiler quedan en un menú
+`...`.
+
 ## 4. El panel de texto
 
 El botón `≡` despliega el texto que se está leyendo.
