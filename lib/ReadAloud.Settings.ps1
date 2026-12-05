@@ -281,8 +281,8 @@ $xamlAjustes = @'
             <Slider x:Name="PanelAlto" AutomationProperties.Name="Alto del panel" Grid.Column="1" Minimum="80" Maximum="700" TickFrequency="10"
                     LargeChange="50" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
             <TextBlock x:Name="PanelAltoValor" Grid.Column="2" Style="{StaticResource Valor}"/>
-            <TextBlock Grid.Row="1" Style="{StaticResource Etiqueta}" Text="Ancho del panel"/>
-            <Slider x:Name="PanelAncho" AutomationProperties.Name="Ancho del panel" Grid.Row="1" Grid.Column="1" Maximum="1400" TickFrequency="10"
+            <TextBlock Grid.Row="1" Style="{StaticResource Etiqueta}" Text="Ancho del reproductor"/>
+            <Slider x:Name="PanelAncho" AutomationProperties.Name="Ancho del reproductor" Grid.Row="1" Grid.Column="1" Maximum="1400" TickFrequency="10"
                     LargeChange="100" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
             <TextBlock x:Name="PanelAnchoValor" Grid.Row="1" Grid.Column="2" Style="{StaticResource Valor}"/>
           </Grid>
@@ -806,6 +806,8 @@ function Start-DeviceMeasure {
 }
 
 function Update-PlayerLayout {
+    # La barra primero: con otra escala cambia el ancho que cabe.
+    Update-BarLayout
     if ($window.IsVisible) {
         $window.UpdateLayout()
         Set-PlayerPosition
@@ -815,7 +817,8 @@ function Update-PlayerLayout {
 function Set-PanelSize {
     param([double]$Alto = 0, [double]$Ancho = 0)
     if ($Alto -gt 0) { $ui.TextPanel.Height = $Alto; $script:panelAlto = $Alto }
-    if ($Ancho -gt 0) { $ui.TextPanel.Width = $Ancho; $script:panelAncho = $Ancho }
+    # El ancho es el de todo el reproductor; la barra se reparte en el.
+    if ($Ancho -gt 0) { $script:panelAncho = $Ancho }
     Update-PlayerLayout
     Save-PlayerState
 }
@@ -1175,9 +1178,9 @@ function Show-SettingsWindow {
     try {
         $aj.Opacidad.Value = $script:opacidadReposo
         $aj.Fuente.Value = $script:fuente
-        $aj.PanelAncho.Minimum = [Math]::Max(300, $ui.Bar.ActualWidth)
+        $aj.PanelAncho.Minimum = $script:barLayout.MinWidth
         $aj.PanelAlto.Value = $(if ($script:panelAlto -gt 0) { $script:panelAlto } else { $ui.TextPanel.Height })
-        $aj.PanelAncho.Value = $(if ($script:panelAncho -gt 0) { $script:panelAncho } else { $aj.PanelAncho.Minimum })
+        $aj.PanelAncho.Value = $script:barLayout.Width
         $aj.PausaFrase.Value = [double]$settings.SentenceSilence
         $aj.PausaParrafo.Value = [double]$settings.PauseParagraph
     } finally {

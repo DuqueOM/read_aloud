@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The player can be made narrower, down to about 360 px at 100 %: the position
+  bar shrinks first; then the bar takes two rows (position and time above, the
+  buttons below); and at the narrowest, copy translation, subtitles, settings and
+  the pin move into a `...` menu. Drag its left or right side, with the text
+  panel open or closed. The width is that of the whole player and is remembered
+  (a width saved for the text panel in an earlier version now applies to the
+  player as well).
+
 ### Fixed
 
 - On a computer whose user folder has an accented letter or an ñ (or any other

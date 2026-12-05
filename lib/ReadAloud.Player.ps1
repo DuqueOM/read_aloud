@@ -341,6 +341,62 @@ function Get-ModeBadgeDetail {
     return ('{0} {1} {2}' -f $origen, [char]0x203A, $destino)
 }
 
+# --------------------------------------------------------------------------
+# La barra del reproductor (1.5.6): como se reparte en un ancho.
+# --------------------------------------------------------------------------
+
+# Medidas sin la escala del reproductor. La posicion ocupa, ademas de la barra,
+# un margen a cada lado de ella (SeekGap) y el reloj.
+$script:RA_SeekNatural = 170.0
+$script:RA_SeekMin = 100.0
+$script:RA_SeekGap = 8.0
+$script:RA_TimeWidth = 86.0
+
+function Get-PlayerBarLayout {
+    # Como queda la barra de controles en un ancho. En una fila (etiqueta,
+    # botones, posicion y reloj, botones) mientras la barra de posicion no
+    # baje de su minimo: es lo primero que se achica. Mas angosta, en dos
+    # filas: arriba la etiqueta, la posicion y el reloj; abajo los botones, sin
+    # achicarlos. Si los botones tampoco caben, los menos usados pasan al menu
+    # "...".
+    # Badge, Left, Right y RightCompact son los anchos de cada grupo con sus
+    # margenes (RightCompact: los de la derecha con el menu "..." en lugar de
+    # los que se esconden). Width es el ancho pedido; 0, el natural. MaxWidth,
+    # el de la pantalla; el minimo manda sobre el.
+    param(
+        [double]$Width = 0,
+        [double]$Badge,
+        [double]$Left,
+        [double]$Right,
+        [double]$RightCompact,
+        [double]$MaxWidth = 0
+    )
+
+    $reloj = $script:RA_SeekGap + $script:RA_TimeWidth
+    $unaFila = $Badge + $Left + $script:RA_SeekGap + $reloj + $Right
+    $natural = $unaFila + $script:RA_SeekNatural
+    $compacta = [Math]::Min($Right, $RightCompact)
+
+    # Lo mas angosto: la fila de arriba con la posicion en su minimo, o la de
+    # los botones con el menu.
+    $minimo = [Math]::Ceiling([Math]::Max($Badge + $script:RA_SeekMin + $reloj, $Left + $compacta))
+
+    $ancho = $(if ($Width -gt 0) { $Width } else { [Math]::Ceiling($natural) })
+    if ($MaxWidth -gt 0) { $ancho = [Math]::Min($ancho, $MaxWidth) }
+    $ancho = [Math]::Max($ancho, $minimo)
+
+    $filas = $(if ($ancho -ge $unaFila + $script:RA_SeekMin) { 1 } else { 2 })
+    $menu = ($filas -eq 2) -and ($ancho -lt $Left + $Right) -and ($compacta -lt $Right)
+
+    return @{
+        Width        = [double]$ancho
+        Rows         = [int]$filas
+        Overflow     = [bool]$menu
+        MinWidth     = [double]$minimo
+        NaturalWidth = [double][Math]::Ceiling($natural)
+    }
+}
+
 function Get-VoiceLanguages {
     # Los idiomas que tienen su propia voz instalada (Ready de
     # Get-VoiceModelPath): con uno solo, la lectura no detecta nada.
