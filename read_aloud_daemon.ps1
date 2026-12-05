@@ -393,6 +393,8 @@ $synthScript = {
     . $cfg.PlayerLib
     . $cfg.CacheLib
     . $cfg.EventsLib
+    # Get-PiperArgPath: las rutas que se le pasan a piper.exe.
+    . $cfg.VoicesLib
 
     $processes = @{}
     $cacheWatch = @{ Next = [DateTime]::UtcNow.AddSeconds(60) }
@@ -532,8 +534,8 @@ $synthScript = {
         if (-not $model) { throw "No hay voz configurada para '$Lang'." }
 
         $piperArgs = @(
-            '--model', ('"' + $model + '"')
-            '--espeak_data', ('"' + $cfg.EspeakData + '"')
+            '--model', ('"' + (Get-PiperArgPath -Path $model -From $cfg.PiperDir) + '"')
+            '--espeak_data', ('"' + (Get-PiperArgPath -Path $cfg.EspeakData -From $cfg.PiperDir) + '"')
             '--sentence_silence', $cfg.SentenceSilence
             '--length_scale', $cfg.LengthScale
             '--noise_scale', $cfg.NoiseScale
@@ -957,6 +959,7 @@ $synthConfig = @{
         EspeakData      = $paths.EspeakData
         PlayerLib       = (Join-Path $paths.LibDir 'ReadAloud.Player.ps1')
         CacheLib        = (Join-Path $paths.LibDir 'ReadAloud.Cache.ps1')
+        VoicesLib       = (Join-Path $paths.LibDir 'ReadAloud.Voices.ps1')
         AudioCache      = @{
             Dir      = $paths.AudioCacheDir
             Minutes  = [double]$settings.AudioCacheMinutes
@@ -3545,8 +3548,9 @@ function Invoke-DictionarySpeak {
     $wav = Join-Path $paths.TmpDir ('diccionario_{0}.wav' -f [guid]::NewGuid().ToString('n').Substring(0, 8))
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $paths.PiperExe
-    $psi.Arguments = (@('--model', ('"' + $modelo + '"'), '--espeak_data', ('"' + $paths.EspeakData + '"'),
-        '--length_scale', $synthConfig.LengthScale, '--output_file', ('"' + $wav + '"'), '--quiet') -join ' ')
+    $psi.Arguments = (@('--model', ('"' + (Get-PiperArgPath -Path $modelo -From $paths.PiperDir) + '"'),
+        '--espeak_data', ('"' + (Get-PiperArgPath -Path $paths.EspeakData -From $paths.PiperDir) + '"'),
+        '--length_scale', $synthConfig.LengthScale, '--output_file', ('"' + (Get-PiperArgPath -Path $wav -From $paths.PiperDir) + '"'), '--quiet') -join ' ')
     $psi.WorkingDirectory = $paths.PiperDir
     $psi.UseShellExecute = $false
     $psi.RedirectStandardInput = $true
