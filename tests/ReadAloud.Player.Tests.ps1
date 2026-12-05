@@ -450,7 +450,7 @@ Describe 'El alfiler y la etiqueta del modo' {
 
     It 'el reproductor tiene un solo alfiler en lugar de los dos botones, y la etiqueta del modo en lugar de la del idioma' {
         $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
-        $d | Should -Match '<Button x:Name="BtnPin" Content="&#xE718;"'
+        $d | Should -Match '<Button x:Name="BtnPin"[^>]*Content="&#xE718;"'
         $d | Should -Not -Match 'BtnAutoCloseRead'
         $d | Should -Not -Match 'BtnAutoCloseTranslation'
         $d | Should -Match '\$ui\.BtnPin\.Add_Click\(\{ Switch-PinButton \}\)'

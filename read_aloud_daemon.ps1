@@ -24,6 +24,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translate.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Player.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.PlayerBar.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Cache.ps1')
@@ -2123,71 +2124,94 @@ $xaml = @'
               Foreground="#9AE6B4" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="6,1"
               ToolTip="Volver a la voz propia"/>
     </Grid>
-    <StackPanel x:Name="Bar" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-      <TextBlock x:Name="LangBadge" Text="ES" Foreground="#9AE6B4" FontFamily="Segoe UI"
-                 FontSize="10" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,8,0"/>
-      <Button x:Name="BtnBack" Content="-10" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
-              Width="28" Height="26" Foreground="White" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" ToolTip="Retroceder 10 segundos"/>
-      <Button x:Name="BtnPlay" Content="&#xE769;" FontFamily="Segoe MDL2 Assets" FontSize="14"
-              Width="30" Height="30" Foreground="White" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" ToolTip="Pausar o continuar"/>
-      <Button x:Name="BtnFwd" Content="+10" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
-              Width="28" Height="26" Foreground="White" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" ToolTip="Avanzar 10 segundos"/>
-      <Button x:Name="BtnSpeed" Content="1x" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
-              Width="40" Height="26" Foreground="#9AE6B4" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" Margin="4,0,0,0"
-              ToolTip="Velocidad. Clic: elegir. Rueda: mas rapido o mas lento."/>
-      <Button x:Name="BtnVolume" Content="&#xE767;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-              Width="30" Height="26" Foreground="#C8C8CC" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" Margin="2,0,0,0"
-              ToolTip="Volumen. Clic: ajustar. Rueda: subir o bajar."/>
-      <Grid Width="170" Height="26" Margin="8,0,8,0" VerticalAlignment="Center">
-        <Border x:Name="SeekTrack" Height="4" CornerRadius="2" Background="#3AFFFFFF" VerticalAlignment="Center"/>
-        <Border x:Name="BufferBar" Height="4" CornerRadius="2" Background="#55FFFFFF"
-                HorizontalAlignment="Left" VerticalAlignment="Center" Width="0"/>
-        <Slider x:Name="Seek" AutomationProperties.Name="Posicion de la lectura" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center"
-                Background="Transparent" IsMoveToPointEnabled="True"/>
-        <!-- En lugar de la barra, mientras la primera frase tarda mas de 1 s
-             (Update-PrepNotice): que se vea que la orden llego. -->
-        <TextBlock x:Name="PrepNotice" Text="Preparando el audio..." Visibility="Collapsed" Foreground="#9AE6B4"
-                   FontFamily="Segoe UI" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   IsHitTestVisible="False"/>
-      </Grid>
-      <TextBlock x:Name="TimeLabel" Text="0:00 / 0:00" Foreground="#D8D8DC" FontFamily="Segoe UI"
-                 FontSize="11" VerticalAlignment="Center" Width="86" TextAlignment="Right"/>
-      <Button x:Name="BtnTranslate" Content="&#xE8C1;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+    <!-- La barra de controles. Un Grid con columnas: la de la posicion (la
+         estrella) es la que se estira o achica primero. Las posiciones de
+         cada control son las de una fila; en dos filas o con el menu "..."
+         las pone lib\ReadAloud.PlayerBar.ps1 (Set-BarLayout). Los botones no
+         se achican. -->
+    <Grid x:Name="Bar" VerticalAlignment="Center" HorizontalAlignment="Stretch">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*" MinWidth="60"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock x:Name="LangBadge" Grid.Column="0" Text="ES" Foreground="#9AE6B4" FontFamily="Segoe UI"
+                       FontSize="10" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,8,0"/>
+      <Button x:Name="BtnBack" Grid.Column="1" Content="-10" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
+                    Width="28" Height="26" Foreground="White" Background="Transparent"
+                    BorderThickness="0" Cursor="Hand" ToolTip="Retroceder 10 segundos"/>
+      <Button x:Name="BtnPlay" Grid.Column="2" Content="&#xE769;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                    Width="30" Height="30" Foreground="White" Background="Transparent"
+                    BorderThickness="0" Cursor="Hand" ToolTip="Pausar o continuar"/>
+      <Button x:Name="BtnFwd" Grid.Column="3" Content="+10" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
+                    Width="28" Height="26" Foreground="White" Background="Transparent"
+                    BorderThickness="0" Cursor="Hand" ToolTip="Avanzar 10 segundos"/>
+      <Button x:Name="BtnSpeed" Grid.Column="4" Content="1x" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
+                    Width="40" Height="26" Foreground="#9AE6B4" Background="Transparent"
+                    BorderThickness="0" Cursor="Hand" Margin="4,0,0,0"
+                    ToolTip="Velocidad. Clic: elegir. Rueda: mas rapido o mas lento."/>
+      <Button x:Name="BtnVolume" Grid.Column="5" Content="&#xE767;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                    Width="30" Height="26" Foreground="#C8C8CC" Background="Transparent"
+                    BorderThickness="0" Cursor="Hand" Margin="2,0,0,0"
+                    ToolTip="Volumen. Clic: ajustar. Rueda: subir o bajar."/>
+      <Grid x:Name="SeekHost" Grid.Column="6" MinWidth="60" Height="26" Margin="8,0,8,0" VerticalAlignment="Center">
+              <Border x:Name="SeekTrack" Height="4" CornerRadius="2" Background="#3AFFFFFF" VerticalAlignment="Center"/>
+              <Border x:Name="BufferBar" Height="4" CornerRadius="2" Background="#55FFFFFF"
+                      HorizontalAlignment="Left" VerticalAlignment="Center" Width="0"/>
+              <Slider x:Name="Seek" AutomationProperties.Name="Posicion de la lectura" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center"
+                      Background="Transparent" IsMoveToPointEnabled="True"/>
+              <!-- En lugar de la barra, mientras la primera frase tarda mas de 1 s
+                   (Update-PrepNotice): que se vea que la orden llego. -->
+              <TextBlock x:Name="PrepNotice" Text="Preparando el audio..." Visibility="Collapsed" Foreground="#9AE6B4"
+                         FontFamily="Segoe UI" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         IsHitTestVisible="False"/>
+            </Grid>
+      <TextBlock x:Name="TimeLabel" Grid.Column="7" Text="0:00 / 0:00" Foreground="#D8D8DC" FontFamily="Segoe UI"
+                       FontSize="11" VerticalAlignment="Center" Width="86" TextAlignment="Right"/>
+      <Button x:Name="BtnTranslate" Grid.Column="8" Content="&#xE8C1;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                    Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
+                    BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
+                    ToolTip="Traducir lo que se esta leyendo"/>
+      <Button x:Name="BtnCopyTranslation" Grid.Column="9" Content="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                    Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
+                    BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
+                    ToolTip="Copiar la traduccion"/>
+      <Button x:Name="BtnSubtitles" Grid.Column="10" Content="&#xE7F0;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                    Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
+                    BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
+                    ToolTip="Modo subtitulos"/>
+      <Button x:Name="BtnText" Grid.Column="11" Content="&#x2261;" FontFamily="Segoe UI" FontSize="15"
+                    Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
+                    BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
+                    ToolTip="Mostrar el texto que se esta leyendo"/>
+      <Button x:Name="BtnSettings" Grid.Column="12" Content="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                    Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
+                    BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Ajustes"/>
+      <Button x:Name="BtnPin" Grid.Column="13" Content="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                    Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
+                    BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="No cerrar al terminar"/>
+      <Button x:Name="BtnClose" Grid.Column="14" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                    Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
+                    BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Cerrar"/>
+      <!-- El menu "...": solo en la barra muy angosta. Abre MasPopup, donde
+           van copiar, subtitulos, ajustes y alfiler. -->
+      <Button x:Name="BtnMore" Content="&#xE712;" FontFamily="Segoe MDL2 Assets" FontSize="13"
               Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
-              BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
-              ToolTip="Traducir lo que se esta leyendo"/>
-      <Button x:Name="BtnCopyTranslation" Content="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
-              BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
-              ToolTip="Copiar la traduccion"/>
-      <!-- Modo subtitulos, solo en una traduccion (1.5.1): el mismo ajuste
-           de Ajustes, Traduccion. -->
-      <Button x:Name="BtnSubtitles" Content="&#xE7F0;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
-              BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
-              ToolTip="Modo subtitulos"/>
-      <Button x:Name="BtnText" Content="&#x2261;" FontFamily="Segoe UI" FontSize="15"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
-              ToolTip="Mostrar el texto que se esta leyendo"/>
-      <Button x:Name="BtnSettings" Content="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Ajustes"/>
-      <!-- El alfiler: no cerrar al terminar, para el modo que se esta viendo
-           (lectura o traduccion; la descripcion dice cual). Los dos ajustes
-           siguen en Ajustes. -->
-      <Button x:Name="BtnPin" Content="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="12"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="No cerrar al terminar"/>
-      <Button x:Name="BtnClose" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Cerrar"/>
-    </StackPanel>
+              BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" Grid.Column="10"
+              ToolTip="Mas opciones"/>
+    </Grid>
     </StackPanel>
   </Border>
   <!-- Bordes para cambiar el tamano, en el contorno de la ventana como en
@@ -2212,6 +2236,19 @@ $xaml = @'
     <Thumb x:Name="EsquinaAbajoDerecha" Style="{StaticResource Borde}" Width="12" Height="12"
            HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE"/>
   </Grid>
+  <!-- Borde derecho del reproductor: cambia su ancho (siempre visible). Cae
+       sobre el relleno de Root, como los bordes de arriba. -->
+  <Thumb x:Name="GripAncho" Grid.Row="1" Style="{StaticResource Borde}" Width="8"
+         HorizontalAlignment="Right" VerticalAlignment="Stretch" Margin="0,8" Cursor="SizeWE"
+         ToolTip="Arrastra para cambiar el ancho"/>
+  <!-- El menu "...": copiar, subtitulos, ajustes y alfiler, cuando la barra
+       es muy angosta. El boton queda en la barra; sus botones, aqui. -->
+  <Popup x:Name="MasPopup" PlacementTarget="{Binding ElementName=BtnMore}" Placement="Top"
+         VerticalOffset="-6" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+    <Border Background="#F81B1B1F" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="8" Padding="4">
+      <StackPanel x:Name="MasPanel" Orientation="Horizontal"/>
+    </Border>
+  </Popup>
   <!-- Las velocidades, en fila sobre el boton. Se cierra sola al elegir o al
        hacer clic en otra parte. -->
   <Popup x:Name="SpeedPopup" PlacementTarget="{Binding ElementName=BtnSpeed}" Placement="Top"
@@ -2273,7 +2310,8 @@ foreach ($name in @('Root','LangBadge','BtnBack','BtnPlay','BtnFwd','BtnSpeed','
                     'Asa','Zoom','BtnSettings','SpeedPopup','SpeedList','Escala',
                     'BtnVolume','VolumePopup','VolumeLabel','VolumeFader',
                     'BtnTranslate','BtnCopyTranslation','BtnSubtitles','VoiceNotice','VoiceNoticeText','BtnVoiceBack',
-                    'BtnPin','DictPopup','DictScroll','DictBody','PrepNotice','SeekTrack')) {
+                    'BtnPin','DictPopup','DictScroll','DictBody','PrepNotice','SeekTrack',
+                    'SeekHost','BtnMore','MasPopup','MasPanel','GripAncho')) {
     $ui[$name] = $window.FindName($name)
 }
 
@@ -2293,6 +2331,58 @@ function Set-PlayerScale {
     $escala = [Math]::Max(0.8, [Math]::Min(1.6, $Value))
     $ui.Zoom.ScaleX = $escala
     $ui.Zoom.ScaleY = $escala
+    # El ancho guardado va en unidades de diseno: con otra escala, la ventana cambia.
+    if ($null -ne $script:anchoJugador) { $window.Width = $script:anchoJugador * $escala }
+}
+
+# Ancho del reproductor (unidades de diseno), el que eligio el usuario con el
+# borde derecho. Nulo = el de siempre (la barra en una fila).
+$script:anchoJugador = $null
+if ($savedState -and $savedState.PSObject.Properties.Name -contains 'PlayerWidth') {
+    $guardado = [double]$savedState.PlayerWidth
+    if ($guardado -gt 0) { $script:anchoJugador = $guardado }
+}
+
+function Update-PlayerBarLayout {
+    # Acomoda la barra segun su ancho actual: una fila, dos o con el menu.
+    if ($null -eq $ui.Bar) { return }
+    # Con el ancho de la ventana fijado, el disponible es el de la ventana: la
+    # barra puede quedar mas ancha que ella si su contenido no cabe, y medirla
+    # daria un ancho falso. El borde y el relleno de Root suman 22 px.
+    if ($null -ne $script:anchoJugador) {
+        $ancho = $window.ActualWidth / $ui.Zoom.ScaleX - 22
+    } else {
+        $ancho = $ui.Bar.ActualWidth
+    }
+    if ($ancho -le 0) { return }
+    $r = Get-BarLayoutFor -Ancho $ancho
+    Set-BarLayout -Bar $ui.Bar -Items @{
+        Lang = $ui.LangBadge; Back = $ui.BtnBack; Play = $ui.BtnPlay; Fwd = $ui.BtnFwd; Speed = $ui.BtnSpeed
+        Volume = $ui.BtnVolume; Seek = $ui.SeekHost; Time = $ui.TimeLabel; Translate = $ui.BtnTranslate
+        Copy = $ui.BtnCopyTranslation; Subtitles = $ui.BtnSubtitles; Text = $ui.BtnText
+        Settings = $ui.BtnSettings; Pin = $ui.BtnPin; Close = $ui.BtnClose
+    } -Filas $r.Filas -Menu ([bool]$r.Menu) -MasPanel $ui.MasPanel -BtnMore $ui.BtnMore
+}
+
+function Set-PlayerBarWidth {
+    # Fija el ancho de la ventana (unidades de diseno) y acomoda la barra. Sin
+    # valor, la ventana vuelve a ajustarse a la barra.
+    param([double]$Layout = 0)
+    $escala = $ui.Zoom.ScaleX
+    if ($Layout -gt 0) {
+        $area = [Windows.SystemParameters]::WorkArea
+        $maximo = $area.Width * 0.9 / $escala
+        $script:anchoJugador = [Math]::Max($script:RA_PlayerMinAncho, [Math]::Min($maximo, $Layout))
+        $window.SizeToContent = 'Height'
+        $window.Width = $script:anchoJugador * $escala
+    }
+    $window.UpdateLayout()
+    Update-PlayerBarLayout
+    # Un panel de texto con ancho propio no puede pasar del de la ventana.
+    if (($script:panelAncho -gt 0) -and ($script:panelAncho -gt $ui.Bar.ActualWidth)) {
+        $ui.TextPanel.Width = $ui.Bar.ActualWidth
+        $script:panelAncho = $ui.Bar.ActualWidth
+    }
 }
 
 $script:fuente = [Math]::Max(10, [Math]::Min(22, [double]$settings.TextFontSize))
@@ -2358,6 +2448,23 @@ function Set-PlayerPosition {
     $window.Top = $arriba
 }
 
+# La barra se acomoda segun su ancho; el ancho guardado (si lo hay) se aplica
+# antes de colocar la ventana, porque la posicion depende de el.
+$ui.Bar.Add_SizeChanged({ Update-PlayerBarLayout })
+# Sin ancho guardado, el de siempre: la barra entera en una fila, con la posicion
+# del tamano de antes (22 px son el borde y el relleno de Root).
+Set-PlayerBarWidth -Layout $(if ($null -ne $script:anchoJugador) { $script:anchoJugador } else { $script:RA_BarNaturalAncho + 22 })
+Update-PlayerBarLayout
+
+$ui.BtnMore.Add_Click({ $ui.MasPopup.IsOpen = -not $ui.MasPopup.IsOpen })
+
+$ui.GripAncho.Add_DragDelta({
+    param($sender, $e)
+    $actual = $(if ($null -ne $script:anchoJugador) { $script:anchoJugador } else { $ui.Bar.ActualWidth + 22 })
+    Set-PlayerBarWidth -Layout ($actual + $e.HorizontalChange)
+})
+$ui.GripAncho.Add_DragCompleted({ Save-PlayerState })
+
 Set-PlayerPosition
 
 # Dos reproductores en vez de uno. Abrir un archivo cuesta cerca de medio
@@ -2402,6 +2509,7 @@ function Save-PlayerState {
     # la fuerza, la velocidad elegida no se pierde.
     try {
         $estado = @{ Speed = $script:speed; Volume = $script:volume; TextPanel = $script:panelVisible }
+        if ($null -ne $script:anchoJugador) { $estado.PlayerWidth = $script:anchoJugador }
 
         if ($script:panelAlto -gt 0) { $estado.PanelHeight = $script:panelAlto }
         if ($script:panelAncho -gt 0) { $estado.PanelWidth = $script:panelAncho }
@@ -5523,7 +5631,7 @@ $timer.Add_Tick({
         }
 
         if ($state.Total -gt 0) {
-            $ui.BufferBar.Width = 170.0 * [Math]::Min(1.0, $readyDuration / $state.Total)
+            $ui.BufferBar.Width = $ui.SeekTrack.ActualWidth * [Math]::Min(1.0, $readyDuration / $state.Total)
         }
     }
 
