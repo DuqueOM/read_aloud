@@ -575,3 +575,32 @@ Describe 'El panel con la palabra y las frases emparejadas (1.5.1)' {
         $f | Should -Match 'Start-TranslationRequest -Text \(\[string\]\$t\.Original\) -StartAt \$desde -Restart'
     }
 }
+
+Describe 'Get-PlayerLayout: el reproductor en una fila, en dos o con el menu' {
+    BeforeAll {
+        $script:medidas = @{ AnchoUnaFila = 690; AnchoBotones = 430; AnchoBotonesCompactos = 300 }
+    }
+
+    It 'cabe la barra entera: una fila, sin menu' {
+        $r = Get-PlayerLayout -Ancho 690 @script:medidas
+        $r.Filas | Should -Be 1
+        $r.Menu | Should -BeFalse
+    }
+
+    It 'mas angosto que la barra: dos filas, con los botones completos' {
+        $r = Get-PlayerLayout -Ancho 600 @script:medidas
+        $r.Filas | Should -Be 2
+        $r.Menu | Should -BeFalse
+    }
+
+    It 'sin lugar para todos los botones: dos filas y el menu' {
+        $r = Get-PlayerLayout -Ancho 400 @script:medidas
+        $r.Filas | Should -Be 2
+        $r.Menu | Should -BeTrue
+    }
+
+    It 'en el minimo de 360 px sigue cabiendo con el menu' {
+        $r = Get-PlayerLayout -Ancho 360 @script:medidas
+        $r.Menu | Should -BeTrue
+    }
+}

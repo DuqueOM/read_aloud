@@ -443,3 +443,25 @@ function Get-WordIndexAt {
     }
     return $i
 }
+
+function Get-PlayerLayout {
+    # Como se acomoda la barra del reproductor segun el ancho de la ventana
+    # (en pixeles, sin la escala). Una fila mientras cabe la barra entera; si
+    # no, dos filas: la posicion arriba, a todo el ancho, y los botones abajo.
+    # Si ni los botones caben, los que sobran (copiar, subtitulos, ajustes,
+    # alfiler) pasan al menu "...". Los botones de control no se achican.
+    param(
+        [double]$Ancho,
+        [double]$AnchoUnaFila,
+        [double]$AnchoBotones,
+        [double]$AnchoBotonesCompactos
+    )
+
+    if ($Ancho -ge $AnchoUnaFila) {
+        return @{ Filas = 1; Menu = $false }
+    }
+    if ($Ancho -ge $AnchoBotones) {
+        return @{ Filas = 2; Menu = $false }
+    }
+    return @{ Filas = 2; Menu = $true }
+}
