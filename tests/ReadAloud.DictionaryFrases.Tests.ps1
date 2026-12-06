@@ -1,0 +1,318 @@
+#
+# ReadAloud.DictionaryFrases.Tests.ps1
+# Las frases hechas del diccionario (1.5.7, lib\ReadAloud.Dictionary.ps1):
+# buscar el verbo con particula alrededor de la palabra tocada ("give up",
+# "turn the light off"), decidir si va arriba la frase o la palabra suelta,
+# la respuesta del modelo en la vista y la comparacion por raiz de los verbos.
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Dictionary.ps1')
+    $script:utf8 = New-Object Text.UTF8Encoding($false)
+
+    function New-TestStarDict {
+        param([string]$Dir, [object[]]$Entries)
+        New-Item -ItemType Directory -Path $Dir -Force | Out-Null
+        $dict = New-Object IO.MemoryStream
+        $idx = New-Object IO.MemoryStream
+        foreach ($e in $Entries) {
+            $cuerpo = $script:utf8.GetBytes($e.Html)
+            $pos = [uint32]$dict.Length
+            $dict.Write($cuerpo, 0, $cuerpo.Length)
+            $nombre = $script:utf8.GetBytes($e.Word)
+            $idx.Write($nombre, 0, $nombre.Length)
+            $idx.WriteByte(0)
+            foreach ($n in @($pos, [uint32]$cuerpo.Length)) {
+                $b = [BitConverter]::GetBytes([uint32]$n)
+                if ([BitConverter]::IsLittleEndian) { [Array]::Reverse($b) }
+                $idx.Write($b, 0, 4)
+            }
+        }
+        [IO.File]::WriteAllBytes((Join-Path $Dir 'stardict.dict'), $dict.ToArray())
+        [IO.File]::WriteAllBytes((Join-Path $Dir 'stardict.idx'), $idx.ToArray())
+        [IO.File]::WriteAllText((Join-Path $Dir 'stardict.ifo'), "StarDict's dict ifo file`nversion=3.0.0`nbookname=Test`nwordcount=$($Entries.Count)`nsametypesequence=h`n", $script:utf8)
+    }
+
+    function New-VerbHtml {
+        param([string]$Translations)
+        return '<div>/<font color="gray">test</font>/<br>' + "`n" + '<div><font class="grammar" color="green">verb</font></div><ol><li><ol><li><div>' + ($Translations -replace ', ', '</div></li><li><div>') + '</div></li></ol></li></ol></div>'
+    }
+
+    $dir = Join-Path $TestDrive 'frases-en-es'
+    New-TestStarDict -Dir $dir -Entries @(
+        @{ Word = 'give'; Html = (New-VerbHtml 'dar, entregar') }
+        @{ Word = 'give up'; Html = (New-VerbHtml 'rendirse, abandonar') }
+        @{ Word = 'look'; Html = (New-VerbHtml 'mirar') }
+        @{ Word = 'look after'; Html = (New-VerbHtml 'cuidar') }
+        @{ Word = 'turn'; Html = (New-VerbHtml 'girar') }
+        @{ Word = 'turn off'; Html = (New-VerbHtml 'apagar') }
+        @{ Word = 'light'; Html = (New-VerbHtml 'encender') }
+    )
+    $script:Fuentes = @{ Bilingual = @{ 'en-es' = (Open-StarDict -Dir $dir) } }
+
+    $script:Existe = { param($f) @('give up', 'look after', 'turn off', 'put up with', 'put up', 'look forward to', 'pick up', 'look up') -contains $f }
+    $script:Bases = {
+        param($w)
+        $m = @{ gave = 'give'; giving = 'give'; give = 'give'; looked = 'look'; look = 'look'; turn = 'turn'; turned = 'turn'; put = 'put'; picked = 'pick'; pick = 'pick'; looking = 'look'; light = 'light' }
+        if ($m.ContainsKey($w.ToLowerInvariant())) { return @($m[$w.ToLowerInvariant()]) }
+        return @()
+    }
+}
+
+Describe 'Get-DictSentenceTokens y Find-TouchedToken' {
+    It 'da las palabras con su posicion y marca los cortes' {
+        $t = @(Get-DictSentenceTokens -Text "He didn't give up, never.")
+        @($t | ForEach-Object { $_.Word }) | Should -Be @('He', "didn't", 'give', 'up', 'never')
+        $t[3].Break | Should -BeFalse
+        $t[4].Break | Should -BeTrue
+        $t[2].Start | Should -Be 10
+    }
+
+    It 'un texto vacio no da palabras' {
+        @(Get-DictSentenceTokens -Text '').Count | Should -Be 0
+    }
+
+    It 'la palabra tocada es la que se escribe igual y esta mas cerca de la posicion' {
+        $t = @(Get-DictSentenceTokens -Text 'Look up and look up again')
+        Find-TouchedToken -Tokens $t -Word 'look' -Offset 0 | Should -Be 0
+        Find-TouchedToken -Tokens $t -Word 'Look' -Offset 12 | Should -Be 3
+        Find-TouchedToken -Tokens $t -Word 'zzz' -Offset 0 | Should -Be -1
+    }
+}
+
+Describe 'Find-PhrasalCandidates' {
+    It 'junta: el verbo y su particula, tocando cualquiera de los dos' {
+        $t = @(Get-DictSentenceTokens -Text 'She wants to give up smoking.')
+        foreach ($i in 3, 4) {
+            $c = @(Find-PhrasalCandidates -Tokens $t -Index $i -Exists $script:Existe -Bases $script:Bases)
+            $c.Count | Should -Be 1
+            $c[0].Phrase | Should -Be 'give up'
+            $c[0].Kind | Should -Be 'junta'
+            $c[0].Surface | Should -Be 'give up'
+        }
+    }
+
+    It 'lleva el verbo a su forma base y no abre la frase al tocar otra palabra' {
+        $t = @(Get-DictSentenceTokens -Text 'She gave up smoking.')
+        @(Find-PhrasalCandidates -Tokens $t -Index 1 -Exists $script:Existe -Bases $script:Bases)[0].Phrase | Should -Be 'give up'
+        @(Find-PhrasalCandidates -Tokens $t -Index 3 -Exists $script:Existe -Bases $script:Bases).Count | Should -Be 0
+    }
+
+    It 'la mas larga primero' {
+        $t = @(Get-DictSentenceTokens -Text 'We put up with it.')
+        $c = @(Find-PhrasalCandidates -Tokens $t -Index 1 -Exists $script:Existe -Bases $script:Bases)
+        @($c | ForEach-Object { $_.Phrase }) | Should -Be @('put up with', 'put up')
+        $c = @(Find-PhrasalCandidates -Tokens $t -Index 3 -Exists $script:Existe -Bases $script:Bases)
+        $c[0].Phrase | Should -Be 'put up with'
+    }
+
+    It 'tres palabras con dos particulas' {
+        $t = @(Get-DictSentenceTokens -Text 'I am looking forward to it.')
+        $c = @(Find-PhrasalCandidates -Tokens $t -Index 4 -Exists $script:Existe -Bases $script:Bases)
+        $c[0].Phrase | Should -Be 'look forward to'
+    }
+
+    It 'separada: el objeto en medio, tocando el verbo o la particula, no el objeto' {
+        $t = @(Get-DictSentenceTokens -Text 'Please turn the light off now.')
+        foreach ($i in 1, 4) {
+            $c = @(Find-PhrasalCandidates -Tokens $t -Index $i -Exists $script:Existe -Bases $script:Bases)
+            $c.Count | Should -Be 1
+            $c[0].Phrase | Should -Be 'turn off'
+            $c[0].Kind | Should -Be 'separada'
+            $c[0].Gap | Should -Be 2
+            $c[0].Likely | Should -BeTrue
+            $c[0].Surface | Should -Be 'turn ... off'
+        }
+        @(Find-PhrasalCandidates -Tokens $t -Index 3 -Exists $script:Existe -Bases $script:Bases).Count | Should -Be 0
+    }
+
+    It 'una preposicion o un corte en medio la descartan' {
+        $a = @(Get-DictSentenceTokens -Text 'He looked at the stars up there.')
+        @(Find-PhrasalCandidates -Tokens $a -Index 1 -Exists $script:Existe -Bases $script:Bases).Count | Should -Be 0
+        $b = @(Get-DictSentenceTokens -Text 'He turned the light, off.')
+        @(Find-PhrasalCandidates -Tokens $b -Index 1 -Exists $script:Existe -Bases $script:Bases).Count | Should -Be 0
+    }
+
+    It 'up front no cuenta como particula probable' {
+        $t = @(Get-DictSentenceTokens -Text 'He gave the money up front.')
+        $c = @(Find-PhrasalCandidates -Tokens $t -Index 1 -Exists $script:Existe -Bases $script:Bases)
+        $c.Count | Should -Be 1
+        $c[0].Likely | Should -BeFalse
+    }
+
+    It 'junta con solo una preposicion no es probable; con una particula de verbo si' {
+        $t = @(Get-DictSentenceTokens -Text 'She looked after the kids.')
+        (@(Find-PhrasalCandidates -Tokens $t -Index 1 -Exists $script:Existe -Bases $script:Bases))[0].Likely | Should -BeFalse
+        $u = @(Get-DictSentenceTokens -Text 'She picked up the kids.')
+        (@(Find-PhrasalCandidates -Tokens $u -Index 1 -Exists $script:Existe -Bases $script:Bases))[0].Likely | Should -BeTrue
+    }
+}
+
+Describe 'Test-VerbStemForm y Get-TranslationMatchScore con la raiz del infinitivo' {
+    It 'una forma conjugada casa con la raiz; otra palabra que empieza igual, no' {
+        Test-VerbStemForm -Token 'rechazo' -Stem 'rechaz' | Should -BeTrue
+        Test-VerbStemForm -Token 'abandonaron' -Stem 'abandon' | Should -BeTrue
+        Test-VerbStemForm -Token 'dinero' -Stem 'din' | Should -BeFalse
+        Test-VerbStemForm -Token 'mi' -Stem 'mir' | Should -BeFalse
+    }
+
+    It 'rechazar sale en "Rechazo la oferta" y "diniar" no sale en "dinero"' {
+        (Get-TranslationMatchScore -Translation 'rechazar' -Tokens @('rechazo', 'la', 'oferta')) | Should -BeGreaterThan 0
+        (Get-TranslationMatchScore -Translation 'dinar' -Tokens @('dio', 'el', 'dinero')) | Should -Be 0
+    }
+
+    It 'un verbo con se (rendirse) casa por su raiz' {
+        (Get-TranslationMatchScore -Translation 'rendirse' -Tokens @('rendia', 'ella')) | Should -BeGreaterThan 0
+    }
+
+    It 'lo que ya casaba sigue igual: igual a una palabra, 100' {
+        (Get-TranslationMatchScore -Translation 'banco' -Tokens @('el', 'banco')) | Should -Be 100
+    }
+}
+
+Describe 'Find-PanelDictionary' {
+    It 'una frase hecha junta va arriba con la palabra suelta a un clic' {
+        $r = Find-PanelDictionary -Word 'give' -Sentence 'She wants to give up smoking.' -From 'en' -To 'es' -Sources $script:Fuentes -TranslatedSentence 'Ella quiere dejar de fumar.'
+        $r.View.Kind | Should -Be 'phrase'
+        $r.View.Headword | Should -Be 'give up'
+        $r.View.PhraseKind | Should -Be 'junta'
+        $r.View.Lookup | Should -Be 'give up'
+        $r.AltKind | Should -Be 'word'
+        $r.AltView.Kind | Should -Be 'word'
+        $r.AltView.Headword | Should -Be 'give'
+        $r.Phrase.Phrase | Should -Be 'give up'
+    }
+
+    It 'tocar la particula abre la misma frase' {
+        $r = Find-PanelDictionary -Word 'up' -Sentence 'She wants to give up smoking.' -From 'en' -To 'es' -Sources $script:Fuentes
+        $r.View.Kind | Should -Be 'phrase'
+        $r.View.Headword | Should -Be 'give up'
+    }
+
+    It 'una preposicion sin pruebas en la frase deja la palabra arriba, y con pruebas sube la frase' {
+        # (sin WordNet de prueba, la palabra se busca en su forma base)
+        $s = 'I look after dinner.'
+        $r = Find-PanelDictionary -Word 'look' -Sentence $s -From 'en' -To 'es' -Sources $script:Fuentes -TranslatedSentence 'Miro despues de la cena.'
+        $r.View.Kind | Should -Be 'word'
+        $r.AltKind | Should -Be 'phrase'
+        $r.AltView.Headword | Should -Be 'look after'
+        $r = Find-PanelDictionary -Word 'look' -Sentence 'I look after the kids.' -From 'en' -To 'es' -Sources $script:Fuentes -TranslatedSentence 'Cuido a los ninos.'
+        $r.View.Kind | Should -Be 'phrase'
+        $r.View.InSentence | Should -Be 'cuidar'
+        $r.View.FromSentence | Should -BeTrue
+    }
+
+    It 'separada: sube la frase si su traduccion sale en la frase y la particula se separa' {
+        $s = 'Please turn the light off now.'
+        $r = Find-PanelDictionary -Word 'turn' -Sentence $s -From 'en' -To 'es' -Sources $script:Fuentes -TranslatedSentence 'Apago la luz ahora.'
+        $r.View.Kind | Should -Be 'phrase'
+        $r.View.PhraseKind | Should -Be 'separada'
+        $r.View.Headword | Should -Be 'turn ... off'
+        $r.View.Speak | Should -Be 'turn off'
+        $r.AltView.Headword | Should -Be 'turn'
+    }
+
+    It 'separada con la palabra suelta confirmada y la frase no: queda la palabra' {
+        $r = Find-PanelDictionary -Word 'turn' -Sentence 'Please turn the light off now.' -From 'en' -To 'es' -Sources $script:Fuentes -TranslatedSentence 'Giro la luz ahora.'
+        $r.View.Kind | Should -Be 'word'
+        $r.AltKind | Should -Be 'phrase'
+    }
+
+    It 'sin ninguna frase hecha es la de siempre, sin alternativa' {
+        $r = Find-PanelDictionary -Word 'light' -Sentence 'The light is on.' -From 'en' -To 'es' -Sources $script:Fuentes
+        $r.View.Kind | Should -Be 'word'
+        $r.View.Headword | Should -Be 'light'
+        $r.AltView | Should -BeNullOrEmpty
+        $r.Phrase | Should -BeNullOrEmpty
+    }
+
+    It 'una seleccion de varias palabras se busca tal cual y con el verbo en su forma base' {
+        $r = Find-PanelDictionary -Word 'giving' -Phrase 'giving up' -Sentence 'He is giving up.' -From 'en' -To 'es' -Sources $script:Fuentes
+        $r.View.Kind | Should -Be 'phrase'
+        $r.View.Headword | Should -Be 'giving up'
+        $r.View.Lookup | Should -Be 'give up'
+        Find-PanelDictionary -Word 'zzz' -Phrase 'zzz qqq' -From 'en' -To 'es' -Sources $script:Fuentes | Should -BeNullOrEmpty
+    }
+
+    It 'una palabra que no esta ni sola ni en frase da $null' {
+        Find-PanelDictionary -Word 'qqqq' -Sentence 'A qqqq here.' -From 'en' -To 'es' -Sources $script:Fuentes | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Merge-ModelAnswerIntoView' {
+    BeforeAll {
+        $script:vista = @{
+            Word = 'bank'; Lookup = 'bank'; InSentence = 'banco'; InSentencePos = 'sustantivo'; FromSentence = $false
+            Definition = 'a financial institution'; DefinitionPos = 'sustantivo'
+            More = @(
+                @{ Pos = 'sustantivo'; Senses = @(@{ Translations = 'banco, banca'; Gloss = 'institution' }, @{ Translations = 'ribera, orilla'; Gloss = 'edge' }) }
+                @{ Pos = 'verbo (bank)'; Senses = @(@{ Translations = 'depositar'; Gloss = 'to put' }) }
+            )
+            Definitions = @(
+                @{ Pos = 'sustantivo'; Items = @(@{ Definition = 'a financial institution'; Example = '' }, @{ Definition = 'sloping land beside water'; Example = '' }) }
+                @{ Pos = 'verbo'; Items = @(@{ Definition = 'put into a bank'; Example = '' }) }
+            )
+        }
+    }
+
+    It 'la respuesta del modelo pasa arriba y todo lo que depende de ella cambia junto' {
+        $v = Merge-ModelAnswerIntoView -View $script:vista -Translation 'depositar' -Model 'Hy-MT2 7B'
+        $v.InSentence | Should -Be 'depositar'
+        $v.FromSentence | Should -BeTrue
+        $v.ModelOrigin | Should -BeTrue
+        $v.Model | Should -Be 'Hy-MT2 7B'
+        $v.InSentencePos | Should -Be 'verbo'
+        $v.Definition | Should -Be 'put into a bank'
+        $v.Proposed | Should -Be 'banco'
+        $v.DefinitionApproximate | Should -BeFalse
+        (Find-InSentenceSense -More @($v.More) -Translation $v.InSentence -Pos $v.InSentencePos).Group | Should -Be 1
+    }
+
+    It 'no cambia la vista original' {
+        $null = Merge-ModelAnswerIntoView -View $script:vista -Translation 'depositar' -Model 'Hy-MT2 7B'
+        $script:vista.InSentence | Should -Be 'banco'
+        $script:vista.ContainsKey('Proposed') | Should -BeFalse
+    }
+
+    It 'si la respuesta es la misma que la del diccionario, no hay "proponia"' {
+        $v = Merge-ModelAnswerIntoView -View $script:vista -Translation 'Banco' -Model 'Hy-MT2 7B'
+        $v.Proposed | Should -BeNullOrEmpty
+        $v.InSentencePos | Should -Be 'sustantivo'
+    }
+
+    It 'una respuesta que no esta en los sentidos deja la definicion como aproximada' {
+        $v = Merge-ModelAnswerIntoView -View $script:vista -Translation 'costa' -Model 'Hy-MT2 7B'
+        $v.InSentence | Should -Be 'costa'
+        $v.InSentencePos | Should -BeNullOrEmpty
+        $v.DefinitionApproximate | Should -BeTrue
+    }
+
+    It 'una segunda respuesta conserva lo que proponia el diccionario' {
+        $a = Merge-ModelAnswerIntoView -View $script:vista -Translation 'depositar' -Model 'Hy-MT2 7B'
+        $b = Merge-ModelAnswerIntoView -View $a -Translation 'ribera' -Model 'Hy-MT2 7B'
+        $b.Proposed | Should -Be 'banco'
+        $b.InSentence | Should -Be 'ribera'
+    }
+
+    It 'sin respuesta o sin vista devuelve lo mismo' {
+        (Merge-ModelAnswerIntoView -View $script:vista -Translation '').InSentence | Should -Be 'banco'
+        Merge-ModelAnswerIntoView -View $null -Translation 'x' | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Titulo y origen de la traduccion de arriba' {
+    It 'el titulo depende de si sale de la frase' {
+        Get-DictionaryHeadingKey -View @{ InSentence = 'banco'; FromSentence = $true } | Should -Be 'En esta frase'
+        Get-DictionaryHeadingKey -View @{ InSentence = 'banco'; FromSentence = $false } | Should -Be 'Primer significado del diccionario'
+        Get-DictionaryHeadingKey -View @{ InSentence = ''; FromSentence = $false } | Should -BeNullOrEmpty
+        Get-DictionaryHeadingKey -View $null | Should -BeNullOrEmpty
+    }
+
+    It 'el traductor sale del id de la combinacion' {
+        Get-TranslatorFromComboId -ComboId 'piper+hymt2-7b@gpu' | Should -Be 'hymt2-7b'
+        Get-TranslatorFromComboId -ComboId 'qwen+bergamot@cpu' | Should -Be 'bergamot'
+        Get-TranslatorFromComboId -ComboId '' | Should -BeNullOrEmpty
+        Get-TranslatorDisplayName -Id 'hymt2-7b' | Should -Be 'Hy-MT2 7B'
+        Get-TranslatorDisplayName -Id 'bergamot' | Should -Be 'Bergamot'
+        Get-TranslatorDisplayName -Id 'otro' | Should -Be 'otro'
+    }
+}
