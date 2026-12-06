@@ -441,7 +441,13 @@ function Add-WavSilence {
 
     if ($Seconds -le 0) { return 0.0 }
 
-    $stream = [IO.File]::Open($Path, 'Open', 'ReadWrite')
+    try {
+        $stream = [IO.File]::Open($Path, 'Open', 'ReadWrite')
+    } catch [IO.IOException] {
+        # Si otro proceso tiene abierto el WAV, omite la pausa sin parar la lectura.
+        if (($_.Exception.GetBaseException().HResult -band 0xffff) -notin 32, 33) { throw }
+        return 0.0
+    }
 
     try {
         $lector = New-Object IO.BinaryReader($stream)

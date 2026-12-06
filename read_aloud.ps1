@@ -53,6 +53,8 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Core.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')
+# Get-PiperArgPath, para la lectura directa sin el proceso residente.
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
 
 $paths = Get-ReadAloudPaths -PiperBaseDir $PiperBaseDir
 $settings = Get-ReadAloudSettings -Paths $paths
@@ -288,8 +290,8 @@ function Invoke-DirectRead {
             if (-not $langVoice.Ready) { $langVoice = $voice }
 
             $piperArgs = @(
-                '--model', ('"' + $langVoice.Model + '"')
-                '--espeak_data', ('"' + $paths.EspeakData + '"')
+                '--model', ('"' + (Get-PiperArgPath -Path $langVoice.Model -From $paths.PiperDir) + '"')
+                '--espeak_data', ('"' + (Get-PiperArgPath -Path $paths.EspeakData -From $paths.PiperDir) + '"')
                 '--sentence_silence', ([double]$settings.SentenceSilence).ToString($invariant)
                 '--length_scale', ([double]$settings.LengthScale).ToString($invariant)
                 '--noise_scale', ([double]$settings.NoiseScale).ToString($invariant)

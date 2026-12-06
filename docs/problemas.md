@@ -33,6 +33,25 @@ Visual C++ Redistributable de Microsoft: `setup.ps1` lo detecta y lo instala
 (Windows pide permiso de administrador una vez); a mano:
 https://aka.ms/vs/17/release/vc_redist.x64.exe.
 
+## La instalación dice que falló la prueba de la voz
+
+Es el paso en que Read Aloud genera una frase con la voz recién instalada. La
+1.5.5 y anteriores lo contaban como un fallo de descarga («La prueba de
+funcionamiento no genero audio»); desde la 1.5.6 el aviso dice la voz y el
+motivo. Causas conocidas:
+
+- Una carpeta de instalación con tildes, eñes u otras letras fuera del inglés
+  (por ejemplo, el nombre de usuario de Windows): corregido en la 1.5.6.
+- Un motor de voz incompleto o dañado: desde la 1.5.6 se vuelve a instalar
+  solo, una vez.
+- Un antivirus que bloquea `piper.exe`: mira su historial de protección.
+- Falta el Visual C++ Redistributable (el enlace está en la sección
+  anterior).
+
+Si no es ninguna, abre una incidencia con las líneas de `setup.log` que dicen
+`Carpeta destino` y `la prueba no genero audio`. El archivo está en
+`%LOCALAPPDATA%\Programs\Read Aloud\read_aloud_piper\runtime\setup.log`.
+
 ## Después de actualizar se ve como antes, o falta la traducción
 
 1. Reinicia Read Aloud: menú del icono de la bandeja, «Reiniciar Read

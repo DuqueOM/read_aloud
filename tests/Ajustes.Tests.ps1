@@ -144,3 +144,39 @@ Describe 'Las guias y Reiniciar' {
         }
     }
 }
+
+Describe 'Arreglos de la 1.5.6 vistos en pantalla' {
+    # Se comprueban sobre el codigo: ninguna ventana se abre en las pruebas.
+    It 'los WAV de cada lector llevan su PID, para que dos lectores no se pisen en tmp' {
+        $script:daemonTexto | Should -Match "ra_\{0\}_\{1\}_\{2:d4\}\.wav' -f \`$PID, \`$generation, \`$index"
+    }
+
+    It 'el boton "..." actua al pulsar y no queda la guarda de tiempo de la apertura' {
+        $script:daemonTexto | Should -Match '<Button x:Name="BtnMore" ClickMode="Press"'
+        $script:daemonTexto | Should -Not -Match 'morePopupCerrada'
+    }
+
+    It 'Ajustes se esconde al perder el foco, salvo mientras hay un cuadro de dialogo suyo' {
+        $script:ajTexto | Should -Match '(?s)\$ajustesVentana\.Add_Deactivated\(\{.*?-not \$script:dialogoAjustesAbierto.*?\$ajustesVentana\.Hide\(\)'
+        $f = [regex]::Match($script:ajTexto, '(?s)function Invoke-SettingsDialog \{.*?\n\}').Value
+        $f.IndexOf('$script:dialogoAjustesAbierto = $true') | Should -BeGreaterThan 0
+        # La marca se baja siempre, aunque el cuadro falle.
+        $f | Should -Match '(?s)try \{ & \$Show \} finally \{ \$script:dialogoAjustesAbierto = \$false \}'
+    }
+
+    It 'todo cuadro de dialogo de Ajustes pasa por Invoke-SettingsDialog' {
+        # Uno que no pase haria que Ajustes se escondiera al abrirlo.
+        $lineas = $script:ajTexto -split "\r?\n"
+        $sueltos = @()
+        for ($i = 0; $i -lt $lineas.Count; $i++) {
+            if ($lineas[$i] -match 'ShowDialog\(|MessageBox\]::Show\(' -and $lineas[$i] -notmatch 'Invoke-SettingsDialog') {
+                $sueltos += ('{0}: {1}' -f ($i + 1), $lineas[$i].Trim())
+            }
+        }
+        $sueltos | Should -BeNullOrEmpty -Because ($sueltos -join "`n")
+    }
+
+    It 'un clic en el reproductor, fuera de la tuerca, esconde Ajustes' {
+        $script:ajTexto | Should -Match '(?s)\$window\.Add_PreviewMouseDown\(\{.*?-not \$ui\.BtnSettings\.IsMouseOver.*?\$ajustesVentana\.Hide\(\)'
+    }
+}
