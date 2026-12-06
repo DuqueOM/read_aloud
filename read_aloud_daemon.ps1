@@ -4087,7 +4087,9 @@ function Show-DictionaryView {
     if ($null -ne $r.AltView -and $null -ne $otra) {
         $queEs = $(if ($otra.Kind -eq 'phrase') { T 'Frase hecha' } else { T 'Palabra suelta' })
         $textoOtra = $queEs + ': ' + [string]$otra.Headword
-        if ($otra.InSentence) { $textoOtra += ' ' + [char]0x2192 + ' ' + [string]$otra.InSentence }
+        # Su traduccion solo si sale de la frase: la primera del diccionario
+        # ("look" -> "mirada") aqui parecia la de la frase.
+        if ($otra.InSentence -and $otra.FromSentence) { $textoOtra += ' ' + [char]0x2192 + ' ' + [string]$otra.InSentence }
         $enlace = New-DictButton -Text $textoOtra -Tip (T 'Ver esta opcion') -OnClick { Switch-DictionaryAlt }
         $enlace.Margin = New-Object Windows.Thickness(0, 4, 0, 0)
         $enlace.HorizontalAlignment = 'Left'
