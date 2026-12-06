@@ -154,13 +154,22 @@ traduccion\
 ### El diccionario del panel
 
 **Usarlo:** Ctrl+clic en una palabra del panel de texto, o clic derecho y
-«Buscar «palabra»». El clic normal sigue leyendo desde esa frase. Se abre
-una ventana pequeña encima del reproductor con:
+«Buscar «palabra»». Con 2 a 6 palabras seleccionadas en una línea, el clic
+derecho dentro de la selección busca la frase entera («Buscar «give up»»). El
+clic normal sigue leyendo desde esa frase. Se abre una ventana pequeña encima
+del reproductor con:
 
-- la palabra, su pronunciación (IPA), «Escuchar» y sus formas irregulares;
-- **En esta frase:** la traducción que aparece en la frase traducida (con
-  Bergamot, el traductor básico), y la frase traducida debajo. Si ninguna
-  aparece, la primera del diccionario, con la nota «No depende de la frase»;
+- el título (la palabra o, si forma parte de una frase hecha, la frase; ver
+  abajo), su pronunciación (IPA), «Escuchar» y sus formas irregulares;
+- **En esta frase:** la traducción de la palabra que sale en la traducción de
+  esa frase, y debajo de dónde sale esa frase traducida. Es una sola fuente
+  para toda la ventana (1.5.7): la traducción de esa frase que ya se ve en el
+  panel, sea del traductor que sea («Frase traducida por Hy-MT2 7B»); si la
+  palabra está en la traducción, el original de esa frase («Texto original de
+  la frase»); y sin panel de traducción, la traducción con Bergamot, el
+  traductor básico («Frase traducida por Bergamot»). Si ninguna traducción
+  de la palabra sale en la frase, el título pasa a ser **Primer significado
+  del diccionario**: no depende de la frase;
 - **Definición:** la primera acepción de WordNet de esa categoría. Con una
   palabra en español, la de su traducción al inglés;
 - «Escuchar» (con la voz de Piper de su idioma; si se estaba leyendo, la
@@ -179,14 +188,63 @@ una ventana pequeña encima del reproductor con:
 
 «Explicar en esta frase» abre Hy-MT2 7B solo al pulsarlo (con la misma regla
 de memoria que la traducción del nivel alto) y le pregunta la traducción de
-la palabra en esa frase y una explicación corta; su traducción reemplaza a la
-de arriba. Acertó 32 de 32 en la medida del ADR. Con el 1.8B (25 de 32) no se
-ofrece: se equivocaba a menudo.
+la palabra en esa frase y una explicación corta. Su traducción pasa arriba y,
+con ella, cambia todo lo que depende de ella a la vez: la categoría, la
+definición y el sentido resaltado en «Más significados»; la ventana dice
+«Respuesta de Hy-MT2 7B» y «El diccionario proponía: …» con la que había.
+Acertó 32 de 32 en la medida del ADR. Con el 1.8B (25 de 32) no se ofrece: se
+equivocaba a menudo.
+
+Si Hy-MT2 7B **ya está abierto** (porque se está traduciendo con él), la
+ventana le hace sola, al abrirse, la pregunta corta de la traducción de esa
+palabra (unos 0.1 s) y su respuesta va arriba sin pulsar nada. Esa pregunta
+nunca abre el 7B ni le quita la tarjeta a la voz: sin él abierto, la ventana
+es la de antes.
+
+#### Frases hechas
+
+Una palabra como `give` en «She decided to give up smoking» se busca también
+dentro de su verbo con partícula (*phrasal verb*): se mira alrededor de la
+palabra tocada, ya sea el verbo o la partícula (`give`/`up`), con el verbo
+llevado a su forma base (`gave` → `give`). La frase puede ir **junta**
+(«give up», «look forward to», «put up with») o **separada** por hasta 3
+palabras («turn the light off», «pick him up»). Solo cuenta si el diccionario
+instalado tiene esa frase (WikDict o WordNet).
+
+Qué va arriba lo decide la traducción de la frase: con una partícula de las
+que forman verbos (`up`, `off`, `out`…) gana la frase salvo que la palabra
+suelta salga en la traducción y la frase no; con solo una preposición
+(«turn to me», «stand by the window») hace falta que la traducción de la
+frase hecha salga en la frase. La otra opción queda a un clic, con su
+traducción («Palabra suelta: look → mirar», «Frase hecha: look after →
+cuidar»); al pulsarla, la ventana se vuelve a dibujar entera.
+
+Medida el 6 dic con los datos instalados y 94 casos (47 frases hechas, 15
+frases con las mismas palabras que no lo son y 32 de sentido de una palabra
+suelta; Bergamot de traductor de la frase, sin el 7B abierto):
+
+| | 1.5.6 | 1.5.7 |
+|---|---|---|
+| Frases hechas reconocidas arriba | 0 de 47 | 42 de 47 (89 %) |
+| Con una traducción aceptable arriba | 3 de 47 (casualidad) | 35 de 47 (74 %) |
+| Las 15 de «trampa» (casi todas no son frase hecha), acertadas | 14 de 15 | 10 de 15 (las 5 que fallan, con la palabra a un clic) |
+| Sentido de una palabra suelta | 32 de 32 | 32 de 32, igual |
+| Tiempo por búsqueda (Windows PowerShell 5.1) | 68 a 98 ms | 106 a 171 ms |
+
+Es el precio de reconocer las frases hechas: 5 falsos positivos («She turned
+off the main road», «She looked up and smiled»…), todos con la palabra suelta
+a un clic. Los 5 frases hechas que no salen arriba también están a un clic en
+la otra opción. Las
+traducciones que fallan son casi siempre las de Bergamot (`turned down`
+→ «Recurrió la oferta», `set up` → «Estaban una nueva empresa») o un sentido
+que WikDict no trae (`fill in` sin «rellenar»); con el 7B abierto, la pregunta
+directa lo arregla.
 
 El diccionario se abre en segundo plano al arrancar (1.6 s). El proceso
 residente de prueba ocupó 301 MB, frente a 239 MB del de la 1.4.1 (una
 comparación aproximada, no una medida aislada). La primera búsqueda tarda 0.6 a 0.8 s
-(abre Bergamot) y las siguientes, unos 0.13 s. Se apaga en Ajustes,
+(abre Bergamot, si la frase no está ya traducida en el panel) y las siguientes,
+0.1 a 0.2 s. Se apaga en Ajustes,
 Traducción, «Diccionario en el panel» (`DictionaryPanel`); el archivo para
 Anki se cambia con `DictionaryAnkiFile`.
 

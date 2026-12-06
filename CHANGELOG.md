@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The panel dictionary now finds phrasal verbs and set phrases in English:
+  touch `give` or `up` in "She decided to give up smoking" and the window shows
+  **give up**, with the single word one click away (and the other way round).
+  The phrase can be joined (`give up`, `look forward to`, `put up with`) or
+  split by up to 3 words (`turn the light off`, `pick him up`); the verb is
+  taken to its base form (`gave` -> `give`). The translation of the sentence
+  decides which one goes first. You can also select 2 to 6 words and
+  right-click inside the selection to look the whole phrase up. In a set of 94
+  test cases, 42 of 47 phrasal verbs now come up first (none before), at the
+  cost of 5 false positives out of 15 look-alike sentences (all with the single
+  word one click away) and a lookup that takes 106-171 ms instead of 68-98 ms.
+
+### Changed
+
+- The dictionary window now uses one source for the whole window and says where
+  it comes from: the translation of that sentence already shown in the panel
+  (whichever translator made it; the original text if the word is in the
+  translation) or, with no translation panel, Bergamot. Before, the top
+  translation always came from Bergamot even when the panel used Hy-MT2 7B.
+  When the translation does not come from the sentence the heading is now
+  "First meaning in the dictionary", not "In this sentence" with a note.
+- If Hy-MT2 7B is already open, the window asks it the short question when it
+  opens (about 0.1 s) and puts its answer on top; it never opens the model or
+  takes the card from the voice. "Explain in this sentence" now updates the
+  translation, the category, the definition and the highlighted meaning
+  together, and shows what the dictionary had suggested.
+- A verb in the infinitive now matches its conjugated form in the translated
+  sentence (`rechazar` with "rechazo"), so more translations are confirmed
+  by the sentence.
+
+### Fixed
+
+- The log (`daemon.log`) is written without taking the file away from the other
+  threads or from a program reading it (`Get-Content -Wait`): a line is no
+  longer lost when two writers meet, and a failed write is retried once.
+
 ## [1.5.6] - 2026-12-06
 
 ### Changed

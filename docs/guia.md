@@ -123,7 +123,14 @@ En el panel de texto, **Ctrl+clic en una palabra** (o clic derecho y
 «Buscar») abre una ventana pequeña con:
 
 - su pronunciación y «Escuchar»;
-- la traducción que le corresponde en esa frase;
+- la traducción que le corresponde en esa frase, y de dónde sale esa frase
+  traducida (la del panel o la de Bergamot); si ninguna traducción de la palabra
+  sale en la frase, lo dice: «Primer significado del diccionario»;
+- si la palabra forma parte de un verbo con partícula en inglés (`give up`,
+  `turn the light off`, `look forward to`), la ventana muestra la frase hecha y,
+  a un clic, la palabra suelta (y al revés). También puedes seleccionar de 2 a 6
+  palabras y, con el clic derecho dentro de la selección, buscar la frase
+  entera;
 - la definición y «Más significados»;
 - «Guardar», que la agrega a un archivo para estudiar con
   [Anki](https://apps.ankiweb.net/) (por defecto
