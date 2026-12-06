@@ -320,6 +320,26 @@ Describe 'Add-WavSilence' {
         Add-WavSilence -Path $f -Seconds 0.5 | Should -Be 0
         (Get-Item -LiteralPath $f).Length | Should -Be $antes
     }
+
+    It 'si otro proceso tiene abierto el WAV, omite la pausa sin fallar ni tocarlo' {
+        $f = Join-Path $TestDrive 'en_uso.wav'
+        New-TestWav -Path $f -Seconds 1
+        $antes = (Get-Item -LiteralPath $f).Length
+        # Sin compartir: es lo que ve Add-WavSilence cuando otro proceso (otro
+        # lector, o el reproductor) ya tiene el archivo.
+        $otro = [IO.File]::Open($f, 'Open', 'Read', 'None')
+        try {
+            Add-WavSilence -Path $f -Seconds 0.5 | Should -Be 0
+        } finally {
+            $otro.Dispose()
+        }
+        (Get-Item -LiteralPath $f).Length | Should -Be $antes
+        Add-WavSilence -Path $f -Seconds 0.5 | Should -Be 0.5
+    }
+
+    It 'un archivo que no existe sigue siendo un error, no un archivo en uso' {
+        { Add-WavSilence -Path (Join-Path $TestDrive 'no_existe.wav') -Seconds 0.5 } | Should -Throw
+    }
 }
 
 Describe 'Invoke-LogRotation' {
