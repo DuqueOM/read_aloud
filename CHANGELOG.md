@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.6] - 2026-12-06
+
 ### Changed
 
 - The player can be made narrower, down to about 360 px at 100 %: the position
@@ -744,7 +746,8 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.5...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.6...HEAD
+[1.5.6]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.6
 [1.5.5]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.5
 [1.5.4]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.4
 [1.5.3]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.3
