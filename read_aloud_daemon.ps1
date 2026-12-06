@@ -2248,7 +2248,7 @@ $xaml = @'
         </StackPanel>
         <!-- En lo mas angosto, en lugar de los de ExtrasTranslation y
              ExtrasWindow, que pasan al menu MorePopup. -->
-        <Button x:Name="BtnMore" Content="&#xE712;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+        <Button x:Name="BtnMore" ClickMode="Press" Content="&#xE712;" FontFamily="Segoe MDL2 Assets" FontSize="13"
                 Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
                 BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Mas opciones"/>
         <Button x:Name="BtnClose" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12"
@@ -4342,7 +4342,7 @@ function Add-ReadingChunk {
 
     $generation = $state.Generation
     $index = $state.Chunks.Count
-    $wav = Join-Path $paths.TmpDir ('ra_{0}_{1:d4}.wav' -f $generation, $index)
+    $wav = Join-Path $paths.TmpDir ('ra_{0}_{1}_{2:d4}.wav' -f $PID, $generation, $index)
     $pausa = [double]$Item.PauseAfter
     $estimado = Get-EstimatedDuration -Text $Item.Text
 
@@ -5279,14 +5279,11 @@ foreach ($par in @(@('MoreCopy', (T ('Copiar la traducci' + [char]0xF3 + 'n'))),
     $ui[$par[0] + 'Text'].Text = $par[1]
     [Windows.Automation.AutomationProperties]::SetName($ui[$par[0]], $par[1])
 }
-$script:morePopupCerrada = [datetime]::MinValue
 $ui.MorePopup.Add_Opened({
     $ui.MorePopup.Child.UpdateLayout()
     $ui.MorePopup.HorizontalOffset = $ui.BtnMore.ActualWidth - $ui.MorePopup.Child.ActualWidth
 })
-$ui.MorePopup.Add_Closed({ $script:morePopupCerrada = [datetime]::Now })
 $ui.BtnMore.Add_Click({
-    if (([datetime]::Now - $script:morePopupCerrada).TotalMilliseconds -lt 300) { return }
     if (-not $ui.MorePopup.IsOpen) { Update-MoreMenu }
     $ui.MorePopup.IsOpen = -not $ui.MorePopup.IsOpen
 })

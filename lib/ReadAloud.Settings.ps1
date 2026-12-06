@@ -1395,7 +1395,63 @@ $ajustesVentana.Add_PreviewKeyDown({
 })
 
 # Si se sale de la ventana a medias, se deja todo como estaba.
-$ajustesVentana.Add_Deactivated({ Stop-HotkeyRecording })
+function Invoke-SettingsDialog {
+    param([scriptblock]$Show)
+
+    $script:dialogoAjustesAbierto = $true
+    try { & $Show } finally { $script:dialogoAjustesAbierto = $false }
+}
+if (-not ('ReadAloud.SettingsPointer' -as [type])) {
+    Add-Type -Namespace ReadAloud -Name SettingsPointer -MemberDefinition @"
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern short GetAsyncKeyState(int key);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern System.IntPtr GetForegroundWindow();
+"@
+}
+$script:ajustesFueraTimer = New-Object Windows.Threading.DispatcherTimer
+$script:ajustesFueraTimer.Interval = [TimeSpan]::FromMilliseconds(25)
+$script:ajustesFueraTimer.Add_Tick({
+    $frente = [ReadAloud.SettingsPointer]::GetForegroundWindow()
+    $pulsado = (([ReadAloud.SettingsPointer]::GetAsyncKeyState(1) -bor
+                 [ReadAloud.SettingsPointer]::GetAsyncKeyState(2)) -band 0x8000) -ne 0
+    if ($ajustesVentana.IsVisible -and -not $script:dialogoAjustesAbierto) {
+        $hwnd = (New-Object Windows.Interop.WindowInteropHelper($ajustesVentana)).Handle
+        $cambio = $frente -ne $script:ajustesFrente -and $frente -ne $hwnd
+        if ($cambio -or ($pulsado -and -not $script:ajustesRatonPulsado)) {
+            $cursor = [Windows.Forms.Cursor]::Position
+            $punto = $ajustesVentana.PointFromScreen([Windows.Point]::new($cursor.X, $cursor.Y))
+            if ($punto.X -lt 0 -or $punto.Y -lt 0 -or
+                $punto.X -ge $ajustesVentana.ActualWidth -or $punto.Y -ge $ajustesVentana.ActualHeight) {
+                $ajustesVentana.Hide()
+            }
+        }
+    }
+    $script:ajustesFrente = $frente
+    $script:ajustesRatonPulsado = $pulsado
+})
+$ajustesVentana.Add_IsVisibleChanged({
+    if ($ajustesVentana.IsVisible) {
+        $script:ajustesFrente = [ReadAloud.SettingsPointer]::GetForegroundWindow()
+        $script:ajustesRatonPulsado = $true
+        $script:ajustesFueraTimer.Start()
+    } else {
+        $script:ajustesFueraTimer.Stop()
+    }
+})
+
+$ajustesVentana.Add_Deactivated({
+    Stop-HotkeyRecording
+    if (-not $script:dialogoAjustesAbierto) {
+        $ajustesVentana.Hide()
+    }
+})
+# El reproductor puede recibir clics sin activar su ventana.
+$window.Add_PreviewMouseDown({
+    if ($ajustesVentana.IsVisible -and -not $ui.BtnSettings.IsMouseOver) {
+        $ajustesVentana.Hide()
+    }
+})
 
 $aj.BtnMedir.Add_Click({ Start-DeviceMeasure })
 
@@ -1588,7 +1644,7 @@ $aj.BtnAnkiCambiar.Add_Click({
     # "Guardar" agrega filas: elegir un archivo que ya existe no lo borra.
     $dialogo.OverwritePrompt = $false
     $dialogo.Title = T 'Archivo para Anki'
-    if ($dialogo.ShowDialog($ajustesVentana) -eq $true) {
+    if ((Invoke-SettingsDialog { $dialogo.ShowDialog($ajustesVentana) }) -eq $true) {
         Save-Ajuste 'DictionaryAnkiFile' $dialogo.FileName
         Update-AnkiRuta
         Write-DaemonLog 'Diccionario: cambiado el archivo para Anki.'
@@ -1681,9 +1737,9 @@ $aj.BtnInstalarUpdate.Add_Click({
         $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
         return
     }
-    $respuesta = [Windows.MessageBox]::Show($ajustesVentana,
+    $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana,
         (T 'Se descargará el instalador, se comprobará su suma SHA-256 y se abrirá. Read Aloud se cerrará para actualizarse. ¿Seguir?'),
-        'Read Aloud', 'YesNo', 'Question')
+        'Read Aloud', 'YesNo', 'Question') }
     if ($respuesta -ne 'Yes') { return }
 
     $ajustesVentana.Cursor = 'Wait'
@@ -1702,9 +1758,9 @@ $aj.BtnInstalarUpdate.Add_Click({
 })
 
 $aj.Restablecer.Add_Click({
-    $respuesta = [Windows.MessageBox]::Show($ajustesVentana,
+    $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana,
         (T 'Los ajustes del panel vuelven a los de config\settings.psd1 y el lector se reinicia. ¿Seguir?'),
-        'Read Aloud', 'YesNo', 'Question')
+        'Read Aloud', 'YesNo', 'Question') }
     if ($respuesta -ne 'Yes') { return }
     Remove-Item -LiteralPath $paths.UserSettingsFile -ErrorAction SilentlyContinue
     Restart-Lector
