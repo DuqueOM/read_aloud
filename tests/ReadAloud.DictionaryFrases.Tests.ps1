@@ -316,3 +316,76 @@ Describe 'Titulo y origen de la traduccion de arriba' {
         Get-TranslatorDisplayName -Id 'otro' | Should -Be 'otro'
     }
 }
+
+Describe 'La ventana del diccionario en el demonio (1.5.7)' {
+    BeforeAll {
+        $script:d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $script:trabajo = [regex]::Match($script:d, '(?s)function Invoke-DictionaryJob \{.*?\n    \}').Value
+    }
+
+    It 'la palabra tocada lleva donde cae en su frase y la otra version de la frase del panel' {
+        $f = [regex]::Match($script:d, '(?s)function Get-PanelWordAt \{.*?\n\}').Value
+        $f | Should -Match 'Offset = \$desfase'
+        $f | Should -Match 'Other = \[string\]\$otra\.Text; OtherLang = \[string\]\$otra\.Lang; OtherSource = \[string\]\$otra\.Source'
+        $g = [regex]::Match($script:d, '(?s)function Get-PanelPairedText \{.*?\n\}').Value
+        $g | Should -Match "Tag -eq 'secundario'"
+        $g | Should -Match "'original'"
+        $script:d | Should -Match '\$t\.Combo = \[string\]\$Evento\.Combo'
+    }
+
+    It 'una sola fuente para la frase: la del panel si esta en el idioma que pide el diccionario, si no Bergamot' {
+        $script:trabajo | Should -Match '\[string\]\$Job\.OtherLang -eq \$a'
+        $script:trabajo | Should -Match "SentenceSource = 'panel:'"
+        $script:trabajo | Should -Match "SentenceSource = 'bergamot'"
+        $script:trabajo | Should -Match 'Find-PanelDictionary'
+    }
+
+    It 'pregunta al 7B solo si ya esta abierto, y no lo abre ni cede la tarjeta' {
+        $script:trabajo | Should -Match '\[string\]\$t\.Server\.Id -eq ''hymt2-7b'''
+        $script:trabajo | Should -Match 'Process\.HasExited'
+        $script:trabajo | Should -Match 'Where-Object \{ \$_\.Kind -eq ''Translation'' \}'
+        $script:trabajo | Should -Match 'Merge-ModelAnswerIntoView'
+        $script:trabajo | Should -Not -Match 'Use-Combo|Open-TranslateServer|Select-Combo|Restore-Voice'
+    }
+
+    It 'el registro no lleva la palabra ni la frase' {
+        $linea = [regex]::Match($script:trabajo, "(?s)Write-TranslateLog \('Diccionario \{0\}: \{1\} -> \{2\}, \{3\}\{4\}.*?\)\)\r?\n").Value
+        $linea | Should -Not -BeNullOrEmpty
+        $linea | Should -Not -Match 'Job\.Word|Job\.Sentence|Job\.Phrase|TranslatedSentence'
+    }
+
+    It 'la ventana pone el titulo segun de donde sale, dice la fuente y no repite la nota vieja' {
+        $f = [regex]::Match($script:d, '(?s)function Show-DictionaryView \{.*?\n\}').Value
+        $f | Should -Match 'Get-DictionaryHeadingKey -View \$v'
+        $f | Should -Match 'Get-DictionarySourceText'
+        $f | Should -Match "T \('El diccionario propon' \+ \[char\]0xED \+ 'a: \{0\}'\)"
+        $f | Should -Match 'Switch-DictionaryAlt'
+        $f | Should -Not -Match 'No depende de la frase'
+    }
+
+    It 'la respuesta del modelo vuelve a dibujar todo desde la vista base' {
+        $e = [regex]::Match($script:d, '(?s)function Show-DictionaryExplain \{.*?\n\}').Value
+        $e | Should -Match '\$r\.Explain = @\{'
+        $e | Should -Match 'Show-DictionaryView'
+        $v = [regex]::Match($script:d, '(?s)function Get-DictionaryShownView \{.*?\n\}').Value
+        $v | Should -Match 'Merge-ModelAnswerIntoView'
+    }
+
+    It 'el clic derecho busca una seleccion de 2 a 6 palabras de una linea, con el clic dentro de ella' {
+        $s = [regex]::Match($script:d, '(?s)function Get-PanelSelectionInfo \{.*?\n\}').Value
+        $s | Should -Match 'sel\.Contains\(\$pos\)'
+        $s | Should -Match '\[\\r\\n\]'
+        $s | Should -Match '\$palabras\.Count -lt 2 -or \$palabras\.Count -gt 6'
+        $s | Should -Match '\$info\.Phrase ='
+        $script:d | Should -Match 'Get-PanelSelectionInfo -Point \$punto'
+        $r = [regex]::Match($script:d, '(?s)function Request-PanelDictionary \{.*?\n\}').Value
+        $r | Should -Match 'Phrase = \$frase'
+    }
+
+    It 'Guardar usa la vista que se ve y Explicar pregunta por la frase hecha si es la que se ve' {
+        $g = [regex]::Match($script:d, '(?s)function Save-DictionaryWord \{.*?\n\}').Value
+        $g | Should -Match '\$v = Get-DictionaryShownView'
+        $x = [regex]::Match($script:d, '(?s)function Request-DictionaryExplain \{.*?\n\}').Value
+        $x | Should -Match "\`$v\.Kind -eq 'phrase'"
+    }
+}

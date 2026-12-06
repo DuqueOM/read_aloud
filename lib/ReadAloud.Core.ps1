@@ -201,6 +201,28 @@ function Invoke-LogRotation {
     }
 }
 
+function Add-LogLine {
+    # Una linea al final de un registro sin quitarle el archivo a nadie (1.5.7,
+    # P23). Add-Content lo abria sin compartir la escritura: si otro hilo del
+    # proceso (la traduccion, la sintesis) o quien lo lee con Get-Content -Wait
+    # lo tenia abierto en ese instante, la linea se perdia. Aqui se abre con
+    # FileShare.ReadWrite y, si aun asi falla, se reintenta una vez a los 30 ms.
+    # Nunca lanza: el registro no debe tumbar nada. Devuelve si se escribio.
+    param([string]$Path, [string]$Line)
+
+    $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($Line + [Environment]::NewLine)
+    for ($intento = 0; $intento -lt 2; $intento++) {
+        try {
+            $f = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+            try { $f.Write($bytes, 0, $bytes.Length) } finally { $f.Dispose() }
+            return $true
+        } catch {
+            if ($intento -eq 0) { Start-Sleep -Milliseconds 30 }
+        }
+    }
+    return $false
+}
+
 function Save-UserSetting {
     # Guarda un ajuste del panel junto a los que ya habia.
     param([hashtable]$Paths, [string]$Name, $Value)

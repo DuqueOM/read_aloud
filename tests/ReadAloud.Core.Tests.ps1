@@ -364,6 +364,51 @@ Describe 'Invoke-LogRotation' {
     }
 }
 
+Describe 'Add-LogLine' {
+    It 'crea el registro y agrega cada linea al final, en UTF-8 y sin perder las anteriores' {
+        $log = Join-Path $TestDrive 'c.log'
+        Add-LogLine -Path $log -Line 'primera' | Should -BeTrue
+        Add-LogLine -Path $log -Line ('segunda ' + [char]0xF1) | Should -BeTrue
+        $lineas = [IO.File]::ReadAllLines($log, [Text.Encoding]::UTF8)
+        $lineas | Should -Be @('primera', ('segunda ' + [char]0xF1))
+    }
+
+    It 'escribe aunque otro proceso lo tenga abierto compartiendo (Get-Content -Wait, otro hilo)' {
+        $log = Join-Path $TestDrive 'd.log'
+        [IO.File]::WriteAllText($log, "antes`r`n")
+        $lector = New-Object IO.FileStream($log, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        $escritor = New-Object IO.FileStream($log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+        try {
+            Add-LogLine -Path $log -Line 'con otros abiertos' | Should -BeTrue
+        } finally {
+            $lector.Dispose(); $escritor.Dispose()
+        }
+        @([IO.File]::ReadAllLines($log)) | Should -Be @('antes', 'con otros abiertos')
+    }
+
+    It 'una carpeta que no existe, o un archivo cerrado a todos, devuelve falso y no lanza' {
+        { Add-LogLine -Path (Join-Path $TestDrive 'no\hay\esta.log') -Line 'x' } | Should -Not -Throw
+        Add-LogLine -Path (Join-Path $TestDrive 'no\hay\esta.log') -Line 'x' | Should -BeFalse
+        $log = Join-Path $TestDrive 'e.log'
+        [IO.File]::WriteAllText($log, "uno`r`n")
+        $cerrado = New-Object IO.FileStream($log, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        try {
+            Add-LogLine -Path $log -Line 'no entra' | Should -BeFalse
+        } finally { $cerrado.Dispose() }
+        Add-LogLine -Path $log -Line 'ahora si' | Should -BeTrue
+        @([IO.File]::ReadAllLines($log)) | Should -Be @('uno', 'ahora si')
+    }
+
+    It 'el demonio escribe sus tres registros con ella, y los hilos cargan Core' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        foreach ($f in 'Write-DaemonLog', 'Write-SynthLog', 'Write-TranslateLog') {
+            [regex]::Match($d, "(?s)function $f \{.*?\r?\n\s*\}\r?\n").Value | Should -Match 'Add-LogLine' -Because $f
+        }
+        $d | Should -Match '\. \$cfg\.CoreLib'
+        $d | Should -Match '\. \$tcfg\.CoreLib'
+    }
+}
+
 Describe 'Test-VcRuntime' {
     It 'es verdadero si estan las tres bibliotecas y falso si falta una' {
         $dir = Join-Path $TestDrive 'sys'

@@ -91,11 +91,8 @@ function Write-DaemonLog {
     $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
     Write-Verbose $line
 
-    try {
-        Add-Content -LiteralPath $paths.LogFile -Value $line -Encoding UTF8
-    } catch {
-        # El log nunca debe tumbar la lectura.
-    }
+    # El log nunca debe tumbar la lectura (Add-LogLine no lanza).
+    [void](Add-LogLine -Path $paths.LogFile -Line $line)
 }
 
 # --------------------------------------------------------------------------
@@ -390,6 +387,8 @@ $synthScript = {
     # El orden de generacion y el tope de los grupos viven en la biblioteca del
     # reproductor, que se prueba con Pester. El audio guardado y el registro
     # de eventos, en las suyas.
+    # Add-LogLine: el registro compartido con los demas hilos.
+    . $cfg.CoreLib
     . $cfg.PlayerLib
     . $cfg.CacheLib
     . $cfg.EventsLib
@@ -566,10 +565,7 @@ $synthScript = {
 
     function Write-SynthLog {
         param([string]$Message)
-        try {
-            Add-Content -LiteralPath $cfg.LogFile -Encoding UTF8 `
-                -Value ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message)
-        } catch { }
+        [void](Add-LogLine -Path $cfg.LogFile -Line ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message))
     }
 
     function Send-SynthDone {
@@ -957,6 +953,7 @@ $synthConfig = @{
         PiperExe        = $paths.PiperExe
         PiperDir        = $paths.PiperDir
         EspeakData      = $paths.EspeakData
+        CoreLib         = (Join-Path $paths.LibDir 'ReadAloud.Core.ps1')
         PlayerLib       = (Join-Path $paths.LibDir 'ReadAloud.Player.ps1')
         CacheLib        = (Join-Path $paths.LibDir 'ReadAloud.Cache.ps1')
         VoicesLib       = (Join-Path $paths.LibDir 'ReadAloud.Voices.ps1')
@@ -1010,6 +1007,8 @@ Start-BackgroundRunspace -Script $synthScript -Variables @{
 # en la tarjeta la cede como la voz propia, y vuelve cuando hay sitio.
 # --------------------------------------------------------------------------
 $translateScript = {
+    # Add-LogLine: el registro compartido con los demas hilos.
+    . $tcfg.CoreLib
     . $tcfg.TextLib
     . $tcfg.TranslateLib
     . $tcfg.CacheLib
@@ -1057,10 +1056,7 @@ $translateScript = {
 
     function Write-TranslateLog {
         param([string]$Message)
-        try {
-            Add-Content -LiteralPath $tcfg.LogFile -Encoding UTF8 `
-                -Value ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message)
-        } catch { }
+        [void](Add-LogLine -Path $tcfg.LogFile -Line ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message))
     }
 
     function Send-TranslateEvent {
@@ -1512,24 +1508,73 @@ $translateScript = {
 
         $reloj = [Diagnostics.Stopwatch]::StartNew()
         $de = [string]$Job.Lang
-        $evento = @{ Kind = 'dictionary'; Id = [int]$Job.Id; From = $de; To = ''; TranslatedSentence = ''; View = $null; Error = ''; Ms = 0 }
+        $evento = @{ Kind = 'dictionary'; Id = [int]$Job.Id; From = $de; To = ''; TranslatedSentence = ''; SentenceSource = ''
+                     View = $null; AltView = $null; AltKind = ''; Model = ''; Error = ''; Ms = 0 }
         $d = Open-PanelDictionary
         if ($null -eq $d) { $evento.Error = 'no instalado'; Send-TranslateEvent $evento; return }
         $a = Get-DictionaryTargetLang -From $de -Installed $d.Installed
         $evento.To = $a
         $traducirMs = 0
         if ($a) {
+            # Una sola fuente para la ventana entera (1.5.7): la traduccion de
+            # esa frase que ya esta en el panel, sea de quien sea; sin ella
+            # (la palabra no esta en una traduccion), la de Bergamot.
             $r2 = [Diagnostics.Stopwatch]::StartNew()
-            try { $evento.TranslatedSentence = Get-SentenceForDictionary -Text ([string]$Job.Sentence) -Source $de -Target $a } catch {
-                Write-TranslateLog ('Diccionario {0}: no se pudo traducir la frase ({1}).' -f $Job.Id, $_.Exception.Message)
+            $otra = ([string]$Job.Other).Trim()
+            if ($otra -and [string]$Job.OtherLang -eq $a) {
+                $evento.TranslatedSentence = $otra
+                $evento.SentenceSource = 'panel:' + [string]$Job.OtherSource
+            } else {
+                try {
+                    $evento.TranslatedSentence = Get-SentenceForDictionary -Text ([string]$Job.Sentence) -Source $de -Target $a
+                    if ($evento.TranslatedSentence) { $evento.SentenceSource = 'bergamot' }
+                } catch {
+                    Write-TranslateLog ('Diccionario {0}: no se pudo traducir la frase ({1}).' -f $Job.Id, $_.Exception.Message)
+                }
             }
             $traducirMs = [int]$r2.Elapsed.TotalMilliseconds
         }
-        $entrada = Find-DictionaryEntry -Word ([string]$Job.Word) -From $de -To $a -Sources $d.Sources -TranslatedSentence $evento.TranslatedSentence -MaxSenses 6
-        $evento.View = ConvertTo-DictionaryView -Entry $entrada
+        $hallado = Find-PanelDictionary -Word ([string]$Job.Word) -Sentence ([string]$Job.Sentence) -Offset ([int]$Job.Offset) -From $de -To $a `
+            -Sources $d.Sources -TranslatedSentence $evento.TranslatedSentence -Phrase ([string]$Job.Phrase) -MaxSenses 6
+        if ($null -ne $hallado) {
+            $evento.View = $hallado.View
+            $evento.AltView = $hallado.AltView
+            $evento.AltKind = [string]$hallado.AltKind
+        }
+
+        # Si Hy-MT2 7B ya esta abierto (porque se esta traduciendo con el),
+        # se le hace solo la pregunta corta de la traduccion de esta palabra
+        # en esta frase (unos 0,1 s) y su respuesta va arriba. Aqui no se abre
+        # ni se le quita la tarjeta a la voz: sin el 7B abierto, esto no
+        # cambia nada.
+        $preguntaMs = -1
+        if ($null -ne $evento.View -and $a -and $null -ne $t.Server -and [string]$t.Server.Id -eq 'hymt2-7b') {
+            $vivo = $false
+            try { $vivo = -not $t.Server.Process.HasExited } catch { }
+            if ($vivo) {
+                $r4 = [Diagnostics.Stopwatch]::StartNew()
+                try {
+                    $quien = $(if ($evento.View.Kind -eq 'phrase' -and $evento.View.Speak) { [string]$evento.View.Speak } else { [string]$Job.Word })
+                    $pregunta = @(Get-WordExplainRequests -Word $quien -Sentence ([string]$Job.Sentence) -Target $a | Where-Object { $_.Kind -eq 'Translation' })[0]
+                    $resp = Invoke-LlamaChat -Port $t.Server.Port -Content $pregunta.Content -MaxTokens $pregunta.MaxTokens -TimeoutSeconds 20
+                    $respuesta = Format-ModelWordAnswer -Text ([string]$resp.Text)
+                    if ($respuesta) {
+                        $evento.View = Merge-ModelAnswerIntoView -View $evento.View -Translation $respuesta -Model 'Hy-MT2 7B'
+                        $evento.Model = 'Hy-MT2 7B'
+                    }
+                } catch {
+                    Write-TranslateLog ('Diccionario {0}: Hy-MT2 7B no respondio ({1}).' -f $Job.Id, $_.Exception.Message)
+                }
+                $preguntaMs = [int]$r4.Elapsed.TotalMilliseconds
+            }
+        }
         $evento.Ms = [int]$reloj.Elapsed.TotalMilliseconds
-        Write-TranslateLog ('Diccionario {0}: {1} -> {2}, {3} en {4} ms (la frase, {5} ms).' -f $Job.Id, $de, $(if ($a) { $a } else { '-' }),
-            $(if ($null -ne $evento.View) { 'encontrada' } else { 'sin entrada' }), $evento.Ms, $traducirMs)
+        $que = 'sin entrada'
+        if ($null -ne $evento.View) { $que = $(if ($evento.View.Kind -eq 'phrase') { 'frase hecha' } else { 'palabra' }) }
+        Write-TranslateLog ('Diccionario {0}: {1} -> {2}, {3}{4} en {5} ms (la frase: {6}, {7} ms{8}).' -f $Job.Id, $de, $(if ($a) { $a } else { '-' }),
+            $que, $(if ($null -ne $evento.AltView) { ' y la otra opcion' } else { '' }), $evento.Ms,
+            $(if ($evento.SentenceSource) { $evento.SentenceSource } else { 'sin traducir' }), $traducirMs,
+            $(if ($preguntaMs -ge 0) { ', pregunta al 7B ' + $preguntaMs + ' ms' } else { '' }))
         Send-TranslateEvent $evento
 
         # Despues, los ejemplos de "Mas significados" traducidos con Bergamot
@@ -1835,6 +1880,7 @@ try { $dictCatalog = Read-PowerShellDataFile -Path (Join-Path $paths.Root 'confi
 }
 
 $translateConfig = [hashtable]::Synchronized(@{
+    CoreLib        = (Join-Path $paths.LibDir 'ReadAloud.Core.ps1')
     TextLib        = (Join-Path $paths.LibDir 'ReadAloud.Text.ps1')
     TranslateLib   = (Join-Path $paths.LibDir 'ReadAloud.Translate.ps1')
     CacheLib       = (Join-Path $paths.LibDir 'ReadAloud.Cache.ps1')
@@ -3590,10 +3636,62 @@ function Get-PanelRunLang {
     return (Get-DocumentLanguage -Text ([string]$Run.Text) -Fallback ([string]$settings.FallbackLanguage))
 }
 
+function Get-PanelPairedText {
+    # La otra version de la frase de una pieza del panel, para el diccionario
+    # (1.5.7): si la pieza esta en la traduccion, el original (el texto
+    # pequeno de debajo); si esta en el texto pequeno, lo que se lee arriba.
+    # Es la traduccion que ya se ve, del traductor que sea: la ventana la usa
+    # en vez de traducir la frase otra vez. Vacio si no es una traduccion o
+    # esa frase aun no llego.
+    param($Run)
+
+    $nada = @{ Text = ''; Lang = ''; Source = '' }
+    $t = $state.Translation
+    if ($null -eq $t -or -not $t.Started -or $null -eq $t.Pairs -or -not $t.Source -or -not $t.Target) { return $nada }
+    $par = $null
+    $enSegundo = ($null -ne $Run.Parent -and $Run.Parent.Tag -eq 'secundario')
+    if ($enSegundo) {
+        foreach ($p in $t.Pairs) {
+            if ($null -ne $p -and [object]::ReferenceEquals($p.Second, $Run.Parent)) { $par = $p; break }
+        }
+    } elseif ($null -ne $Run.Tag) {
+        $k = [int]$Run.Tag
+        foreach ($p in $t.Pairs) {
+            if ($null -ne $p -and [int]$p.ChunkFrom -ge 0 -and $k -ge [int]$p.ChunkFrom -and $k -le [int]$p.ChunkTo) { $par = $p; break }
+        }
+    }
+    if ($null -eq $par) { return $nada }
+
+    $arriba = $(if ($t.ReadOriginal) { [string]$t.Source } else { [string]$t.Target })
+    $abajo = $(if ($t.ReadOriginal) { [string]$t.Target } else { [string]$t.Source })
+    $texto = ''
+    $lang = ''
+    if ($enSegundo) {
+        if ([int]$par.ChunkFrom -ge 0) {
+            $partes = New-Object System.Collections.Generic.List[string]
+            for ($k = [int]$par.ChunkFrom; $k -le [int]$par.ChunkTo -and $k -lt $state.Chunks.Count; $k++) { [void]$partes.Add([string]$state.Chunks[$k].Display) }
+            $texto = ($partes -join ' ').Trim()
+            $lang = $arriba
+        }
+    } else {
+        $texto = ([string]$par.SecondText).Trim()
+        $lang = $abajo
+    }
+    # El "..." de una frase que aun no se tradujo no es texto.
+    if ($texto -eq '...') { $texto = '' }
+    if (-not $texto) { return $nada }
+    # Quien hizo ese texto: el traductor si es la traduccion; si es el
+    # original (la palabra esta en la traduccion), "original".
+    $quien = $(if ($lang -eq [string]$t.Target) { Get-TranslatorFromComboId -ComboId ([string]$t.Combo) } else { 'original' })
+    return @{ Text = $texto; Lang = $lang; Source = $quien }
+}
+
 function Get-PanelWordAt {
     # La palabra del panel bajo un punto (relativo al panel): su texto, su
     # frase, su idioma y el rectangulo donde esta, para poner la ventana al
-    # lado. $null si ahi no hay una palabra.
+    # lado. $null si ahi no hay una palabra. Ademas, donde cae la palabra
+    # dentro de su frase (Offset) y la otra version de la frase en el panel
+    # (Other, OtherLang, OtherSource), para el diccionario.
     param([Windows.Point]$Point)
 
     $pos = $ui.TextView.GetPositionFromPoint($Point, $true)
@@ -3621,7 +3719,13 @@ function Get-PanelWordAt {
         $b = $run.ContentStart.GetPositionAtOffset($p.Start + $p.Length).GetCharacterRect([Windows.Documents.LogicalDirection]::Backward)
         $rect = New-Object Windows.Rect($a.Left, $a.Top, [Math]::Max(1, $b.Right - $a.Left), $a.Height)
     } catch { }
-    return @{ Word = $p.Word; Sentence = (Get-SentenceAtIndex -Text $frase -Index $enFrase); Lang = (Get-PanelRunLang -Run $run); Rect = $rect }
+    $oracion = Get-SentenceAtIndex -Text $frase -Index $enFrase
+    $desfase = [int]$enFrase
+    $ini = ([string]$frase).IndexOf([string]$oracion, [StringComparison]::Ordinal)
+    if ($ini -ge 0) { $desfase = [Math]::Max(0, [int]$enFrase - $ini) }
+    $otra = $(try { Get-PanelPairedText -Run $run } catch { @{ Text = ''; Lang = ''; Source = '' } })
+    return @{ Word = $p.Word; Sentence = $oracion; Offset = $desfase; Lang = (Get-PanelRunLang -Run $run); Rect = $rect
+             Other = [string]$otra.Text; OtherLang = [string]$otra.Lang; OtherSource = [string]$otra.Source }
 }
 
 function New-DictText {
@@ -3701,12 +3805,19 @@ function Request-PanelDictionary {
 
     if ($null -eq $Info -or -not $Info.Word) { return }
     $script:dictCount++
-    $script:dictRequest = @{ Id = $script:dictCount; Word = [string]$Info.Word; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang; View = $null; To = ''; TranslatedSentence = '' }
+    # Phrase: una seleccion de varias palabras (Buscar "give up"); si no, una
+    # sola palabra. Titulo: lo que se busca.
+    $frase = ([string]$Info.Phrase -replace '\s+', ' ').Trim()
+    $titulo = $(if ($frase) { $frase } else { [string]$Info.Word })
+    $script:dictRequest = @{ Id = $script:dictCount; Word = [string]$Info.Word; Phrase = $frase; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang
+                             View = $null; AltView = $null; AltKind = ''; Model = ''; Explain = $null; AskedAlt = $false; ShowAlt = $false; MoreOpen = $null
+                             Examples = $null; Error = ''; To = ''; TranslatedSentence = ''; SentenceSource = '' }
     $ui.DictBody.Children.Clear()
-    [void]$ui.DictBody.Children.Add((New-DictText -Text ([string]$Info.Word) -Color 'E6E6EA' -Size 15 -Bold))
+    [void]$ui.DictBody.Children.Add((New-DictText -Text $titulo -Color 'E6E6EA' -Size 15 -Bold))
     [void]$ui.DictBody.Children.Add((New-DictText -Text (T 'Buscando...') -Color '8A8A94' -Size 11 -Top 4))
     Open-DictionaryPopup -Rect $Info.Rect
-    $sync.TranslateJobs.Enqueue(@{ Kind = 'dictionary'; Id = $script:dictCount; Word = [string]$Info.Word; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang })
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'dictionary'; Id = $script:dictCount; Word = [string]$Info.Word; Phrase = $frase; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang
+                                   Offset = [int]$Info.Offset; Other = [string]$Info.Other; OtherLang = [string]$Info.OtherLang; OtherSource = [string]$Info.OtherSource })
     [void]$sync.TranslateSignal.Set()
     Write-ActionEvent 'diccionario' ([ordered]@{ idioma = [string]$Info.Lang })
 }
@@ -3722,7 +3833,7 @@ function Save-DictionaryWord {
     # elegida, la definicion y la fecha.
     $r = $script:dictRequest
     if ($null -eq $r -or $null -eq $r.View) { return }
-    $v = $r.View
+    $v = Get-DictionaryShownView
     $palabra = $(if ($v.Lookup) { [string]$v.Lookup } else { [string]$r.Word })
     $ruta = Get-AnkiFilePath
     try {
@@ -3807,83 +3918,148 @@ function Test-ExplainAvailable {
     return Test-WordExplainAvailable -Installed ([string[]]@($st.Installed)) -HasNvidia ([bool]$st.HasNvidia) -TranslateOn ([bool]$settings.Translate)
 }
 
+function Get-DictionaryShownView {
+    # La vista que se ve ahora: la de arriba o, si se pulso el enlace, la otra
+    # opcion (la palabra suelta o la frase hecha); con la respuesta de "Explicar
+    # en esta frase" si fue sobre esa misma vista y fue el 7B (Merge-ModelAnswerIntoView
+    # cambia a la vez la traduccion, la categoria, la definicion y el sentido
+    # resaltado, y deja lo que proponia el diccionario).
+    $r = $script:dictRequest
+    if ($null -eq $r) { return $null }
+    $v = $r.View
+    if ($r.ShowAlt -and $null -ne $r.AltView) { $v = $r.AltView }
+    $e = $r.Explain
+    if ($null -ne $v -and $null -ne $e -and $e.Translation -and $e.ModelId -eq 'hymt2-7b' -and [bool]$e.ForAlt -eq [bool]($r.ShowAlt -and $null -ne $r.AltView)) {
+        $v = Merge-ModelAnswerIntoView -View $v -Translation ([string]$e.Translation) -Model ([string]$e.Model)
+    }
+    return $v
+}
+
 function Request-DictionaryExplain {
     $r = $script:dictRequest
     if ($null -eq $r -or -not $r.To) { return }
+    $v = Get-DictionaryShownView
+    # Sobre la frase hecha si es la que se ve; si no, sobre la palabra tocada.
+    $quien = $(if ($null -ne $v -and $v.Kind -eq 'phrase' -and $v.Speak) { [string]$v.Speak } else { [string]$r.Word })
+    $r.AskedAlt = [bool]($r.ShowAlt -and $null -ne $r.AltView)
     $script:dictExplain.Children.Clear()
     [void]$script:dictExplain.Children.Add((New-DictText -Text (T 'Preguntando al modelo...') -Color '8A8A94' -Size 11 -Top 6))
-    $sync.TranslateJobs.Enqueue(@{ Kind = 'explain'; Id = [int]$r.Id; Word = [string]$r.Word; Sentence = [string]$r.Sentence; From = [string]$r.Lang; To = [string]$r.To })
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'explain'; Id = [int]$r.Id; Word = $quien; Sentence = [string]$r.Sentence; From = [string]$r.Lang; To = [string]$r.To })
     [void]$sync.TranslateSignal.Set()
     Write-ActionEvent 'diccionario_explicar' ([ordered]@{ idioma = [string]$r.Lang })
 }
 
 function Show-DictionaryExplain {
-    # La respuesta del modelo, marcada como suya. Con el 7B (acerto 32 de 32
-    # en la medida) la traduccion de arriba pasa a ser la suya; con el 1.8B,
-    # no (25 de 32): solo se muestra debajo.
+    # La respuesta del modelo a "Explicar en esta frase". Con el 7B (acerto 32
+    # de 32 en la medida) pasa a ser la traduccion de arriba y todo lo que
+    # depende de ella cambia a la vez (Get-DictionaryShownView): la categoria,
+    # la definicion y el sentido resaltado; lo que proponia el diccionario
+    # queda dicho. Con otro modelo, la respuesta solo va debajo.
     param([hashtable]$Evento)
 
     $r = $script:dictRequest
     if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id -or $null -eq $script:dictExplain) { return }
-    $script:dictExplain.Children.Clear()
     if ($Evento.Error) {
+        $script:dictExplain.Children.Clear()
         [void]$script:dictExplain.Children.Add((New-DictText -Text ((T 'No se pudo explicar: {0}') -f $Evento.Error) -Color '8A8A94' -Size 11 -Top 6))
         return
     }
-    [void]$script:dictExplain.Children.Add((New-DictText -Text ([string]$Evento.Model) -Color '8A8A94' -Size 10 -Top 8))
-    if ($Evento.Translation) {
-        $tb = New-DictText -Text '' -Size 13
-        [void]$tb.Inlines.Add((New-DictRun -Text ([string]$Evento.Translation) -Color '9AE6B4'))
-        [void]$script:dictExplain.Children.Add($tb)
-    }
-    if ($Evento.Explanation) { [void]$script:dictExplain.Children.Add((New-DictText -Text ([string]$Evento.Explanation) -Color 'D8D8DC' -Size 12)) }
-    [void]$script:dictExplain.Children.Add((New-DictText -Text (T 'Respuesta de un modelo de lenguaje: puede equivocarse.') -Color '7C7C84' -Size 9 -Top 2))
-    if ($Evento.ModelId -eq 'hymt2-7b' -and $Evento.Translation -and $null -ne $script:dictInSentence) {
-        $script:dictInSentence.Text = [string]$Evento.Translation
-        if ($null -ne $r.View) { $r.View.InSentence = [string]$Evento.Translation }
-    }
+    $r.Explain = @{ Translation = [string]$Evento.Translation; Explanation = [string]$Evento.Explanation; Model = [string]$Evento.Model
+                    ModelId = [string]$Evento.ModelId; ForAlt = [bool]$r.AskedAlt }
+    if ($ui.DictPopup.IsOpen) { Show-DictionaryView }
 }
 
 $script:dictEjemplos = @{}
 
-function Show-DictionaryExamples {
-    # Los ejemplos de "Mas significados" traducidos (los de WordNet estan en
-    # ingles), debajo de cada uno, cuando llegan del hilo de traduccion.
-    param([hashtable]$Evento)
+function Add-DictionaryExampleTranslations {
+    # Cada ejemplo de "Mas significados" (los de WordNet estan en ingles)
+    # traducido, debajo del ejemplo.
+    param([hashtable]$Examples)
 
-    $r = $script:dictRequest
-    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id -or $null -eq $Evento.Examples) { return }
-    foreach ($k in @($Evento.Examples.Keys)) {
+    if ($null -eq $Examples) { return }
+    foreach ($k in @($Examples.Keys)) {
         $tb = $script:dictEjemplos[[string]$k]
-        $traduccion = [string]$Evento.Examples[$k]
+        $traduccion = [string]$Examples[$k]
         if ($null -eq $tb -or -not $traduccion) { continue }
         [void]$tb.Inlines.Add((New-DictRun -Text ("`n   " + $traduccion) -Color '7C7C84'))
     }
 }
 
+function Show-DictionaryExamples {
+    # Los ejemplos de "Mas significados" traducidos, cuando llegan del hilo de
+    # traduccion. Se guardan: si la ventana se vuelve a dibujar (la respuesta
+    # del modelo, la otra opcion) se ponen otra vez.
+    param([hashtable]$Evento)
+
+    $r = $script:dictRequest
+    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id -or $null -eq $Evento.Examples) { return }
+    $r.Examples = $Evento.Examples
+    Add-DictionaryExampleTranslations -Examples $Evento.Examples
+}
+
+function Get-DictionarySourceText {
+    # De donde sale la traduccion de la frase que se ve en la ventana: una sola
+    # fuente para todo lo que muestra.
+    param([string]$Source)
+
+    if ($Source -eq 'bergamot') { return ((T 'Frase traducida por {0}') -f 'Bergamot') }
+    if ($Source -eq 'panel:original') { return (T 'Texto original de la frase') }
+    if ($Source -like 'panel:?*') { return ((T 'Frase traducida por {0}') -f (Get-TranslatorDisplayName -Id $Source.Substring(6))) }
+    if ($Source -eq 'panel:') { return (T 'Frase traducida en el panel') }
+    return ''
+}
+
+function Switch-DictionaryAlt {
+    # El enlace de la ventana: de la frase hecha a la palabra suelta, o al reves.
+    $r = $script:dictRequest
+    if ($null -eq $r -or $null -eq $r.AltView) { return }
+    $r.ShowAlt = -not [bool]$r.ShowAlt
+    Show-DictionaryView
+}
+
 function Show-DictionaryResult {
-    # Llega la busqueda: arriba lo de esta frase, abajo "Mas significados",
-    # cerrado, y al pie las fuentes.
+    # Llega la busqueda: se guarda y se dibuja.
     param([hashtable]$Evento)
 
     $r = $script:dictRequest
     if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id) { return }
-    $v = $Evento.View
-    $r.View = $v
-    $script:dictEjemplos = @{}
+    $r.View = $Evento.View
+    $r.AltView = $Evento.AltView
+    $r.AltKind = [string]$Evento.AltKind
+    $r.Model = [string]$Evento.Model
+    $r.Explain = $null
+    $r.Examples = $null
+    $r.ShowAlt = $false
+    $r.MoreOpen = $null
     $r.To = [string]$Evento.To
     $r.TranslatedSentence = [string]$Evento.TranslatedSentence
+    $r.SentenceSource = [string]$Evento.SentenceSource
+    $r.Error = [string]$Evento.Error
     if (-not $ui.DictPopup.IsOpen) { return }
+    Show-DictionaryView
+}
+
+function Show-DictionaryView {
+    # Dibuja la ventana con la vista que se ve ahora (Get-DictionaryShownView):
+    # arriba lo de esta frase y de donde sale, abajo "Mas significados", cerrado,
+    # y al pie las fuentes. Se vuelve a dibujar entera cuando llega la
+    # respuesta del modelo o se cambia a la otra opcion (frase hecha o palabra
+    # suelta).
+    $r = $script:dictRequest
+    if ($null -eq $r) { return }
+    $v = Get-DictionaryShownView
+    $script:dictEjemplos = @{}
 
     $cuerpo = $ui.DictBody
     $cuerpo.Children.Clear()
 
     $fila = New-Object Windows.Controls.WrapPanel
-    $titulo = New-DictText -Text ([string]$r.Word) -Color 'E6E6EA' -Size 15 -Bold
+    $queBusca = $(if ($null -ne $v -and $v.Headword) { [string]$v.Headword } elseif ($r.Phrase) { [string]$r.Phrase } else { [string]$r.Word })
+    $titulo = New-DictText -Text $queBusca -Color 'E6E6EA' -Size 15 -Bold
     $titulo.Margin = New-Object Windows.Thickness(0, 0, 8, 0)
     [void]$fila.Children.Add($titulo)
     if ($null -ne $v) {
-        if ($v.Lookup -and $v.Lookup -ne $r.Word.ToLowerInvariant()) {
+        if ($v.Lookup -and $v.Lookup -ne $queBusca.ToLowerInvariant()) {
             $base = New-DictText -Text ([string]$v.Lookup) -Color 'D8D8DC' -Size 13
             $base.Margin = New-Object Windows.Thickness(0, 2, 8, 0)
             [void]$fila.Children.Add($base)
@@ -3893,28 +4069,52 @@ function Show-DictionaryResult {
             $ipa.Margin = New-Object Windows.Thickness(0, 3, 8, 0)
             [void]$fila.Children.Add($ipa)
         }
-        $oir = New-DictButton -Text ([string][char]0xE767) -Icon -Tag @{ Text = [string]$r.Word; Lang = [string]$r.Lang } -Tip (T 'Escuchar') -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }
+        $dicho = $(if ($v.Speak) { [string]$v.Speak } else { [string]$r.Word })
+        $oir = New-DictButton -Text ([string][char]0xE767) -Icon -Tag @{ Text = $dicho; Lang = [string]$r.Lang } -Tip (T 'Escuchar') -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }
         [void]$fila.Children.Add($oir)
     }
     [void]$cuerpo.Children.Add($fila)
 
-    if ($Evento.Error -or $null -eq $v) {
-        $nota = $(if ($Evento.Error -eq 'no instalado') { T 'El diccionario no esta instalado: setup.ps1 -OnlyDictionary lo instala.' } elseif ($Evento.Error) { (T 'No se pudo buscar: {0}') -f $Evento.Error } else { T 'No esta en el diccionario.' })
+    if ($r.Error -or $null -eq $v) {
+        $nota = $(if ($r.Error -eq 'no instalado') { T 'El diccionario no esta instalado: setup.ps1 -OnlyDictionary lo instala.' } elseif ($r.Error) { (T 'No se pudo buscar: {0}') -f $r.Error } else { T 'No esta en el diccionario.' })
         [void]$cuerpo.Children.Add((New-DictText -Text $nota -Color '8A8A94' -Size 11 -Top 6))
         return
     }
+
+    # La otra opcion, a un clic: con una frase hecha arriba, la palabra suelta
+    # y al reves, con su traduccion.
+    $otra = $(if ($r.ShowAlt) { $r.View } else { $r.AltView })
+    if ($null -ne $r.AltView -and $null -ne $otra) {
+        $queEs = $(if ($otra.Kind -eq 'phrase') { T 'Frase hecha' } else { T 'Palabra suelta' })
+        $textoOtra = $queEs + ': ' + [string]$otra.Headword
+        if ($otra.InSentence) { $textoOtra += ' ' + [char]0x2192 + ' ' + [string]$otra.InSentence }
+        $enlace = New-DictButton -Text $textoOtra -Tip (T 'Ver esta opcion') -OnClick { Switch-DictionaryAlt }
+        $enlace.Margin = New-Object Windows.Thickness(0, 4, 0, 0)
+        $enlace.HorizontalAlignment = 'Left'
+        [void]$cuerpo.Children.Add($enlace)
+    }
+
     if ($v.Irregular) { [void]$cuerpo.Children.Add((New-DictText -Text ('(' + $v.Irregular + ')') -Color '8A8A94' -Size 11)) }
 
     if ($v.InSentence) {
-        [void]$cuerpo.Children.Add((New-DictText -Text (T 'En esta frase') -Color '8A8A94' -Size 10 -Top 8))
+        # "En esta frase" solo si la traduccion sale de la frase (de la que se
+        # ve en el panel, de la de Bergamot o de la respuesta del modelo); si
+        # es la primera del diccionario, el titulo lo dice.
+        [void]$cuerpo.Children.Add((New-DictText -Text (T (Get-DictionaryHeadingKey -View $v)) -Color '8A8A94' -Size 10 -Top 8))
         $tb = New-DictText -Text '' -Size 13
         [void]$tb.Inlines.Add((New-DictRun -Text ([string]$v.InSentence) -Color '9AE6B4'))
-        $script:dictInSentence = $tb.Inlines.LastInline
         $tb.Inlines.LastInline.FontWeight = [Windows.FontWeights]::SemiBold
         if ($v.InSentencePos) { [void]$tb.Inlines.Add((New-DictRun -Text ('  ' + (T ([string]$v.InSentencePos))) -Color '8A8A94')) }
         [void]$cuerpo.Children.Add($tb)
-        if (-not $v.FromSentence) { [void]$cuerpo.Children.Add((New-DictText -Text (T 'No depende de la frase: es la primera del diccionario.') -Color '8A8A94' -Size 10)) }
-        if ($r.TranslatedSentence) { [void]$cuerpo.Children.Add((New-DictText -Text ([string][char]0xAB + $r.TranslatedSentence + [char]0xBB) -Color '8A8A94' -Size 11 -Italic)) }
+        if ($v.ModelOrigin) {
+            $modelo = $(if ($v.Model) { [string]$v.Model } else { 'Hy-MT2 7B' })
+            [void]$cuerpo.Children.Add((New-DictText -Text ((T 'Respuesta de {0}') -f $modelo) -Color '8A8A94' -Size 10))
+            if ($v.Proposed) { [void]$cuerpo.Children.Add((New-DictText -Text ((T ('El diccionario propon' + [char]0xED + 'a: {0}')) -f $v.Proposed) -Color '8A8A94' -Size 10)) }
+        } elseif ($r.TranslatedSentence) {
+            $origen = Get-DictionarySourceText -Source ([string]$r.SentenceSource)
+            if ($origen) { [void]$cuerpo.Children.Add((New-DictText -Text $origen -Color '8A8A94' -Size 10)) }
+            [void]$cuerpo.Children.Add((New-DictText -Text ([string][char]0xAB + $r.TranslatedSentence + [char]0xBB) -Color '8A8A94' -Size 11 -Italic))
+        }
     }
 
     if ($v.Definition) {
@@ -3926,7 +4126,7 @@ function Show-DictionaryResult {
 
     $botones = New-Object Windows.Controls.WrapPanel
     $botones.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
-    [void]$botones.Children.Add((New-DictButton -Text (T 'Escuchar') -Tag @{ Text = [string]$r.Word; Lang = [string]$r.Lang } -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }))
+    [void]$botones.Children.Add((New-DictButton -Text (T 'Escuchar') -Tag @{ Text = $dicho; Lang = [string]$r.Lang } -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }))
     [void]$botones.Children.Add((New-DictButton -Text (T 'Guardar') -Tip (T 'Agregar una fila al archivo para Anki') -OnClick { Save-DictionaryWord }))
     $explicar = (Test-ExplainAvailable) -and [bool]$r.To
     if ($explicar) {
@@ -3935,9 +4135,21 @@ function Show-DictionaryResult {
     [void]$cuerpo.Children.Add($botones)
     $script:dictStatus = New-DictText -Text '' -Color '8A8A94' -Size 10 -Top 4
     [void]$cuerpo.Children.Add($script:dictStatus)
-    # Lo que responde Hy-MT2 al pulsar "Explicar en esta frase".
+    # Lo que responde Hy-MT2 al pulsar "Explicar en esta frase" (sobre la
+    # vista en que se pregunto).
     $script:dictExplain = New-Object Windows.Controls.StackPanel
     [void]$cuerpo.Children.Add($script:dictExplain)
+    $e = $r.Explain
+    if ($null -ne $e -and [bool]$e.ForAlt -eq [bool]($r.ShowAlt -and $null -ne $r.AltView)) {
+        [void]$script:dictExplain.Children.Add((New-DictText -Text ([string]$e.Model) -Color '8A8A94' -Size 10 -Top 8))
+        if ($e.Translation -and -not $v.ModelOrigin) {
+            $tbe = New-DictText -Text '' -Size 13
+            [void]$tbe.Inlines.Add((New-DictRun -Text ([string]$e.Translation) -Color '9AE6B4'))
+            [void]$script:dictExplain.Children.Add($tbe)
+        }
+        if ($e.Explanation) { [void]$script:dictExplain.Children.Add((New-DictText -Text ([string]$e.Explanation) -Color 'D8D8DC' -Size 12)) }
+        [void]$script:dictExplain.Children.Add((New-DictText -Text (T 'Respuesta de un modelo de lenguaje: puede equivocarse.') -Color '7C7C84' -Size 9 -Top 2))
+    }
 
     # Mas significados. Con "Explicar en esta frase" (el 7B), cerrado al
     # abrir, como en DeepL. Sin el 7B, abierto desde el comienzo (decision
@@ -3949,6 +4161,8 @@ function Show-DictionaryResult {
     if ($v.FromSentence -and $v.InSentence) { $marcado = Find-InSentenceSense -More @($v.More) -Translation ([string]$v.InSentence) -Pos ([string]$v.InSentencePos) }
     $mas = New-Object Windows.Controls.StackPanel
     $mas.Visibility = $(if ($explicar) { 'Collapsed' } else { 'Visible' })
+    # Al volver a dibujar se deja como el usuario lo tenia.
+    if ($null -ne $r.MoreOpen) { $mas.Visibility = $(if ([bool]$r.MoreOpen) { 'Visible' } else { 'Collapsed' }) }
     $gi = -1
     foreach ($g in @($v.More)) {
         $gi++
@@ -4008,6 +4222,7 @@ function Show-DictionaryResult {
             try {
                 $abierto = ($boton.Tag.Visibility -eq [Windows.Visibility]::Visible)
                 $boton.Tag.Visibility = $(if ($abierto) { [Windows.Visibility]::Collapsed } else { [Windows.Visibility]::Visible })
+                $script:dictRequest.MoreOpen = -not $abierto
                 $boton.Content = (T ('M' + [char]0xE1 + 's significados')) + ' ' + $(if ($abierto) { [char]0x25BE } else { [char]0x25B4 })
             } catch { Write-DaemonLog ('Diccionario: Mas significados ({0}).' -f $_.Exception.Message) }
         }
@@ -4023,10 +4238,39 @@ function Show-DictionaryResult {
         $script:dictFilaMarcada = $filaMarcada
         [void]$ui.DictScroll.Dispatcher.BeginInvoke([Action]{ try { $script:dictFilaMarcada.BringIntoView() } catch { } }, [Windows.Threading.DispatcherPriority]::Loaded)
     }
+    # Si los ejemplos traducidos ya habian llegado, se ponen otra vez.
+    if ($null -ne $r.Examples) { Add-DictionaryExampleTranslations -Examples $r.Examples }
+}
+
+function Get-PanelSelectionInfo {
+    # Una seleccion de 2 a 6 palabras de una sola linea, con el clic derecho
+    # dentro de ella: se busca entera ("give up", "look forward to"). Lleva lo
+    # mismo que Get-PanelWordAt, de su primera palabra, mas Phrase. $null si no
+    # hay una seleccion asi.
+    param([Windows.Point]$Point)
+
+    $sel = $ui.TextView.Selection
+    if ($null -eq $sel -or $sel.IsEmpty) { return $null }
+    $pos = $ui.TextView.GetPositionFromPoint($Point, $true)
+    if ($null -eq $pos -or -not $sel.Contains($pos)) { return $null }
+    $texto = ([string]$sel.Text).Trim()
+    if (-not $texto -or $texto -match '[\r\n]') { return $null }
+    $bordes = [char[]]@('.', ',', ';', ':', '!', '?', '"', "'", '(', ')', [char]0x201C, [char]0x201D, [char]0x2018, [char]0x2019, [char]0xAB, [char]0xBB)
+    $texto = $texto.Trim($bordes).Trim()
+    $palabras = @($texto -split '\s+' | Where-Object { $_ })
+    if ($palabras.Count -lt 2 -or $palabras.Count -gt 6) { return $null }
+    $a = $sel.Start.GetCharacterRect([Windows.Documents.LogicalDirection]::Forward)
+    if ($a.IsEmpty) { return $null }
+    $info = Get-PanelWordAt -Point (New-Object Windows.Point(($a.Left + 2), ($a.Top + ($a.Height / 2))))
+    if ($null -eq $info) { return $null }
+    $info.Phrase = ($palabras -join ' ')
+    return $info
 }
 
 # El clic derecho agrega "Buscar <palabra>" arriba de Copiar y Seleccionar
-# todo, solo si hay una palabra bajo el cursor y el diccionario esta activo.
+# todo, solo si hay una palabra bajo el cursor y el diccionario esta activo;
+# con una seleccion de varias palabras y el clic dentro de ella, "Buscar" esa
+# frase (1.5.7).
 $script:dictMenuItem = New-Object Windows.Controls.MenuItem
 $script:dictMenuItem.Visibility = 'Collapsed'
 $script:dictMenuItem.Add_Click({ Request-PanelDictionary -Info $script:dictMenuInfo })
@@ -4038,11 +4282,15 @@ $ui.TextView.Add_ContextMenuOpening({
     $script:dictMenuInfo = $null
     $ver = 'Collapsed'
     if (Test-DictionaryOn) {
-        $info = Get-PanelWordAt -Point ([Windows.Input.Mouse]::GetPosition($ui.TextView))
+        $punto = [Windows.Input.Mouse]::GetPosition($ui.TextView)
+        $info = $null
+        try { $info = Get-PanelSelectionInfo -Point $punto } catch { Write-DaemonLog ('Diccionario: seleccion ({0}).' -f $_.Exception.Message) }
+        if ($null -eq $info) { $info = Get-PanelWordAt -Point $punto }
         if ($null -ne $info) {
             $script:dictMenuInfo = $info
+            $buscado = $(if ($info.Phrase) { [string]$info.Phrase } else { [string]$info.Word })
             # Sin "_": en un menu marca la tecla de acceso.
-            $script:dictMenuItem.Header = (T $script:dictBuscar) -f ($info.Word.Replace('_', '__'))
+            $script:dictMenuItem.Header = (T $script:dictBuscar) -f ($buscado.Replace('_', '__'))
             $ver = 'Visible'
         }
     }
@@ -4659,6 +4907,7 @@ function Start-TranslationRequest {
         Failed       = $false
         Source       = ''
         Target       = ''
+        Combo        = ''
         ReadOriginal = $false
         Requested    = ''
         Blocks       = @()
@@ -4720,6 +4969,8 @@ function Start-TranslationPanel {
     $t.Started = $true
     $t.Source = [string]$Evento.Source
     $t.Target = [string]$Evento.Target
+    # Con que traductor se hace (el diccionario lo dice al mostrar la frase).
+    $t.Combo = [string]$Evento.Combo
     $bloques = $Evento.Blocks
     if ($bloques -is [Collections.Generic.List[object]]) { $bloques = $bloques.ToArray() }
     $t.Blocks = [object[]]$bloques
