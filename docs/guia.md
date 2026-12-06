@@ -136,7 +136,10 @@ Funciona con palabras en inglés y en español, sin conexión.
 
 La tuerca del reproductor, doble clic en el icono de la bandeja o el acceso
 «Read Aloud» del escritorio abren los ajustes. Todo se guarda y se aplica al
-instante.
+instante. La ventana se cierra sola cuando haces clic fuera de ella (en el
+reproductor, en el escritorio) o pasas a otro programa; también con `Esc`, la ✕
+o la tuerca. No se cierra mientras tiene abierto un cuadro suyo (el archivo de
+Anki, o la pregunta al actualizar o al restablecer).
 
 | Sección | Qué hay |
 |---|---|

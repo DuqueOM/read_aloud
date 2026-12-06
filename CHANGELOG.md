@@ -16,8 +16,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   panel open or closed. The width is that of the whole player and is remembered
   (a width saved for the text panel in an earlier version now applies to the
   player as well).
+- The settings window now hides by itself when it loses focus: a click on the
+  player or anywhere outside it, or switching to another program. `Esc`, the
+  close button and the gear still close it, and it stays open while one of its
+  own dialogs is on screen (the file for Anki, the questions about updating or
+  resetting).
 
 ### Fixed
+
+- Two Read Aloud copies running at the same time (for example a test copy next
+  to the installed one) wrote their audio files with the same names in `tmp`,
+  so one could take the other's file away. The file names now include the
+  process id. And if a pause cannot be added because another process has the
+  audio file open, it is skipped instead of failing the reading.
 
 - On a computer whose user folder has an accented letter or an ñ (or any other
   non-ASCII character), the installation ended with "The voice test did not

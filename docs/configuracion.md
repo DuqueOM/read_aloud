@@ -297,7 +297,10 @@ avanza dos segundos por cada segundo real.
 El botón de la tuerca abre los ajustes que no son de reproducción. Los
 cambios se guardan solos en `read_aloud_piper\runtime\ajustes.json`, que manda
 sobre `settings.psd1`, y "Restablecer todo" lo borra y vuelve a los de
-`settings.psd1`.
+`settings.psd1`. Desde la 1.5.6 la ventana se esconde sola al perder el foco
+(un clic en el reproductor o fuera de la ventana, o pasar a otro programa),
+salvo mientras tiene abierto un cuadro suyo; `Esc`, la ✕ y la tuerca siguen
+cerrándola.
 
 | Sección | Ajuste | Cuándo se nota |
 |---|---|---|
