@@ -1408,7 +1408,7 @@ function Find-InSentenceSense {
 }
 
 # --------------------------------------------------------------------------
-# Frases hechas y verbos con particula (phrasal verbs, 1.5.7): "give up",
+# Frases hechas y verbos con particula (phrasal verbs, 1.5.10): "give up",
 # "look after", "put up with". El diccionario toma la palabra tocada; aqui se
 # mira alrededor de ella si forma una frase que esta en los diccionarios
 # (WikDict trae unas 17 000 entradas de varias palabras, WordNet unos 2000

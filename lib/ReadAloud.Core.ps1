@@ -202,7 +202,7 @@ function Invoke-LogRotation {
 }
 
 function Add-LogLine {
-    # Una linea al final de un registro sin quitarle el archivo a nadie (1.5.7,
+    # Una linea al final de un registro sin quitarle el archivo a nadie (1.5.10,
     # P23). Add-Content lo abria sin compartir la escritura: si otro hilo del
     # proceso (la traduccion, la sintesis) o quien lo lee con Get-Content -Wait
     # lo tenia abierto en ese instante, la linea se perdia. Aqui se abre con
@@ -586,6 +586,83 @@ function Send-ReadAloudCommand {
 function Test-DaemonRunning {
     param([string]$PipeName)
     return ((Send-ReadAloudCommand -PipeName $PipeName -Command @{ cmd = 'ping' } -TimeoutMs 300) -ne $null)
+}
+
+function Send-PipeWakeUp {
+    # Despierta al hilo de la tuberia del proceso residente cuando este se
+    # cierra. Ese hilo espera al siguiente cliente en WaitForConnection(), una
+    # llamada de .NET que PowerShell no puede cortar: al salir, Dispose() de
+    # su runspace no volvia nunca y el proceso quedaba vivo con el mutex
+    # (7 dic 2026). Un cliente que se conecta y se va sin mandar nada lo
+    # suelta: el hilo lee el final de la tuberia, ve Stopping y sale del bucle.
+    # Devuelve $true si habia alguien escuchando.
+    param(
+        [string]$PipeName,
+        [int]$TimeoutMs = 500
+    )
+
+    $client = New-Object IO.Pipes.NamedPipeClientStream('.', $PipeName, [IO.Pipes.PipeDirection]::Out)
+    try {
+        $client.Connect($TimeoutMs)
+        return $true
+    } catch {
+        return $false
+    } finally {
+        $client.Dispose()
+    }
+}
+
+function Stop-BackgroundRunspace {
+    # Cierra los hilos de fondo del proceso residente (tuberia, voz y
+    # traduccion) sin quedarse esperando a uno que no para. Cada entrada es
+    # @{ Name; Runspace; PowerShell; Handle }, como las deja
+    # Start-BackgroundRunspace.
+    #
+    # Los hilos salen solos de su bucle al ver Stopping: se espera hasta
+    # TimeoutMs a que terminen, todos en el mismo plazo. Al que siga, BeginStop
+    # y StopMs mas. Solo se cierran (Dispose) los que terminaron: Dispose() de
+    # uno que sigue corriendo lo detiene de forma sincrona, y si esta en una
+    # llamada de .NET que no vuelve (una espera de la tuberia, una lectura),
+    # Dispose() tampoco vuelve. Devuelve los nombres de los que siguen.
+    param(
+        [object[]]$Entries,
+        [int]$TimeoutMs = 6000,
+        [int]$StopMs = 1000
+    )
+
+    $terminado = {
+        param($Entry)
+        if ($Entry.Handle.IsCompleted) { return $true }
+        return ([string]$Entry.PowerShell.InvocationStateInfo.State -in @('Completed', 'Stopped', 'Failed'))
+    }
+
+    $reloj = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($entry in @($Entries)) {
+        $resta = [Math]::Max(0, $TimeoutMs - [int]$reloj.ElapsedMilliseconds)
+        try { [void]$entry.Handle.AsyncWaitHandle.WaitOne($resta) } catch { }
+    }
+
+    $paradas = New-Object System.Collections.Generic.List[object]
+    foreach ($entry in @($Entries)) {
+        if (& $terminado $entry) { continue }
+        try { $paradas.Add($entry.PowerShell.BeginStop($null, $null)) } catch { }
+    }
+    $reloj.Restart()
+    foreach ($parada in $paradas) {
+        $resta = [Math]::Max(0, $StopMs - [int]$reloj.ElapsedMilliseconds)
+        try { [void]$parada.AsyncWaitHandle.WaitOne($resta) } catch { }
+    }
+
+    $siguen = New-Object System.Collections.Generic.List[string]
+    foreach ($entry in @($Entries)) {
+        if (& $terminado $entry) {
+            try { $entry.PowerShell.Dispose() } catch { }
+            try { $entry.Runspace.Dispose() } catch { }
+        } else {
+            $siguen.Add([string]$entry.Name)
+        }
+    }
+    return $siguen.ToArray()
 }
 
 function Start-ReadAloudDaemon {

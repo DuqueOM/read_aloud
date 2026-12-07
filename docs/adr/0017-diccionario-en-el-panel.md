@@ -350,7 +350,7 @@ conserva por compatibilidad. Va en la parte de los ajustes.
   único con voz) y «Traducción · auto › ES» (el origen se detecta; con un
   solo idioma de origen, ese idioma).
 
-## Cambios de la 1.5.7 (6 dic)
+## Cambios de la 1.5.10 (6 dic)
 
 Dos fallos de la ventana, vistos con la 1.5.x, y su arreglo (aprobado por el
 usuario el 6 dic, antes de programarlo):

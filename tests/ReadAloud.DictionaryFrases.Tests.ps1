@@ -1,6 +1,6 @@
 #
 # ReadAloud.DictionaryFrases.Tests.ps1
-# Las frases hechas del diccionario (1.5.7, lib\ReadAloud.Dictionary.ps1):
+# Las frases hechas del diccionario (1.5.10, lib\ReadAloud.Dictionary.ps1):
 # buscar el verbo con particula alrededor de la palabra tocada ("give up",
 # "turn the light off"), decidir si va arriba la frase o la palabra suelta,
 # la respuesta del modelo en la vista y la comparacion por raiz de los verbos.
@@ -317,7 +317,7 @@ Describe 'Titulo y origen de la traduccion de arriba' {
     }
 }
 
-Describe 'La ventana del diccionario en el demonio (1.5.7)' {
+Describe 'La ventana del diccionario en el demonio (1.5.10)' {
     BeforeAll {
         $script:d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
         $script:trabajo = [regex]::Match($script:d, '(?s)function Invoke-DictionaryJob \{.*?\n    \}').Value

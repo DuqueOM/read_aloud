@@ -163,7 +163,7 @@ del reproductor con:
   abajo), su pronunciación (IPA), «Escuchar» y sus formas irregulares;
 - **En esta frase:** la traducción de la palabra que sale en la traducción de
   esa frase, y debajo de dónde sale esa frase traducida. Es una sola fuente
-  para toda la ventana (1.5.7): la traducción de esa frase que ya se ve en el
+  para toda la ventana (1.5.10): la traducción de esa frase que ya se ve en el
   panel, sea del traductor que sea («Frase traducida por Hy-MT2 7B»); si la
   palabra está en la traducción, el original de esa frase («Texto original de
   la frase»); y sin panel de traducción, la traducción con Bergamot, el
@@ -223,7 +223,7 @@ Medida el 6 dic con los datos instalados y 94 casos (47 frases hechas, 15
 frases con las mismas palabras que no lo son y 32 de sentido de una palabra
 suelta; Bergamot de traductor de la frase, sin el 7B abierto):
 
-| | 1.5.6 | 1.5.7 |
+| | Antes (1.5.9) | 1.5.10 |
 |---|---|---|
 | Frases hechas reconocidas arriba | 0 de 47 | 42 de 47 (89 %) |
 | Con una traducción aceptable arriba | 3 de 47 (casualidad) | 35 de 47 (74 %) |

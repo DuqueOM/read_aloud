@@ -225,6 +225,44 @@ function Get-SynthReloadPlan {
 }
 
 # --------------------------------------------------------------------------
+# Arranque a otra velocidad. Con una velocidad distinta de 1x,
+# MediaPlayer a veces se salta el principio de un archivo al arrancarlo: entre
+# 0.4 y 0.9 s (una o dos palabras), mas o menos la mitad de las veces, se ponga
+# la velocidad antes o despues de Play. A 1x no pasa, ni al seguir tras una
+# pausa, ni al cambiar la velocidad con el audio sonando. Por eso, a otra
+# velocidad, cada archivo arranca callado; cuando ya empezo a sonar (el salto,
+# si lo hay, llega en ese momento) se pausa y vuelve al punto pedido: el que
+# debe sonar sigue con su volumen y el de la frase siguiente queda pausado
+# ahi, listo para el relevo.
+# --------------------------------------------------------------------------
+
+function Test-SettleNeeded {
+    # Si arrancar un reproductor a Speed necesita el arranque callado: a 1x
+    # nunca; a otra velocidad, salvo que desde que se abrio su archivo ya haya
+    # sonado a esa misma velocidad (SettledSpeed; $null si aun no sono).
+    param([double]$Speed, $SettledSpeed)
+    if ([Math]::Abs($Speed - 1.0) -lt 0.001) { return $false }
+    if ($null -eq $SettledSpeed) { return $true }
+    return [Math]::Abs([double]$SettledSpeed - $Speed) -ge 0.001
+}
+
+function Test-SettleDone {
+    # Si el arranque callado ya puede volver al punto pedido (Target): paso
+    # al menos MinMs y el audio ya empezo a sonar (la posicion dejo Target),
+    # o se agoto MaxMs (un equipo muy cargado que tarda en arrancarlo).
+    param(
+        [double]$ElapsedMs,
+        [double]$Position,
+        [double]$Target,
+        [double]$MinMs = 150,
+        [double]$MaxMs = 1000
+    )
+    if ($ElapsedMs -ge $MaxMs) { return $true }
+    if ($ElapsedMs -lt $MinMs) { return $false }
+    return [Math]::Abs($Position - $Target) -gt 0.02
+}
+
+# --------------------------------------------------------------------------
 # Cerrar al terminar: un ajuste para las lecturas y otro para las
 # traducciones (PlayerAutoClose y PlayerAutoCloseTranslation).
 # --------------------------------------------------------------------------

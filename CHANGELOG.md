@@ -45,6 +45,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   threads or from a program reading it (`Get-Content -Wait`): a line is no
   longer lost when two writers meet, and a failed write is retried once.
 
+## [1.5.9] - 2026-12-07
+
+### Fixed
+
+- Quitting Read Aloud ("Quit Read Aloud" in the tray, or `read_aloud.ps1 -Quit`)
+  left its process running in the background almost every time: it no longer
+  answered, but it kept the single-instance lock, so Read Aloud would not open
+  again until that process was ended by hand. The thread that listens for
+  commands was waiting for the next one in a call PowerShell cannot interrupt,
+  and closing it never returned. Now that thread is woken on exit, and a thread
+  that does not stop within a few seconds no longer keeps the process alive:
+  Read Aloud closes in under a second (a little more if it was reading) and
+  writes "Proceso residente detenido." to `daemon.log`. Restarting from the
+  settings or the tray already worked and is unchanged.
+
+## [1.5.8] - 2026-12-07
+
+### Fixed
+
+- At any speed other than 1x (0.9x, 1.25x...), the reading often skipped the
+  first 0.4 to 0.9 s of a sentence, one or two words: Windows' media player
+  jumps ahead when a file starts at another speed, about half the times. The
+  word highlight followed the jump, so the reading seemed to start a few words
+  late, while going back with the bar played it complete. Now, at another
+  speed, each sentence starts muted for an instant, goes back to its beginning
+  once the speed is applied, and plays whole; the next sentence is prepared
+  the same way while the current one plays, so the change between sentences
+  is still immediate. At 1x nothing changes.
+
 ## [1.5.6] - 2026-12-06
 
 ### Changed
@@ -784,7 +813,9 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.6...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.9...HEAD
+[1.5.9]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.9
+[1.5.8]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.8
 [1.5.6]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.6
 [1.5.5]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.5
 [1.5.4]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.4
