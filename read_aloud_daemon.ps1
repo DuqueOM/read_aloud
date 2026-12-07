@@ -307,7 +307,10 @@ $sync.TranslateWanted = 0
 $runspaces = New-Object System.Collections.Generic.List[object]
 
 function Start-BackgroundRunspace {
+    # Name: para el registro, si al salir el hilo no termina a tiempo
+    # (Stop-BackgroundRunspace).
     param(
+        [string]$Name,
         [scriptblock]$Script,
         [hashtable]$Variables
     )
@@ -326,7 +329,7 @@ function Start-BackgroundRunspace {
     [void]$ps.AddScript($Script)
     $handle = $ps.BeginInvoke()
 
-    $runspaces.Add(@{ Runspace = $rs; PowerShell = $ps; Handle = $handle })
+    $runspaces.Add(@{ Name = $Name; Runspace = $rs; PowerShell = $ps; Handle = $handle })
 }
 
 # --------------------------------------------------------------------------
@@ -344,6 +347,8 @@ $pipeScript = {
                 $pipeName, [IO.Pipes.PipeDirection]::In, 4,
                 [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::None, 4096, 4096)
 
+            # Espera sin limite y sin mirar Stopping: al salir, el proceso
+            # residente la suelta con un cliente vacio (Send-PipeWakeUp).
             $server.WaitForConnection()
 
             $reader = New-Object IO.StreamReader($server, (New-Object Text.UTF8Encoding($false)))
@@ -369,7 +374,7 @@ $pipeScript = {
     }
 }
 
-Start-BackgroundRunspace -Script $pipeScript -Variables @{
+Start-BackgroundRunspace -Name 'tuberia' -Script $pipeScript -Variables @{
     sync = $sync
     pipeName = $paths.PipeName
 }
@@ -995,7 +1000,7 @@ $synthConfig = @{
         }
 }
 
-Start-BackgroundRunspace -Script $synthScript -Variables @{
+Start-BackgroundRunspace -Name 'voz' -Script $synthScript -Variables @{
     sync = $sync
     cfg = $synthConfig
 }
@@ -1872,7 +1877,7 @@ $translateConfig = [hashtable]::Synchronized(@{
     CacheMinutes   = [double]$settings.AudioCacheMinutes
 })
 
-Start-BackgroundRunspace -Script $translateScript -Variables @{
+Start-BackgroundRunspace -Name 'traduccion' -Script $translateScript -Variables @{
     sync = $sync
     tcfg = $translateConfig
 }
@@ -6388,12 +6393,18 @@ if (-not $NoWarmup) { Start-Warmup }
 
 Write-DaemonLog 'Proceso residente listo.'
 
+$salidaLimpia = $false
 try {
     [Windows.Threading.Dispatcher]::Run()
+    $salidaLimpia = $true
 } finally {
     $sync.Stopping = $true
     [void]$sync.SynthSignal.Set()
     [void]$sync.TranslateSignal.Set()
+    # El hilo de la tuberia espera al siguiente cliente y no ve Stopping hasta
+    # que llega uno: se le manda uno vacio, para que salga mientras se
+    # termina lo demas.
+    [void](Send-PipeWakeUp -PipeName $paths.PipeName)
 
     try { Write-PendingEventLog } catch { }
     Save-PlayerState
@@ -6409,14 +6420,40 @@ try {
     try { Unregister-ReadAloudHotkeys -Handle $hotkeyHandle -Report $script:hotkeyReport } catch { }
     try { $script:tray.Visible = $false; $script:tray.Dispose() } catch { }
 
-    foreach ($entry in $runspaces) {
-        try { $entry.PowerShell.Dispose() } catch { }
-        try { $entry.Runspace.Dispose() } catch { }
+    # Cada hilo termina su vuelta y sale. Al que no pare a tiempo no se le
+    # espera mas: antes, Dispose() del hilo de la tuberia no volvia nunca y
+    # el proceso quedaba vivo con el mutex, sin dejar arrancar otro lector.
+    # Un error aqui no debe saltarse lo de abajo (el mutex y la salida).
+    # ToArray() y no @($runspaces): @() de un List[object] como argumento
+    # falla con "Argument types do not match".
+    $quedanHilos = $false
+    try {
+        $siguen = @(Stop-BackgroundRunspace -Entries $runspaces.ToArray() -TimeoutMs 6000)
+        if ($siguen.Count -gt 0) {
+            $quedanHilos = $true
+            Write-DaemonLog ('Al salir, estos hilos no terminaron a tiempo y se cortan: {0}.' -f ($siguen -join ', '))
+            # El hilo de voz cierra la voz propia al salir de su bucle; si no
+            # llego a hacerlo, se cierra aqui.
+            try { if ($sync.QwenProcess -and -not $sync.QwenProcess.HasExited) { $sync.QwenProcess.Kill() } } catch { }
+        }
+    } catch {
+        $quedanHilos = $true
+        Write-DaemonLog ('Al salir, no se pudieron cerrar los hilos: {0}' -f $_.Exception.Message)
+    }
+    # La consulta de versiones o la descarga de "Actualizar solo", si iban a
+    # medias, tambien mantendrian vivo el proceso.
+    foreach ($tarea in @($script:revisionActual, $script:autoActualizacion)) {
+        if ($tarea -and $tarea.Handle -and -not $tarea.Handle.IsCompleted) { $quedanHilos = $true }
     }
 
     Get-Process -Name 'piper' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
-    $mutex.ReleaseMutex()
+    try { $mutex.ReleaseMutex() } catch { }
     $mutex.Dispose()
     Write-DaemonLog 'Proceso residente detenido.'
+    # Sin hilos vivos, el proceso termina solo al acabar el script, en un
+    # instante. Con alguno vivo no terminaria nunca: se corta aqui, como al
+    # reiniciar. Solo entonces, porque [Environment]::Exit tarda unos 2 s mas
+    # en Windows PowerShell 5.1.
+    if ($quedanHilos) { [Environment]::Exit($(if ($salidaLimpia) { 0 } else { 1 })) }
 }

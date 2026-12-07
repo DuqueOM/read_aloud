@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Quitting Read Aloud ("Quit Read Aloud" in the tray, or `read_aloud.ps1 -Quit`)
+  left its process running in the background almost every time: it no longer
+  answered, but it kept the single-instance lock, so Read Aloud would not open
+  again until that process was ended by hand. The thread that listens for
+  commands was waiting for the next one in a call PowerShell cannot interrupt,
+  and closing it never returned. Now that thread is woken on exit, and a thread
+  that does not stop within a few seconds no longer keeps the process alive:
+  Read Aloud closes in under a second (a little more if it was reading) and
+  writes "Proceso residente detenido." to `daemon.log`. Restarting from the
+  settings or the tray already worked and is unchanged.
+
 ## [1.5.8] - 2026-12-07
 
 ### Fixed
