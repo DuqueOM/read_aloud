@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.9] - 2026-12-07
+
 ### Fixed
 
 - Quitting Read Aloud ("Quit Read Aloud" in the tray, or `read_aloud.ps1 -Quit`)
@@ -773,7 +775,8 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.8...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.9...HEAD
+[1.5.9]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.9
 [1.5.8]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.8
 [1.5.6]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.6
 [1.5.5]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.5
