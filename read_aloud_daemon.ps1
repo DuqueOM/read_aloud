@@ -2573,6 +2573,145 @@ $players = @(
 function Get-ActivePlayer { return $players[$state.Active] }
 function Get-IdlePlayer   { return $players[1 - $state.Active] }
 
+# Arranque a otra velocidad: ver Test-SettleNeeded en
+# ReadAloud.Player.ps1. $script:settled[i] es la velocidad a la que ya sono el
+# reproductor i desde que se abrio su archivo ($null si aun no sono);
+# $script:settling, los arranques callados en curso: @{ Slot; Target (segundos
+# del archivo); Mode ('sonar' o 'precarga'); Speed; Watch }.
+$script:settled = @($null, $null)
+$script:settling = New-Object System.Collections.Generic.List[object]
+$relojAsentar = New-Object Windows.Threading.DispatcherTimer
+$relojAsentar.Interval = [TimeSpan]::FromMilliseconds(30)
+
+function Get-PlayerSlot {
+    param($Player)
+    if ([object]::ReferenceEquals($Player, $players[0])) { return 0 }
+    return 1
+}
+
+function Find-Settle {
+    param([int]$Slot)
+    foreach ($r in $script:settling) { if ($r.Slot -eq $Slot) { return $r } }
+    return $null
+}
+
+function Stop-Settle {
+    # Olvida el arranque callado de un reproductor (Slot) o de los dos (-1),
+    # sin tocar el reproductor.
+    param([int]$Slot = -1)
+    foreach ($r in $script:settling.ToArray()) {
+        if ($Slot -lt 0 -or $r.Slot -eq $Slot) { [void]$script:settling.Remove($r) }
+    }
+    if ($script:settling.Count -eq 0) { $relojAsentar.Stop() }
+}
+
+function Start-Settle {
+    # Arranca callado el reproductor Slot en Target (segundos de su archivo), a
+    # la velocidad actual. Cuando empieza a sonar, el reloj lo pausa y lo
+    # vuelve a Target: 'sonar' sigue con su volumen (si la lectura no esta en
+    # pausa); 'precarga' queda pausado ahi, listo para el relevo.
+    param([int]$Slot, [double]$Target, [string]$Mode)
+    Stop-Settle -Slot $Slot
+    $p = $players[$Slot]
+    $p.Volume = 0
+    try { $p.Position = [timespan]::FromSeconds($Target) } catch { }
+    $p.Play()
+    $p.SpeedRatio = $script:speed
+    $script:settled[$Slot] = $null
+    [void]$script:settling.Add(@{
+        Slot = $Slot; Target = $Target; Mode = $Mode; Speed = $script:speed
+        Watch = [Diagnostics.Stopwatch]::StartNew()
+    })
+    $relojAsentar.Start()
+}
+
+function Suspend-Settle {
+    # Corta el arranque callado de Slot y lo deja pausado en su punto, con el
+    # volumen de siempre. Su archivo sigue sin haber sonado a esta velocidad:
+    # el proximo Play vuelve a arrancar callado.
+    param([int]$Slot)
+    $r = Find-Settle -Slot $Slot
+    if ($null -eq $r) { return }
+    Stop-Settle -Slot $Slot
+    $p = $players[$Slot]
+    $p.Pause()
+    try { $p.Position = [timespan]::FromSeconds($r.Target) } catch { }
+    $p.Volume = $script:volume
+}
+
+$relojAsentar.Add_Tick({
+    foreach ($r in $script:settling.ToArray()) {
+        $p = $players[$r.Slot]
+        $pos = 0.0
+        try { $pos = $p.Position.TotalSeconds } catch { }
+        if (-not (Test-SettleDone -ElapsedMs $r.Watch.Elapsed.TotalMilliseconds -Position $pos -Target $r.Target)) { continue }
+
+        [void]$script:settling.Remove($r)
+        # Pausado vuelve al punto: asi no se cuela nada de lo que sono callado.
+        $p.Pause()
+        try { $p.Position = [timespan]::FromSeconds($r.Target) } catch { }
+        $script:settled[$r.Slot] = $r.Speed
+        if ($r.Mode -eq 'sonar' -and $r.Slot -eq $state.Active) {
+            $p.Volume = $script:volume
+            if ($state.IsPlaying) { $p.Play() }
+        }
+    }
+    if ($script:settling.Count -eq 0) { $relojAsentar.Stop() }
+})
+
+function Get-ActivePosition {
+    # Segundos del archivo que suena. Mientras arranca callado, el punto
+    # pedido: la barra y la palabra resaltada no se adelantan con el salto.
+    $r = Find-Settle -Slot $state.Active
+    if ($null -ne $r) { return [double]$r.Target }
+    return (Get-ActivePlayer).Position.TotalSeconds
+}
+
+function Resume-ActivePlayer {
+    # Sigue con el reproductor que suena tras una pausa. Si su archivo aun no
+    # sono a esta velocidad (se abrio en pausa, o la velocidad cambio durante
+    # la pausa), arranca callado donde esta.
+    $slot = $state.Active
+    $r = Find-Settle -Slot $slot
+    if ($null -ne $r) { $r.Mode = 'sonar'; return }
+    $p = $players[$slot]
+    if (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$slot]) {
+        Start-Settle -Slot $slot -Target $p.Position.TotalSeconds -Mode 'sonar'
+    } else {
+        $p.Play()
+    }
+}
+
+function Update-SettleForSpeed {
+    # La velocidad cambio. El que suena sigue sin mas: cambiarla con el audio
+    # en marcha no se salta nada. Lo que estaba arrancando callado y el
+    # fragmento siguiente ya precargado se vuelven a preparar a la nueva.
+    for ($slot = 0; $slot -lt 2; $slot++) {
+        $r = Find-Settle -Slot $slot
+        if ($null -ne $r) {
+            $modo = $r.Mode
+            $punto = $r.Target
+            if (Test-SettleNeeded -Speed $script:speed -SettledSpeed $null) {
+                Start-Settle -Slot $slot -Target $punto -Mode $modo
+            } else {
+                # A 1x ya no hace falta: queda en su punto y, si debia sonar, suena.
+                Suspend-Settle -Slot $slot
+                if ($modo -eq 'sonar' -and $slot -eq $state.Active -and $state.IsPlaying) { $players[$slot].Play() }
+            }
+            continue
+        }
+        if ($slot -eq $state.Active) {
+            # Sonando, ya va a la nueva velocidad; en pausa, el Play que siga
+            # arranca callado.
+            $script:settled[$slot] = $(if ($state.IsPlaying) { $script:speed } else { $null })
+        } elseif ($state.PreloadIndex -ge 0 -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $null)) {
+            Start-Settle -Slot $slot -Target 0 -Mode 'precarga'
+        } else {
+            $script:settled[$slot] = $null
+        }
+    }
+}
+
 # Velocidades de la lista del boton. Se cambia la velocidad de reproduccion, no
 # la de sintesis: asi el cambio es inmediato y no hay que regenerar el audio.
 $speedSteps = @(0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0)
@@ -2626,6 +2765,7 @@ function Set-PlaybackSpeedValue {
     $sync.Speed = $Value
     if ($antes -ne $Value) { Write-ActionEvent 'velocidad' ([ordered]@{ desde = $antes; valor = $Value }) }
     foreach ($p in $players) { $p.SpeedRatio = $script:speed }
+    if ($antes -ne $Value) { Update-SettleForSpeed }
     $ui.BtnSpeed.Content = Format-Speed $script:speed
     foreach ($b in $ui.SpeedList.Children) {
         if ([double]$b.Tag -eq $script:speed) {
@@ -2670,7 +2810,10 @@ function Set-PlaybackVolumeValue {
     param([double]$Value, [switch]$NoSave)
 
     $script:volume = [Math]::Max(0.0, [Math]::Min(1.0, $Value))
-    foreach ($p in $players) { $p.Volume = $script:volume }
+    for ($slot = 0; $slot -lt 2; $slot++) {
+        # El que arranca callado sigue callado: toma el volumen al terminar.
+        if ($null -eq (Find-Settle -Slot $slot)) { $players[$slot].Volume = $script:volume }
+    }
 
     # El icono dice de un vistazo si esta en silencio; el detalle, en el aviso.
     if ($script:volume -le 0.0) { $ui.BtnVolume.Content = [string][char]0xE74F } else { $ui.BtnVolume.Content = [string][char]0xE767 }
@@ -3001,7 +3144,7 @@ function Get-GlobalPosition {
         return $state.Chunks[$state.WaitTarget].Offset
     }
     if ($state.PlayIndex -lt 0 -or $state.PlayIndex -ge $state.Chunks.Count) { return 0.0 }
-    return $state.Chunks[$state.PlayIndex].Offset + (Get-ActivePlayer).Position.TotalSeconds
+    return $state.Chunks[$state.PlayIndex].Offset + (Get-ActivePosition)
 }
 
 function Open-NextChunk {
@@ -3014,6 +3157,9 @@ function Open-NextChunk {
     if (-not $state.Chunks[$siguiente].Ready) { return }
 
     try {
+        # Al abrirlo vuelve a 1x; a otra velocidad, MediaOpened lo prepara.
+        Stop-Settle -Slot (1 - $state.Active)
+        $script:settled[1 - $state.Active] = $null
         (Get-IdlePlayer).Open([uri]$state.Chunks[$siguiente].Wav)
         $state.PreloadIndex = $siguiente
     } catch {
@@ -3071,9 +3217,12 @@ function Stop-Playback {
 
     Write-AudioWaitSummary -Reason $Reason
 
+    Stop-Settle
+    $script:settled = @($null, $null)
     foreach ($p in $players) {
         $p.Stop()
         try { $p.Close() } catch { }
+        $p.Volume = $script:volume
     }
 
     $state.PreloadIndex = -1
@@ -3153,9 +3302,12 @@ function Start-Chunk {
     $state.PendingSeek = $Offset
     $state.IsPlaying = $AutoPlay
 
-    # Lo que hubiera precargado deja de servir: se va a otro punto.
+    # Lo que hubiera precargado deja de servir: se va a otro punto. Los dos
+    # vuelven a 1x al abrir otro archivo.
     $state.PreloadIndex = -1
+    Stop-Settle
     (Get-IdlePlayer).Stop()
+    $script:settled = @($null, $null)
 
     Update-ModeBadge
     (Get-ActivePlayer).Open([uri]$chunk.Wav)
@@ -3185,6 +3337,7 @@ function Switch-ToPreloaded {
     param([double]$Offset = 0.0)
 
     $next = $state.PlayIndex + 1
+    Stop-Settle -Slot $state.Active
     (Get-ActivePlayer).Stop()
     if ($null -ne $state.AudioWait) { Complete-AudioWait -Cut }
 
@@ -3197,10 +3350,19 @@ function Switch-ToPreloaded {
     $nuevo = Get-ActivePlayer
     Update-ModeBadge
 
-    try { $nuevo.Position = [timespan]::FromSeconds($Offset) } catch { }
-    $nuevo.Volume = $script:volume
-    $nuevo.Play()
-    $nuevo.SpeedRatio = $script:speed
+    $preparando = Find-Settle -Slot $state.Active
+    if ($null -ne $preparando) {
+        # Aun se estaba preparando a esta velocidad: suena en cuanto termine.
+        $preparando.Mode = 'sonar'
+        $preparando.Target = $Offset
+    } elseif (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$state.Active]) {
+        Start-Settle -Slot $state.Active -Target $Offset -Mode 'sonar'
+    } else {
+        try { $nuevo.Position = [timespan]::FromSeconds($Offset) } catch { }
+        $nuevo.Volume = $script:volume
+        $nuevo.Play()
+        $nuevo.SpeedRatio = $script:speed
+    }
 
     Open-NextChunk
 }
@@ -3238,7 +3400,14 @@ function Invoke-Seek {
         $activo = Get-ActivePlayer
 
         if ($i -eq $state.PlayIndex -and $null -eq $state.PendingSeek) {
-            # Misma frase: se mueve el punto sin reabrir nada.
+            # Misma frase: se mueve el punto sin reabrir nada. Si aun arranca
+            # callado, sonara desde el punto nuevo.
+            $preparando = Find-Settle -Slot $state.Active
+            if ($null -ne $preparando) { $preparando.Target = $destino.Offset; return }
+            if ($state.IsPlaying -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$state.Active])) {
+                Start-Settle -Slot $state.Active -Target $destino.Offset -Mode 'sonar'
+                return
+            }
             try {
                 $activo.Position = [timespan]::FromSeconds($destino.Offset)
                 if ($state.IsPlaying) { $activo.Play() }
@@ -3257,7 +3426,9 @@ function Invoke-Seek {
 
     # Sin audio: se espera a ese fragmento y se genera primero. El pulso lo
     # arranca en cuanto llega (WaitingForNext con PlayIndex justo antes).
+    Suspend-Settle -Slot $state.Active
     (Get-ActivePlayer).Pause()
+    Stop-Settle -Slot (1 - $state.Active)
     (Get-IdlePlayer).Stop()
     $state.PreloadIndex = -1
     $state.PendingSeek = $null
@@ -3416,7 +3587,7 @@ function Update-WordHighlight {
         $entrada.StartsFor = [double]$c.Duration
     }
     $posicion = 0.0
-    try { $posicion = (Get-ActivePlayer).Position.TotalSeconds } catch { }
+    try { $posicion = Get-ActivePosition } catch { }
     $w = Get-WordIndexAt -Starts $entrada.Starts -Position $posicion
 
     $m = $script:wordMark
@@ -5104,8 +5275,27 @@ foreach ($instancia in $players) {
     $instancia.add_MediaOpened({
         param($sender, $e)
 
-        # El que no esta sonando solo se esta precargando: no toca nada.
-        if (-not [object]::ReferenceEquals($sender, (Get-ActivePlayer))) { return }
+        $slot = Get-PlayerSlot $sender
+
+        # El que no esta sonando solo se esta precargando. A otra velocidad se
+        # prepara callado y queda pausado al principio (Start-Settle).
+        if (-not [object]::ReferenceEquals($sender, (Get-ActivePlayer))) {
+            if ($state.PreloadIndex -ge 0 -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$slot])) {
+                Start-Settle -Slot $slot -Target 0 -Mode 'precarga'
+            }
+            return
+        }
+
+        if ($state.IsPlaying -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$slot])) {
+            # A otra velocidad arranca callado, para no saltarse el principio.
+            $destino = 0.0
+            if ($null -ne $state.PendingSeek) { $destino = [double]$state.PendingSeek }
+            $state.PendingSeek = $null
+            Start-Settle -Slot $slot -Target $destino -Mode 'sonar'
+            Set-PlayIcon -Playing $true
+            Open-NextChunk
+            return
+        }
 
         if ($null -ne $state.PendingSeek) {
             $sender.Position = [timespan]::FromSeconds($state.PendingSeek)
@@ -5129,6 +5319,12 @@ foreach ($instancia in $players) {
         param($sender, $e)
 
         if (-not [object]::ReferenceEquals($sender, (Get-ActivePlayer))) { return }
+
+        # Mientras arranca callado, el salto puede llegar al final de un audio
+        # muy corto: no cuenta, porque vuelve a sonar desde el punto pedido.
+        if ($null -ne (Find-Settle -Slot $state.Active)) { return }
+        # Volver a oir un archivo ya terminado es arrancarlo de nuevo.
+        $script:settled[$state.Active] = $null
 
         $next = $state.PlayIndex + 1
 
@@ -5179,6 +5375,7 @@ function Toggle-Playback {
     if ($state.Chunks.Count -eq 0) { return }
 
     if ($state.IsPlaying) {
+        Suspend-Settle -Slot $state.Active
         (Get-ActivePlayer).Pause()
         $state.IsPlaying = $false
         Set-PlayIcon -Playing $false
@@ -5209,7 +5406,7 @@ function Toggle-Playback {
         Invoke-Seek -TargetSeconds 0 -Origen 'inicio'
     } else {
         $state.IsPlaying = $true
-        (Get-ActivePlayer).Play()
+        Resume-ActivePlayer
     }
 
     Set-PlayIcon -Playing $true
