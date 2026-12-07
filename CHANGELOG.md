@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- At any speed other than 1x (0.9x, 1.25x...), the reading often skipped the
+  first 0.4 to 0.9 s of a sentence, one or two words: Windows' media player
+  jumps ahead when a file starts at another speed, about half the times. The
+  word highlight followed the jump, so the reading seemed to start a few words
+  late, while going back with the bar played it complete. Now, at another
+  speed, each sentence starts muted for an instant, goes back to its beginning
+  once the speed is applied, and plays whole; the next sentence is prepared
+  the same way while the current one plays, so the change between sentences
+  is still immediate. At 1x nothing changes.
+
 ## [1.5.6] - 2026-12-06
 
 ### Changed

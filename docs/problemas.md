@@ -97,6 +97,15 @@ Si pasa con un texto concreto, búscalo con `.\read_aloud.ps1 -ShowPlan`. Una
 frase larguísima, sin puntos, se sintetiza en un solo fragmento, y partirla con
 algún punto ayuda.
 
+## A otra velocidad empieza unas palabras tarde
+
+Hasta la 1.5.6, con una velocidad distinta de 1x (0,9x, 1,25x...), el
+reproductor de Windows se saltaba a veces el principio de cada frase, entre
+0,4 y 0,9 s: parecía que la lectura empezaba unas palabras tarde, y la palabra
+resaltada también, aunque al volver atrás con la barra se oía completa. Ya no
+pasa: a otra velocidad, cada frase arranca callada un instante, vuelve a su
+principio y suena entera. Si tienes una versión anterior, actualiza o lee a 1x.
+
 ## Lee el inglés con acento español
 
 **Falta la voz en inglés.** El diagnóstico lo marca en rojo. Instálala:
