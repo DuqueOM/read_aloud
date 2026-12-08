@@ -187,7 +187,8 @@ del reproductor con:
   en DeepL. Sin él, aparece abierto, con la traducción de la frase resaltada
   en su sentido (si salió de la frase; si no, nada resaltado): quien no
   conoce la palabra ve todos los sentidos y encuentra el que da sentido a la
-  frase.
+  frase. Desde la 1.5.10, si lo abres o lo cierras queda así en las palabras
+  siguientes, también al volver a abrir el lector.
 
 «Explicar en esta frase» abre Hy-MT2 7B solo al pulsarlo (con la misma regla
 de memoria que la traducción del nivel alto) y le pregunta la traducción de

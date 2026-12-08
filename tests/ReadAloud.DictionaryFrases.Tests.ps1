@@ -399,6 +399,16 @@ Describe 'La ventana del diccionario en el demonio (1.5.10)' {
         $script:d | Should -Match 'Show-DictionaryMenuPeek -Evento \$Evento'
     }
 
+    It 'Mas significados se recuerda entre palabras y al reabrir el lector' {
+        $script:d | Should -Match '\$estado\.DictMore = \[bool\]\$script:dictMoreOpen'
+        $script:d | Should -Match "contains 'DictMore'\) \{ \`$script:dictMoreOpen"
+        $script:d | Should -Match '\$script:dictMoreOpen = -not \$abierto\r?\n\s+Save-PlayerState'
+        $f = [regex]::Match($script:d, '(?s)function Show-DictionaryView \{.*?\n\}').Value
+        $f | Should -Match 'if \(\$null -ne \$script:dictMoreOpen\) \{ \$mas\.Visibility'
+        # Ya no se olvida en cada busqueda.
+        $script:d | Should -Not -Match '\$r\.MoreOpen|dictRequest\.MoreOpen'
+    }
+
     It 'Guardar usa la vista que se ve y Explicar pregunta por la frase hecha si es la que se ve' {
         $g = [regex]::Match($script:d, '(?s)function Save-DictionaryWord \{.*?\n\}').Value
         $g | Should -Match '\$v = Get-DictionaryShownView'

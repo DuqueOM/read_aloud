@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   takes the card from the voice. "Explain in this sentence" now updates the
   translation, the category, the definition and the highlighted meaning
   together, and shows what the dictionary had suggested.
+- The dictionary remembers whether you left "More meanings" open or closed,
+  for the next words and after restarting.
 - A verb in the infinitive now matches its conjugated form in the translated
   sentence (`rechazar` with "rechazo"), so more translations are confirmed
   by the sentence.

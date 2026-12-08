@@ -2804,6 +2804,12 @@ if ($savedState -and $savedState.PSObject.Properties.Name -contains 'Volume') {
     if ($saved -ge 0.0 -and $saved -le 1.0) { $script:volume = $saved }
 }
 
+# "Mas significados" del diccionario queda como se dejo la ultima vez, tambien
+# en las palabras siguientes. $null: aun sin elegir (abierto, salvo que este
+# "Explicar en esta frase").
+$script:dictMoreOpen = $null
+if ($savedState -and $savedState.PSObject.Properties.Name -contains 'DictMore') { $script:dictMoreOpen = [bool]$savedState.DictMore }
+
 function Save-PlayerState {
     # Se guarda en cada cambio y no solo al cerrar: si el proceso se corta a
     # la fuerza, la velocidad elegida no se pierde.
@@ -2812,6 +2818,7 @@ function Save-PlayerState {
 
         if ($script:panelAlto -gt 0) { $estado.PanelHeight = $script:panelAlto }
         if ($script:panelAncho -gt 0) { $estado.PanelWidth = $script:panelAncho }
+        if ($null -ne $script:dictMoreOpen) { $estado.DictMore = [bool]$script:dictMoreOpen }
 
         # Solo se guarda la esquina si la moviste a mano; si no, se usa la de
         # la pantalla, que sigue siendo valida aunque cambie la resolucion.
@@ -4005,7 +4012,7 @@ function Request-PanelDictionary {
     $frase = ([string]$Info.Phrase -replace '\s+', ' ').Trim()
     $titulo = $(if ($frase) { $frase } else { [string]$Info.Word })
     $script:dictRequest = @{ Id = $script:dictCount; Word = [string]$Info.Word; Phrase = $frase; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang
-                             View = $null; AltView = $null; AltKind = ''; Model = ''; Explain = $null; AskedAlt = $false; ShowAlt = $false; MoreOpen = $null
+                             View = $null; AltView = $null; AltKind = ''; Model = ''; Explain = $null; AskedAlt = $false; ShowAlt = $false
                              Examples = $null; Error = ''; To = ''; TranslatedSentence = ''; SentenceSource = '' }
     $ui.DictBody.Children.Clear()
     [void]$ui.DictBody.Children.Add((New-DictText -Text $titulo -Color 'E6E6EA' -Size 15 -Bold))
@@ -4225,7 +4232,6 @@ function Show-DictionaryResult {
     $r.Explain = $null
     $r.Examples = $null
     $r.ShowAlt = $false
-    $r.MoreOpen = $null
     $r.To = [string]$Evento.To
     $r.TranslatedSentence = [string]$Evento.TranslatedSentence
     $r.SentenceSource = [string]$Evento.SentenceSource
@@ -4358,8 +4364,8 @@ function Show-DictionaryView {
     if ($v.FromSentence -and $v.InSentence) { $marcado = Find-InSentenceSense -More @($v.More) -Translation ([string]$v.InSentence) -Pos ([string]$v.InSentencePos) }
     $mas = New-Object Windows.Controls.StackPanel
     $mas.Visibility = $(if ($explicar) { 'Collapsed' } else { 'Visible' })
-    # Al volver a dibujar se deja como el usuario lo tenia.
-    if ($null -ne $r.MoreOpen) { $mas.Visibility = $(if ([bool]$r.MoreOpen) { 'Visible' } else { 'Collapsed' }) }
+    # Se deja como el usuario lo tenia la ultima vez.
+    if ($null -ne $script:dictMoreOpen) { $mas.Visibility = $(if ($script:dictMoreOpen) { 'Visible' } else { 'Collapsed' }) }
     $gi = -1
     foreach ($g in @($v.More)) {
         $gi++
@@ -4419,7 +4425,8 @@ function Show-DictionaryView {
             try {
                 $abierto = ($boton.Tag.Visibility -eq [Windows.Visibility]::Visible)
                 $boton.Tag.Visibility = $(if ($abierto) { [Windows.Visibility]::Collapsed } else { [Windows.Visibility]::Visible })
-                $script:dictRequest.MoreOpen = -not $abierto
+                $script:dictMoreOpen = -not $abierto
+                Save-PlayerState
                 $boton.Content = (T ('M' + [char]0xE1 + 's significados')) + ' ' + $(if ($abierto) { [char]0x25BE } else { [char]0x25B4 })
             } catch { Write-DaemonLog ('Diccionario: Mas significados ({0}).' -f $_.Exception.Message) }
         }
