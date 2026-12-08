@@ -7,6 +7,134 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.10] - 2026-12-08
+
+### Added
+
+- The panel dictionary now finds phrasal verbs and set phrases in English:
+  touch `give` or `up` in "She decided to give up smoking" and the window shows
+  **give up**, with the single word one click away (and the other way round).
+  The phrase can be joined (`give up`, `look forward to`, `put up with`) or
+  split by up to 3 words (`turn the light off`, `pick him up`); the verb is
+  taken to its base form (`gave` -> `give`). The translation of the sentence
+  decides which one goes first. You can also select 2 to 6 words and
+  right-click inside the selection to look the whole phrase up. The right-click
+  menu names the phrase too (`Look up "give up"` when you point at `up`). In a set of 94
+  test cases, 42 of 47 phrasal verbs now come up first (none before), at the
+  cost of 5 false positives out of 15 look-alike sentences (all with the single
+  word one click away) and a lookup that takes 106-171 ms instead of 68-98 ms.
+
+### Changed
+
+- The dictionary window now uses one source for the whole window and says where
+  it comes from: the translation of that sentence already shown in the panel
+  (whichever translator made it; the original text if the word is in the
+  translation) or, with no translation panel, Bergamot. Before, the top
+  translation always came from Bergamot even when the panel used Hy-MT2 7B.
+  When the translation does not come from the sentence the heading is now
+  "First meaning in the dictionary", not "In this sentence" with a note, and
+  the definition is titled "First definition in the dictionary" when it may
+  belong to another meaning.
+- If Hy-MT2 7B is already open, the window asks it the short question when it
+  opens and puts its answer on top (the window waits for it: 0.8-1.7 s in the
+  tests on screen); it never opens the model or
+  takes the card from the voice. The model can contradict its own translation
+  of the sentence, so when its answer is not found in it, it is also asked
+  which words of that translation correspond to the word (about one second
+  more, in about one lookup of four): those go on top, with its first answer
+  and the sentence below. If neither is in the sentence, the heading is
+  "According to Hy-MT2 7B" instead of "In this sentence". "Explain in this sentence" now updates the
+  translation, the category, the definition and the highlighted meaning
+  together, and shows what the dictionary had suggested.
+- The dictionary remembers whether you left "More meanings" open or closed,
+  for the next words and after restarting.
+- A verb in the infinitive now matches its conjugated form in the translated
+  sentence (`rechazar` with "rechazo"), so more translations are confirmed
+  by the sentence.
+- **Keyboard shortcuts of the 1.2.0 to 1.3.5 installs move to today's ones.**
+  The installer never replaces an existing `config\settings.psd1`, so whoever
+  installed back then still had `Ctrl+Shift+...`, unlike the documentation. A
+  value in that file that is exactly the old default of that same action is now
+  read as the new one (Stop `Ctrl+Alt+X`, Pause `Ctrl+Alt+P`, back and forward
+  `Ctrl+Alt+,` and `Ctrl+Alt+.`, faster `Ctrl+Alt+R`, slower `Ctrl+Alt+L`). The
+  file is not rewritten, any other value is kept, and what was saved from the
+  settings window or set in `settings.local.psd1` wins. If the new shortcut is
+  already used by another action, the old one stays. The log says what changed.
+  To keep an old shortcut, set it in the settings window.
+
+### Fixed
+
+- The log (`daemon.log`) is written without taking the file away from the other
+  threads or from a program reading it (`Get-Content -Wait`): a line is no
+  longer lost when two writers meet, and a failed write is retried once.
+
+## [1.5.9] - 2026-12-07
+
+### Fixed
+
+- Quitting Read Aloud ("Quit Read Aloud" in the tray, or `read_aloud.ps1 -Quit`)
+  left its process running in the background almost every time: it no longer
+  answered, but it kept the single-instance lock, so Read Aloud would not open
+  again until that process was ended by hand. The thread that listens for
+  commands was waiting for the next one in a call PowerShell cannot interrupt,
+  and closing it never returned. Now that thread is woken on exit, and a thread
+  that does not stop within a few seconds no longer keeps the process alive:
+  Read Aloud closes in under a second (a little more if it was reading) and
+  writes "Proceso residente detenido." to `daemon.log`. Restarting from the
+  settings or the tray already worked and is unchanged.
+
+## [1.5.8] - 2026-12-07
+
+### Fixed
+
+- At any speed other than 1x (0.9x, 1.25x...), the reading often skipped the
+  first 0.4 to 0.9 s of a sentence, one or two words: Windows' media player
+  jumps ahead when a file starts at another speed, about half the times. The
+  word highlight followed the jump, so the reading seemed to start a few words
+  late, while going back with the bar played it complete. Now, at another
+  speed, each sentence starts muted for an instant, goes back to its beginning
+  once the speed is applied, and plays whole; the next sentence is prepared
+  the same way while the current one plays, so the change between sentences
+  is still immediate. At 1x nothing changes.
+
+## [1.5.6] - 2026-12-06
+
+### Changed
+
+- The player can be made narrower, down to about 360 px at 100 %: the position
+  bar shrinks first; then the bar takes two rows (position and time above, the
+  buttons below); and at the narrowest, copy translation, subtitles, settings and
+  the pin move into a `...` menu. Drag its left or right side, with the text
+  panel open or closed. The width is that of the whole player and is remembered
+  (a width saved for the text panel in an earlier version now applies to the
+  player as well).
+- The settings window now hides by itself when it loses focus: a click on the
+  player or anywhere outside it, or switching to another program. `Esc`, the
+  close button and the gear still close it, and it stays open while one of its
+  own dialogs is on screen (the file for Anki, the questions about updating or
+  resetting).
+
+### Fixed
+
+- Two Read Aloud copies running at the same time (for example a test copy next
+  to the installed one) wrote their audio files with the same names in `tmp`,
+  so one could take the other's file away. The file names now include the
+  process id. And if a pause cannot be added because another process has the
+  audio file open, it is skipped instead of failing the reading.
+
+- On a computer whose user folder has an accented letter or an ñ (or any other
+  non-ASCII character), the installation ended with "The voice test did not
+  produce audio" and Read Aloud could not read at all: `piper.exe` 2023.11.14-2
+  cannot open its voice or its `espeak-ng-data` through such a path. It now
+  gets the path relative to its own folder; plain ASCII paths are unchanged.
+- When the voice test fails, the installer now says that the test failed (not
+  that the download did), with the voice, the cause and what `piper.exe` or
+  Windows reported, in the language of the wizard. `setup.log` also records the
+  exit code and the last line `piper.exe` wrote.
+- If the engine was already installed and the voice test fails, `setup.ps1`
+  now installs the engine again once: "Install or repair the voices" used to
+  leave a damaged engine as it was.
+
 ## [1.5.5] - 2026-12-01
 
 ### Fixed
@@ -708,7 +836,11 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.5...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.10...HEAD
+[1.5.10]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.10
+[1.5.9]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.9
+[1.5.8]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.8
+[1.5.6]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.6
 [1.5.5]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.5
 [1.5.4]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.4
 [1.5.3]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.3

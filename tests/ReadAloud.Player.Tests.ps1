@@ -354,6 +354,96 @@ Describe 'Get-SynthReloadPlan' {
     }
 }
 
+Describe 'Arranque a otra velocidad' {
+    It 'a 1x nunca arranca callado' {
+        Test-SettleNeeded -Speed 1.0 -SettledSpeed $null | Should -BeFalse
+        Test-SettleNeeded -Speed 1.0 -SettledSpeed 0.9 | Should -BeFalse
+    }
+
+    It 'a <Velocidad>x arranca callado si el archivo aun no sono a esa velocidad' -ForEach @(
+        @{ Velocidad = 0.9 }, @{ Velocidad = 0.5 }, @{ Velocidad = 1.25 }, @{ Velocidad = 2.0 }
+    ) {
+        Test-SettleNeeded -Speed $Velocidad -SettledSpeed $null | Should -BeTrue
+        Test-SettleNeeded -Speed $Velocidad -SettledSpeed 1.0 | Should -BeTrue
+    }
+
+    It 'no repite el arranque callado si ya sono a esa velocidad' {
+        Test-SettleNeeded -Speed 0.9 -SettledSpeed 0.9 | Should -BeFalse
+        Test-SettleNeeded -Speed 1.25 -SettledSpeed 1.25 | Should -BeFalse
+    }
+
+    It 'lo repite si ya sono, pero a otra velocidad' {
+        Test-SettleNeeded -Speed 1.25 -SettledSpeed 0.9 | Should -BeTrue
+    }
+
+    It 'no vuelve al punto antes de 150 ms, aunque la posicion ya haya saltado' {
+        Test-SettleDone -ElapsedMs 40 -Position 0.5 -Target 0 | Should -BeFalse
+        Test-SettleDone -ElapsedMs 149 -Position 0.6 -Target 0 | Should -BeFalse
+    }
+
+    It 'vuelve en cuanto el audio empezo a sonar: salto (<Posicion> s) o avance normal' -ForEach @(
+        @{ Posicion = 0.5 }, @{ Posicion = 0.9 }, @{ Posicion = 0.03 }
+    ) {
+        Test-SettleDone -ElapsedMs 160 -Position $Posicion -Target 0 | Should -BeTrue
+    }
+
+    It 'espera mientras el audio no empieza a sonar' {
+        Test-SettleDone -ElapsedMs 400 -Position 0 -Target 0 | Should -BeFalse
+        Test-SettleDone -ElapsedMs 400 -Position 2.01 -Target 2.0 | Should -BeFalse
+    }
+
+    It 'cuenta desde el punto pedido, no desde el principio del archivo' {
+        Test-SettleDone -ElapsedMs 200 -Position 2.6 -Target 2.0 | Should -BeTrue
+    }
+
+    It 'pasado el tope (1 s) vuelve aunque no haya empezado a sonar' {
+        Test-SettleDone -ElapsedMs 1000 -Position 0 -Target 0 | Should -BeTrue
+    }
+}
+
+Describe 'Arranque a otra velocidad en el lector' {
+    BeforeAll {
+        $script:dVel = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        function Get-DaemonFunction {
+            param([string]$Name)
+            [regex]::Match($script:dVel, "(?s)function $Name \{.*?\n\}").Value
+        }
+    }
+
+    It 'arranca callado y, al empezar a sonar, pausa, vuelve al punto y sigue con su volumen' {
+        $f = Get-DaemonFunction 'Start-Settle'
+        $f | Should -Match '(?s)\$p\.Volume = 0.*\$p\.Play\(\).*\$p\.SpeedRatio = \$script:speed'
+        $script:dVel | Should -Match '(?s)Test-SettleDone -ElapsedMs .*?\$p\.Pause\(\)\s+try \{ \$p\.Position = \[timespan\]::FromSeconds\(\$r\.Target\) \}.*?\$p\.Volume = \$script:volume\s+if \(\$state\.IsPlaying\) \{ \$p\.Play\(\) \}'
+    }
+
+    It 'al abrirse, el que suena arranca callado y el precargado se prepara pausado' {
+        $script:dVel | Should -Match "(?s)add_MediaOpened\(\{.*?Start-Settle -Slot \`$slot -Target 0 -Mode 'precarga'.*?Start-Settle -Slot \`$slot -Target \`$destino -Mode 'sonar'"
+    }
+
+    It 'el relevo al precargado lo arranca callado si aun no esta listo a esta velocidad' {
+        $f = Get-DaemonFunction 'Switch-ToPreloaded'
+        $f | Should -Match 'Find-Settle -Slot \$state\.Active'
+        $f | Should -Match "Test-SettleNeeded -Speed \`$script:speed -SettledSpeed \`$script:settled\[\`$state\.Active\]"
+        $f | Should -Match "Start-Settle -Slot \`$state\.Active -Target \`$Offset -Mode 'sonar'"
+    }
+
+    It 'pausar corta el arranque callado y seguir lo repite si hace falta' {
+        $f = Get-DaemonFunction 'Toggle-Playback'
+        $f | Should -Match '(?s)Suspend-Settle -Slot \$state\.Active\s+\(Get-ActivePlayer\)\.Pause\(\)'
+        $f | Should -Match 'Resume-ActivePlayer'
+    }
+
+    It 'el volumen no destapa al que arranca callado, y la barra no se adelanta con el salto' {
+        Get-DaemonFunction 'Set-PlaybackVolumeValue' | Should -Match 'if \(\$null -eq \(Find-Settle -Slot \$slot\)\) \{ \$players\[\$slot\]\.Volume = \$script:volume \}'
+        Get-DaemonFunction 'Get-GlobalPosition' | Should -Match '\.Offset \+ \(Get-ActivePosition\)'
+    }
+
+    It 'abrir otro archivo olvida a que velocidad sono el anterior' {
+        Get-DaemonFunction 'Start-Chunk' | Should -Match '\$script:settled = @\(\$null, \$null\)'
+        Get-DaemonFunction 'Open-NextChunk' | Should -Match '\$script:settled\[1 - \$state\.Active\] = \$null'
+    }
+}
+
 Describe 'Cerrar el reproductor al terminar' {
     It 'una lectura usa PlayerAutoClose (<Valor>)' -ForEach @(@{ Valor = $true }, @{ Valor = $false }) {
         Test-PlayerAutoClose -Settings @{ PlayerAutoClose = $Valor; PlayerAutoCloseTranslation = (-not $Valor) } -Translation $false | Should -Be $Valor
@@ -556,7 +646,8 @@ Describe 'El panel con la palabra y las frases emparejadas (1.5.1)' {
         $f = [regex]::Match($script:dPanel, '(?s)function Update-WordHighlight \{.*?\n\}').Value
         $f | Should -Match '\[bool\]\$settings\.HighlightWord'
         $f | Should -Match 'Get-WordTimeline'
-        $f | Should -Match '\(Get-ActivePlayer\)\.Position\.TotalSeconds'
+        # La del reproductor, salvo mientras arranca callado.
+        $f | Should -Match '\$posicion = Get-ActivePosition'
     }
 
     It 'Bergamot traduce frase por frase y un modelo de lenguaje por parrafos, con su contexto' {

@@ -111,6 +111,91 @@ Describe 'Read-PowerShellDataFile' {
     }
 }
 
+Describe 'Atajos de la 1.3 en settings.psd1 (P11)' {
+    BeforeAll {
+        # Los de fabrica de la 1.2.0 a la 1.3.5, como venian en settings.psd1.
+        $script:viejo = @'
+@{
+    HotkeyRead = 'Ctrl+Alt+V'
+    HotkeyStop = 'Ctrl+Shift+Q'
+    HotkeyToggle = 'Ctrl+Shift+Space'
+    HotkeyBack = 'Ctrl+Shift+,'
+    HotkeyForward = 'Ctrl+Shift+.'
+    HotkeyFaster = 'Ctrl+Shift+]'
+    HotkeySlower = 'Ctrl+Shift+['
+}
+'@
+    }
+    BeforeEach {
+        $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $p = New-TestPaths -Dir $dir
+        $migrados = New-Object System.Collections.Generic.List[string]
+    }
+
+    It 'los seis de fabrica viejos pasan a los de ahora y se anotan' {
+        Set-Content -LiteralPath $p.SettingsFile -Value $script:viejo
+        $a = Get-ReadAloudSettings -Paths $p -Migrados $migrados
+        $a.HotkeyStop | Should -BeExactly 'Ctrl+Alt+X'
+        $a.HotkeyToggle | Should -BeExactly 'Ctrl+Alt+P'
+        $a.HotkeyBack | Should -BeExactly 'Ctrl+Alt+,'
+        $a.HotkeyForward | Should -BeExactly 'Ctrl+Alt+.'
+        $a.HotkeyFaster | Should -BeExactly 'Ctrl+Alt+R'
+        $a.HotkeySlower | Should -BeExactly 'Ctrl+Alt+L'
+        $a.HotkeyRead | Should -BeExactly 'Ctrl+Alt+V'
+        $migrados.Count | Should -Be 6
+        $migrados | Should -Contain 'Stop: Ctrl+Shift+Q pasa a Ctrl+Alt+X'
+    }
+
+    It 'no reescribe settings.psd1' {
+        Set-Content -LiteralPath $p.SettingsFile -Value $script:viejo
+        $antes = [IO.File]::ReadAllText($p.SettingsFile)
+        $null = Get-ReadAloudSettings -Paths $p
+        [IO.File]::ReadAllText($p.SettingsFile) | Should -BeExactly $antes
+    }
+
+    It 'un valor cambiado a mano se respeta, tambien un atajo viejo de otra tecla' {
+        Set-Content -LiteralPath $p.SettingsFile -Value "@{ HotkeyStop = 'Ctrl+Shift+Z'; HotkeyBack = 'Ctrl+Shift+Q'; HotkeyToggle = '' }"
+        $a = Get-ReadAloudSettings -Paths $p -Migrados $migrados
+        $a.HotkeyStop | Should -BeExactly 'Ctrl+Shift+Z'
+        $a.HotkeyBack | Should -BeExactly 'Ctrl+Shift+Q'
+        $a.HotkeyToggle | Should -BeExactly ''
+        $migrados.Count | Should -Be 0
+    }
+
+    It 'lo guardado desde el panel manda, aunque sea el atajo viejo' {
+        Set-Content -LiteralPath $p.SettingsFile -Value $script:viejo
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "HotkeyStop": "Ctrl+Shift+Q" }'
+        $a = Get-ReadAloudSettings -Paths $p -Migrados $migrados
+        $a.HotkeyStop | Should -BeExactly 'Ctrl+Shift+Q'
+        $a.HotkeyToggle | Should -BeExactly 'Ctrl+Alt+P'
+        $migrados.Count | Should -Be 5
+    }
+
+    It 'lo de settings.local.psd1 tambien se respeta' {
+        Set-Content -LiteralPath $p.SettingsFile -Value $script:viejo
+        Set-Content -LiteralPath $p.LocalSettingsFile -Value "@{ HotkeySlower = 'Ctrl+Shift+[' }"
+        $a = Get-ReadAloudSettings -Paths $p
+        $a.HotkeySlower | Should -BeExactly 'Ctrl+Shift+['
+        $a.HotkeyFaster | Should -BeExactly 'Ctrl+Alt+R'
+    }
+
+    It 'si el atajo nuevo ya lo usa otra accion, se deja el viejo' {
+        Set-Content -LiteralPath $p.SettingsFile -Value $script:viejo
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "HotkeyRead": "alt+control+p" }'
+        $a = Get-ReadAloudSettings -Paths $p -Migrados $migrados
+        $a.HotkeyToggle | Should -BeExactly 'Ctrl+Shift+Space'
+        $a.HotkeyStop | Should -BeExactly 'Ctrl+Alt+X'
+        $migrados.Count | Should -Be 5
+    }
+
+    It 'el lector anota en el registro lo que cambio' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'))
+        $d | Should -Match ([regex]::Escape('Get-ReadAloudSettings -Paths $paths -Migrados $atajosMigrados'))
+        $d | Should -Match 'Atajos de la 1\.3 en settings\.psd1'
+    }
+}
+
 Describe 'Get-ReadAloudSettings' {
     BeforeEach {
         $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
@@ -505,6 +590,26 @@ Describe 'Add-WavSilence' {
         Add-WavSilence -Path $f -Seconds 0.5 | Should -Be 0
         (Get-Item -LiteralPath $f).Length | Should -Be $antes
     }
+
+    It 'si otro proceso tiene abierto el WAV, omite la pausa sin fallar ni tocarlo' {
+        $f = Join-Path $TestDrive 'en_uso.wav'
+        New-TestWav -Path $f -Seconds 1
+        $antes = (Get-Item -LiteralPath $f).Length
+        # Sin compartir: es lo que ve Add-WavSilence cuando otro proceso (otro
+        # lector, o el reproductor) ya tiene el archivo.
+        $otro = [IO.File]::Open($f, 'Open', 'Read', 'None')
+        try {
+            Add-WavSilence -Path $f -Seconds 0.5 | Should -Be 0
+        } finally {
+            $otro.Dispose()
+        }
+        (Get-Item -LiteralPath $f).Length | Should -Be $antes
+        Add-WavSilence -Path $f -Seconds 0.5 | Should -Be 0.5
+    }
+
+    It 'un archivo que no existe sigue siendo un error, no un archivo en uso' {
+        { Add-WavSilence -Path (Join-Path $TestDrive 'no_existe.wav') -Seconds 0.5 } | Should -Throw
+    }
 }
 
 Describe 'Invoke-LogRotation' {
@@ -526,6 +631,51 @@ Describe 'Invoke-LogRotation' {
 
     It 'sin registro no hace nada' {
         Invoke-LogRotation -Path (Join-Path $TestDrive 'no_existe.log') | Should -BeFalse
+    }
+}
+
+Describe 'Add-LogLine' {
+    It 'crea el registro y agrega cada linea al final, en UTF-8 y sin perder las anteriores' {
+        $log = Join-Path $TestDrive 'c.log'
+        Add-LogLine -Path $log -Line 'primera' | Should -BeTrue
+        Add-LogLine -Path $log -Line ('segunda ' + [char]0xF1) | Should -BeTrue
+        $lineas = [IO.File]::ReadAllLines($log, [Text.Encoding]::UTF8)
+        $lineas | Should -Be @('primera', ('segunda ' + [char]0xF1))
+    }
+
+    It 'escribe aunque otro proceso lo tenga abierto compartiendo (Get-Content -Wait, otro hilo)' {
+        $log = Join-Path $TestDrive 'd.log'
+        [IO.File]::WriteAllText($log, "antes`r`n")
+        $lector = New-Object IO.FileStream($log, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        $escritor = New-Object IO.FileStream($log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+        try {
+            Add-LogLine -Path $log -Line 'con otros abiertos' | Should -BeTrue
+        } finally {
+            $lector.Dispose(); $escritor.Dispose()
+        }
+        @([IO.File]::ReadAllLines($log)) | Should -Be @('antes', 'con otros abiertos')
+    }
+
+    It 'una carpeta que no existe, o un archivo cerrado a todos, devuelve falso y no lanza' {
+        { Add-LogLine -Path (Join-Path $TestDrive 'no\hay\esta.log') -Line 'x' } | Should -Not -Throw
+        Add-LogLine -Path (Join-Path $TestDrive 'no\hay\esta.log') -Line 'x' | Should -BeFalse
+        $log = Join-Path $TestDrive 'e.log'
+        [IO.File]::WriteAllText($log, "uno`r`n")
+        $cerrado = New-Object IO.FileStream($log, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        try {
+            Add-LogLine -Path $log -Line 'no entra' | Should -BeFalse
+        } finally { $cerrado.Dispose() }
+        Add-LogLine -Path $log -Line 'ahora si' | Should -BeTrue
+        @([IO.File]::ReadAllLines($log)) | Should -Be @('uno', 'ahora si')
+    }
+
+    It 'el demonio escribe sus tres registros con ella, y los hilos cargan Core' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        foreach ($f in 'Write-DaemonLog', 'Write-SynthLog', 'Write-TranslateLog') {
+            [regex]::Match($d, "(?s)function $f \{.*?\r?\n\s*\}\r?\n").Value | Should -Match 'Add-LogLine' -Because $f
+        }
+        $d | Should -Match '\. \$cfg\.CoreLib'
+        $d | Should -Match '\. \$tcfg\.CoreLib'
     }
 }
 

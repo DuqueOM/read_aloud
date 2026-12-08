@@ -33,6 +33,25 @@ Visual C++ Redistributable de Microsoft: `setup.ps1` lo detecta y lo instala
 (Windows pide permiso de administrador una vez); a mano:
 https://aka.ms/vs/17/release/vc_redist.x64.exe.
 
+## La instalación dice que falló la prueba de la voz
+
+Es el paso en que Read Aloud genera una frase con la voz recién instalada. La
+1.5.5 y anteriores lo contaban como un fallo de descarga («La prueba de
+funcionamiento no genero audio»); desde la 1.5.6 el aviso dice la voz y el
+motivo. Causas conocidas:
+
+- Una carpeta de instalación con tildes, eñes u otras letras fuera del inglés
+  (por ejemplo, el nombre de usuario de Windows): corregido en la 1.5.6.
+- Un motor de voz incompleto o dañado: desde la 1.5.6 se vuelve a instalar
+  solo, una vez.
+- Un antivirus que bloquea `piper.exe`: mira su historial de protección.
+- Falta el Visual C++ Redistributable (el enlace está en la sección
+  anterior).
+
+Si no es ninguna, abre una incidencia con las líneas de `setup.log` que dicen
+`Carpeta destino` y `la prueba no genero audio`. El archivo está en
+`%LOCALAPPDATA%\Programs\Read Aloud\read_aloud_piper\runtime\setup.log`.
+
 ## Después de actualizar se ve como antes, o falta la traducción
 
 1. Reinicia Read Aloud: menú del icono de la bandeja, «Reiniciar Read
@@ -77,6 +96,15 @@ curso se pierde.
 Si pasa con un texto concreto, búscalo con `.\read_aloud.ps1 -ShowPlan`. Una
 frase larguísima, sin puntos, se sintetiza en un solo fragmento, y partirla con
 algún punto ayuda.
+
+## A otra velocidad empieza unas palabras tarde
+
+Hasta la 1.5.6, con una velocidad distinta de 1x (0,9x, 1,25x...), el
+reproductor de Windows se saltaba a veces el principio de cada frase, entre
+0,4 y 0,9 s: parecía que la lectura empezaba unas palabras tarde, y la palabra
+resaltada también, aunque al volver atrás con la barra se oía completa. Ya no
+pasa: a otra velocidad, cada frase arranca callada un instante, vuelve a su
+principio y suena entera. Si tienes una versión anterior, actualiza o lee a 1x.
 
 ## Lee el inglés con acento español
 

@@ -157,6 +157,11 @@ if ($planIdiomas.Mode -ne 'normal') {
 $script:avance = New-SetupProgress -Path $ProgressFile -Plan $planDePasos
 # El ultimo motivo de algo que no se instalo, para el aviso del instalador.
 $script:ultimoFallo = ''
+# La prueba de la voz: lo ultimo medido en espanol, lo que va al archivo de
+# avance si falla, y si el motor ya estaba (no se bajo en esta vez).
+$script:pruebaEs = $null
+$script:falloPrueba = @{}
+$script:motorYaEstaba = $false
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -264,8 +269,11 @@ function Stop-PiperInUse {
 }
 
 function Install-Piper {
-    if ((Test-PiperInstalled -Paths $paths) -and -not $Force) {
+    param([switch]$Reinstall)
+
+    if ((Test-PiperInstalled -Paths $paths) -and -not $Force -and -not $Reinstall) {
         Write-Host '    ya estaba instalado' -ForegroundColor DarkGray
+        $script:motorYaEstaba = $true
         return
     }
 
@@ -434,22 +442,77 @@ function Test-Installation {
     }
 
     $idiomas = @($planIdiomas.Install)
+    $script:pruebaEs = $null
+    $script:falloPrueba = @{}
     $lentas = New-Object System.Collections.Generic.List[object]
     foreach ($lang in $idiomas) {
         $voice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $lang -Default (Get-LanguageDefaultVoice -Catalog $languageCatalog -Lang $lang)
         if (-not $voice.Ready) {
             if ($lang -eq 'es') {
                 Write-Host '    no puedo probar: falta la voz en espanol' -ForegroundColor Yellow
+                Set-VoiceTestFailure -Voice $voice.Name -Result @{ Error = 'falta la voz'; Cause = 'no_voz'; ExitCode = $null; Detail = '' }
                 return $false
             }
             continue
         }
         $r = Test-VoiceSpeed -Name $voice.Name -Model $voice.Model -Lang $lang
+        if ($lang -eq 'es') { $script:pruebaEs = $r; if (-not $r.Ok) { Set-VoiceTestFailure -Voice $voice.Name -Result $r } }
         if ($lang -eq 'es' -and -not $r.Ok) { return $false }
         if ($r.Ok -and (Test-VoiceTooSlow -Factor $r.Factor)) { $lentas.Add(@{ Lang = $lang; Result = $r }) }
     }
     foreach ($l in $lentas) { Use-FasterVoice -Lang $l.Lang -Slow $l.Result }
     return $true
+}
+
+function Set-VoiceTestFailure {
+    # Lo que fallo en la prueba, en campos sueltos para el archivo de avance:
+    # el aviso del instalador los dice en el idioma del asistente.
+    param([string]$Voice, [hashtable]$Result)
+
+    $campos = [ordered]@{
+        error_tipo    = 'prueba'
+        error_voz     = $Voice
+        error_causa   = [string]$Result.Cause
+        error_salida  = (Format-ExitCode $Result.ExitCode)
+        error_detalle = [string]$Result.Detail
+    }
+    # Solo si piper.exe no llego a generar nada: con el audio vacio o sin la
+    # voz, el Visual C++ no tiene que ver.
+    if (-not (Test-VcRuntime) -and @('se_cerro', 'no_arranca') -contains $campos.error_causa) { $campos.error_vc = 'falta' }
+    if (-not $campos.error_detalle -and $campos.error_causa -eq 'otro') { $campos.error_detalle = [string]$Result.Error }
+    $script:falloPrueba = $campos
+}
+
+function Get-VoiceTestFailureText {
+    # La misma falla en una linea (el error de setup.ps1 y setup.log).
+    $texto = 'La prueba de funcionamiento no genero audio.'
+    if (-not $script:falloPrueba.Count) { return $texto }
+    if ($null -ne $script:pruebaEs -and -not $script:pruebaEs.Ok) {
+        return ('{0} Voz {1}: {2}' -f $texto, $script:falloPrueba.error_voz, (Get-PiperFailureText -Result $script:pruebaEs))
+    }
+    return ('{0} Falta la voz {1}.' -f $texto, $script:falloPrueba.error_voz)
+}
+
+function Repair-PiperEngine {
+    # La voz espanola no genera audio con un motor que ya estaba (no se bajo
+    # en esta vez): puede estar incompleto (un antivirus le quito un archivo,
+    # una actualizacion a medias) e "Instalar o reparar" nunca lo cambiaba. Se
+    # instala de nuevo una vez y se repite la prueba. Devuelve $true si ahora
+    # pasa; si no se puede, queda el fallo de la prueba.
+    if (-not $script:motorYaEstaba -or $null -eq $script:pruebaEs) { return $false }
+    $antes = $script:pruebaEs
+    $fallo = $script:falloPrueba
+    Write-Step 'La prueba fallo con el motor que ya estaba: se instala de nuevo' 'motor_reparar'
+    try {
+        Install-Piper -Reinstall
+    } catch {
+        Write-Host ("    no se pudo instalar de nuevo: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
+        $script:pruebaEs = $antes
+        $script:falloPrueba = $fallo
+        return $false
+    }
+    Write-Step 'Prueba de funcionamiento, otra vez' 'prueba'
+    return (Test-Installation)
 }
 
 function Get-SetupSynth {
@@ -471,7 +534,7 @@ function Test-VoiceSpeed {
         }
         try { Save-VoiceSpeed -Path $paths.VoiceSpeedFile -Result $r -Source 'instalacion' } catch { Write-Host ("    no pude guardar la medida: {0}" -f $_.Exception.Message) -ForegroundColor Yellow }
     } else {
-        Write-Host ("    {0}: la prueba no genero audio ({1})" -f $Name, $r.Error) -ForegroundColor Red
+        Write-Host ("    {0}: la prueba no genero audio ({1})" -f $Name, (Get-PiperFailureText -Result $r)) -ForegroundColor Red
         if (-not (Test-VcRuntime)) {
             Write-Host '    probable causa: falta el Visual C++ Redistributable (https://aka.ms/vs/17/release/vc_redist.x64.exe)' -ForegroundColor Yellow
         }
@@ -951,7 +1014,10 @@ try {
         if (-not $voiceCatalog.ContainsKey($AddVoice)) { throw ("No conozco la voz '{0}'." -f $AddVoice) }
         Install-Voice -Name $AddVoice
         $medida = Test-VoiceSpeed -Name $AddVoice -Model (Join-Path $paths.VoicesDir ($AddVoice + '.onnx')) -Lang (Get-VoiceLang -Name $AddVoice)
-        if (-not $medida.Ok) { throw ("La voz {0} no genero audio: {1}" -f $AddVoice, $medida.Error) }
+        if (-not $medida.Ok) {
+            Set-VoiceTestFailure -Voice $AddVoice -Result $medida
+            throw ("La voz {0} no genero audio: {1}" -f $AddVoice, (Get-PiperFailureText -Result $medida))
+        }
     } elseif (-not $OnlyTranslation -and -not $OnlyDictionary) {
         Write-Step 'Motor Piper' 'motor'
         Install-Piper
@@ -971,7 +1037,7 @@ try {
         Install-VcRuntime
 
         Write-Step 'Prueba de funcionamiento' 'prueba'
-        if (-not (Test-Installation)) { throw 'La prueba de funcionamiento no genero audio.' }
+        if (-not (Test-Installation) -and -not (Repair-PiperEngine)) { throw (Get-VoiceTestFailureText) }
     }
 
     # La traduccion va despues de las voces: si falla, la lectura funciona.
@@ -1019,7 +1085,8 @@ try {
 
 # La pagina del instalador termina con esto: el codigo y, si algo fallo, el
 # ultimo motivo, para decirlo en el aviso.
-Complete-SetupProgress -Progress $script:avance -Code $exitCode -ErrorText $(if ($exitCode -ne 0) { $script:ultimoFallo } else { '' })
+Complete-SetupProgress -Progress $script:avance -Code $exitCode -ErrorText $(if ($exitCode -ne 0) { $script:ultimoFallo } else { '' }) `
+    -Fields $(if ($exitCode -eq 1) { $script:falloPrueba } else { @{} })
 
 if ($exitCode -ne 0 -and $PauseOnError) {
     Write-Host ''

@@ -232,7 +232,9 @@ Describe 'El asistente corre setup.ps1 sin consola, con su pagina de avance' {
     }
 
     It 'si falla, el aviso dice como seguir y el motivo' {
-        $script:pasoB | Should -Match "ConMotivo\(CustomMessage\('VoicesFailed'\), Motivo\)"
+        $script:pasoB | Should -Match "SuppressibleMsgBox\(AvisoDeVoces\("
+        $aviso = [regex]::Match($script:issB, '(?s)function AvisoDeVoces.*?\r?\nend;').Value
+        $aviso | Should -Match "ConMotivo\(CustomMessage\('VoicesFailed'\), Motivo\)"
         $script:pasoB | Should -Match "ConMotivo\(CustomMessage\('TranslationFailed'\), Motivo\)"
     }
 

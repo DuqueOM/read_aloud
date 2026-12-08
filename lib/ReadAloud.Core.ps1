@@ -62,7 +62,11 @@ function Get-ReadAloudSettings {
     # Los ajustes viven en config\settings.psd1 para que se puedan cambiar sin
     # tocar el codigo. Si el archivo falta o esta roto, se usan los valores por
     # defecto: el lector nunca debe quedarse mudo por un error de configuracion.
-    param([hashtable]$Paths)
+    param(
+        [hashtable]$Paths,
+        # Lista donde se anotan los atajos viejos que se cambiaron (para el registro).
+        [System.Collections.IList]$Migrados
+    )
 
     # Las voces de Piper van por idioma (ADR 0018): Voices = @{ es = ...;
     # en = ...; fr = ... }. Se leen tambien VoiceEs y VoiceEn, los nombres de
@@ -152,6 +156,14 @@ function Get-ReadAloudSettings {
         EventLogMonths      = 12
     }
 
+    # Los atajos de fabrica, antes de que las capas los cambien, y los que quedan
+    # tal como los trae settings.psd1 (Update-OldFactoryHotkeys).
+    $fabrica = @{}
+    foreach ($key in @($defaults.Keys)) {
+        if ($key -like 'Hotkey*') { $fabrica[$key] = $defaults[$key] }
+    }
+    $deSettings = @{}
+
     # settings.local.psd1, ignorado por Git, lleva lo que es de este equipo (la
     # carpeta de la voz propia, por ejemplo) y manda sobre settings.psd1.
     foreach ($archivo in @($Paths.SettingsFile, $Paths.LocalSettingsFile)) {
@@ -162,6 +174,7 @@ function Get-ReadAloudSettings {
             foreach ($key in @($loaded.Keys)) {
                 if ($key -eq 'Voices') { continue }
                 $defaults[$key] = $loaded[$key]
+                if ($archivo -eq $Paths.SettingsFile) { $deSettings[$key] = $true } else { $deSettings.Remove($key) }
             }
         } catch {
             Write-Warning "No pude leer $(Split-Path -Leaf $archivo); uso los valores anteriores. $($_.Exception.Message)"
@@ -175,7 +188,15 @@ function Get-ReadAloudSettings {
     Merge-VoiceLayer -Voices $voces -Layer $usuario
     foreach ($key in @($usuario.Keys)) {
         if ($key -eq 'Voices') { continue }
-        if ($defaults.ContainsKey($key)) { $defaults[$key] = $usuario[$key] }
+        if ($defaults.ContainsKey($key)) {
+            $defaults[$key] = $usuario[$key]
+            $deSettings.Remove($key)
+        }
+    }
+
+    $cambiados = @(Update-OldFactoryHotkeys -Settings $defaults -FromFile @($deSettings.Keys) -Factory $fabrica)
+    if ($null -ne $Migrados) {
+        foreach ($linea in $cambiados) { [void]$Migrados.Add($linea) }
     }
 
     $defaults.Voices = $voces
@@ -331,6 +352,53 @@ function Test-UserVoiceChoice {
     return $false
 }
 
+function Update-OldFactoryHotkeys {
+    # P11 (1.5.10). Los atajos de fabrica de la 1.2.0 a la 1.3.5 (Ctrl+Shift+...)
+    # siguen en el settings.psd1 de quien instalo entonces: el instalador no
+    # reemplaza ese archivo. Un valor de settings.psd1 igual, letra por letra, al
+    # viejo de esa misma tecla pasa al de ahora, sin reescribir el archivo (ADR
+    # 0015: perderia sus comentarios). Si el atajo nuevo ya lo usa otra accion,
+    # se deja el viejo. $Settings son los ajustes ya mezclados y se cambian aqui;
+    # $FromFile, las claves que ninguna capa posterior toco; $Factory, los atajos
+    # de fabrica de ahora. Devuelve una linea por cada atajo cambiado.
+    param([hashtable]$Settings, [string[]]$FromFile, [hashtable]$Factory)
+
+    $viejos = @{
+        HotkeyStop    = 'Ctrl+Shift+Q'
+        HotkeyToggle  = 'Ctrl+Shift+Space'
+        HotkeyBack    = 'Ctrl+Shift+,'
+        HotkeyForward = 'Ctrl+Shift+.'
+        HotkeyFaster  = 'Ctrl+Shift+]'
+        HotkeySlower  = 'Ctrl+Shift+['
+    }
+    # Para comparar sin mirar mayusculas ni orden: "Alt+Ctrl+x" es "Ctrl+Alt+X".
+    $forma = {
+        param($texto)
+        $partes = foreach ($p in (([string]$texto) -split '\+')) {
+            $p.Trim().ToLowerInvariant() -replace '^(control|ctl)$', 'ctrl' -replace '^(windows|super)$', 'win'
+        }
+        (@($partes | Where-Object { $_ }) | Sort-Object) -join '+'
+    }
+
+    $candidatos = @($FromFile | Where-Object { $viejos.ContainsKey($_) -and ([string]$Settings[$_]) -ceq $viejos[$_] } | Sort-Object)
+
+    $ocupados = @{}
+    foreach ($key in @($Settings.Keys)) {
+        if ($key -like 'Hotkey*' -and $candidatos -notcontains $key) {
+            $f = & $forma $Settings[$key]
+            if ($f) { $ocupados[$f] = $true }
+        }
+    }
+
+    foreach ($key in $candidatos) {
+        $nuevo = [string]$Factory[$key]
+        if (-not $nuevo -or $ocupados.ContainsKey((& $forma $nuevo))) { continue }
+        $viejo = [string]$Settings[$key]
+        $Settings[$key] = $nuevo
+        '{0}: {1} pasa a {2}' -f ($key -replace '^Hotkey', ''), $viejo, $nuevo
+    }
+}
+
 function Get-UserSettings {
     # Los ajustes elegidos en el panel del reproductor (runtime\ajustes.json).
     param([hashtable]$Paths)
@@ -362,6 +430,28 @@ function Invoke-LogRotation {
     } catch {
         return $false
     }
+}
+
+function Add-LogLine {
+    # Una linea al final de un registro sin quitarle el archivo a nadie (1.5.10,
+    # P23). Add-Content lo abria sin compartir la escritura: si otro hilo del
+    # proceso (la traduccion, la sintesis) o quien lo lee con Get-Content -Wait
+    # lo tenia abierto en ese instante, la linea se perdia. Aqui se abre con
+    # FileShare.ReadWrite y, si aun asi falla, se reintenta una vez a los 30 ms.
+    # Nunca lanza: el registro no debe tumbar nada. Devuelve si se escribio.
+    param([string]$Path, [string]$Line)
+
+    $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($Line + [Environment]::NewLine)
+    for ($intento = 0; $intento -lt 2; $intento++) {
+        try {
+            $f = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+            try { $f.Write($bytes, 0, $bytes.Length) } finally { $f.Dispose() }
+            return $true
+        } catch {
+            if ($intento -eq 0) { Start-Sleep -Milliseconds 30 }
+        }
+    }
+    return $false
 }
 
 function Save-UserSetting {
@@ -608,7 +698,13 @@ function Add-WavSilence {
 
     if ($Seconds -le 0) { return 0.0 }
 
-    $stream = [IO.File]::Open($Path, 'Open', 'ReadWrite')
+    try {
+        $stream = [IO.File]::Open($Path, 'Open', 'ReadWrite')
+    } catch [IO.IOException] {
+        # Si otro proceso tiene abierto el WAV, omite la pausa sin parar la lectura.
+        if (($_.Exception.GetBaseException().HResult -band 0xffff) -notin 32, 33) { throw }
+        return 0.0
+    }
 
     try {
         $lector = New-Object IO.BinaryReader($stream)
@@ -725,6 +821,83 @@ function Send-ReadAloudCommand {
 function Test-DaemonRunning {
     param([string]$PipeName)
     return ((Send-ReadAloudCommand -PipeName $PipeName -Command @{ cmd = 'ping' } -TimeoutMs 300) -ne $null)
+}
+
+function Send-PipeWakeUp {
+    # Despierta al hilo de la tuberia del proceso residente cuando este se
+    # cierra. Ese hilo espera al siguiente cliente en WaitForConnection(), una
+    # llamada de .NET que PowerShell no puede cortar: al salir, Dispose() de
+    # su runspace no volvia nunca y el proceso quedaba vivo con el mutex
+    # (7 dic 2026). Un cliente que se conecta y se va sin mandar nada lo
+    # suelta: el hilo lee el final de la tuberia, ve Stopping y sale del bucle.
+    # Devuelve $true si habia alguien escuchando.
+    param(
+        [string]$PipeName,
+        [int]$TimeoutMs = 500
+    )
+
+    $client = New-Object IO.Pipes.NamedPipeClientStream('.', $PipeName, [IO.Pipes.PipeDirection]::Out)
+    try {
+        $client.Connect($TimeoutMs)
+        return $true
+    } catch {
+        return $false
+    } finally {
+        $client.Dispose()
+    }
+}
+
+function Stop-BackgroundRunspace {
+    # Cierra los hilos de fondo del proceso residente (tuberia, voz y
+    # traduccion) sin quedarse esperando a uno que no para. Cada entrada es
+    # @{ Name; Runspace; PowerShell; Handle }, como las deja
+    # Start-BackgroundRunspace.
+    #
+    # Los hilos salen solos de su bucle al ver Stopping: se espera hasta
+    # TimeoutMs a que terminen, todos en el mismo plazo. Al que siga, BeginStop
+    # y StopMs mas. Solo se cierran (Dispose) los que terminaron: Dispose() de
+    # uno que sigue corriendo lo detiene de forma sincrona, y si esta en una
+    # llamada de .NET que no vuelve (una espera de la tuberia, una lectura),
+    # Dispose() tampoco vuelve. Devuelve los nombres de los que siguen.
+    param(
+        [object[]]$Entries,
+        [int]$TimeoutMs = 6000,
+        [int]$StopMs = 1000
+    )
+
+    $terminado = {
+        param($Entry)
+        if ($Entry.Handle.IsCompleted) { return $true }
+        return ([string]$Entry.PowerShell.InvocationStateInfo.State -in @('Completed', 'Stopped', 'Failed'))
+    }
+
+    $reloj = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($entry in @($Entries)) {
+        $resta = [Math]::Max(0, $TimeoutMs - [int]$reloj.ElapsedMilliseconds)
+        try { [void]$entry.Handle.AsyncWaitHandle.WaitOne($resta) } catch { }
+    }
+
+    $paradas = New-Object System.Collections.Generic.List[object]
+    foreach ($entry in @($Entries)) {
+        if (& $terminado $entry) { continue }
+        try { $paradas.Add($entry.PowerShell.BeginStop($null, $null)) } catch { }
+    }
+    $reloj.Restart()
+    foreach ($parada in $paradas) {
+        $resta = [Math]::Max(0, $StopMs - [int]$reloj.ElapsedMilliseconds)
+        try { [void]$parada.AsyncWaitHandle.WaitOne($resta) } catch { }
+    }
+
+    $siguen = New-Object System.Collections.Generic.List[string]
+    foreach ($entry in @($Entries)) {
+        if (& $terminado $entry) {
+            try { $entry.PowerShell.Dispose() } catch { }
+            try { $entry.Runspace.Dispose() } catch { }
+        } else {
+            $siguen.Add([string]$entry.Name)
+        }
+    }
+    return $siguen.ToArray()
 }
 
 function Start-ReadAloudDaemon {

@@ -778,6 +778,19 @@ function Get-TranslationAlternatives {
     return $salida.ToArray()
 }
 
+$script:RA_VerbEndings = @{}
+foreach ($e in 'a as an amos ais o e es en emos eis ar er ir ando iendo yendo ado ido ada adas ados ida idas idos aba abas aban ia ias ian io aste iste ieron aron imos era eras eran ara aras aran are ire ere ira iran ase ese iese ad ed id'.Split([char]32)) { $script:RA_VerbEndings[$e] = $true }
+
+function Test-VerbStemForm {
+    # Si una palabra de la frase (sin tildes) es una forma conjugada del verbo
+    # de raiz Stem ("abandon" -> "abandono", "abandonaron"). El resto tiene que
+    # ser una terminacion de verbo: "din" (de "dinar") no casa con "dinero".
+    param([string]$Token, [string]$Stem)
+    if ($Stem.Length -lt 3 -or $Token.Length -le $Stem.Length) { return $false }
+    if (-not $Token.StartsWith($Stem, [StringComparison]::Ordinal)) { return $false }
+    return $script:RA_VerbEndings.ContainsKey($Token.Substring($Stem.Length))
+}
+
 function Get-TranslationMatchScore {
     # Cuanto aparece una traduccion en la frase traducida (Tokens: sus
     # palabras ya con ConvertTo-PlainWord). Cada palabra de la traduccion de 3
@@ -802,8 +815,14 @@ function Get-TranslationMatchScore {
     $peor = 1000
     foreach ($p in $palabras) {
         $mejor = 0
+        # Un verbo en infinitivo ("rendirse", "abandonar") aparece conjugado en
+        # la frase ("se rindio" no, pero "abandono" si): se compara su raiz.
+        $raiz = $p
+        if ($raiz.Length -gt 5 -and $raiz.EndsWith('se', [StringComparison]::Ordinal)) { $raiz = $raiz.Substring(0, $raiz.Length - 2) }
+        if ($raiz.Length -ge 5 -and ($raiz.EndsWith('ar', [StringComparison]::Ordinal) -or $raiz.EndsWith('er', [StringComparison]::Ordinal) -or $raiz.EndsWith('ir', [StringComparison]::Ordinal))) { $raiz = $raiz.Substring(0, $raiz.Length - 2) } else { $raiz = '' }
         foreach ($t in $Tokens) {
             if ($t -eq $p) { $mejor = 100; break }
+            if ($raiz -and $raiz.Length -gt $mejor -and (Test-VerbStemForm -Token $t -Stem $raiz)) { $mejor = $raiz.Length }
             $k = 0
             while ($k -lt $p.Length -and $k -lt $t.Length -and $p[$k] -eq $t[$k]) { $k++ }
             if ($k -ge [Math]::Max(4, $p.Length - 2) -and $k -gt $mejor) { $mejor = $k }
@@ -818,6 +837,15 @@ function Get-SentenceTokens {
     param([string]$Text)
     $plano = ConvertTo-PlainWord $Text
     return @([regex]::Split($plano, '[^\p{L}\p{Nd}]+') | Where-Object { $_ })
+}
+
+function Test-AnswerInSentence {
+    # Si una respuesta corta aparece en la frase traducida.
+    param([string]$Answer, [string]$TranslatedSentence)
+
+    $r = ([string]$Answer).Trim()
+    if (-not $r -or -not $TranslatedSentence) { return $false }
+    return ((Get-TranslationMatchScore -Translation $r -Tokens (Get-SentenceTokens $TranslatedSentence)) -gt 0)
 }
 
 function Select-InSentenceTranslation {
@@ -1386,6 +1414,470 @@ function Find-InSentenceSense {
     }
     if ($null -eq $mejor) { return $null }
     return @{ Group = $mejor.Group; Sense = $mejor.Sense; Part = $mejor.Part }
+}
+
+# --------------------------------------------------------------------------
+# Frases hechas y verbos con particula (phrasal verbs, 1.5.10): "give up",
+# "look after", "put up with". El diccionario toma la palabra tocada; aqui se
+# mira alrededor de ella si forma una frase que esta en los diccionarios
+# (WikDict trae unas 17 000 entradas de varias palabras, WordNet unos 2000
+# verbos con particula), junta ("gave up") o separada por pocas palabras
+# ("turn the light off"). Solo para el ingles.
+# --------------------------------------------------------------------------
+
+$script:RA_PhrasalParticles = @{}
+foreach ($p in 'up down off on out in over away back along around through about across apart aside ahead forward by with to for after at into onto from of together behind past round under against upon'.Split([char]32)) {
+    $script:RA_PhrasalParticles[$p] = $true
+}
+# Particulas que pueden ir separadas del verbo por su objeto ("turn the light
+# off"); las demas son preposiciones ("took the bus to work" no es "take to").
+$script:RA_PhrasalAdverbs = @{}
+foreach ($p in 'up down off on out in over away back along around apart aside ahead together forward round'.Split([char]32)) {
+    $script:RA_PhrasalAdverbs[$p] = $true
+}
+# Si despues de la particula va una de estas, no es la de la frase hecha
+# ("gave the money up front", "looked at the stars up there").
+$script:RA_PhrasalNextStop = @{}
+foreach ($p in 'front there here'.Split([char]32)) {
+    $script:RA_PhrasalNextStop[$p] = $true
+}
+# Palabras que nunca van entre el verbo y su particula ("look at the stars up
+# there": la particula de "look up" no es esa).
+$script:RA_PhrasalGapStop = @{}
+foreach ($p in 'and or but that which who whom whose when while because if so then than as'.Split([char]32)) {
+    $script:RA_PhrasalGapStop[$p] = $true
+}
+
+function Test-PhrasalParticle {
+    param([string]$Word)
+    if (-not $Word) { return $false }
+    return $script:RA_PhrasalParticles.ContainsKey($Word.ToLowerInvariant())
+}
+
+function Get-DictSentenceTokens {
+    # Las palabras de una frase, en orden: @{ Index; Word; Start; End; Break }.
+    # Break es $true si entre la palabra anterior y esta hay una coma, un
+    # punto, un parentesis o una raya: una frase hecha no los cruza.
+    param([string]$Text)
+
+    $salida = New-Object System.Collections.Generic.List[object]
+    if ([string]::IsNullOrEmpty($Text)) { return $salida.ToArray() }
+    $previo = -1
+    foreach ($m in [regex]::Matches($Text, ("[\p{L}\p{Nd}\p{Mn}]+(?:['" + [char]0x2019 + "\-][\p{L}\p{Nd}\p{Mn}]+)*"))) {
+        $quiebre = $false
+        if ($previo -ge 0) {
+            $entre = $Text.Substring($previo, $m.Index - $previo)
+            if ($entre -match ('[,;:.!?()\[\]' + [char]0x2014 + [char]0x2013 + ']')) { $quiebre = $true }
+        }
+        [void]$salida.Add(@{ Index = $salida.Count; Word = [string]$m.Value; Start = [int]$m.Index; End = [int]($m.Index + $m.Length); Break = $quiebre })
+        $previo = $m.Index + $m.Length
+    }
+    return $salida.ToArray()
+}
+
+function Find-TouchedToken {
+    # Cual de las palabras de la frase es la tocada: la que se escribe igual y
+    # esta mas cerca de la posicion Offset (aproximada: la frase puede haber
+    # perdido espacios dobles). -1 si ninguna.
+    param([object[]]$Tokens, [string]$Word, [int]$Offset = -1)
+
+    $w = ([string]$Word).ToLowerInvariant().Replace([string][char]0x2019, "'")
+    $mejor = -1
+    $dist = [int]::MaxValue
+    $tk = @($Tokens)
+    for ($i = 0; $i -lt $tk.Count; $i++) {
+        $x = ([string]$tk[$i].Word).ToLowerInvariant().Replace([string][char]0x2019, "'")
+        if ($x -ne $w) { continue }
+        $d = $(if ($Offset -ge 0) { [Math]::Abs([int]$tk[$i].Start - $Offset) } else { $i })
+        if ($d -lt $dist) { $dist = $d; $mejor = $i }
+    }
+    return $mejor
+}
+
+function Find-PhrasalCandidates {
+    # Las frases hechas que forman la palabra Index con las de su alrededor,
+    # de la mas probable a la menos: primero las juntas, la mas larga antes
+    # ("come up with" antes que "come up"), despues las separadas por 1 a
+    # MaxGap palabras ("turn the light off"), la de menos palabras en medio
+    # primero.
+    #   Tokens   de Get-DictSentenceTokens
+    #   Exists   { param($frase) } -> $true si esta en un diccionario
+    #   Bases    { param($palabra) } -> las formas base de verbo ("gave" ->
+    #            "give"); vacio si no puede ser un verbo
+    # La palabra tocada tiene que ser el verbo o una de las particulas; tocar
+    # el objeto de en medio ("light") no abre la frase. Devuelve una lista de
+    # @{ Phrase; Kind ('junta' o 'separada'); Surface; Indices; Verb; Gap }.
+    param(
+        [object[]]$Tokens,
+        [int]$Index,
+        [scriptblock]$Exists,
+        [scriptblock]$Bases,
+        [int]$MaxGap = 3,
+        [int]$MaxParticles = 3
+    )
+
+    $tk = @($Tokens)
+    $n = $tk.Count
+    $salida = New-Object System.Collections.Generic.List[object]
+    if ($Index -lt 0 -or $Index -ge $n) { return $salida.ToArray() }
+
+    # Los verbos posibles: la palabra tocada y, si es una particula, las que
+    # van antes en la misma clausula.
+    $verbos = New-Object System.Collections.Generic.List[int]
+    [void]$verbos.Add($Index)
+    if (Test-PhrasalParticle $tk[$Index].Word) {
+        $k = $Index
+        while ($k -gt 0 -and ($Index - $k) -lt ($MaxGap + $MaxParticles)) {
+            if ($tk[$k].Break) { break }
+            $k--
+            [void]$verbos.Add($k)
+        }
+    }
+
+    $guardadas = @{}
+    $hechas = @{}
+    foreach ($v in $verbos) {
+        $palabraVerbo = [string]$tk[$v].Word
+        if (-not $guardadas.ContainsKey($palabraVerbo)) { $guardadas[$palabraVerbo] = @(& $Bases $palabraVerbo | Where-Object { $_ }) }
+        $formasVerbo = @($guardadas[$palabraVerbo])
+        if (-not $formasVerbo.Count) { continue }
+
+        # Junta: las particulas que siguen al verbo sin cortes.
+        $corrida = New-Object System.Collections.Generic.List[int]
+        $j = $v + 1
+        while ($j -lt $n -and -not $tk[$j].Break -and $corrida.Count -lt $MaxParticles -and (Test-PhrasalParticle $tk[$j].Word)) { [void]$corrida.Add($j); $j++ }
+        for ($largo = $corrida.Count; $largo -ge 1; $largo--) {
+            $ultima = $v + $largo
+            if ($Index -lt $v -or $Index -gt $ultima) { continue }
+            $particulas = @(for ($q = 0; $q -lt $largo; $q++) { ([string]$tk[$corrida[$q]].Word).ToLowerInvariant() })
+            foreach ($b in $formasVerbo) {
+                $frase = ('{0} {1}' -f $b, ($particulas -join ' '))
+                if (& $Exists $frase) {
+                    $clave = 'j|{0}|{1}' -f $v, $frase
+                    if (-not $hechas.ContainsKey($clave)) {
+                        $hechas[$clave] = $true
+                        $conAdverbio = $false
+                        foreach ($q in ($v + 1)..$ultima) { if ($script:RA_PhrasalAdverbs.ContainsKey(([string]$tk[$q].Word).ToLowerInvariant())) { $conAdverbio = $true } }
+                        [void]$salida.Add(@{ Phrase = $frase; Kind = 'junta'; Surface = (@($v..$ultima | ForEach-Object { [string]$tk[$_].Word }) -join ' '); Indices = @($v..$ultima); Verb = $b; Gap = 0; Likely = $conAdverbio })
+                    }
+                    break
+                }
+            }
+        }
+
+        # Separada: el verbo, 1 a MaxGap palabras (el objeto) y la particula.
+        for ($gap = 1; $gap -le $MaxGap; $gap++) {
+            $p0 = $v + $gap + 1
+            if ($p0 -ge $n) { break }
+            $seguir = $true
+            for ($q = $v + 1; $q -le $p0; $q++) { if ($tk[$q].Break) { $seguir = $false; break } }
+            if (-not $seguir) { break }
+            for ($q = $v + 1; $q -lt $p0; $q++) {
+                $enMedio = ([string]$tk[$q].Word).ToLowerInvariant()
+                if ((Test-PhrasalParticle $enMedio) -or $script:RA_PhrasalGapStop.ContainsKey($enMedio)) { $seguir = $false; break }
+            }
+            if (-not $seguir) { break }
+            if (-not (Test-PhrasalParticle $tk[$p0].Word)) { continue }
+            $corrida = New-Object System.Collections.Generic.List[int]
+            $j = $p0
+            while ($j -lt $n -and -not $tk[$j].Break -and $corrida.Count -lt 2 -and (Test-PhrasalParticle $tk[$j].Word)) { [void]$corrida.Add($j); $j++ }
+            for ($largo = $corrida.Count; $largo -ge 1; $largo--) {
+                $ultima = $p0 + $largo - 1
+                if (-not ($Index -eq $v -or ($Index -ge $p0 -and $Index -le $ultima))) { continue }
+                $particulas = @(for ($q = 0; $q -lt $largo; $q++) { ([string]$tk[$corrida[$q]].Word).ToLowerInvariant() })
+                foreach ($b in $formasVerbo) {
+                    $frase = ('{0} {1}' -f $b, ($particulas -join ' '))
+                    if (& $Exists $frase) {
+                        $clave = 's|{0}|{1}|{2}' -f $v, $gap, $frase
+                        if (-not $hechas.ContainsKey($clave)) {
+                            $hechas[$clave] = $true
+                            $todasAdverbio = $true
+                            foreach ($q in $p0..$ultima) { if (-not $script:RA_PhrasalAdverbs.ContainsKey(([string]$tk[$q].Word).ToLowerInvariant())) { $todasAdverbio = $false } }
+                            $sigue = ''
+                            if (($ultima + 1) -lt $n -and -not $tk[$ultima + 1].Break) { $sigue = ([string]$tk[$ultima + 1].Word).ToLowerInvariant() }
+                            $probable = $todasAdverbio -and -not $script:RA_PhrasalNextStop.ContainsKey($sigue)
+                            [void]$salida.Add(@{ Phrase = $frase; Kind = 'separada'; Surface = ('{0} ... {1}' -f [string]$tk[$v].Word, (@($p0..$ultima | ForEach-Object { [string]$tk[$_].Word }) -join ' ')); Indices = @(@($v) + @($p0..$ultima)); Verb = $b; Gap = $gap; Likely = $probable })
+                        }
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    # Juntas antes que separadas; entre juntas, las de mas palabras; entre
+    # separadas, las de menos palabras en medio.
+    $orden = @($salida.ToArray() | Sort-Object -Property @{ Expression = { if ($_.Kind -eq 'junta') { 0 } else { 1 } } }, @{ Expression = { 0 - @($_.Indices).Count } }, @{ Expression = { $_.Gap } })
+    return $orden
+}
+
+function Test-DictionaryPhrase {
+    # Si una frase de varias palabras esta en los diccionarios: como entrada
+    # del bilingue (WikDict) o como verbo de WordNet ("get_along_with").
+    param([hashtable]$Sources, [string]$From, [string]$To, [string]$Phrase)
+
+    $par = "$From-$To"
+    if ($Sources.Bilingual -and $Sources.Bilingual.ContainsKey($par) -and $Sources.Bilingual[$par].Index.ContainsKey($Phrase)) { return $true }
+    if ($Sources.Definitions -and $Sources.Definitions.ContainsKey($From)) {
+        $wn = $Sources.Definitions[$From]
+        $indice = Join-Path $wn.Dir 'index.verb'
+        if (Find-SortedLine -Path $indice -Key $Phrase.Replace([char]32, [char]95)) { return $true }
+    }
+    return $false
+}
+
+function Get-DictionaryVerbBases {
+    # Las formas base de una palabra como verbo ("gave" -> "give", "looking" ->
+    # "look"): las de morphy que existen en el indice de verbos de WordNet.
+    # Sin WordNet, la palabra y sus formas regulares que esten en el bilingue.
+    param([hashtable]$Sources, [string]$From, [string]$To, [string]$Word)
+
+    $w = ([string]$Word).Trim().ToLowerInvariant().Replace([string][char]0x2019, "'")
+    if (-not $w) { return @() }
+    if ($Sources.Definitions -and $Sources.Definitions.ContainsKey($From)) {
+        $wn = $Sources.Definitions[$From]
+        $indice = Join-Path $wn.Dir 'index.verb'
+        $bases = New-Object System.Collections.Generic.List[string]
+        foreach ($b in (Get-WordNetBaseForms -WordNet $wn -Word $w -Pos 'v')) {
+            if ((Find-SortedLine -Path $indice -Key $b) -and -not $bases.Contains($b)) { [void]$bases.Add($b) }
+        }
+        return $bases.ToArray()
+    }
+    $par = "$From-$To"
+    $bases = New-Object System.Collections.Generic.List[string]
+    if ($Sources.Bilingual -and $Sources.Bilingual.ContainsKey($par)) {
+        $idx = $Sources.Bilingual[$par].Index
+        $candidatas = @($w)
+        foreach ($r in $script:RA_WordNetRules['v']) {
+            if ($w.Length -gt $r[0].Length -and $w.EndsWith($r[0], [StringComparison]::Ordinal)) { $candidatas += ($w.Substring(0, $w.Length - $r[0].Length) + $r[1]) }
+        }
+        foreach ($c in $candidatas) { if ($idx.ContainsKey($c) -and -not $bases.Contains($c)) { [void]$bases.Add($c) } }
+    }
+    return $bases.ToArray()
+}
+
+function Get-PhraseLookupForms {
+    # Las formas en que se busca una seleccion de varias palabras: tal cual y
+    # con su primera palabra en forma base ("gave up" -> "give up").
+    param([string]$Phrase, [scriptblock]$Bases)
+
+    $p = (([string]$Phrase) -replace '\s+', ' ').Trim().ToLowerInvariant().Replace([string][char]0x2019, "'")
+    $formas = New-Object System.Collections.Generic.List[string]
+    if (-not $p) { return $formas.ToArray() }
+    [void]$formas.Add($p)
+    $i = $p.IndexOf([char]32)
+    if ($i -gt 0 -and $null -ne $Bases) {
+        $resto = $p.Substring($i)
+        foreach ($b in @(& $Bases $p.Substring(0, $i))) {
+            $f = $b + $resto
+            if ($b -and -not $formas.Contains($f)) { [void]$formas.Add($f) }
+        }
+    }
+    return $formas.ToArray()
+}
+
+function Find-PanelDictionary {
+    # Lo que muestra la ventana del diccionario para una palabra del panel o
+    # una seleccion. Devuelve @{ View; AltView; AltKind; Phrase } o $null:
+    #   View     la vista de lo que va arriba (ConvertTo-DictionaryView, con
+    #            Headword, Kind 'word' o 'phrase', PhraseKind y Speak)
+    #   AltView  la otra opcion, a un clic ($null si no hay) y AltKind
+    #   Phrase   la frase hecha que se encontro (Find-PhrasalCandidates), si hay
+    # Con Phrase (una seleccion de varias palabras) se busca esa frase tal cual.
+    # Si no, con una frase hecha alrededor de la palabra, la frase traducida
+    # decide: junta, gana la frase salvo que la palabra suelta salga en la
+    # traduccion y la frase no (con solo una preposicion, "turn to me", la
+    # frase tiene que salir en la traduccion); separada ("turn the light off"), gana si su
+    # traduccion sale en la frase o, sin pruebas en contra, si su particula es
+    # de las que se separan (up, off, out...; no "to" ni "for"). La que no
+    # gana queda a un clic.
+    param(
+        [string]$Word,
+        [string]$Sentence = '',
+        [int]$Offset = -1,
+        [string]$From,
+        [string]$To,
+        [hashtable]$Sources,
+        [string]$TranslatedSentence = '',
+        [string]$Phrase = '',
+        [int]$MaxSenses = 0
+    )
+
+    $bases = { param($w) Get-DictionaryVerbBases -Sources $Sources -From $From -To $To -Word $w }
+    $existe = { param($f) Test-DictionaryPhrase -Sources $Sources -From $From -To $To -Phrase $f }
+
+    if ($Phrase -and ($Phrase.Trim() -match '\s')) {
+        foreach ($forma in (Get-PhraseLookupForms -Phrase $Phrase -Bases $bases)) {
+            $e = Find-DictionaryEntry -Word $forma -From $From -To $To -Sources $Sources -TranslatedSentence $TranslatedSentence -MaxSenses $MaxSenses
+            if ($null -eq $e) { continue }
+            $vista = ConvertTo-DictionaryView -Entry $e
+            $vista.Headword = ([string]$Phrase -replace '\s+', ' ').Trim()
+            $vista.Kind = 'phrase'
+            $vista.PhraseKind = ''
+            $vista.Speak = $vista.Headword
+            return @{ View = $vista; AltView = $null; AltKind = ''; Phrase = $null }
+        }
+        return $null
+    }
+
+    $palabra = Find-DictionaryEntry -Word $Word -From $From -To $To -Sources $Sources -TranslatedSentence $TranslatedSentence -MaxSenses $MaxSenses
+    $vistaPalabra = $null
+    if ($null -ne $palabra) {
+        $vistaPalabra = ConvertTo-DictionaryView -Entry $palabra
+        $vistaPalabra.Headword = [string]$Word
+        $vistaPalabra.Kind = 'word'
+        $vistaPalabra.PhraseKind = ''
+        $vistaPalabra.Speak = [string]$Word
+    }
+
+    $candidata = $null
+    $vistaFrase = $null
+    if ($From -eq 'en' -and $Sentence) {
+        $tokens = @(Get-DictSentenceTokens -Text $Sentence)
+        $i = Find-TouchedToken -Tokens $tokens -Word $Word -Offset $Offset
+        if ($i -ge 0) {
+            foreach ($c in @(Find-PhrasalCandidates -Tokens $tokens -Index $i -Exists $existe -Bases $bases)) {
+                $e = Find-DictionaryEntry -Word $c.Phrase -From $From -To $To -Sources $Sources -TranslatedSentence $TranslatedSentence -MaxSenses $MaxSenses
+                if ($null -eq $e) { continue }
+                $candidata = $c
+                $vistaFrase = ConvertTo-DictionaryView -Entry $e
+                $vistaFrase.Headword = [string]$c.Surface
+                $vistaFrase.Kind = 'phrase'
+                $vistaFrase.PhraseKind = [string]$c.Kind
+                $vistaFrase.Speak = $(if ($c.Kind -eq 'junta') { [string]$c.Surface } else { [string]$c.Phrase })
+                break
+            }
+        }
+    }
+
+    if ($null -eq $vistaFrase) {
+        if ($null -eq $vistaPalabra) { return $null }
+        return @{ View = $vistaPalabra; AltView = $null; AltKind = ''; Phrase = $null }
+    }
+    if ($null -eq $vistaPalabra) {
+        return @{ View = $vistaFrase; AltView = $null; AltKind = ''; Phrase = $candidata }
+    }
+
+    $conFrase = [bool]$TranslatedSentence
+    $frasePorFrase = $conFrase -and $vistaFrase.InSentence -and [bool]$vistaFrase.FromSentence
+    $palabraPorFrase = $conFrase -and $vistaPalabra.InSentence -and [bool]$vistaPalabra.FromSentence
+    if ($candidata.Kind -eq 'junta') {
+        # Junta: con una particula de las que forman verbos ("give up"), gana
+        # salvo que la palabra suelta salga en la traduccion y la frase no;
+        # con solo una preposicion ("turn to me", "stand by the window"), la
+        # frase tiene que salir en la traduccion.
+        if ($candidata.Likely) { $gana = -not ($palabraPorFrase -and -not $frasePorFrase) } else { $gana = $frasePorFrase }
+    } else {
+        # Separada: gana si su traduccion sale en la frase o, sin pruebas
+        # contra ella, si la particula es de las que se separan del verbo.
+        $gana = $frasePorFrase -or ([bool]$candidata.Likely -and -not $palabraPorFrase)
+    }
+    if ($gana) {
+        return @{ View = $vistaFrase; AltView = $vistaPalabra; AltKind = 'word'; Phrase = $candidata }
+    }
+    return @{ View = $vistaPalabra; AltView = $vistaFrase; AltKind = 'phrase'; Phrase = $candidata }
+}
+
+function Get-TranslatorFromComboId {
+    # El traductor de una combinacion ("piper+hymt2-7b@gpu" -> "hymt2-7b").
+    param([string]$ComboId)
+    if ($ComboId -match '^[^+]*\+([^@]+)') { return $Matches[1] }
+    return ''
+}
+
+function Get-TranslatorDisplayName {
+    param([string]$Id)
+    switch ($Id) {
+        'bergamot' { return 'Bergamot' }
+        'hymt2-1.8b' { return 'Hy-MT2 1.8B' }
+        'hymt2-7b' { return 'Hy-MT2 7B' }
+        'translategemma-4b' { return 'TranslateGemma 4B' }
+    }
+    return [string]$Id
+}
+
+function Get-DictionaryHeadingKey {
+    # El titulo de la traduccion de arriba: "En esta frase" solo si sale de la
+    # frase (de la traduccion que se ve o de la respuesta del modelo); si es
+    # la primera del diccionario, lo dice.
+    param([hashtable]$View)
+    if ($null -eq $View -or -not $View.InSentence) { return '' }
+    # El modelo respondio algo que no esta en la traduccion de la frase: se dice
+    # de quien es, sin presentarlo como de la frase.
+    if ($View.ModelUnconfirmed) { return 'Seg' + [char]0xFA + 'n {0}' }
+    if ($View.FromSentence) { return 'En esta frase' }
+    return 'Primer significado del diccionario'
+}
+
+function Get-DictionaryDefinitionKey {
+    # El titulo de la definicion. Si la traduccion de arriba no sale de la frase,
+    # o la definicion no es la de esa traduccion (DefinitionApproximate), es la
+    # primera del diccionario y puede ser de otro sentido: se dice ("give up
+    # smoking" mostraba la de "perder un derecho" sin aviso).
+    param([hashtable]$View)
+    $o = [string][char]0xF3
+    if ($null -ne $View -and $View.FromSentence -and -not $View.DefinitionApproximate) { return "Definici${o}n" }
+    return "Primera definici${o}n del diccionario"
+}
+
+function Merge-ModelAnswerIntoView {
+    # La respuesta del modelo (Hy-MT2 7B) a "que traduccion tiene esta palabra
+    # en esta frase" pasa a ser la de arriba, y con ella cambia todo lo que
+    # depende de ella: la categoria, la definicion de esa categoria y el
+    # sentido resaltado en "Mas significados" (la ventana lo busca con
+    # InSentence). La del diccionario queda en Proposed ("El diccionario
+    # proponia"). No cambia la vista original: devuelve una copia.
+    param([hashtable]$View, [string]$Translation, [string]$Model = '', [string]$TranslatedSentence = '', [string]$SentenceWords = '')
+
+    $t = ([string]$Translation).Trim()
+    if ($null -eq $View -or -not $t) { return $View }
+    # El 7B puede contradecir su propia traduccion de la frase ("cuido" donde
+    # tradujo "busco"). Si su respuesta no aparece en ella pero las palabras que
+    # dio para esa traduccion si, van esas arriba y la primera queda dicha.
+    $tambien = ''
+    $palabras = ([string]$SentenceWords).Trim()
+    if ($palabras -and @($palabras -split '\s+').Count -le 6 -and -not (Test-AnswerInSentence -Answer $t -TranslatedSentence $TranslatedSentence) -and
+        (Test-AnswerInSentence -Answer $palabras -TranslatedSentence $TranslatedSentence)) {
+        $tambien = $t
+        $t = $palabras
+    }
+    $nuevo = @{}
+    foreach ($k in $View.Keys) { $nuevo[$k] = $View[$k] }
+
+    $antes = [string]$View.InSentence
+    $propuesta = ''
+    if ($View.ModelOrigin -and $View.Proposed) {
+        $propuesta = [string]$View.Proposed
+    } elseif ($antes -and (ConvertTo-PlainWord $antes) -ne (ConvertTo-PlainWord $t)) {
+        $propuesta = $antes
+    }
+    $nuevo.Proposed = $propuesta
+    $nuevo.InSentence = $t
+    $nuevo.FromSentence = $true
+    $nuevo.ModelOrigin = $true
+    $nuevo.Model = $Model
+    $nuevo.DefinitionApproximate = $false
+    $nuevo.ModelAlso = $tambien
+    # Lo que queda arriba y no esta en la frase se marca, para no presentarlo
+    # como de la frase.
+    $nuevo.ModelUnconfirmed = [bool]($TranslatedSentence -and -not (Test-AnswerInSentence -Answer $t -TranslatedSentence $TranslatedSentence))
+
+    $marca = Find-InSentenceSense -More @($View.More) -Translation $t -Pos ''
+    if ($null -ne $marca) {
+        $etiqueta = ([string]@($View.More)[$marca.Group].Pos) -replace ' \(.*$', ''
+        $nuevo.InSentencePos = $etiqueta
+        $def = @(@($View.Definitions) | Where-Object { $_ -and [string]$_.Pos -eq $etiqueta } | Select-Object -First 1)
+        if ($def.Count -and @($def[0].Items).Count) {
+            $nuevo.Definition = [string]@($def[0].Items)[0].Definition
+            $nuevo.DefinitionPos = $etiqueta
+        } elseif ($nuevo.Definition) {
+            $nuevo.DefinitionApproximate = $true
+        }
+    } else {
+        $nuevo.InSentencePos = ''
+        if ($nuevo.Definition) { $nuevo.DefinitionApproximate = $true }
+    }
+    return $nuevo
 }
 
 function Get-DictionaryExamples {

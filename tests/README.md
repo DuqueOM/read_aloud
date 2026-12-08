@@ -16,6 +16,7 @@ lectura a propósito y hay que actualizar la prueba.
 | `SpeechPlan.Tests.ps1` | El plan completo de cada texto de `fixtures\textos` contra `fixtures\planes`, y una prueba de humo de `read_aloud.ps1 -ShowPlan`. |
 | `Ajustes.Tests.ps1` | El panel de ajustes, leído como XML sin abrir ventanas: qué va en las opciones avanzadas (y qué queda fuera), su valor por defecto, la guía de uso, «Crea tu propia voz» y «Reiniciar Read Aloud» (también en la bandeja), y que la guía de uso solo enlace a lo que existe. |
 | `Codificacion.Tests.ps1` | Que cada archivo de PowerShell tenga BOM o sea ASCII: Windows PowerShell 5.1 lee como ANSI los que no tienen BOM, y una tilde escrita tal cual llega cambiada al código. |
+| `Salir.Tests.ps1` | Que el proceso residente termine al salir: el bucle de la tubería de `read_aloud_daemon.ps1`, en una tubería propia, sale al despertarlo con `Send-PipeWakeUp`; `Stop-BackgroundRunspace` no se queda esperando a un hilo bloqueado; y el cierre suelta el mutex, lo anota y solo corta el proceso si queda un hilo vivo. |
 | `Deslizadores.Tests.ps1` | Que cada deslizador del reproductor y del panel de ajustes lleve el valor al punto del clic, que su paso grande no pase de un cuarto del recorrido y que los del panel se puedan arrastrar desde la pista. |
 
 ## Correrlas

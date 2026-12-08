@@ -284,11 +284,20 @@ si estaba en pausa. Arrastrar en cambio selecciona texto, sin saltar, y el
 clic derecho sobre la selección ofrece copiarla. También funcionan `Ctrl+C` y
 `Ctrl+A`.
 
-Con el panel abierto, el tamaño se cambia como el de cualquier ventana,
-arrastrando su contorno: cada lado mueve solo ese lado y deja quieto el
-opuesto, y cada esquina mueve los dos lados que la forman. Lo que crece es el
-panel; la barra de controles conserva su tamaño. No baja de 80 píxeles de
-alto ni de lo ancha que es la barra, y no se estira más allá del escritorio.
+El tamaño se cambia como el de cualquier ventana, arrastrando su contorno:
+cada lado mueve solo ese lado y deja quieto el opuesto, y cada esquina mueve
+los dos lados que la forman. Los lados izquierdo y derecho sirven con el panel
+abierto o cerrado; el alto, con el panel abierto. El panel no baja de 80
+píxeles de alto y nada se estira más allá del escritorio.
+
+Desde la 1.5.6 el ancho es el de todo el reproductor y se puede angostar (al
+100 %, hasta unos 305 píxeles leyendo y 330 al traducir). Los botones
+conservan su tamaño y la barra de controles se acomoda: primero se achica la
+barra de posición; más angosta pasa a dos filas, arriba la etiqueta del modo,
+la posición y el reloj, y abajo los botones; en lo más angosto, copiar la
+traducción, subtítulos, ajustes y el alfiler pasan a un menú `...`. El ancho
+guardado en versiones anteriores para el panel vale ahora para el reproductor
+entero.
 
 El panel recuerda si lo dejaste abierto y el tamaño que le diste. Se muestra el texto original, no el
 que se pronuncia: verás `deploy`, aunque la voz diga `diplói`.
@@ -315,11 +324,14 @@ avanza dos segundos por cada segundo real.
 El botón de la tuerca abre los ajustes que no son de reproducción. Los
 cambios se guardan solos en `read_aloud_piper\runtime\ajustes.json`, que manda
 sobre `settings.psd1`, y "Restablecer todo" lo borra y vuelve a los de
-`settings.psd1`.
+`settings.psd1`. Desde la 1.5.6 la ventana se esconde sola al perder el foco
+(un clic en el reproductor o fuera de la ventana, o pasar a otro programa),
+salvo mientras tiene abierto un cuadro suyo; `Esc`, la ✕ y la tuerca siguen
+cerrándola.
 
 | Sección | Ajuste | Cuándo se nota |
 |---|---|---|
-| Apariencia | Opacidad en reposo, tamaño del reproductor, letra del texto, panel de texto al aparecer y su alto y ancho | Al momento |
+| Apariencia | Opacidad en reposo, tamaño y ancho del reproductor, letra del texto, panel de texto al aparecer y su alto | Al momento |
 | Voz | Motor (automático, voz propia o Piper), voz de Piper en español y en inglés | En unos segundos (se recargan las voces) |
 | Voz | Rendimiento: rápido o ahorro de recursos, y en ahorro, a los cuántos minutos sin leer se libera la voz | En unos segundos (se recargan las voces) |
 | Lectura | Cerrar al terminar, salto de los botones, idioma de los textos ambiguos, pausa entre párrafos | Al momento o en la próxima lectura |
@@ -506,6 +518,22 @@ las distribuciones de teclado instaladas (`Q` es la `@` del teclado
 latinoamericano; las cifras y la `E`, símbolos en el de España) no se activa,
 para no quitarte ese carácter en todos los programas. Los ajustes lo marcan
 con `!` y dicen qué carácter escribe.
+
+Quien instaló entre la 1.2.0 y la 1.3.5 conserva en `config/settings.psd1` los
+atajos de entonces (`Ctrl+Shift+...`), porque el instalador no reemplaza ese
+archivo. Desde la 1.5.10, un valor de `settings.psd1` exactamente igual al
+viejo de fábrica de esa misma acción se lee como el de la tabla, sin tocar el
+archivo, y `daemon.log` anota cuáles cambiaron. Cualquier otro valor se
+respeta; si el atajo nuevo ya lo usa otra acción, se deja el viejo. Para seguir
+con uno de los viejos, ponlo en los ajustes (o en `settings.local.psd1`): los
+dos mandan.
+
+| Acción | Antes | Ahora |
+|---|---|---|
+| Detener | `Ctrl+Shift+Q` | `Ctrl+Alt+X` |
+| Pausar o continuar | `Ctrl+Shift+Space` | `Ctrl+Alt+P` |
+| Retroceder / avanzar | `Ctrl+Shift+,` / `Ctrl+Shift+.` | `Ctrl+Alt+,` / `Ctrl+Alt+.` |
+| Subir / bajar la velocidad | `Ctrl+Shift+]` / `Ctrl+Shift+[` | `Ctrl+Alt+R` / `Ctrl+Alt+L` |
 
 Para leer no hace falta copiar: el atajo copia lo seleccionado por su cuenta
 (espera a que sueltes las teclas, manda `Ctrl+C` y deja el portapapeles como

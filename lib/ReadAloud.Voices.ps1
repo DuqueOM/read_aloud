@@ -117,12 +117,75 @@ function Get-WavSeconds {
     return 0.0
 }
 
+function Get-PiperArgPath {
+    # La ruta que se le pasa a piper.exe 2023.11.14-2 en su linea de ordenes.
+    # Con caracteres fuera de ASCII (la carpeta de un usuario con tilde o
+    # enie) no abre ni el modelo ni los datos de espeak: con --model se cierra
+    # sin decir nada (codigo 0xC0000409) y con --espeak_data dice "Illegal
+    # byte sequence". La ruta relativa desde la carpeta en la que corre (From)
+    # si le sirve, y en una instalacion normal solo tiene ASCII. Una ruta que
+    # ya es ASCII queda igual.
+    param([string]$Path, [string]$From)
+
+    if (-not $Path -or -not $From -or $Path -notmatch '[^\x00-\x7F]') { return $Path }
+    $desdeEntera = [IO.Path]::GetFullPath($From)
+    $haciaEntera = [IO.Path]::GetFullPath($Path)
+    # Otra unidad u otra carpeta compartida: no hay ruta relativa.
+    if (-not [string]::Equals([IO.Path]::GetPathRoot($desdeEntera), [IO.Path]::GetPathRoot($haciaEntera), [StringComparison]::OrdinalIgnoreCase)) { return $Path }
+    $desde = @($desdeEntera.TrimEnd('\').Split('\'))
+    $hacia = @($haciaEntera.Split('\'))
+    $comun = 0
+    while ($comun -lt $desde.Count -and $comun -lt $hacia.Count - 1 -and [string]::Equals($desde[$comun], $hacia[$comun], [StringComparison]::OrdinalIgnoreCase)) { $comun++ }
+    $partes = New-Object System.Collections.Generic.List[string]
+    for ($i = $comun; $i -lt $desde.Count; $i++) { $partes.Add('..') }
+    for ($i = $comun; $i -lt $hacia.Count; $i++) { $partes.Add($hacia[$i]) }
+    $relativa = $partes.ToArray() -join '\'
+    if ($relativa -match '[^\x00-\x7F]') { return $Path }
+    return $relativa
+}
+
+function Get-PiperFailureText {
+    # El fallo de Measure-PiperVoice en una linea, para los registros: el
+    # error y, si se saben, el codigo de salida de piper.exe y lo ultimo que
+    # escribio.
+    param([hashtable]$Result)
+
+    $partes = New-Object System.Collections.Generic.List[string]
+    $partes.Add([string]$Result.Error)
+    if ($null -ne $Result.ExitCode) { $partes.Add('codigo de salida ' + (Format-ExitCode $Result.ExitCode)) }
+    if ($Result.Detail) { $partes.Add([string]$Result.Detail) }
+    return ($partes.ToArray() -join '; ')
+}
+
+function Format-ExitCode {
+    # El codigo de salida como lo muestra Windows: -1073740791 es 0xC0000409.
+    # Sin codigo, '?'.
+    param($Code)
+    if ($null -eq $Code) { return '?' }
+    $n = [int]$Code
+    if ($n -ge 0 -and $n -lt 256) { return [string]$n }
+    return ('0x{0:X8}' -f $n)
+}
+
+function Get-LastLine {
+    # La ultima linea con algo, recortada.
+    param([string]$Text, [int]$MaxChars = 240)
+    $lineas = @(([string]$Text) -split "`r?`n" | Where-Object { $_.Trim() })
+    if ($lineas.Count -eq 0) { return '' }
+    $linea = $lineas[$lineas.Count - 1].Trim()
+    if ($linea.Length -gt $MaxChars) { $linea = $linea.Substring(0, $MaxChars) }
+    return $linea
+}
+
 function Measure-PiperVoice {
     # Genera con una voz, ya cargada (como en el lector, que deja Piper
     # abierto), una frase corta y una larga, y mide cuanto tarda frente a lo
     # que dura el audio. Devuelve @{ Ok; Voice; First (s de la frase corta,
     # lo que tarda el primer sonido); Generate y Audio (s, las dos frases);
-    # Factor (Generate / Audio); Error }. No lanza: un fallo va en Error.
+    # Factor (Generate / Audio); Error; Cause; ExitCode; Detail }. No lanza:
+    # un fallo va en Error, con Cause (no_piper, no_voz, no_arranca, se_cerro,
+    # sin_audio, tiempo u otro), el codigo de salida de piper.exe si se cerro
+    # solo (ExitCode) y lo ultimo que escribio o dijo Windows (Detail).
     param(
         [string]$PiperExe,
         [string]$EspeakData,
@@ -134,13 +197,16 @@ function Measure-PiperVoice {
     )
 
     $nombre = [IO.Path]::GetFileNameWithoutExtension($Model)
-    $r = @{ Ok = $false; Voice = $nombre; First = 0.0; Generate = 0.0; Audio = 0.0; Factor = 0.0; Error = '' }
-    if (-not (Test-Path -LiteralPath $PiperExe)) { $r.Error = 'no esta piper.exe'; return $r }
-    if (-not (Test-Path -LiteralPath $Model)) { $r.Error = 'no esta la voz'; return $r }
+    $r = @{ Ok = $false; Voice = $nombre; First = 0.0; Generate = 0.0; Audio = 0.0; Factor = 0.0; Error = ''; Cause = ''; ExitCode = $null; Detail = '' }
+    if (-not (Test-Path -LiteralPath $PiperExe)) { $r.Error = 'no esta piper.exe'; $r.Cause = 'no_piper'; return $r }
+    if (-not (Test-Path -LiteralPath $Model)) { $r.Error = 'no esta la voz'; $r.Cause = 'no_voz'; return $r }
 
     $inv = [Globalization.CultureInfo]::InvariantCulture
+    $carpetaPiper = Split-Path -Parent $PiperExe
+    $modeloArg = Get-PiperArgPath -Path $Model -From $carpetaPiper
+    $espeakArg = Get-PiperArgPath -Path $EspeakData -From $carpetaPiper
     $argumentos = New-Object System.Collections.Generic.List[string]
-    foreach ($a in @('--model', ('"' + $Model + '"'), '--espeak_data', ('"' + $EspeakData + '"'))) { $argumentos.Add($a) }
+    foreach ($a in @('--model', ('"' + $modeloArg + '"'), '--espeak_data', ('"' + $espeakArg + '"'))) { $argumentos.Add($a) }
     foreach ($par in @(@('LengthScale', '--length_scale'), @('SentenceSilence', '--sentence_silence'), @('NoiseScale', '--noise_scale'), @('NoiseW', '--noise_w'))) {
         if ($Synth.ContainsKey($par[0]) -and "$($Synth[$par[0]])" -ne '') {
             $argumentos.Add($par[1])
@@ -159,18 +225,21 @@ function Measure-PiperVoice {
     }
     $textos = Get-VoiceMeasureTexts -Lang $Lang
     $proceso = $null
+    $salidaError = $null
+    $arrancado = $false
     try {
         $psi = New-Object Diagnostics.ProcessStartInfo
         $psi.FileName = $PiperExe
         $psi.Arguments = $argumentos.ToArray() -join ' '
-        $psi.WorkingDirectory = Split-Path -Parent $PiperExe
+        $psi.WorkingDirectory = $carpetaPiper
         $psi.UseShellExecute = $false
         $psi.RedirectStandardInput = $true
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true
         $psi.CreateNoWindow = $true
         $proceso = [Diagnostics.Process]::Start($psi)
-        $null = $proceso.StandardError.ReadToEndAsync()
+        $arrancado = $true
+        $salidaError = $proceso.StandardError.ReadToEndAsync()
         $escritor = New-Object IO.StreamWriter($proceso.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
         $escritor.AutoFlush = $true
 
@@ -186,12 +255,12 @@ function Measure-PiperVoice {
             $reloj = [Diagnostics.Stopwatch]::StartNew()
             $escritor.WriteLine($linea)
             $leer = $proceso.StandardOutput.ReadLineAsync()
-            if (-not $leer.Wait($TimeoutSeconds * 1000)) { throw ('no termino en {0} s' -f $TimeoutSeconds) }
-            if ($null -eq $leer.Result) { throw 'piper.exe se cerro sin generar el audio' }
+            if (-not $leer.Wait($TimeoutSeconds * 1000)) { $r.Cause = 'tiempo'; throw ('no termino en {0} s' -f $TimeoutSeconds) }
+            if ($null -eq $leer.Result) { $r.Cause = 'se_cerro'; throw 'piper.exe se cerro sin generar el audio' }
             $segundos = $reloj.Elapsed.TotalSeconds
             if ($k -eq 'Warm') { continue }
             $dura = Get-WavSeconds -Path $wavs[$k]
-            if ($dura -le 0) { throw 'la prueba no genero audio' }
+            if ($dura -le 0) { $r.Cause = 'sin_audio'; throw 'la prueba no genero audio' }
             if ($k -eq 'Short') { $r.First = [Math]::Round($segundos, 3) }
             $generar += $segundos
             $audio += $dura
@@ -204,9 +273,21 @@ function Measure-PiperVoice {
         $r.Ok = $true
     } catch {
         $r.Error = $_.Exception.Message
+        if (-not $arrancado) {
+            $r.Cause = 'no_arranca'
+            if ($null -ne $_.Exception.InnerException) { $r.Detail = $_.Exception.InnerException.Message }
+        } elseif ($r.Cause -eq '' -or $r.Cause -eq 'se_cerro') {
+            # Si piper ya se cerro, eso es lo que paso (escribirle despues
+            # lanza otro error, el de la tuberia rota).
+            try { if ($proceso.WaitForExit(3000)) { $r.Cause = 'se_cerro'; $r.ExitCode = $proceso.ExitCode } } catch { }
+        }
+        if ($r.Cause -eq '') { $r.Cause = 'otro' }
     } finally {
         if ($null -ne $proceso) {
             try { if (-not $proceso.WaitForExit(5000)) { $proceso.Kill() } } catch { }
+            if (-not $r.Ok -and $null -ne $salidaError) {
+                try { if ($salidaError.Wait(2000)) { $r.Detail = Get-LastLine $salidaError.Result } } catch { }
+            }
             $proceso.Dispose()
         }
         foreach ($w in $wavs.Values) { Remove-Item -LiteralPath $w -Force -ErrorAction SilentlyContinue }

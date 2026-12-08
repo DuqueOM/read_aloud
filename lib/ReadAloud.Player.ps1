@@ -227,6 +227,44 @@ function Get-SynthReloadPlan {
 }
 
 # --------------------------------------------------------------------------
+# Arranque a otra velocidad. Con una velocidad distinta de 1x,
+# MediaPlayer a veces se salta el principio de un archivo al arrancarlo: entre
+# 0.4 y 0.9 s (una o dos palabras), mas o menos la mitad de las veces, se ponga
+# la velocidad antes o despues de Play. A 1x no pasa, ni al seguir tras una
+# pausa, ni al cambiar la velocidad con el audio sonando. Por eso, a otra
+# velocidad, cada archivo arranca callado; cuando ya empezo a sonar (el salto,
+# si lo hay, llega en ese momento) se pausa y vuelve al punto pedido: el que
+# debe sonar sigue con su volumen y el de la frase siguiente queda pausado
+# ahi, listo para el relevo.
+# --------------------------------------------------------------------------
+
+function Test-SettleNeeded {
+    # Si arrancar un reproductor a Speed necesita el arranque callado: a 1x
+    # nunca; a otra velocidad, salvo que desde que se abrio su archivo ya haya
+    # sonado a esa misma velocidad (SettledSpeed; $null si aun no sono).
+    param([double]$Speed, $SettledSpeed)
+    if ([Math]::Abs($Speed - 1.0) -lt 0.001) { return $false }
+    if ($null -eq $SettledSpeed) { return $true }
+    return [Math]::Abs([double]$SettledSpeed - $Speed) -ge 0.001
+}
+
+function Test-SettleDone {
+    # Si el arranque callado ya puede volver al punto pedido (Target): paso
+    # al menos MinMs y el audio ya empezo a sonar (la posicion dejo Target),
+    # o se agoto MaxMs (un equipo muy cargado que tarda en arrancarlo).
+    param(
+        [double]$ElapsedMs,
+        [double]$Position,
+        [double]$Target,
+        [double]$MinMs = 150,
+        [double]$MaxMs = 1000
+    )
+    if ($ElapsedMs -ge $MaxMs) { return $true }
+    if ($ElapsedMs -lt $MinMs) { return $false }
+    return [Math]::Abs($Position - $Target) -gt 0.02
+}
+
+# --------------------------------------------------------------------------
 # Cerrar al terminar: un ajuste para las lecturas y otro para las
 # traducciones (PlayerAutoClose y PlayerAutoCloseTranslation).
 # --------------------------------------------------------------------------
@@ -341,6 +379,62 @@ function Get-ModeBadgeDetail {
     }
     if (-not $destino) { return $origen }
     return ('{0} {1} {2}' -f $origen, [char]0x203A, $destino)
+}
+
+# --------------------------------------------------------------------------
+# La barra del reproductor (1.5.6): como se reparte en un ancho.
+# --------------------------------------------------------------------------
+
+# Medidas sin la escala del reproductor. La posicion ocupa, ademas de la barra,
+# un margen a cada lado de ella (SeekGap) y el reloj.
+$script:RA_SeekNatural = 170.0
+$script:RA_SeekMin = 100.0
+$script:RA_SeekGap = 8.0
+$script:RA_TimeWidth = 86.0
+
+function Get-PlayerBarLayout {
+    # Como queda la barra de controles en un ancho. En una fila (etiqueta,
+    # botones, posicion y reloj, botones) mientras la barra de posicion no
+    # baje de su minimo: es lo primero que se achica. Mas angosta, en dos
+    # filas: arriba la etiqueta, la posicion y el reloj; abajo los botones, sin
+    # achicarlos. Si los botones tampoco caben, los menos usados pasan al menu
+    # "...".
+    # Badge, Left, Right y RightCompact son los anchos de cada grupo con sus
+    # margenes (RightCompact: los de la derecha con el menu "..." en lugar de
+    # los que se esconden). Width es el ancho pedido; 0, el natural. MaxWidth,
+    # el de la pantalla; el minimo manda sobre el.
+    param(
+        [double]$Width = 0,
+        [double]$Badge,
+        [double]$Left,
+        [double]$Right,
+        [double]$RightCompact,
+        [double]$MaxWidth = 0
+    )
+
+    $reloj = $script:RA_SeekGap + $script:RA_TimeWidth
+    $unaFila = $Badge + $Left + $script:RA_SeekGap + $reloj + $Right
+    $natural = $unaFila + $script:RA_SeekNatural
+    $compacta = [Math]::Min($Right, $RightCompact)
+
+    # Lo mas angosto: la fila de arriba con la posicion en su minimo, o la de
+    # los botones con el menu.
+    $minimo = [Math]::Ceiling([Math]::Max($Badge + $script:RA_SeekMin + $reloj, $Left + $compacta))
+
+    $ancho = $(if ($Width -gt 0) { $Width } else { [Math]::Ceiling($natural) })
+    if ($MaxWidth -gt 0) { $ancho = [Math]::Min($ancho, $MaxWidth) }
+    $ancho = [Math]::Max($ancho, $minimo)
+
+    $filas = $(if ($ancho -ge $unaFila + $script:RA_SeekMin) { 1 } else { 2 })
+    $menu = ($filas -eq 2) -and ($ancho -lt $Left + $Right) -and ($compacta -lt $Right)
+
+    return @{
+        Width        = [double]$ancho
+        Rows         = [int]$filas
+        Overflow     = [bool]$menu
+        MinWidth     = [double]$minimo
+        NaturalWidth = [double][Math]::Ceiling($natural)
+    }
 }
 
 function Get-VoiceLanguages {

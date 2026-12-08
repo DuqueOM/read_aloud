@@ -281,8 +281,8 @@ $xamlAjustes = @'
             <Slider x:Name="PanelAlto" AutomationProperties.Name="Alto del panel" Grid.Column="1" Minimum="80" Maximum="700" TickFrequency="10"
                     LargeChange="50" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
             <TextBlock x:Name="PanelAltoValor" Grid.Column="2" Style="{StaticResource Valor}"/>
-            <TextBlock Grid.Row="1" Style="{StaticResource Etiqueta}" Text="Ancho del panel"/>
-            <Slider x:Name="PanelAncho" AutomationProperties.Name="Ancho del panel" Grid.Row="1" Grid.Column="1" Maximum="1400" TickFrequency="10"
+            <TextBlock Grid.Row="1" Style="{StaticResource Etiqueta}" Text="Ancho del reproductor"/>
+            <Slider x:Name="PanelAncho" AutomationProperties.Name="Ancho del reproductor" Grid.Row="1" Grid.Column="1" Maximum="1400" TickFrequency="10"
                     LargeChange="100" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
             <TextBlock x:Name="PanelAnchoValor" Grid.Row="1" Grid.Column="2" Style="{StaticResource Valor}"/>
           </Grid>
@@ -467,7 +467,7 @@ $xamlAjustes = @'
                   <RadioButton GroupName="DicPanel" Tag="True" Content="Sí"/>
                   <RadioButton GroupName="DicPanel" Tag="False" Content="No"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Nota}" Text="Ctrl+clic en una palabra del panel, o clic derecho y «Buscar». «Guardar» la agrega a un archivo CSV para importarla en Anki."/>
+                <TextBlock Style="{StaticResource Nota}" Text="Ctrl+clic en una palabra del panel, o clic derecho y «Buscar» (también con 2 a 6 palabras seleccionadas, como «give up»). «Guardar» la agrega a un archivo CSV para importarla en Anki."/>
                 <TextBlock Style="{StaticResource Etiqueta}" Text="Archivo para Anki"/>
                 <TextBlock x:Name="AnkiRuta" Style="{StaticResource Nota}"/>
                 <WrapPanel Margin="0,4,0,0">
@@ -819,6 +819,8 @@ function Start-DeviceMeasure {
 }
 
 function Update-PlayerLayout {
+    # La barra primero: con otra escala cambia el ancho que cabe.
+    Update-BarLayout
     if ($window.IsVisible) {
         $window.UpdateLayout()
         Set-PlayerPosition
@@ -828,7 +830,8 @@ function Update-PlayerLayout {
 function Set-PanelSize {
     param([double]$Alto = 0, [double]$Ancho = 0)
     if ($Alto -gt 0) { $ui.TextPanel.Height = $Alto; $script:panelAlto = $Alto }
-    if ($Ancho -gt 0) { $ui.TextPanel.Width = $Ancho; $script:panelAncho = $Ancho }
+    # El ancho es el de todo el reproductor; la barra se reparte en el.
+    if ($Ancho -gt 0) { $script:panelAncho = $Ancho }
     Update-PlayerLayout
     Save-PlayerState
 }
@@ -1198,9 +1201,9 @@ function Show-SettingsWindow {
     try {
         $aj.Opacidad.Value = $script:opacidadReposo
         $aj.Fuente.Value = $script:fuente
-        $aj.PanelAncho.Minimum = [Math]::Max(300, $ui.Bar.ActualWidth)
+        $aj.PanelAncho.Minimum = $script:barLayout.MinWidth
         $aj.PanelAlto.Value = $(if ($script:panelAlto -gt 0) { $script:panelAlto } else { $ui.TextPanel.Height })
-        $aj.PanelAncho.Value = $(if ($script:panelAncho -gt 0) { $script:panelAncho } else { $aj.PanelAncho.Minimum })
+        $aj.PanelAncho.Value = $script:barLayout.Width
         $aj.PausaFrase.Value = [double]$settings.SentenceSilence
         $aj.PausaParrafo.Value = [double]$settings.PauseParagraph
     } finally {
@@ -1415,7 +1418,63 @@ $ajustesVentana.Add_PreviewKeyDown({
 })
 
 # Si se sale de la ventana a medias, se deja todo como estaba.
-$ajustesVentana.Add_Deactivated({ Stop-HotkeyRecording })
+function Invoke-SettingsDialog {
+    param([scriptblock]$Show)
+
+    $script:dialogoAjustesAbierto = $true
+    try { & $Show } finally { $script:dialogoAjustesAbierto = $false }
+}
+if (-not ('ReadAloud.SettingsPointer' -as [type])) {
+    Add-Type -Namespace ReadAloud -Name SettingsPointer -MemberDefinition @"
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern short GetAsyncKeyState(int key);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern System.IntPtr GetForegroundWindow();
+"@
+}
+$script:ajustesFueraTimer = New-Object Windows.Threading.DispatcherTimer
+$script:ajustesFueraTimer.Interval = [TimeSpan]::FromMilliseconds(25)
+$script:ajustesFueraTimer.Add_Tick({
+    $frente = [ReadAloud.SettingsPointer]::GetForegroundWindow()
+    $pulsado = (([ReadAloud.SettingsPointer]::GetAsyncKeyState(1) -bor
+                 [ReadAloud.SettingsPointer]::GetAsyncKeyState(2)) -band 0x8000) -ne 0
+    if ($ajustesVentana.IsVisible -and -not $script:dialogoAjustesAbierto) {
+        $hwnd = (New-Object Windows.Interop.WindowInteropHelper($ajustesVentana)).Handle
+        $cambio = $frente -ne $script:ajustesFrente -and $frente -ne $hwnd
+        if ($cambio -or ($pulsado -and -not $script:ajustesRatonPulsado)) {
+            $cursor = [Windows.Forms.Cursor]::Position
+            $punto = $ajustesVentana.PointFromScreen([Windows.Point]::new($cursor.X, $cursor.Y))
+            if ($punto.X -lt 0 -or $punto.Y -lt 0 -or
+                $punto.X -ge $ajustesVentana.ActualWidth -or $punto.Y -ge $ajustesVentana.ActualHeight) {
+                $ajustesVentana.Hide()
+            }
+        }
+    }
+    $script:ajustesFrente = $frente
+    $script:ajustesRatonPulsado = $pulsado
+})
+$ajustesVentana.Add_IsVisibleChanged({
+    if ($ajustesVentana.IsVisible) {
+        $script:ajustesFrente = [ReadAloud.SettingsPointer]::GetForegroundWindow()
+        $script:ajustesRatonPulsado = $true
+        $script:ajustesFueraTimer.Start()
+    } else {
+        $script:ajustesFueraTimer.Stop()
+    }
+})
+
+$ajustesVentana.Add_Deactivated({
+    Stop-HotkeyRecording
+    if (-not $script:dialogoAjustesAbierto) {
+        $ajustesVentana.Hide()
+    }
+})
+# El reproductor puede recibir clics sin activar su ventana.
+$window.Add_PreviewMouseDown({
+    if ($ajustesVentana.IsVisible -and -not $ui.BtnSettings.IsMouseOver) {
+        $ajustesVentana.Hide()
+    }
+})
 
 $aj.BtnMedir.Add_Click({ Start-DeviceMeasure })
 
@@ -1608,7 +1667,7 @@ $aj.BtnAnkiCambiar.Add_Click({
     # "Guardar" agrega filas: elegir un archivo que ya existe no lo borra.
     $dialogo.OverwritePrompt = $false
     $dialogo.Title = T 'Archivo para Anki'
-    if ($dialogo.ShowDialog($ajustesVentana) -eq $true) {
+    if ((Invoke-SettingsDialog { $dialogo.ShowDialog($ajustesVentana) }) -eq $true) {
         Save-Ajuste 'DictionaryAnkiFile' $dialogo.FileName
         Update-AnkiRuta
         Write-DaemonLog 'Diccionario: cambiado el archivo para Anki.'
@@ -1701,9 +1760,9 @@ $aj.BtnInstalarUpdate.Add_Click({
         $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
         return
     }
-    $respuesta = [Windows.MessageBox]::Show($ajustesVentana,
+    $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana,
         (T 'Se descargará el instalador, se comprobará su suma SHA-256 y se abrirá. Read Aloud se cerrará para actualizarse. ¿Seguir?'),
-        'Read Aloud', 'YesNo', 'Question')
+        'Read Aloud', 'YesNo', 'Question') }
     if ($respuesta -ne 'Yes') { return }
 
     $ajustesVentana.Cursor = 'Wait'
@@ -1722,9 +1781,9 @@ $aj.BtnInstalarUpdate.Add_Click({
 })
 
 $aj.Restablecer.Add_Click({
-    $respuesta = [Windows.MessageBox]::Show($ajustesVentana,
+    $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana,
         (T 'Los ajustes del panel vuelven a los de config\settings.psd1 y el lector se reinicia. ¿Seguir?'),
-        'Read Aloud', 'YesNo', 'Question')
+        'Read Aloud', 'YesNo', 'Question') }
     if ($respuesta -ne 'Yes') { return }
     Remove-Item -LiteralPath $paths.UserSettingsFile -ErrorAction SilentlyContinue
     Restart-Lector

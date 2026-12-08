@@ -757,7 +757,7 @@ Describe 'Mas significados sin el 7B y Explicar solo con el 7B' {
 
     It 'la ventana abre Mas significados desplegado sin el 7B, con lo de la frase resaltado, y Explicar usa solo el 7B' {
         $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
-        $f = [regex]::Match($d, '(?s)function Show-DictionaryResult \{.*?\n\}').Value
+        $f = [regex]::Match($d, '(?s)function Show-DictionaryView \{.*?\n\}').Value
         $f | Should -Match '\$explicar = \(Test-ExplainAvailable\) -and \[bool\]\$r\.To'
         $f | Should -Match "\`$mas\.Visibility = \`$\(if \(\`$explicar\) \{ 'Collapsed' \} else \{ 'Visible' \}\)"
         $f | Should -Match 'if \(\$v\.FromSentence -and \$v\.InSentence\) \{ \$marcado = Find-InSentenceSense'

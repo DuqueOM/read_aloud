@@ -19,6 +19,13 @@
 #   total_mb=108.7
 #   codigo=0                 al terminar: 0, 1 o 2, como el codigo de salida
 #   error=...                al terminar mal: el motivo, en ASCII
+#   error_tipo=prueba        si lo que fallo es la prueba de la voz, ademas:
+#   error_voz=...            la voz
+#   error_causa=se_cerro     no_piper, no_voz, no_arranca, se_cerro,
+#                            sin_audio, tiempo u otro (el texto lo pone Inno)
+#   error_salida=0xC0000409  el codigo con que se cerro piper.exe, o '?'
+#   error_detalle=...        lo ultimo que escribio piper.exe o dijo Windows
+#   error_vc=falta           si ademas falta el Visual C++
 #
 # Solo ASCII y sin BOM: Inno lo lee con LoadStringsFromFile. Se escribe
 # entero en un archivo aparte y se cambia de golpe, para que Inno nunca lea
@@ -117,6 +124,7 @@ function New-SetupProgress {
         State   = 'trabajando'
         Code    = $null
         Error   = ''
+        Fields  = @{}
         Clock   = [Diagnostics.Stopwatch]::StartNew()
         LastMs  = -1000000L
     }
@@ -189,17 +197,20 @@ function Set-SetupProgressBytes {
 }
 
 function Complete-SetupProgress {
-    # El final: el codigo de salida y, si fallo, el motivo.
+    # El final: el codigo de salida y, si fallo, el motivo y los campos
+    # sueltos que se sepan (error_tipo, error_voz...).
     param(
         [hashtable]$Progress,
         [int]$Code,
-        [string]$ErrorText = ''
+        [string]$ErrorText = '',
+        [Collections.IDictionary]$Fields = @{}
     )
 
     if ($null -eq $Progress) { return }
     $Progress.State = 'fin'
     $Progress.Code = $Code
     $Progress.Error = ConvertTo-AsciiText $ErrorText
+    $Progress.Fields = $Fields
     Write-SetupProgressFile -Progress $Progress
 }
 
@@ -221,6 +232,12 @@ function Format-SetupProgress {
     $lineas.Add('segundos=' + [string][long]$Progress.Clock.Elapsed.TotalSeconds)
     if ($null -ne $Progress.Code) { $lineas.Add('codigo=' + [string]$Progress.Code) }
     if ($Progress.Error) { $lineas.Add('error=' + $Progress.Error) }
+    if ($null -ne $Progress.Fields) {
+        foreach ($clave in $Progress.Fields.Keys) {
+            $valor = ConvertTo-AsciiText ([string]$Progress.Fields[$clave])
+            if ($valor) { $lineas.Add([string]$clave + '=' + $valor) }
+        }
+    }
     return $lineas.ToArray()
 }
 

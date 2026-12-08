@@ -65,6 +65,28 @@ es.StatusVoices=Descargando el motor de voz, las voces, y la traducción y el di
 en.StatusVoices=Downloading the voice engine, the voices, and the translation and dictionary you chose. This can take a few minutes...
 es.VoicesFailed=No se pudieron descargar el motor de voz y las voces (suele ser la conexión a internet, un firewall o un antivirus).%n%nRead Aloud queda instalado: abre «Instalar o reparar las voces» en el menú Inicio para reintentar, o te lo ofrecerá la primera vez que lo abras. El detalle queda en read_aloud_piper\runtime\setup.log.
 en.VoicesFailed=The voice engine and voices could not be downloaded (usually the internet connection, a firewall or an antivirus).%n%nRead Aloud is installed: open "Install or repair the voices" in the Start menu to retry, or it will offer to do it the first time you open it. The details are in read_aloud_piper\runtime\setup.log.
+; La prueba de la voz fallo (los archivos se bajaron): setup.ps1 deja en el
+; archivo de avance error_tipo=prueba, la voz y la causa en codigo.
+es.VoiceTestFailed=Falló la prueba de la voz: Read Aloud no pudo generar audio en este equipo.%n%nVoz: %1%nMotivo: %2%n%nRead Aloud queda instalado: abre «Instalar o reparar las voces» en el menú Inicio para reintentar. El detalle queda en read_aloud_piper\runtime\setup.log.
+en.VoiceTestFailed=The voice test failed: Read Aloud could not generate audio on this computer.%n%nVoice: %1%nReason: %2%n%nRead Aloud is installed: open "Install or repair the voices" in the Start menu to try again. The details are in read_aloud_piper\runtime\setup.log.
+es.Cause_no_piper=no está piper.exe, el motor de voz (puede haberlo quitado el antivirus)
+en.Cause_no_piper=piper.exe, the voice engine, is missing (an antivirus may have removed it)
+es.Cause_no_voz=faltan los archivos de la voz
+en.Cause_no_voz=the voice files are missing
+es.Cause_no_arranca=Windows no dejó abrir piper.exe (puede bloquearlo el antivirus o una norma del equipo)
+en.Cause_no_arranca=Windows did not let piper.exe start (an antivirus or a company policy may be blocking it)
+es.Cause_se_cerro=piper.exe se cerró sin generar el audio (código %1)
+en.Cause_se_cerro=piper.exe closed without generating audio (code %1)
+es.Cause_sin_audio=piper.exe respondió, pero no generó audio
+en.Cause_sin_audio=piper.exe answered but generated no audio
+es.Cause_tiempo=piper.exe no respondió a tiempo (el equipo va muy lento o algo lo frena)
+en.Cause_tiempo=piper.exe did not answer in time (the computer is very slow or something is holding it)
+es.Cause_otro=error inesperado durante la prueba
+en.Cause_otro=unexpected error during the test
+es.CauseDetail=Detalle: %1
+en.CauseDetail=Detail: %1
+es.CauseVc=Falta Microsoft Visual C++, que piper.exe necesita: instálalo desde https://aka.ms/vs/17/release/vc_redist.x64.exe y vuelve a intentarlo.
+en.CauseVc=Microsoft Visual C++, which piper.exe needs, is missing: install it from https://aka.ms/vs/17/release/vc_redist.x64.exe and try again.
 es.LockedLeft=Algunos archivos de Read Aloud estaban en uso y no se pudieron borrar. Reinicia el equipo y borra la carpeta de instalacion a mano.
 en.LockedLeft=Some Read Aloud files were in use and could not be deleted. Restart the computer and delete the installation folder by hand.
 es.RunNow=Iniciar Read Aloud ahora
@@ -111,6 +133,8 @@ es.Step_vcredist=comprobando Visual C++ (si falta, Windows pide permiso para ins
 en.Step_vcredist=checking Visual C++ (if it is missing, Windows asks for permission to install it)
 es.Step_prueba=probando las voces y midiendo su velocidad en este equipo
 en.Step_prueba=testing the voices and measuring their speed on this computer
+es.Step_motor_reparar=la prueba falló: instalando de nuevo el motor de voz
+en.Step_motor_reparar=the test failed: installing the voice engine again
 es.Step_voz_rapida=este equipo genera una voz más despacio de lo que dura su audio: descargando una más rápida
 en.Step_voz_rapida=this computer makes a voice slower than its audio plays: downloading a faster one
 es.Step_trad_basica=descargando y probando la traducción básica (Bergamot)
@@ -510,6 +534,40 @@ begin
     Result := Result + #13#10#13#10 + FmtMessage(CustomMessage('FailReason'), [Motivo]);
 end;
 
+// BEGIN aviso de la prueba
+// La causa de la prueba fallida, en el idioma del asistente, con lo que
+// setup.ps1 dejo en el archivo de avance (lib\ReadAloud.Setup.ps1).
+function CausaDeLaPrueba(const Lineas: TArrayOfString): String;
+var
+  Causa, Detalle: String;
+begin
+  Causa := ValorDe(Lineas, 'error_causa');
+  if (Causa = 'no_piper') or (Causa = 'no_voz') or (Causa = 'no_arranca') or
+     (Causa = 'se_cerro') or (Causa = 'sin_audio') or (Causa = 'tiempo') then
+    Result := FmtMessage(CustomMessage('Cause_' + Causa), [ValorDe(Lineas, 'error_salida')])
+  else
+    Result := CustomMessage('Cause_otro');
+  Detalle := ValorDe(Lineas, 'error_detalle');
+  if Detalle <> '' then
+    Result := Result + #13#10 + FmtMessage(CustomMessage('CauseDetail'), [Detalle]);
+  if ValorDe(Lineas, 'error_vc') = 'falta' then
+    Result := Result + #13#10#13#10 + CustomMessage('CauseVc');
+end;
+
+// El aviso cuando setup.ps1 sale con error: si lo que fallo es la prueba de la
+// voz, dice eso, la voz y la causa; si no (la descarga, el disco...), el aviso
+// de siempre con el motivo.
+function AvisoDeVoces(const ArchivoAvance, Motivo: String): String;
+var
+  Lineas: TArrayOfString;
+begin
+  if LoadStringsFromFile(ArchivoAvance, Lineas) and (ValorDe(Lineas, 'error_tipo') = 'prueba') then
+    Result := FmtMessage(CustomMessage('VoiceTestFailed'), [ValorDe(Lineas, 'error_voz'), CausaDeLaPrueba(Lineas)])
+  else
+    Result := ConMotivo(CustomMessage('VoicesFailed'), Motivo);
+end;
+// END aviso de la prueba
+
 // Despues de copiar los archivos se baja el motor de voz y las voces. Si falla,
 // la instalacion no se da por buena en silencio: se avisa y se dice como seguir.
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -538,7 +596,7 @@ begin
     if Ok and (Codigo = 2) then
       SuppressibleMsgBox(ConMotivo(CustomMessage('TranslationFailed'), Motivo), mbInformation, MB_OK, IDOK)
     else if (not Ok) or (Codigo <> 0) then
-      SuppressibleMsgBox(ConMotivo(CustomMessage('VoicesFailed'), Motivo), mbError, MB_OK, IDOK);
+      SuppressibleMsgBox(AvisoDeVoces(Runtime + '\progreso_instalacion.txt', Motivo), mbError, MB_OK, IDOK);
 
     // Medir este equipo: el proceso residente arranca oculto y mide en segundo
     // plano; el resultado lo usa la traduccion Automatica. Con la misma pagina,

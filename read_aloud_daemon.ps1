@@ -41,7 +41,8 @@ Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName WindowsBase
 
 $paths = Get-ReadAloudPaths
-$settings = Get-ReadAloudSettings -Paths $paths
+$atajosMigrados = New-Object System.Collections.Generic.List[string]
+$settings = Get-ReadAloudSettings -Paths $paths -Migrados $atajosMigrados
 Set-UiLanguage (Resolve-UiLanguage -Setting ([string]$settings.Language))
 
 # --------------------------------------------------------------------------
@@ -92,11 +93,8 @@ function Write-DaemonLog {
     $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
     Write-Verbose $line
 
-    try {
-        Add-Content -LiteralPath $paths.LogFile -Value $line -Encoding UTF8
-    } catch {
-        # El log nunca debe tumbar la lectura.
-    }
+    # El log nunca debe tumbar la lectura (Add-LogLine no lanza).
+    [void](Add-LogLine -Path $paths.LogFile -Line $line)
 }
 
 # --------------------------------------------------------------------------
@@ -356,7 +354,10 @@ $sync.TranslateWanted = 0
 $runspaces = New-Object System.Collections.Generic.List[object]
 
 function Start-BackgroundRunspace {
+    # Name: para el registro, si al salir el hilo no termina a tiempo
+    # (Stop-BackgroundRunspace).
     param(
+        [string]$Name,
         [scriptblock]$Script,
         [hashtable]$Variables
     )
@@ -375,7 +376,7 @@ function Start-BackgroundRunspace {
     [void]$ps.AddScript($Script)
     $handle = $ps.BeginInvoke()
 
-    $runspaces.Add(@{ Runspace = $rs; PowerShell = $ps; Handle = $handle })
+    $runspaces.Add(@{ Name = $Name; Runspace = $rs; PowerShell = $ps; Handle = $handle })
 }
 
 # --------------------------------------------------------------------------
@@ -393,6 +394,8 @@ $pipeScript = {
                 $pipeName, [IO.Pipes.PipeDirection]::In, 4,
                 [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::None, 4096, 4096)
 
+            # Espera sin limite y sin mirar Stopping: al salir, el proceso
+            # residente la suelta con un cliente vacio (Send-PipeWakeUp).
             $server.WaitForConnection()
 
             $reader = New-Object IO.StreamReader($server, (New-Object Text.UTF8Encoding($false)))
@@ -418,7 +421,7 @@ $pipeScript = {
     }
 }
 
-Start-BackgroundRunspace -Script $pipeScript -Variables @{
+Start-BackgroundRunspace -Name 'tuberia' -Script $pipeScript -Variables @{
     sync = $sync
     pipeName = $paths.PipeName
 }
@@ -439,9 +442,13 @@ $synthScript = {
     # El orden de generacion y el tope de los grupos viven en la biblioteca del
     # reproductor, que se prueba con Pester. El audio guardado y el registro
     # de eventos, en las suyas.
+    # Add-LogLine: el registro compartido con los demas hilos.
+    . $cfg.CoreLib
     . $cfg.PlayerLib
     . $cfg.CacheLib
     . $cfg.EventsLib
+    # Get-PiperArgPath: las rutas que se le pasan a piper.exe.
+    . $cfg.VoicesLib
 
     $processes = @{}
     $cacheWatch = @{ Next = [DateTime]::UtcNow.AddSeconds(60) }
@@ -581,8 +588,8 @@ $synthScript = {
         if (-not $model) { throw "No hay voz configurada para '$Lang'." }
 
         $piperArgs = @(
-            '--model', ('"' + $model + '"')
-            '--espeak_data', ('"' + $cfg.EspeakData + '"')
+            '--model', ('"' + (Get-PiperArgPath -Path $model -From $cfg.PiperDir) + '"')
+            '--espeak_data', ('"' + (Get-PiperArgPath -Path $cfg.EspeakData -From $cfg.PiperDir) + '"')
             '--sentence_silence', $cfg.SentenceSilence
             '--length_scale', $cfg.LengthScale
             '--noise_scale', $cfg.NoiseScale
@@ -613,10 +620,7 @@ $synthScript = {
 
     function Write-SynthLog {
         param([string]$Message)
-        try {
-            Add-Content -LiteralPath $cfg.LogFile -Encoding UTF8 `
-                -Value ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message)
-        } catch { }
+        [void](Add-LogLine -Path $cfg.LogFile -Line ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message))
     }
 
     function Send-SynthDone {
@@ -1006,8 +1010,10 @@ $synthConfig = @{
         PiperExe        = $paths.PiperExe
         PiperDir        = $paths.PiperDir
         EspeakData      = $paths.EspeakData
+        CoreLib         = (Join-Path $paths.LibDir 'ReadAloud.Core.ps1')
         PlayerLib       = (Join-Path $paths.LibDir 'ReadAloud.Player.ps1')
         CacheLib        = (Join-Path $paths.LibDir 'ReadAloud.Cache.ps1')
+        VoicesLib       = (Join-Path $paths.LibDir 'ReadAloud.Voices.ps1')
         AudioCache      = @{
             Dir      = $paths.AudioCacheDir
             Minutes  = [double]$settings.AudioCacheMinutes
@@ -1043,7 +1049,7 @@ $synthConfig = @{
         }
 }
 
-Start-BackgroundRunspace -Script $synthScript -Variables @{
+Start-BackgroundRunspace -Name 'voz' -Script $synthScript -Variables @{
     sync = $sync
     cfg = $synthConfig
 }
@@ -1058,6 +1064,8 @@ Start-BackgroundRunspace -Script $synthScript -Variables @{
 # en la tarjeta la cede como la voz propia, y vuelve cuando hay sitio.
 # --------------------------------------------------------------------------
 $translateScript = {
+    # Add-LogLine: el registro compartido con los demas hilos.
+    . $tcfg.CoreLib
     . $tcfg.TextLib
     . $tcfg.TranslateLib
     . $tcfg.CacheLib
@@ -1105,10 +1113,7 @@ $translateScript = {
 
     function Write-TranslateLog {
         param([string]$Message)
-        try {
-            Add-Content -LiteralPath $tcfg.LogFile -Encoding UTF8 `
-                -Value ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message)
-        } catch { }
+        [void](Add-LogLine -Path $tcfg.LogFile -Line ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message))
     }
 
     function Send-TranslateEvent {
@@ -1560,24 +1565,87 @@ $translateScript = {
 
         $reloj = [Diagnostics.Stopwatch]::StartNew()
         $de = [string]$Job.Lang
-        $evento = @{ Kind = 'dictionary'; Id = [int]$Job.Id; From = $de; To = ''; TranslatedSentence = ''; View = $null; Error = ''; Ms = 0 }
+        $evento = @{ Kind = 'dictionary'; Id = [int]$Job.Id; From = $de; To = ''; TranslatedSentence = ''; SentenceSource = ''
+                     View = $null; AltView = $null; AltKind = ''; Model = ''; Error = ''; Ms = 0 }
         $d = Open-PanelDictionary
-        if ($null -eq $d) { $evento.Error = 'no instalado'; Send-TranslateEvent $evento; return }
+        if ($null -eq $d) {
+            if (-not $Job.Peek) { $evento.Error = 'no instalado'; Send-TranslateEvent $evento }
+            return
+        }
         $a = Get-DictionaryTargetLang -From $de -Installed $d.Installed
         $evento.To = $a
         $traducirMs = 0
         if ($a) {
+            # Una sola fuente para la ventana entera (1.5.10): la traduccion de
+            # esa frase que ya esta en el panel, sea de quien sea; sin ella
+            # (la palabra no esta en una traduccion), la de Bergamot.
             $r2 = [Diagnostics.Stopwatch]::StartNew()
-            try { $evento.TranslatedSentence = Get-SentenceForDictionary -Text ([string]$Job.Sentence) -Source $de -Target $a } catch {
-                Write-TranslateLog ('Diccionario {0}: no se pudo traducir la frase ({1}).' -f $Job.Id, $_.Exception.Message)
+            $otra = ([string]$Job.Other).Trim()
+            if ($otra -and [string]$Job.OtherLang -eq $a) {
+                $evento.TranslatedSentence = $otra
+                $evento.SentenceSource = 'panel:' + [string]$Job.OtherSource
+            } else {
+                try {
+                    $evento.TranslatedSentence = Get-SentenceForDictionary -Text ([string]$Job.Sentence) -Source $de -Target $a
+                    if ($evento.TranslatedSentence) { $evento.SentenceSource = 'bergamot' }
+                } catch {
+                    Write-TranslateLog ('Diccionario {0}: no se pudo traducir la frase ({1}).' -f $Job.Id, $_.Exception.Message)
+                }
             }
             $traducirMs = [int]$r2.Elapsed.TotalMilliseconds
         }
-        $entrada = Find-DictionaryEntry -Word ([string]$Job.Word) -From $de -To $a -Sources $d.Sources -TranslatedSentence $evento.TranslatedSentence -MaxSenses 6
-        $evento.View = ConvertTo-DictionaryView -Entry $entrada
+        $hallado = Find-PanelDictionary -Word ([string]$Job.Word) -Sentence ([string]$Job.Sentence) -Offset ([int]$Job.Offset) -From $de -To $a `
+            -Sources $d.Sources -TranslatedSentence $evento.TranslatedSentence -Phrase ([string]$Job.Phrase) -MaxSenses 6
+        if ($null -ne $hallado) {
+            $evento.View = $hallado.View
+            $evento.AltView = $hallado.AltView
+            $evento.AltKind = [string]$hallado.AltKind
+        }
+
+        # Peek: solo para el menu del clic derecho. Si la ventana pondria arriba
+        # una frase hecha, se avisa su nombre; sin modelo, registro ni ejemplos.
+        if ($Job.Peek) {
+            if ($null -ne $evento.View -and $evento.View.Kind -eq 'phrase') {
+                Send-TranslateEvent @{ Kind = 'dictionary-peek'; Id = [int]$Job.Id; Headword = [string]$evento.View.Headword }
+            }
+            return
+        }
+
+        # Si Hy-MT2 7B ya esta abierto (porque se esta traduciendo con el),
+        # se le hace solo la pregunta corta de la traduccion de esta palabra
+        # en esta frase (0,8 a 1,7 s en pantalla) y su respuesta va arriba. Aqui no se abre
+        # ni se le quita la tarjeta a la voz: sin el 7B abierto, esto no
+        # cambia nada.
+        $preguntaMs = -1
+        if ($null -ne $evento.View -and $a -and $null -ne $t.Server -and [string]$t.Server.Id -eq 'hymt2-7b') {
+            $vivo = $false
+            try { $vivo = -not $t.Server.Process.HasExited } catch { }
+            if ($vivo) {
+                $r4 = [Diagnostics.Stopwatch]::StartNew()
+                try {
+                    $quien = $(if ($evento.View.Kind -eq 'phrase' -and $evento.View.Speak) { [string]$evento.View.Speak } else { [string]$Job.Word })
+                    $pregunta = @(Get-WordExplainRequests -Word $quien -Sentence ([string]$Job.Sentence) -Target $a | Where-Object { $_.Kind -eq 'Translation' })[0]
+                    $resp = Invoke-LlamaChat -Port $t.Server.Port -Content $pregunta.Content -MaxTokens $pregunta.MaxTokens -TimeoutSeconds 20
+                    $respuesta = Format-ModelWordAnswer -Text ([string]$resp.Text)
+                    if ($respuesta) {
+                        $frase = [string]$evento.TranslatedSentence
+                        $palabras = Get-ModelSentenceWords -Answer $respuesta -Word $quien -Sentence ([string]$Job.Sentence) -Translated $frase -Source $de -Target $a -TimeoutSeconds 20
+                        $evento.View = Merge-ModelAnswerIntoView -View $evento.View -Translation $respuesta -Model 'Hy-MT2 7B' -TranslatedSentence $frase -SentenceWords $palabras
+                        $evento.Model = 'Hy-MT2 7B'
+                    }
+                } catch {
+                    Write-TranslateLog ('Diccionario {0}: Hy-MT2 7B no respondio ({1}).' -f $Job.Id, $_.Exception.Message)
+                }
+                $preguntaMs = [int]$r4.Elapsed.TotalMilliseconds
+            }
+        }
         $evento.Ms = [int]$reloj.Elapsed.TotalMilliseconds
-        Write-TranslateLog ('Diccionario {0}: {1} -> {2}, {3} en {4} ms (la frase, {5} ms).' -f $Job.Id, $de, $(if ($a) { $a } else { '-' }),
-            $(if ($null -ne $evento.View) { 'encontrada' } else { 'sin entrada' }), $evento.Ms, $traducirMs)
+        $que = 'sin entrada'
+        if ($null -ne $evento.View) { $que = $(if ($evento.View.Kind -eq 'phrase') { 'frase hecha' } else { 'palabra' }) }
+        Write-TranslateLog ('Diccionario {0}: {1} -> {2}, {3}{4} en {5} ms (la frase: {6}, {7} ms{8}).' -f $Job.Id, $de, $(if ($a) { $a } else { '-' }),
+            $que, $(if ($null -ne $evento.AltView) { ' y la otra opcion' } else { '' }), $evento.Ms,
+            $(if ($evento.SentenceSource) { $evento.SentenceSource } else { 'sin traducir' }), $traducirMs,
+            $(if ($preguntaMs -ge 0) { ', pregunta al 7B ' + $preguntaMs + ' ms' } else { '' }))
         Send-TranslateEvent $evento
 
         # Despues, los ejemplos de "Mas significados" traducidos con Bergamot
@@ -1601,6 +1669,22 @@ $translateScript = {
         }
     }
 
+    function Get-ModelSentenceWords {
+        # Si la respuesta del modelo ya abierto no aparece en la frase
+        # traducida, se le pregunta que palabras de ella corresponden. Sin
+        # frase, si ya aparece o si falla: vacio.
+        param([string]$Answer, [string]$Word, [string]$Sentence, [string]$Translated, [string]$Source, [string]$Target, [int]$TimeoutSeconds = 20)
+
+        if (-not $Translated -or (Test-AnswerInSentence -Answer $Answer -TranslatedSentence $Translated)) { return '' }
+        try {
+            $q = Get-SentenceWordsQuestion -Word $Word -Sentence $Sentence -Translated $Translated -Source $Source -Target $Target
+            return (Format-ModelWordAnswer -Text ([string](Invoke-LlamaChat -Port $t.Server.Port -Content $q -MaxTokens 24 -TimeoutSeconds $TimeoutSeconds).Text))
+        } catch {
+            Write-TranslateLog ('Diccionario: la segunda pregunta no respondio ({0}).' -f $_.Exception.Message)
+            return ''
+        }
+    }
+
     function Invoke-ExplainJob {
         # "Explicar en esta frase": abre Hy-MT2 como una traduccion del nivel
         # alto (con la misma regla de memoria, y la voz propia cede la tarjeta
@@ -1621,13 +1705,15 @@ $translateScript = {
             $r = Invoke-LlamaChat -Port $t.Server.Port -Content $q.Content -MaxTokens $q.MaxTokens
             $resp[$q.Kind] = [string]$r.Text
         }
+        $corta = Format-ModelWordAnswer -Text $resp.Translation
+        $palabras = Get-ModelSentenceWords -Answer $corta -Word ([string]$Job.Word) -Sentence ([string]$Job.Sentence) -Translated ([string]$Job.Translated) -Source ([string]$Job.From) -Target ([string]$Job.To) -TimeoutSeconds 60
         $t.Server.LastUse = [DateTime]::Now
         $t.LastTranslation = [DateTime]::Now
         $nombre = $(if ($combo.Translator.Id -eq 'hymt2-7b') { 'Hy-MT2 7B' } else { 'Hy-MT2 1.8B' })
         Write-TranslateLog ('Explicar {0}: {1} en {2:N2} s.' -f $Job.Id, $combo.Id, $reloj.Elapsed.TotalSeconds)
         Send-TranslateEvent @{
             Kind = 'explain'; Id = [int]$Job.Id; Model = $nombre; ModelId = [string]$combo.Translator.Id
-            Translation = (Format-ModelWordAnswer -Text $resp.Translation); Explanation = [string]$resp.Explanation; Error = ''
+            Translation = $corta; SentenceWords = $palabras; Explanation = [string]$resp.Explanation; Error = ''
         }
     }
 
@@ -1835,6 +1921,11 @@ $translateScript = {
                             Send-TranslateEvent @{ Kind = 'dictionary'; Id = [int]$job.Id; View = $null; Error = $_.Exception.Message }
                         }
                     }
+                    'dictionary-peek' {
+                        try { Invoke-DictionaryJob -Job $job } catch {
+                            Write-TranslateLog ('Diccionario: menu ({0}).' -f $_.Exception.Message)
+                        }
+                    }
                     'measure' {
                         try { Invoke-DeviceMeasure -Job $job } catch {
                             Write-TranslateLog ('Medir este equipo: no se pudo ({0}).' -f $_.Exception.Message)
@@ -1883,6 +1974,7 @@ try { $dictCatalog = Read-PowerShellDataFile -Path (Join-Path $paths.Root 'confi
 }
 
 $translateConfig = [hashtable]::Synchronized(@{
+    CoreLib        = (Join-Path $paths.LibDir 'ReadAloud.Core.ps1')
     TextLib        = (Join-Path $paths.LibDir 'ReadAloud.Text.ps1')
     TranslateLib   = (Join-Path $paths.LibDir 'ReadAloud.Translate.ps1')
     CacheLib       = (Join-Path $paths.LibDir 'ReadAloud.Cache.ps1')
@@ -1920,7 +2012,7 @@ $translateConfig = [hashtable]::Synchronized(@{
     CacheMinutes   = [double]$settings.AudioCacheMinutes
 })
 
-Start-BackgroundRunspace -Script $translateScript -Variables @{
+Start-BackgroundRunspace -Name 'traduccion' -Script $translateScript -Variables @{
     sync = $sync
     tcfg = $translateConfig
 }
@@ -2002,6 +2094,36 @@ $xaml = @'
             <Border x:Name="Fondo" Background="{TemplateBinding Background}" CornerRadius="6"
                     BorderBrush="Transparent" BorderThickness="1">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Fondo" Property="BorderBrush" Value="#9AE6B4"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Fondo" Property="Background" Value="#2EFFFFFF"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Fondo" Property="Background" Value="#4DFFFFFF"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Opcion del menu "..." de la barra: como un boton, con el contenido a la
+         izquierda para que los iconos queden en columna. -->
+    <Style x:Key="OpcionMenu" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Fondo" Background="{TemplateBinding Background}" CornerRadius="6"
+                    BorderBrush="Transparent" BorderThickness="1" Padding="6,4,14,4">
+              <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsKeyboardFocused" Value="True">
@@ -2139,15 +2261,13 @@ $xaml = @'
       <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.45" Color="#000000"/>
     </Border.Effect>
     <StackPanel Orientation="Vertical">
-    <!-- Panel con el texto que se esta leyendo. El ancho se ata al de la
-         barra de controles: sin limite, el texto no partiria las lineas y la
-         ventana creceria a lo ancho sin fin. -->
-    <!-- El ancho parte del de la barra y nunca baja de el. Al estirar el
-         panel se le pone un ancho propio, que sustituye al enlace. -->
+    <!-- Panel con el texto que se esta leyendo. El ancho es siempre el de la
+         barra de controles, que es el del reproductor (Update-BarLayout): sin
+         limite, el texto no partiria las lineas y la ventana creceria a lo
+         ancho sin fin. -->
     <Grid x:Name="TextPanel" Visibility="Collapsed" Height="147" Margin="0,2,0,8"
           HorizontalAlignment="Right"
-          Width="{Binding ActualWidth, ElementName=Bar}"
-          MinWidth="{Binding ActualWidth, ElementName=Bar}">
+          Width="{Binding ActualWidth, ElementName=Bar}">
     <Border CornerRadius="6" Background="#FF26262B" Padding="8,6,2,6">
       <!-- IsUndoEnabled apagado: cada cambio de color del resaltado quedaria
            guardado en el historial de deshacer y la memoria creceria sin fin. -->
@@ -2183,86 +2303,126 @@ $xaml = @'
               Foreground="#9AE6B4" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="6,1"
               ToolTip="Volver a la voz propia"/>
     </Grid>
-    <StackPanel x:Name="Bar" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-      <TextBlock x:Name="LangBadge" Text="ES" Foreground="#9AE6B4" FontFamily="Segoe UI"
+    <!-- La barra de controles (1.5.6). Es una rejilla para poder repartirla:
+         en una fila o, si el reproductor es angosto, la etiqueta y la posicion
+         arriba y los botones abajo, y en lo mas angosto con los menos usados en
+         el menu "...". Lo decide Update-BarLayout (Get-PlayerBarLayout), que
+         tambien le pone el ancho: es el ancho de todo el reproductor. -->
+    <Grid x:Name="Bar" HorizontalAlignment="Right" VerticalAlignment="Center">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock x:Name="LangBadge" Grid.Column="0" Text="ES" Foreground="#9AE6B4" FontFamily="Segoe UI"
                  FontSize="10" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,8,0"/>
-      <Button x:Name="BtnBack" Content="-10" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
-              Width="28" Height="26" Foreground="White" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" ToolTip="Retroceder 10 segundos"/>
-      <Button x:Name="BtnPlay" Content="&#xE769;" FontFamily="Segoe MDL2 Assets" FontSize="14"
-              Width="30" Height="30" Foreground="White" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" ToolTip="Pausar o continuar"/>
-      <Button x:Name="BtnFwd" Content="+10" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
-              Width="28" Height="26" Foreground="White" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" ToolTip="Avanzar 10 segundos"/>
-      <Button x:Name="BtnSpeed" Content="1x" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
-              Width="40" Height="26" Foreground="#9AE6B4" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" Margin="4,0,0,0"
-              ToolTip="Velocidad. Clic: elegir. Rueda: mas rapido o mas lento."/>
-      <Button x:Name="BtnVolume" Content="&#xE767;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-              Width="30" Height="26" Foreground="#C8C8CC" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" Margin="2,0,0,0"
-              ToolTip="Volumen. Clic: ajustar. Rueda: subir o bajar."/>
-      <Grid Width="170" Height="26" Margin="8,0,8,0" VerticalAlignment="Center">
-        <Border x:Name="SeekTrack" Height="4" CornerRadius="2" Background="#3AFFFFFF" VerticalAlignment="Center"/>
-        <Border x:Name="BufferBar" Height="4" CornerRadius="2" Background="#55FFFFFF"
-                HorizontalAlignment="Left" VerticalAlignment="Center" Width="0"/>
-        <Slider x:Name="Seek" AutomationProperties.Name="Posicion de la lectura" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center"
-                Background="Transparent" IsMoveToPointEnabled="True"/>
-        <!-- En lugar de la barra, mientras la primera frase tarda mas de 1 s
-             (Update-PrepNotice): que se vea que la orden llego. -->
-        <TextBlock x:Name="PrepNotice" Text="Preparando el audio..." Visibility="Collapsed" Foreground="#9AE6B4"
-                   FontFamily="Segoe UI" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   IsHitTestVisible="False"/>
+      <StackPanel x:Name="BarLeft" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="BtnBack" Content="-10" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
+                Width="28" Height="26" Foreground="White" Background="Transparent"
+                BorderThickness="0" Cursor="Hand" ToolTip="Retroceder 10 segundos"/>
+        <Button x:Name="BtnPlay" Content="&#xE769;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                Width="30" Height="30" Foreground="White" Background="Transparent"
+                BorderThickness="0" Cursor="Hand" ToolTip="Pausar o continuar"/>
+        <Button x:Name="BtnFwd" Content="+10" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
+                Width="28" Height="26" Foreground="White" Background="Transparent"
+                BorderThickness="0" Cursor="Hand" ToolTip="Avanzar 10 segundos"/>
+        <Button x:Name="BtnSpeed" Content="1x" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
+                Width="40" Height="26" Foreground="#9AE6B4" Background="Transparent"
+                BorderThickness="0" Cursor="Hand" Margin="4,0,0,0"
+                ToolTip="Velocidad. Clic: elegir. Rueda: mas rapido o mas lento."/>
+        <Button x:Name="BtnVolume" Content="&#xE767;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                Width="30" Height="26" Foreground="#C8C8CC" Background="Transparent"
+                BorderThickness="0" Cursor="Hand" Margin="2,0,0,0"
+                ToolTip="Volumen. Clic: ajustar. Rueda: subir o bajar."/>
+      </StackPanel>
+      <!-- La posicion: la barra se estira o se achica con el reproductor; el
+           reloj queda a su derecha. -->
+      <Grid x:Name="BarPosition" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Grid x:Name="SeekArea" Grid.Column="0" Height="26" Margin="0,0,8,0">
+          <Border x:Name="SeekTrack" Height="4" CornerRadius="2" Background="#3AFFFFFF" VerticalAlignment="Center"/>
+          <Border x:Name="BufferBar" Height="4" CornerRadius="2" Background="#55FFFFFF"
+                  HorizontalAlignment="Left" VerticalAlignment="Center" Width="0"/>
+          <Slider x:Name="Seek" AutomationProperties.Name="Posicion de la lectura" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center"
+                  Background="Transparent" IsMoveToPointEnabled="True"/>
+          <!-- En lugar de la barra, mientras la primera frase tarda mas de 1 s
+               (Update-PrepNotice): que se vea que la orden llego. -->
+          <TextBlock x:Name="PrepNotice" Text="Preparando el audio..." Visibility="Collapsed" Foreground="#9AE6B4"
+                     FontFamily="Segoe UI" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
+        </Grid>
+        <TextBlock x:Name="TimeLabel" Grid.Column="1" Text="0:00 / 0:00" Foreground="#D8D8DC" FontFamily="Segoe UI"
+                   FontSize="11" VerticalAlignment="Center" Width="86" TextAlignment="Right"/>
       </Grid>
-      <TextBlock x:Name="TimeLabel" Text="0:00 / 0:00" Foreground="#D8D8DC" FontFamily="Segoe UI"
-                 FontSize="11" VerticalAlignment="Center" Width="86" TextAlignment="Right"/>
-      <Button x:Name="BtnTranslate" Content="&#xE8C1;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
-              BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
-              ToolTip="Traducir lo que se esta leyendo"/>
-      <Button x:Name="BtnCopyTranslation" Content="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
-              BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
-              ToolTip="Copiar la traduccion"/>
-      <!-- Modo subtitulos, solo en una traduccion (1.5.1): el mismo ajuste
-           de Ajustes, Traduccion. -->
-      <Button x:Name="BtnSubtitles" Content="&#xE7F0;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
-              BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
-              ToolTip="Modo subtitulos"/>
-      <Button x:Name="BtnText" Content="&#x2261;" FontFamily="Segoe UI" FontSize="15"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
-              ToolTip="Mostrar el texto que se esta leyendo"/>
-      <Button x:Name="BtnSettings" Content="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Ajustes"/>
-      <!-- El alfiler: no cerrar al terminar, para el modo que se esta viendo
-           (lectura o traduccion; la descripcion dice cual). Los dos ajustes
-           siguen en Ajustes. -->
-      <Button x:Name="BtnPin" Content="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="12"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="No cerrar al terminar"/>
-      <Button x:Name="BtnClose" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12"
-              Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
-              BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Cerrar"/>
-    </StackPanel>
+      <StackPanel x:Name="BarRight" Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right"
+                  VerticalAlignment="Center">
+        <Button x:Name="BtnTranslate" Content="&#xE8C1;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
+                BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
+                ToolTip="Traducir lo que se esta leyendo"/>
+        <StackPanel x:Name="ExtrasTranslation" Orientation="Horizontal">
+          <Button x:Name="BtnCopyTranslation" Content="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                  Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
+                  BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
+                  ToolTip="Copiar la traduccion"/>
+          <!-- Modo subtitulos, solo en una traduccion (1.5.1): el mismo ajuste
+               de Ajustes, Traduccion. -->
+          <Button x:Name="BtnSubtitles" Content="&#xE7F0;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                  Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
+                  BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
+                  ToolTip="Modo subtitulos"/>
+        </StackPanel>
+        <Button x:Name="BtnText" Content="&#x2261;" FontFamily="Segoe UI" FontSize="15"
+                Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
+                BorderThickness="0" Cursor="Hand" Margin="6,0,0,0"
+                ToolTip="Mostrar el texto que se esta leyendo"/>
+        <StackPanel x:Name="ExtrasWindow" Orientation="Horizontal">
+          <Button x:Name="BtnSettings" Content="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                  Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
+                  BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Ajustes"/>
+          <!-- El alfiler: no cerrar al terminar, para el modo que se esta viendo
+               (lectura o traduccion; la descripcion dice cual). Los dos ajustes
+               siguen en Ajustes. -->
+          <Button x:Name="BtnPin" Content="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                  Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
+                  BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="No cerrar al terminar"/>
+        </StackPanel>
+        <!-- En lo mas angosto, en lugar de los de ExtrasTranslation y
+             ExtrasWindow, que pasan al menu MorePopup. -->
+        <Button x:Name="BtnMore" ClickMode="Press" Content="&#xE712;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent" Visibility="Collapsed"
+                BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Mas opciones"/>
+        <Button x:Name="BtnClose" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                Width="26" Height="26" Foreground="#C8C8CC" Background="Transparent"
+                BorderThickness="0" Cursor="Hand" Margin="2,0,0,0" ToolTip="Cerrar"/>
+      </StackPanel>
+    </Grid>
     </StackPanel>
   </Border>
   <!-- Bordes para cambiar el tamano, en el contorno de la ventana como en
        cualquier aplicacion: cada uno mueve su lado y el opuesto queda quieto.
-       Caen sobre el relleno de Root, asi que no tapan ningun control. Solo
-       se muestran con el panel de texto abierto, que es lo que crece. -->
-  <Grid x:Name="Bordes" Grid.Row="1" Visibility="Collapsed">
+       Caen sobre el relleno de Root, asi que no tapan ningun control. Los de
+       los lados cambian el ancho siempre; los de arriba, abajo y las esquinas
+       solo se muestran con el panel de texto abierto, que es lo que crece de
+       alto. -->
+  <Grid x:Name="Bordes" Grid.Row="1">
+    <Thumb x:Name="BordeIzquierda" Style="{StaticResource Borde}" Width="6"
+           HorizontalAlignment="Left" Margin="0,10" Cursor="SizeWE"/>
+    <Thumb x:Name="BordeDerecha" Style="{StaticResource Borde}" Width="6"
+           HorizontalAlignment="Right" Margin="0,10" Cursor="SizeWE"/>
+    <Grid x:Name="BordesAlto" Visibility="Collapsed">
     <Thumb x:Name="BordeArriba" Style="{StaticResource Borde}" Height="6"
            VerticalAlignment="Top" Margin="12,0" Cursor="SizeNS"/>
     <Thumb x:Name="BordeAbajo" Style="{StaticResource Borde}" Height="6"
            VerticalAlignment="Bottom" Margin="12,0" Cursor="SizeNS"/>
-    <Thumb x:Name="BordeIzquierda" Style="{StaticResource Borde}" Width="6"
-           HorizontalAlignment="Left" Margin="0,12" Cursor="SizeWE"/>
-    <Thumb x:Name="BordeDerecha" Style="{StaticResource Borde}" Width="6"
-           HorizontalAlignment="Right" Margin="0,12" Cursor="SizeWE"/>
     <Thumb x:Name="EsquinaArribaIzquierda" Style="{StaticResource Borde}" Width="12" Height="12"
            HorizontalAlignment="Left" VerticalAlignment="Top" Cursor="SizeNWSE"/>
     <Thumb x:Name="EsquinaArribaDerecha" Style="{StaticResource Borde}" Width="12" Height="12"
@@ -2271,7 +2431,49 @@ $xaml = @'
            HorizontalAlignment="Left" VerticalAlignment="Bottom" Cursor="SizeNESW"/>
     <Thumb x:Name="EsquinaAbajoDerecha" Style="{StaticResource Borde}" Width="12" Height="12"
            HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE"/>
+    </Grid>
   </Grid>
+  <!-- El menu "..." de la barra angosta: los botones que no caben. Cada
+       opcion pulsa el suyo, y Update-MoreMenu le copia el icono y el color. -->
+  <Popup x:Name="MorePopup" PlacementTarget="{Binding ElementName=BtnMore}" Placement="Top"
+         VerticalOffset="-6" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+    <Border Background="#F81B1B1F" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="8" Padding="4">
+      <StackPanel>
+        <Button x:Name="MoreCopy" Style="{StaticResource OpcionMenu}">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="MoreCopyIcon" Text="&#xE8C8;" Width="24" Foreground="#C8C8CC"
+                       FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
+            <TextBlock x:Name="MoreCopyText" Foreground="#D8D8DC" FontFamily="Segoe UI" FontSize="12"
+                       VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="MoreSubtitles" Style="{StaticResource OpcionMenu}">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="MoreSubtitlesIcon" Text="&#xE7F0;" Width="24" Foreground="#C8C8CC"
+                       FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
+            <TextBlock x:Name="MoreSubtitlesText" Foreground="#D8D8DC" FontFamily="Segoe UI" FontSize="12"
+                       VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="MoreSettings" Style="{StaticResource OpcionMenu}" AutomationProperties.Name="Ajustes">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="MoreSettingsIcon" Text="&#xE713;" Width="24" Foreground="#C8C8CC"
+                       FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
+            <TextBlock Text="Ajustes" Foreground="#D8D8DC" FontFamily="Segoe UI" FontSize="12"
+                       VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="MorePin" Style="{StaticResource OpcionMenu}" AutomationProperties.Name="No cerrar al terminar">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="MorePinIcon" Text="&#xE718;" Width="24" Foreground="#C8C8CC"
+                       FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/>
+            <TextBlock Text="No cerrar al terminar" Foreground="#D8D8DC" FontFamily="Segoe UI" FontSize="12"
+                       VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Border>
+  </Popup>
   <!-- Las velocidades, en fila sobre el boton. Se cierra sola al elegir o al
        hacer clic en otra parte. -->
   <Popup x:Name="SpeedPopup" PlacementTarget="{Binding ElementName=BtnSpeed}" Placement="Top"
@@ -2333,7 +2535,11 @@ foreach ($name in @('Root','LangBadge','BtnBack','BtnPlay','BtnFwd','BtnSpeed','
                     'Asa','Zoom','BtnSettings','SpeedPopup','SpeedList','Escala',
                     'BtnVolume','VolumePopup','VolumeLabel','VolumeFader',
                     'BtnTranslate','BtnCopyTranslation','BtnSubtitles','VoiceNotice','VoiceNoticeText','BtnVoiceBack',
-                    'BtnPin','DictPopup','DictScroll','DictBody','PrepNotice','SeekTrack')) {
+                    'BtnPin','DictPopup','DictScroll','DictBody','PrepNotice','SeekTrack',
+                    'BarLeft','BarPosition','BarRight','SeekArea','ExtrasTranslation','ExtrasWindow',
+                    'BordesAlto','BtnMore','MorePopup','MoreCopy','MoreCopyIcon','MoreSubtitles',
+                    'MoreSubtitlesIcon','MoreSettings','MoreSettingsIcon','MorePin','MorePinIcon',
+                    'MoreCopyText','MoreSubtitlesText')) {
     $ui[$name] = $window.FindName($name)
 }
 
@@ -2358,6 +2564,88 @@ function Set-PlayerScale {
 $script:fuente = [Math]::Max(10, [Math]::Min(22, [double]$settings.TextFontSize))
 $ui.TextView.FontSize = $script:fuente
 Set-PlayerScale ([double]$settings.PlayerScale)
+
+# El ancho del reproductor (1.5.6): 0 es el natural. Se cambia arrastrando los
+# bordes de los lados, o en los ajustes, y se guarda como PanelWidth: es el
+# mismo que el del panel de texto, abierto o cerrado.
+$script:panelAncho = 0.0
+$script:barLayout = $null
+
+function Get-BarControlsWidth {
+    # Lo que ocupan unos botones de la barra con sus margenes; los escondidos
+    # no cuentan, salvo con -All.
+    param([object[]]$Controls, [switch]$All)
+    $suma = 0.0
+    foreach ($c in $Controls) {
+        if (-not $All -and $c.Visibility -eq 'Collapsed') { continue }
+        $suma += $c.Width + $c.Margin.Left + $c.Margin.Right
+    }
+    return $suma
+}
+
+function Update-BarLayout {
+    # Reparte la barra en el ancho del reproductor (Get-PlayerBarLayout): una
+    # fila, dos, o dos con el menu "...". Hay que llamarla cuando cambia lo que
+    # va en ella: la etiqueta del modo, que botones se ven, el ancho pedido o
+    # la escala.
+    $infinito = New-Object Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity)
+    $ui.LangBadge.Measure($infinito)
+    $insignia = $ui.LangBadge.DesiredSize.Width
+    $ui.LangBadge.InvalidateMeasure()
+
+    $izquierda = Get-BarControlsWidth @($ui.BtnBack, $ui.BtnPlay, $ui.BtnFwd, $ui.BtnSpeed, $ui.BtnVolume)
+    $derecha = Get-BarControlsWidth @($ui.BtnTranslate, $ui.BtnCopyTranslation, $ui.BtnSubtitles, $ui.BtnText,
+                                      $ui.BtnSettings, $ui.BtnPin, $ui.BtnClose)
+    # La derecha con el menu: BtnMore cuenta aunque ahora este escondido.
+    $corta = (Get-BarControlsWidth @($ui.BtnTranslate, $ui.BtnText, $ui.BtnClose)) +
+             (Get-BarControlsWidth @($ui.BtnMore) -All)
+
+    # Como mucho el 90 % del area de trabajo, sin contar el borde y el relleno.
+    $maximo = [Windows.SystemParameters]::WorkArea.Width * 0.9 / $ui.Zoom.ScaleX - 22
+
+    $l = Get-PlayerBarLayout -Width $script:panelAncho -Badge $insignia -Left $izquierda -Right $derecha `
+                             -RightCompact $corta -MaxWidth $maximo
+    $antes = $script:barLayout
+    $script:barLayout = $l
+
+    $ui.Bar.Width = $l.Width
+    $dos = $l.Rows -eq 2
+    $filaBotones = $(if ($dos) { 1 } else { 0 })
+    [Windows.Controls.Grid]::SetRow($ui.BarLeft, $filaBotones)
+    [Windows.Controls.Grid]::SetColumn($ui.BarLeft, $(if ($dos) { 0 } else { 1 }))
+    [Windows.Controls.Grid]::SetColumnSpan($ui.BarLeft, $(if ($dos) { 3 } else { 1 }))
+    [Windows.Controls.Grid]::SetRow($ui.BarRight, $filaBotones)
+    [Windows.Controls.Grid]::SetColumn($ui.BarPosition, $(if ($dos) { 1 } else { 2 }))
+    [Windows.Controls.Grid]::SetColumnSpan($ui.BarPosition, $(if ($dos) { 3 } else { 1 }))
+    $ui.BarPosition.Margin = New-Object Windows.Thickness($(if ($dos) { 0 } else { 8 }), 0, 0, $(if ($dos) { 2 } else { 0 }))
+    $ui.LangBadge.Margin = New-Object Windows.Thickness(2, 0, 8, $(if ($dos) { 2 } else { 0 }))
+
+    $extras = $(if ($l.Overflow) { 'Collapsed' } else { 'Visible' })
+    $ui.ExtrasTranslation.Visibility = $extras
+    $ui.ExtrasWindow.Visibility = $extras
+    $ui.BtnMore.Visibility = $(if ($l.Overflow) { 'Visible' } else { 'Collapsed' })
+    if (-not $l.Overflow) { $ui.MorePopup.IsOpen = $false }
+    elseif ($ui.MorePopup.IsOpen) { Update-MoreMenu }
+
+    # La ventana cambio de tamano: vuelve a su esquina inferior derecha.
+    $cambio = ($null -eq $antes) -or ($antes.Width -ne $l.Width) -or ($antes.Rows -ne $l.Rows)
+    if ($cambio -and $window.IsVisible) {
+        $window.UpdateLayout()
+        Set-PlayerPosition
+    }
+}
+
+function Update-MoreMenu {
+    # Cada opcion del menu "..." es un boton que no cupo en la barra: se ofrece
+    # si el suyo se veria, con su mismo icono y color (el alfiler clavado o los
+    # subtitulos activos se ven encendidos).
+    foreach ($nombre in @('Copy', 'Subtitles', 'Settings', 'Pin')) {
+        $boton = $ui[$(if ($nombre -eq 'Copy') { 'BtnCopyTranslation' } else { 'Btn' + $nombre })]
+        $ui['More' + $nombre].Visibility = $boton.Visibility
+        $ui['More' + $nombre + 'Icon'].Text = [string]$boton.Content
+        $ui['More' + $nombre + 'Icon'].Foreground = $boton.Foreground
+    }
+}
 
 # Posicion: la ventana se ancla por su esquina inferior derecha. Asi aparece
 # abajo a la derecha, y al abrir el panel de texto crece hacia arriba sin que
@@ -2434,6 +2722,145 @@ $players = @(
 function Get-ActivePlayer { return $players[$state.Active] }
 function Get-IdlePlayer   { return $players[1 - $state.Active] }
 
+# Arranque a otra velocidad: ver Test-SettleNeeded en
+# ReadAloud.Player.ps1. $script:settled[i] es la velocidad a la que ya sono el
+# reproductor i desde que se abrio su archivo ($null si aun no sono);
+# $script:settling, los arranques callados en curso: @{ Slot; Target (segundos
+# del archivo); Mode ('sonar' o 'precarga'); Speed; Watch }.
+$script:settled = @($null, $null)
+$script:settling = New-Object System.Collections.Generic.List[object]
+$relojAsentar = New-Object Windows.Threading.DispatcherTimer
+$relojAsentar.Interval = [TimeSpan]::FromMilliseconds(30)
+
+function Get-PlayerSlot {
+    param($Player)
+    if ([object]::ReferenceEquals($Player, $players[0])) { return 0 }
+    return 1
+}
+
+function Find-Settle {
+    param([int]$Slot)
+    foreach ($r in $script:settling) { if ($r.Slot -eq $Slot) { return $r } }
+    return $null
+}
+
+function Stop-Settle {
+    # Olvida el arranque callado de un reproductor (Slot) o de los dos (-1),
+    # sin tocar el reproductor.
+    param([int]$Slot = -1)
+    foreach ($r in $script:settling.ToArray()) {
+        if ($Slot -lt 0 -or $r.Slot -eq $Slot) { [void]$script:settling.Remove($r) }
+    }
+    if ($script:settling.Count -eq 0) { $relojAsentar.Stop() }
+}
+
+function Start-Settle {
+    # Arranca callado el reproductor Slot en Target (segundos de su archivo), a
+    # la velocidad actual. Cuando empieza a sonar, el reloj lo pausa y lo
+    # vuelve a Target: 'sonar' sigue con su volumen (si la lectura no esta en
+    # pausa); 'precarga' queda pausado ahi, listo para el relevo.
+    param([int]$Slot, [double]$Target, [string]$Mode)
+    Stop-Settle -Slot $Slot
+    $p = $players[$Slot]
+    $p.Volume = 0
+    try { $p.Position = [timespan]::FromSeconds($Target) } catch { }
+    $p.Play()
+    $p.SpeedRatio = $script:speed
+    $script:settled[$Slot] = $null
+    [void]$script:settling.Add(@{
+        Slot = $Slot; Target = $Target; Mode = $Mode; Speed = $script:speed
+        Watch = [Diagnostics.Stopwatch]::StartNew()
+    })
+    $relojAsentar.Start()
+}
+
+function Suspend-Settle {
+    # Corta el arranque callado de Slot y lo deja pausado en su punto, con el
+    # volumen de siempre. Su archivo sigue sin haber sonado a esta velocidad:
+    # el proximo Play vuelve a arrancar callado.
+    param([int]$Slot)
+    $r = Find-Settle -Slot $Slot
+    if ($null -eq $r) { return }
+    Stop-Settle -Slot $Slot
+    $p = $players[$Slot]
+    $p.Pause()
+    try { $p.Position = [timespan]::FromSeconds($r.Target) } catch { }
+    $p.Volume = $script:volume
+}
+
+$relojAsentar.Add_Tick({
+    foreach ($r in $script:settling.ToArray()) {
+        $p = $players[$r.Slot]
+        $pos = 0.0
+        try { $pos = $p.Position.TotalSeconds } catch { }
+        if (-not (Test-SettleDone -ElapsedMs $r.Watch.Elapsed.TotalMilliseconds -Position $pos -Target $r.Target)) { continue }
+
+        [void]$script:settling.Remove($r)
+        # Pausado vuelve al punto: asi no se cuela nada de lo que sono callado.
+        $p.Pause()
+        try { $p.Position = [timespan]::FromSeconds($r.Target) } catch { }
+        $script:settled[$r.Slot] = $r.Speed
+        if ($r.Mode -eq 'sonar' -and $r.Slot -eq $state.Active) {
+            $p.Volume = $script:volume
+            if ($state.IsPlaying) { $p.Play() }
+        }
+    }
+    if ($script:settling.Count -eq 0) { $relojAsentar.Stop() }
+})
+
+function Get-ActivePosition {
+    # Segundos del archivo que suena. Mientras arranca callado, el punto
+    # pedido: la barra y la palabra resaltada no se adelantan con el salto.
+    $r = Find-Settle -Slot $state.Active
+    if ($null -ne $r) { return [double]$r.Target }
+    return (Get-ActivePlayer).Position.TotalSeconds
+}
+
+function Resume-ActivePlayer {
+    # Sigue con el reproductor que suena tras una pausa. Si su archivo aun no
+    # sono a esta velocidad (se abrio en pausa, o la velocidad cambio durante
+    # la pausa), arranca callado donde esta.
+    $slot = $state.Active
+    $r = Find-Settle -Slot $slot
+    if ($null -ne $r) { $r.Mode = 'sonar'; return }
+    $p = $players[$slot]
+    if (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$slot]) {
+        Start-Settle -Slot $slot -Target $p.Position.TotalSeconds -Mode 'sonar'
+    } else {
+        $p.Play()
+    }
+}
+
+function Update-SettleForSpeed {
+    # La velocidad cambio. El que suena sigue sin mas: cambiarla con el audio
+    # en marcha no se salta nada. Lo que estaba arrancando callado y el
+    # fragmento siguiente ya precargado se vuelven a preparar a la nueva.
+    for ($slot = 0; $slot -lt 2; $slot++) {
+        $r = Find-Settle -Slot $slot
+        if ($null -ne $r) {
+            $modo = $r.Mode
+            $punto = $r.Target
+            if (Test-SettleNeeded -Speed $script:speed -SettledSpeed $null) {
+                Start-Settle -Slot $slot -Target $punto -Mode $modo
+            } else {
+                # A 1x ya no hace falta: queda en su punto y, si debia sonar, suena.
+                Suspend-Settle -Slot $slot
+                if ($modo -eq 'sonar' -and $slot -eq $state.Active -and $state.IsPlaying) { $players[$slot].Play() }
+            }
+            continue
+        }
+        if ($slot -eq $state.Active) {
+            # Sonando, ya va a la nueva velocidad; en pausa, el Play que siga
+            # arranca callado.
+            $script:settled[$slot] = $(if ($state.IsPlaying) { $script:speed } else { $null })
+        } elseif ($state.PreloadIndex -ge 0 -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $null)) {
+            Start-Settle -Slot $slot -Target 0 -Mode 'precarga'
+        } else {
+            $script:settled[$slot] = $null
+        }
+    }
+}
+
 # Velocidades de la lista del boton. Se cambia la velocidad de reproduccion, no
 # la de sintesis: asi el cambio es inmediato y no hay que regenerar el audio.
 $speedSteps = @(0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0)
@@ -2457,6 +2884,12 @@ if ($savedState -and $savedState.PSObject.Properties.Name -contains 'Volume') {
     if ($saved -ge 0.0 -and $saved -le 1.0) { $script:volume = $saved }
 }
 
+# "Mas significados" del diccionario queda como se dejo la ultima vez, tambien
+# en las palabras siguientes. $null: aun sin elegir (abierto, salvo que este
+# "Explicar en esta frase").
+$script:dictMoreOpen = $null
+if ($savedState -and $savedState.PSObject.Properties.Name -contains 'DictMore') { $script:dictMoreOpen = [bool]$savedState.DictMore }
+
 function Save-PlayerState {
     # Se guarda en cada cambio y no solo al cerrar: si el proceso se corta a
     # la fuerza, la velocidad elegida no se pierde.
@@ -2465,6 +2898,7 @@ function Save-PlayerState {
 
         if ($script:panelAlto -gt 0) { $estado.PanelHeight = $script:panelAlto }
         if ($script:panelAncho -gt 0) { $estado.PanelWidth = $script:panelAncho }
+        if ($null -ne $script:dictMoreOpen) { $estado.DictMore = [bool]$script:dictMoreOpen }
 
         # Solo se guarda la esquina si la moviste a mano; si no, se usa la de
         # la pantalla, que sigue siendo valida aunque cambie la resolucion.
@@ -2487,6 +2921,7 @@ function Set-PlaybackSpeedValue {
     $sync.Speed = $Value
     if ($antes -ne $Value) { Write-ActionEvent 'velocidad' ([ordered]@{ desde = $antes; valor = $Value }) }
     foreach ($p in $players) { $p.SpeedRatio = $script:speed }
+    if ($antes -ne $Value) { Update-SettleForSpeed }
     $ui.BtnSpeed.Content = Format-Speed $script:speed
     foreach ($b in $ui.SpeedList.Children) {
         if ([double]$b.Tag -eq $script:speed) {
@@ -2531,7 +2966,10 @@ function Set-PlaybackVolumeValue {
     param([double]$Value, [switch]$NoSave)
 
     $script:volume = [Math]::Max(0.0, [Math]::Min(1.0, $Value))
-    foreach ($p in $players) { $p.Volume = $script:volume }
+    for ($slot = 0; $slot -lt 2; $slot++) {
+        # El que arranca callado sigue callado: toma el volumen al terminar.
+        if ($null -eq (Find-Settle -Slot $slot)) { $players[$slot].Volume = $script:volume }
+    }
 
     # El icono dice de un vistazo si esta en silencio; el detalle, en el aviso.
     if ($script:volume -le 0.0) { $ui.BtnVolume.Content = [string][char]0xE74F } else { $ui.BtnVolume.Content = [string][char]0xE767 }
@@ -2862,7 +3300,7 @@ function Get-GlobalPosition {
         return $state.Chunks[$state.WaitTarget].Offset
     }
     if ($state.PlayIndex -lt 0 -or $state.PlayIndex -ge $state.Chunks.Count) { return 0.0 }
-    return $state.Chunks[$state.PlayIndex].Offset + (Get-ActivePlayer).Position.TotalSeconds
+    return $state.Chunks[$state.PlayIndex].Offset + (Get-ActivePosition)
 }
 
 function Open-NextChunk {
@@ -2875,6 +3313,9 @@ function Open-NextChunk {
     if (-not $state.Chunks[$siguiente].Ready) { return }
 
     try {
+        # Al abrirlo vuelve a 1x; a otra velocidad, MediaOpened lo prepara.
+        Stop-Settle -Slot (1 - $state.Active)
+        $script:settled[1 - $state.Active] = $null
         (Get-IdlePlayer).Open([uri]$state.Chunks[$siguiente].Wav)
         $state.PreloadIndex = $siguiente
     } catch {
@@ -2909,6 +3350,9 @@ $relojOcultar.Add_Tick({
 })
 
 function Hide-PlayerWindow {
+    # El menu "..." es una ventana aparte: no se esconde solo con el
+    # reproductor.
+    $ui.MorePopup.IsOpen = $false
     $ui.Escala.Visibility = 'Hidden'
     $script:ocultando = $true
     $relojOcultar.Stop()
@@ -2929,9 +3373,12 @@ function Stop-Playback {
 
     Write-AudioWaitSummary -Reason $Reason
 
+    Stop-Settle
+    $script:settled = @($null, $null)
     foreach ($p in $players) {
         $p.Stop()
         try { $p.Close() } catch { }
+        $p.Volume = $script:volume
     }
 
     $state.PreloadIndex = -1
@@ -2985,7 +3432,9 @@ function Update-ModeBadge {
         # detecta nada: la etiqueta dice ese idioma.
         $ui.LangBadge.Text = (T ('Lectura ' + [char]0xB7 + ' {0}')) -f (Get-ModeBadgeDetail -Translation $false -Requested ([string]$state.Requested) -Languages $script:idiomasConVoz)
     }
+    $ui.LangBadge.MinWidth = 0
     Update-PinButton
+    Update-BarLayout
 }
 
 function Start-Chunk {
@@ -3009,9 +3458,12 @@ function Start-Chunk {
     $state.PendingSeek = $Offset
     $state.IsPlaying = $AutoPlay
 
-    # Lo que hubiera precargado deja de servir: se va a otro punto.
+    # Lo que hubiera precargado deja de servir: se va a otro punto. Los dos
+    # vuelven a 1x al abrir otro archivo.
     $state.PreloadIndex = -1
+    Stop-Settle
     (Get-IdlePlayer).Stop()
+    $script:settled = @($null, $null)
 
     Update-ModeBadge
     (Get-ActivePlayer).Open([uri]$chunk.Wav)
@@ -3041,6 +3493,7 @@ function Switch-ToPreloaded {
     param([double]$Offset = 0.0)
 
     $next = $state.PlayIndex + 1
+    Stop-Settle -Slot $state.Active
     (Get-ActivePlayer).Stop()
     if ($null -ne $state.AudioWait) { Complete-AudioWait -Cut }
 
@@ -3053,10 +3506,19 @@ function Switch-ToPreloaded {
     $nuevo = Get-ActivePlayer
     Update-ModeBadge
 
-    try { $nuevo.Position = [timespan]::FromSeconds($Offset) } catch { }
-    $nuevo.Volume = $script:volume
-    $nuevo.Play()
-    $nuevo.SpeedRatio = $script:speed
+    $preparando = Find-Settle -Slot $state.Active
+    if ($null -ne $preparando) {
+        # Aun se estaba preparando a esta velocidad: suena en cuanto termine.
+        $preparando.Mode = 'sonar'
+        $preparando.Target = $Offset
+    } elseif (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$state.Active]) {
+        Start-Settle -Slot $state.Active -Target $Offset -Mode 'sonar'
+    } else {
+        try { $nuevo.Position = [timespan]::FromSeconds($Offset) } catch { }
+        $nuevo.Volume = $script:volume
+        $nuevo.Play()
+        $nuevo.SpeedRatio = $script:speed
+    }
 
     Open-NextChunk
 }
@@ -3094,7 +3556,14 @@ function Invoke-Seek {
         $activo = Get-ActivePlayer
 
         if ($i -eq $state.PlayIndex -and $null -eq $state.PendingSeek) {
-            # Misma frase: se mueve el punto sin reabrir nada.
+            # Misma frase: se mueve el punto sin reabrir nada. Si aun arranca
+            # callado, sonara desde el punto nuevo.
+            $preparando = Find-Settle -Slot $state.Active
+            if ($null -ne $preparando) { $preparando.Target = $destino.Offset; return }
+            if ($state.IsPlaying -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$state.Active])) {
+                Start-Settle -Slot $state.Active -Target $destino.Offset -Mode 'sonar'
+                return
+            }
             try {
                 $activo.Position = [timespan]::FromSeconds($destino.Offset)
                 if ($state.IsPlaying) { $activo.Play() }
@@ -3113,7 +3582,9 @@ function Invoke-Seek {
 
     # Sin audio: se espera a ese fragmento y se genera primero. El pulso lo
     # arranca en cuanto llega (WaitingForNext con PlayIndex justo antes).
+    Suspend-Settle -Slot $state.Active
     (Get-ActivePlayer).Pause()
+    Stop-Settle -Slot (1 - $state.Active)
     (Get-IdlePlayer).Stop()
     $state.PreloadIndex = -1
     $state.PendingSeek = $null
@@ -3122,6 +3593,8 @@ function Invoke-Seek {
     $state.WaitingForNext = $true
     $state.Finished = $false
     # La insignia de idioma marca que se esta esperando; Start-Chunk la repone.
+    # Conserva su ancho, para que la barra no se mueva por esto.
+    $ui.LangBadge.MinWidth = $ui.LangBadge.ActualWidth
     $ui.LangBadge.Text = '...'
 
     $sync.PriorityGen = $sync.Generation
@@ -3270,7 +3743,7 @@ function Update-WordHighlight {
         $entrada.StartsFor = [double]$c.Duration
     }
     $posicion = 0.0
-    try { $posicion = (Get-ActivePlayer).Position.TotalSeconds } catch { }
+    try { $posicion = Get-ActivePosition } catch { }
     $w = Get-WordIndexAt -Starts $entrada.Starts -Position $posicion
 
     $m = $script:wordMark
@@ -3413,6 +3886,7 @@ function Update-Highlight {
 # --------------------------------------------------------------------------
 $script:dictAvailable = $false
 $script:dictCount = 0
+$script:dictPeekId = 0
 $script:dictRequest = $null
 $script:dictMenuInfo = $null
 $script:dictCredits = @()
@@ -3444,10 +3918,62 @@ function Get-PanelRunLang {
     return (Get-DocumentLanguage -Text ([string]$Run.Text) -Fallback ([string]$settings.FallbackLanguage))
 }
 
+function Get-PanelPairedText {
+    # La otra version de la frase de una pieza del panel, para el diccionario
+    # (1.5.10): si la pieza esta en la traduccion, el original (el texto
+    # pequeno de debajo); si esta en el texto pequeno, lo que se lee arriba.
+    # Es la traduccion que ya se ve, del traductor que sea: la ventana la usa
+    # en vez de traducir la frase otra vez. Vacio si no es una traduccion o
+    # esa frase aun no llego.
+    param($Run)
+
+    $nada = @{ Text = ''; Lang = ''; Source = '' }
+    $t = $state.Translation
+    if ($null -eq $t -or -not $t.Started -or $null -eq $t.Pairs -or -not $t.Source -or -not $t.Target) { return $nada }
+    $par = $null
+    $enSegundo = ($null -ne $Run.Parent -and $Run.Parent.Tag -eq 'secundario')
+    if ($enSegundo) {
+        foreach ($p in $t.Pairs) {
+            if ($null -ne $p -and [object]::ReferenceEquals($p.Second, $Run.Parent)) { $par = $p; break }
+        }
+    } elseif ($null -ne $Run.Tag) {
+        $k = [int]$Run.Tag
+        foreach ($p in $t.Pairs) {
+            if ($null -ne $p -and [int]$p.ChunkFrom -ge 0 -and $k -ge [int]$p.ChunkFrom -and $k -le [int]$p.ChunkTo) { $par = $p; break }
+        }
+    }
+    if ($null -eq $par) { return $nada }
+
+    $arriba = $(if ($t.ReadOriginal) { [string]$t.Source } else { [string]$t.Target })
+    $abajo = $(if ($t.ReadOriginal) { [string]$t.Target } else { [string]$t.Source })
+    $texto = ''
+    $lang = ''
+    if ($enSegundo) {
+        if ([int]$par.ChunkFrom -ge 0) {
+            $partes = New-Object System.Collections.Generic.List[string]
+            for ($k = [int]$par.ChunkFrom; $k -le [int]$par.ChunkTo -and $k -lt $state.Chunks.Count; $k++) { [void]$partes.Add([string]$state.Chunks[$k].Display) }
+            $texto = ($partes -join ' ').Trim()
+            $lang = $arriba
+        }
+    } else {
+        $texto = ([string]$par.SecondText).Trim()
+        $lang = $abajo
+    }
+    # El "..." de una frase que aun no se tradujo no es texto.
+    if ($texto -eq '...') { $texto = '' }
+    if (-not $texto) { return $nada }
+    # Quien hizo ese texto: el traductor si es la traduccion; si es el
+    # original (la palabra esta en la traduccion), "original".
+    $quien = $(if ($lang -eq [string]$t.Target) { Get-TranslatorFromComboId -ComboId ([string]$t.Combo) } else { 'original' })
+    return @{ Text = $texto; Lang = $lang; Source = $quien }
+}
+
 function Get-PanelWordAt {
     # La palabra del panel bajo un punto (relativo al panel): su texto, su
     # frase, su idioma y el rectangulo donde esta, para poner la ventana al
-    # lado. $null si ahi no hay una palabra.
+    # lado. $null si ahi no hay una palabra. Ademas, donde cae la palabra
+    # dentro de su frase (Offset) y la otra version de la frase en el panel
+    # (Other, OtherLang, OtherSource), para el diccionario.
     param([Windows.Point]$Point)
 
     $pos = $ui.TextView.GetPositionFromPoint($Point, $true)
@@ -3475,7 +4001,13 @@ function Get-PanelWordAt {
         $b = $run.ContentStart.GetPositionAtOffset($p.Start + $p.Length).GetCharacterRect([Windows.Documents.LogicalDirection]::Backward)
         $rect = New-Object Windows.Rect($a.Left, $a.Top, [Math]::Max(1, $b.Right - $a.Left), $a.Height)
     } catch { }
-    return @{ Word = $p.Word; Sentence = (Get-SentenceAtIndex -Text $frase -Index $enFrase); Lang = (Get-PanelRunLang -Run $run); Rect = $rect }
+    $oracion = Get-SentenceAtIndex -Text $frase -Index $enFrase
+    $desfase = [int]$enFrase
+    $ini = ([string]$frase).IndexOf([string]$oracion, [StringComparison]::Ordinal)
+    if ($ini -ge 0) { $desfase = [Math]::Max(0, [int]$enFrase - $ini) }
+    $otra = $(try { Get-PanelPairedText -Run $run } catch { @{ Text = ''; Lang = ''; Source = '' } })
+    return @{ Word = $p.Word; Sentence = $oracion; Offset = $desfase; Lang = (Get-PanelRunLang -Run $run); Rect = $rect
+             Other = [string]$otra.Text; OtherLang = [string]$otra.Lang; OtherSource = [string]$otra.Source }
 }
 
 function New-DictText {
@@ -3555,12 +4087,19 @@ function Request-PanelDictionary {
 
     if ($null -eq $Info -or -not $Info.Word) { return }
     $script:dictCount++
-    $script:dictRequest = @{ Id = $script:dictCount; Word = [string]$Info.Word; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang; View = $null; To = ''; TranslatedSentence = '' }
+    # Phrase: una seleccion de varias palabras (Buscar "give up"); si no, una
+    # sola palabra. Titulo: lo que se busca.
+    $frase = ([string]$Info.Phrase -replace '\s+', ' ').Trim()
+    $titulo = $(if ($frase) { $frase } else { [string]$Info.Word })
+    $script:dictRequest = @{ Id = $script:dictCount; Word = [string]$Info.Word; Phrase = $frase; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang
+                             View = $null; AltView = $null; AltKind = ''; Model = ''; Explain = $null; AskedAlt = $false; ShowAlt = $false
+                             Examples = $null; Error = ''; To = ''; TranslatedSentence = ''; SentenceSource = '' }
     $ui.DictBody.Children.Clear()
-    [void]$ui.DictBody.Children.Add((New-DictText -Text ([string]$Info.Word) -Color 'E6E6EA' -Size 15 -Bold))
+    [void]$ui.DictBody.Children.Add((New-DictText -Text $titulo -Color 'E6E6EA' -Size 15 -Bold))
     [void]$ui.DictBody.Children.Add((New-DictText -Text (T 'Buscando...') -Color '8A8A94' -Size 11 -Top 4))
     Open-DictionaryPopup -Rect $Info.Rect
-    $sync.TranslateJobs.Enqueue(@{ Kind = 'dictionary'; Id = $script:dictCount; Word = [string]$Info.Word; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang })
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'dictionary'; Id = $script:dictCount; Word = [string]$Info.Word; Phrase = $frase; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang
+                                   Offset = [int]$Info.Offset; Other = [string]$Info.Other; OtherLang = [string]$Info.OtherLang; OtherSource = [string]$Info.OtherSource })
     [void]$sync.TranslateSignal.Set()
     Write-ActionEvent 'diccionario' ([ordered]@{ idioma = [string]$Info.Lang })
 }
@@ -3576,7 +4115,7 @@ function Save-DictionaryWord {
     # elegida, la definicion y la fecha.
     $r = $script:dictRequest
     if ($null -eq $r -or $null -eq $r.View) { return }
-    $v = $r.View
+    $v = Get-DictionaryShownView
     $palabra = $(if ($v.Lookup) { [string]$v.Lookup } else { [string]$r.Word })
     $ruta = Get-AnkiFilePath
     try {
@@ -3605,8 +4144,9 @@ function Invoke-DictionarySpeak {
     $wav = Join-Path $paths.TmpDir ('diccionario_{0}.wav' -f [guid]::NewGuid().ToString('n').Substring(0, 8))
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $paths.PiperExe
-    $psi.Arguments = (@('--model', ('"' + $modelo + '"'), '--espeak_data', ('"' + $paths.EspeakData + '"'),
-        '--length_scale', $synthConfig.LengthScale, '--output_file', ('"' + $wav + '"'), '--quiet') -join ' ')
+    $psi.Arguments = (@('--model', ('"' + (Get-PiperArgPath -Path $modelo -From $paths.PiperDir) + '"'),
+        '--espeak_data', ('"' + (Get-PiperArgPath -Path $paths.EspeakData -From $paths.PiperDir) + '"'),
+        '--length_scale', $synthConfig.LengthScale, '--output_file', ('"' + (Get-PiperArgPath -Path $wav -From $paths.PiperDir) + '"'), '--quiet') -join ' ')
     $psi.WorkingDirectory = $paths.PiperDir
     $psi.UseShellExecute = $false
     $psi.RedirectStandardInput = $true
@@ -3660,83 +4200,147 @@ function Test-ExplainAvailable {
     return Test-WordExplainAvailable -Installed ([string[]]@($st.Installed)) -HasNvidia ([bool]$st.HasNvidia) -TranslateOn ([bool]$settings.Translate)
 }
 
+function Get-DictionaryShownView {
+    # La vista que se ve ahora: la de arriba o, si se pulso el enlace, la otra
+    # opcion (la palabra suelta o la frase hecha); con la respuesta de "Explicar
+    # en esta frase" si fue sobre esa misma vista y fue el 7B (Merge-ModelAnswerIntoView
+    # cambia a la vez la traduccion, la categoria, la definicion y el sentido
+    # resaltado, y deja lo que proponia el diccionario).
+    $r = $script:dictRequest
+    if ($null -eq $r) { return $null }
+    $v = $r.View
+    if ($r.ShowAlt -and $null -ne $r.AltView) { $v = $r.AltView }
+    $e = $r.Explain
+    if ($null -ne $v -and $null -ne $e -and $e.Translation -and $e.ModelId -eq 'hymt2-7b' -and [bool]$e.ForAlt -eq [bool]($r.ShowAlt -and $null -ne $r.AltView)) {
+        $v = Merge-ModelAnswerIntoView -View $v -Translation ([string]$e.Translation) -Model ([string]$e.Model) -TranslatedSentence ([string]$r.TranslatedSentence) -SentenceWords ([string]$e.SentenceWords)
+    }
+    return $v
+}
+
 function Request-DictionaryExplain {
     $r = $script:dictRequest
     if ($null -eq $r -or -not $r.To) { return }
+    $v = Get-DictionaryShownView
+    # Sobre la frase hecha si es la que se ve; si no, sobre la palabra tocada.
+    $quien = $(if ($null -ne $v -and $v.Kind -eq 'phrase' -and $v.Speak) { [string]$v.Speak } else { [string]$r.Word })
+    $r.AskedAlt = [bool]($r.ShowAlt -and $null -ne $r.AltView)
     $script:dictExplain.Children.Clear()
     [void]$script:dictExplain.Children.Add((New-DictText -Text (T 'Preguntando al modelo...') -Color '8A8A94' -Size 11 -Top 6))
-    $sync.TranslateJobs.Enqueue(@{ Kind = 'explain'; Id = [int]$r.Id; Word = [string]$r.Word; Sentence = [string]$r.Sentence; From = [string]$r.Lang; To = [string]$r.To })
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'explain'; Id = [int]$r.Id; Word = $quien; Sentence = [string]$r.Sentence; From = [string]$r.Lang; To = [string]$r.To; Translated = [string]$r.TranslatedSentence })
     [void]$sync.TranslateSignal.Set()
     Write-ActionEvent 'diccionario_explicar' ([ordered]@{ idioma = [string]$r.Lang })
 }
 
 function Show-DictionaryExplain {
-    # La respuesta del modelo, marcada como suya. Con el 7B (acerto 32 de 32
-    # en la medida) la traduccion de arriba pasa a ser la suya; con el 1.8B,
-    # no (25 de 32): solo se muestra debajo.
+    # La respuesta del modelo a "Explicar en esta frase". Con el 7B (acerto 32
+    # de 32 en la medida) pasa a ser la traduccion de arriba y todo lo que
+    # depende de ella cambia a la vez (Get-DictionaryShownView): la categoria,
+    # la definicion y el sentido resaltado; lo que proponia el diccionario
+    # queda dicho. Con otro modelo, la respuesta solo va debajo.
     param([hashtable]$Evento)
 
     $r = $script:dictRequest
     if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id -or $null -eq $script:dictExplain) { return }
-    $script:dictExplain.Children.Clear()
     if ($Evento.Error) {
+        $script:dictExplain.Children.Clear()
         [void]$script:dictExplain.Children.Add((New-DictText -Text ((T 'No se pudo explicar: {0}') -f $Evento.Error) -Color '8A8A94' -Size 11 -Top 6))
         return
     }
-    [void]$script:dictExplain.Children.Add((New-DictText -Text ([string]$Evento.Model) -Color '8A8A94' -Size 10 -Top 8))
-    if ($Evento.Translation) {
-        $tb = New-DictText -Text '' -Size 13
-        [void]$tb.Inlines.Add((New-DictRun -Text ([string]$Evento.Translation) -Color '9AE6B4'))
-        [void]$script:dictExplain.Children.Add($tb)
-    }
-    if ($Evento.Explanation) { [void]$script:dictExplain.Children.Add((New-DictText -Text ([string]$Evento.Explanation) -Color 'D8D8DC' -Size 12)) }
-    [void]$script:dictExplain.Children.Add((New-DictText -Text (T 'Respuesta de un modelo de lenguaje: puede equivocarse.') -Color '7C7C84' -Size 9 -Top 2))
-    if ($Evento.ModelId -eq 'hymt2-7b' -and $Evento.Translation -and $null -ne $script:dictInSentence) {
-        $script:dictInSentence.Text = [string]$Evento.Translation
-        if ($null -ne $r.View) { $r.View.InSentence = [string]$Evento.Translation }
-    }
+    $r.Explain = @{ Translation = [string]$Evento.Translation; Explanation = [string]$Evento.Explanation; Model = [string]$Evento.Model
+                    ModelId = [string]$Evento.ModelId; ForAlt = [bool]$r.AskedAlt; SentenceWords = [string]$Evento.SentenceWords }
+    if ($ui.DictPopup.IsOpen) { Show-DictionaryView }
 }
 
 $script:dictEjemplos = @{}
 
-function Show-DictionaryExamples {
-    # Los ejemplos de "Mas significados" traducidos (los de WordNet estan en
-    # ingles), debajo de cada uno, cuando llegan del hilo de traduccion.
-    param([hashtable]$Evento)
+function Add-DictionaryExampleTranslations {
+    # Cada ejemplo de "Mas significados" (los de WordNet estan en ingles)
+    # traducido, debajo del ejemplo.
+    param([hashtable]$Examples)
 
-    $r = $script:dictRequest
-    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id -or $null -eq $Evento.Examples) { return }
-    foreach ($k in @($Evento.Examples.Keys)) {
+    if ($null -eq $Examples) { return }
+    foreach ($k in @($Examples.Keys)) {
         $tb = $script:dictEjemplos[[string]$k]
-        $traduccion = [string]$Evento.Examples[$k]
+        $traduccion = [string]$Examples[$k]
         if ($null -eq $tb -or -not $traduccion) { continue }
         [void]$tb.Inlines.Add((New-DictRun -Text ("`n   " + $traduccion) -Color '7C7C84'))
     }
 }
 
+function Show-DictionaryExamples {
+    # Los ejemplos de "Mas significados" traducidos, cuando llegan del hilo de
+    # traduccion. Se guardan: si la ventana se vuelve a dibujar (la respuesta
+    # del modelo, la otra opcion) se ponen otra vez.
+    param([hashtable]$Evento)
+
+    $r = $script:dictRequest
+    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id -or $null -eq $Evento.Examples) { return }
+    $r.Examples = $Evento.Examples
+    Add-DictionaryExampleTranslations -Examples $Evento.Examples
+}
+
+function Get-DictionarySourceText {
+    # De donde sale la traduccion de la frase que se ve en la ventana: una sola
+    # fuente para todo lo que muestra.
+    param([string]$Source)
+
+    if ($Source -eq 'bergamot') { return ((T 'Frase traducida por {0}') -f 'Bergamot') }
+    if ($Source -eq 'panel:original') { return (T 'Texto original de la frase') }
+    if ($Source -like 'panel:?*') { return ((T 'Frase traducida por {0}') -f (Get-TranslatorDisplayName -Id $Source.Substring(6))) }
+    if ($Source -eq 'panel:') { return (T 'Frase traducida en el panel') }
+    return ''
+}
+
+function Switch-DictionaryAlt {
+    # El enlace de la ventana: de la frase hecha a la palabra suelta, o al reves.
+    $r = $script:dictRequest
+    if ($null -eq $r -or $null -eq $r.AltView) { return }
+    $r.ShowAlt = -not [bool]$r.ShowAlt
+    Show-DictionaryView
+}
+
 function Show-DictionaryResult {
-    # Llega la busqueda: arriba lo de esta frase, abajo "Mas significados",
-    # cerrado, y al pie las fuentes.
+    # Llega la busqueda: se guarda y se dibuja.
     param([hashtable]$Evento)
 
     $r = $script:dictRequest
     if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id) { return }
-    $v = $Evento.View
-    $r.View = $v
-    $script:dictEjemplos = @{}
+    $r.View = $Evento.View
+    $r.AltView = $Evento.AltView
+    $r.AltKind = [string]$Evento.AltKind
+    $r.Model = [string]$Evento.Model
+    $r.Explain = $null
+    $r.Examples = $null
+    $r.ShowAlt = $false
     $r.To = [string]$Evento.To
     $r.TranslatedSentence = [string]$Evento.TranslatedSentence
+    $r.SentenceSource = [string]$Evento.SentenceSource
+    $r.Error = [string]$Evento.Error
     if (-not $ui.DictPopup.IsOpen) { return }
+    Show-DictionaryView
+}
+
+function Show-DictionaryView {
+    # Dibuja la ventana con la vista que se ve ahora (Get-DictionaryShownView):
+    # arriba lo de esta frase y de donde sale, abajo "Mas significados", cerrado,
+    # y al pie las fuentes. Se vuelve a dibujar entera cuando llega la
+    # respuesta del modelo o se cambia a la otra opcion (frase hecha o palabra
+    # suelta).
+    $r = $script:dictRequest
+    if ($null -eq $r) { return }
+    $v = Get-DictionaryShownView
+    $script:dictEjemplos = @{}
 
     $cuerpo = $ui.DictBody
     $cuerpo.Children.Clear()
 
     $fila = New-Object Windows.Controls.WrapPanel
-    $titulo = New-DictText -Text ([string]$r.Word) -Color 'E6E6EA' -Size 15 -Bold
+    $queBusca = $(if ($null -ne $v -and $v.Headword) { [string]$v.Headword } elseif ($r.Phrase) { [string]$r.Phrase } else { [string]$r.Word })
+    $titulo = New-DictText -Text $queBusca -Color 'E6E6EA' -Size 15 -Bold
     $titulo.Margin = New-Object Windows.Thickness(0, 0, 8, 0)
     [void]$fila.Children.Add($titulo)
     if ($null -ne $v) {
-        if ($v.Lookup -and $v.Lookup -ne $r.Word.ToLowerInvariant()) {
+        if ($v.Lookup -and $v.Lookup -ne $queBusca.ToLowerInvariant()) {
             $base = New-DictText -Text ([string]$v.Lookup) -Color 'D8D8DC' -Size 13
             $base.Margin = New-Object Windows.Thickness(0, 2, 8, 0)
             [void]$fila.Children.Add($base)
@@ -3746,32 +4350,63 @@ function Show-DictionaryResult {
             $ipa.Margin = New-Object Windows.Thickness(0, 3, 8, 0)
             [void]$fila.Children.Add($ipa)
         }
-        $oir = New-DictButton -Text ([string][char]0xE767) -Icon -Tag @{ Text = [string]$r.Word; Lang = [string]$r.Lang } -Tip (T 'Escuchar') -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }
+        $dicho = $(if ($v.Speak) { [string]$v.Speak } else { [string]$r.Word })
+        $oir = New-DictButton -Text ([string][char]0xE767) -Icon -Tag @{ Text = $dicho; Lang = [string]$r.Lang } -Tip (T 'Escuchar') -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }
         [void]$fila.Children.Add($oir)
     }
     [void]$cuerpo.Children.Add($fila)
 
-    if ($Evento.Error -or $null -eq $v) {
-        $nota = $(if ($Evento.Error -eq 'no instalado') { T 'El diccionario no esta instalado: setup.ps1 -OnlyDictionary lo instala.' } elseif ($Evento.Error) { (T 'No se pudo buscar: {0}') -f $Evento.Error } else { T 'No esta en el diccionario.' })
+    if ($r.Error -or $null -eq $v) {
+        $nota = $(if ($r.Error -eq 'no instalado') { T 'El diccionario no esta instalado: setup.ps1 -OnlyDictionary lo instala.' } elseif ($r.Error) { (T 'No se pudo buscar: {0}') -f $r.Error } else { T 'No esta en el diccionario.' })
         [void]$cuerpo.Children.Add((New-DictText -Text $nota -Color '8A8A94' -Size 11 -Top 6))
         return
     }
+
+    # La otra opcion, a un clic: con una frase hecha arriba, la palabra suelta
+    # y al reves, con su traduccion.
+    $otra = $(if ($r.ShowAlt) { $r.View } else { $r.AltView })
+    if ($null -ne $r.AltView -and $null -ne $otra) {
+        $queEs = $(if ($otra.Kind -eq 'phrase') { T 'Frase hecha' } else { T 'Palabra suelta' })
+        $textoOtra = $queEs + ': ' + [string]$otra.Headword
+        # Su traduccion solo si sale de la frase: la primera del diccionario
+        # ("look" -> "mirada") aqui parecia la de la frase.
+        if ($otra.InSentence -and $otra.FromSentence) { $textoOtra += ' ' + [char]0x2192 + ' ' + [string]$otra.InSentence }
+        $enlace = New-DictButton -Text $textoOtra -Tip (T 'Ver esta opcion') -OnClick { Switch-DictionaryAlt }
+        $enlace.Margin = New-Object Windows.Thickness(0, 4, 0, 0)
+        $enlace.HorizontalAlignment = 'Left'
+        [void]$cuerpo.Children.Add($enlace)
+    }
+
     if ($v.Irregular) { [void]$cuerpo.Children.Add((New-DictText -Text ('(' + $v.Irregular + ')') -Color '8A8A94' -Size 11)) }
 
     if ($v.InSentence) {
-        [void]$cuerpo.Children.Add((New-DictText -Text (T 'En esta frase') -Color '8A8A94' -Size 10 -Top 8))
+        # "En esta frase" solo si la traduccion sale de la frase (de la que se
+        # ve en el panel, de la de Bergamot o de la respuesta del modelo); si
+        # es la primera del diccionario, o una respuesta del modelo que no esta
+        # en la frase traducida, el titulo lo dice.
+        $modelo = $(if ($v.Model) { [string]$v.Model } else { 'Hy-MT2 7B' })
+        [void]$cuerpo.Children.Add((New-DictText -Text ((T (Get-DictionaryHeadingKey -View $v)) -f $modelo) -Color '8A8A94' -Size 10 -Top 8))
         $tb = New-DictText -Text '' -Size 13
         [void]$tb.Inlines.Add((New-DictRun -Text ([string]$v.InSentence) -Color '9AE6B4'))
-        $script:dictInSentence = $tb.Inlines.LastInline
         $tb.Inlines.LastInline.FontWeight = [Windows.FontWeights]::SemiBold
         if ($v.InSentencePos) { [void]$tb.Inlines.Add((New-DictRun -Text ('  ' + (T ([string]$v.InSentencePos))) -Color '8A8A94')) }
         [void]$cuerpo.Children.Add($tb)
-        if (-not $v.FromSentence) { [void]$cuerpo.Children.Add((New-DictText -Text (T 'No depende de la frase: es la primera del diccionario.') -Color '8A8A94' -Size 10)) }
-        if ($r.TranslatedSentence) { [void]$cuerpo.Children.Add((New-DictText -Text ([string][char]0xAB + $r.TranslatedSentence + [char]0xBB) -Color '8A8A94' -Size 11 -Italic)) }
+        if ($v.ModelOrigin) {
+            if (-not $v.ModelUnconfirmed) { [void]$cuerpo.Children.Add((New-DictText -Text ((T 'Respuesta de {0}') -f $modelo) -Color '8A8A94' -Size 10)) }
+            if ($v.ModelAlso) { [void]$cuerpo.Children.Add((New-DictText -Text ((T ('Tambi' + [char]0xE9 + 'n respondi' + [char]0xF3 + ': {0}')) -f $v.ModelAlso) -Color '8A8A94' -Size 10)) }
+            if ($v.Proposed) { [void]$cuerpo.Children.Add((New-DictText -Text ((T ('El diccionario propon' + [char]0xED + 'a: {0}')) -f $v.Proposed) -Color '8A8A94' -Size 10)) }
+        }
+        # La frase traducida se ve tambien cuando alguna respuesta del modelo
+        # no esta en ella, para compararlas.
+        if ((-not $v.ModelOrigin -or $v.ModelUnconfirmed -or $v.ModelAlso) -and $r.TranslatedSentence) {
+            $origen = Get-DictionarySourceText -Source ([string]$r.SentenceSource)
+            if ($origen) { [void]$cuerpo.Children.Add((New-DictText -Text $origen -Color '8A8A94' -Size 10)) }
+            [void]$cuerpo.Children.Add((New-DictText -Text ([string][char]0xAB + $r.TranslatedSentence + [char]0xBB) -Color '8A8A94' -Size 11 -Italic))
+        }
     }
 
     if ($v.Definition) {
-        $etiqueta = T ('Definici' + [char]0xF3 + 'n')
+        $etiqueta = T (Get-DictionaryDefinitionKey -View $v)
         if ($v.DefinitionsLang -and $v.DefinitionsLang -ne $r.Lang -and $v.InSentence) { $etiqueta = '{0} ({1})' -f $etiqueta, $v.InSentence }
         [void]$cuerpo.Children.Add((New-DictText -Text $etiqueta -Color '8A8A94' -Size 10 -Top 8))
         [void]$cuerpo.Children.Add((New-DictText -Text ([string]$v.Definition) -Color 'D8D8DC' -Size 12))
@@ -3779,7 +4414,7 @@ function Show-DictionaryResult {
 
     $botones = New-Object Windows.Controls.WrapPanel
     $botones.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
-    [void]$botones.Children.Add((New-DictButton -Text (T 'Escuchar') -Tag @{ Text = [string]$r.Word; Lang = [string]$r.Lang } -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }))
+    [void]$botones.Children.Add((New-DictButton -Text (T 'Escuchar') -Tag @{ Text = $dicho; Lang = [string]$r.Lang } -OnClick { param($s, $e) Invoke-DictionarySpeak -Text $s.Tag.Text -Lang $s.Tag.Lang }))
     [void]$botones.Children.Add((New-DictButton -Text (T 'Guardar') -Tip (T 'Agregar una fila al archivo para Anki') -OnClick { Save-DictionaryWord }))
     $explicar = (Test-ExplainAvailable) -and [bool]$r.To
     if ($explicar) {
@@ -3788,9 +4423,21 @@ function Show-DictionaryResult {
     [void]$cuerpo.Children.Add($botones)
     $script:dictStatus = New-DictText -Text '' -Color '8A8A94' -Size 10 -Top 4
     [void]$cuerpo.Children.Add($script:dictStatus)
-    # Lo que responde Hy-MT2 al pulsar "Explicar en esta frase".
+    # Lo que responde Hy-MT2 al pulsar "Explicar en esta frase" (sobre la
+    # vista en que se pregunto).
     $script:dictExplain = New-Object Windows.Controls.StackPanel
     [void]$cuerpo.Children.Add($script:dictExplain)
+    $e = $r.Explain
+    if ($null -ne $e -and [bool]$e.ForAlt -eq [bool]($r.ShowAlt -and $null -ne $r.AltView)) {
+        [void]$script:dictExplain.Children.Add((New-DictText -Text ([string]$e.Model) -Color '8A8A94' -Size 10 -Top 8))
+        if ($e.Translation -and -not $v.ModelOrigin) {
+            $tbe = New-DictText -Text '' -Size 13
+            [void]$tbe.Inlines.Add((New-DictRun -Text ([string]$e.Translation) -Color '9AE6B4'))
+            [void]$script:dictExplain.Children.Add($tbe)
+        }
+        if ($e.Explanation) { [void]$script:dictExplain.Children.Add((New-DictText -Text ([string]$e.Explanation) -Color 'D8D8DC' -Size 12)) }
+        [void]$script:dictExplain.Children.Add((New-DictText -Text (T 'Respuesta de un modelo de lenguaje: puede equivocarse.') -Color '7C7C84' -Size 9 -Top 2))
+    }
 
     # Mas significados. Con "Explicar en esta frase" (el 7B), cerrado al
     # abrir, como en DeepL. Sin el 7B, abierto desde el comienzo (decision
@@ -3802,6 +4449,8 @@ function Show-DictionaryResult {
     if ($v.FromSentence -and $v.InSentence) { $marcado = Find-InSentenceSense -More @($v.More) -Translation ([string]$v.InSentence) -Pos ([string]$v.InSentencePos) }
     $mas = New-Object Windows.Controls.StackPanel
     $mas.Visibility = $(if ($explicar) { 'Collapsed' } else { 'Visible' })
+    # Se deja como el usuario lo tenia la ultima vez.
+    if ($null -ne $script:dictMoreOpen) { $mas.Visibility = $(if ($script:dictMoreOpen) { 'Visible' } else { 'Collapsed' }) }
     $gi = -1
     foreach ($g in @($v.More)) {
         $gi++
@@ -3861,6 +4510,8 @@ function Show-DictionaryResult {
             try {
                 $abierto = ($boton.Tag.Visibility -eq [Windows.Visibility]::Visible)
                 $boton.Tag.Visibility = $(if ($abierto) { [Windows.Visibility]::Collapsed } else { [Windows.Visibility]::Visible })
+                $script:dictMoreOpen = -not $abierto
+                Save-PlayerState
                 $boton.Content = (T ('M' + [char]0xE1 + 's significados')) + ' ' + $(if ($abierto) { [char]0x25BE } else { [char]0x25B4 })
             } catch { Write-DaemonLog ('Diccionario: Mas significados ({0}).' -f $_.Exception.Message) }
         }
@@ -3876,10 +4527,59 @@ function Show-DictionaryResult {
         $script:dictFilaMarcada = $filaMarcada
         [void]$ui.DictScroll.Dispatcher.BeginInvoke([Action]{ try { $script:dictFilaMarcada.BringIntoView() } catch { } }, [Windows.Threading.DispatcherPriority]::Loaded)
     }
+    # Si los ejemplos traducidos ya habian llegado, se ponen otra vez.
+    if ($null -ne $r.Examples) { Add-DictionaryExampleTranslations -Examples $r.Examples }
+}
+
+function Get-PanelSelectionInfo {
+    # Una seleccion de 2 a 6 palabras de una sola linea, con el clic derecho
+    # dentro de ella: se busca entera ("give up", "look forward to"). Lleva lo
+    # mismo que Get-PanelWordAt, de su primera palabra, mas Phrase. $null si no
+    # hay una seleccion asi.
+    param([Windows.Point]$Point)
+
+    $sel = $ui.TextView.Selection
+    if ($null -eq $sel -or $sel.IsEmpty) { return $null }
+    $pos = $ui.TextView.GetPositionFromPoint($Point, $true)
+    if ($null -eq $pos -or -not $sel.Contains($pos)) { return $null }
+    $texto = ([string]$sel.Text).Trim()
+    if (-not $texto -or $texto -match '[\r\n]') { return $null }
+    $bordes = [char[]]@('.', ',', ';', ':', '!', '?', '"', "'", '(', ')', [char]0x201C, [char]0x201D, [char]0x2018, [char]0x2019, [char]0xAB, [char]0xBB)
+    $texto = $texto.Trim($bordes).Trim()
+    $palabras = @($texto -split '\s+' | Where-Object { $_ })
+    if ($palabras.Count -lt 2 -or $palabras.Count -gt 6) { return $null }
+    $a = $sel.Start.GetCharacterRect([Windows.Documents.LogicalDirection]::Forward)
+    if ($a.IsEmpty) { return $null }
+    $info = Get-PanelWordAt -Point (New-Object Windows.Point(($a.Left + 2), ($a.Top + ($a.Height / 2))))
+    if ($null -eq $info) { return $null }
+    $info.Phrase = ($palabras -join ' ')
+    return $info
+}
+
+function Request-DictionaryMenuPeek {
+    # El menu sale con la palabra tocada; el hilo de traduccion mira si es parte
+    # de una frase hecha (solo en ingles) y, si la ventana la pondria arriba,
+    # "Buscar" pasa a nombrarla ("give up").
+    param([hashtable]$Info)
+
+    if ($null -eq $Info -or -not $Info.Word -or $Info.Phrase -or [string]$Info.Lang -ne 'en') { return }
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'dictionary-peek'; Peek = $true; Id = $script:dictPeekId; Word = [string]$Info.Word; Phrase = ''; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang
+                                   Offset = [int]$Info.Offset; Other = [string]$Info.Other; OtherLang = [string]$Info.OtherLang; OtherSource = [string]$Info.OtherSource })
+    [void]$sync.TranslateSignal.Set()
+}
+
+function Show-DictionaryMenuPeek {
+    # Solo si es la respuesta al menu que se abrio por ultima vez.
+    param($Evento)
+
+    if ([int]$Evento.Id -ne $script:dictPeekId -or $null -eq $script:dictMenuInfo -or -not $Evento.Headword) { return }
+    $script:dictMenuItem.Header = (T $script:dictBuscar) -f (([string]$Evento.Headword).Replace('_', '__'))
 }
 
 # El clic derecho agrega "Buscar <palabra>" arriba de Copiar y Seleccionar
-# todo, solo si hay una palabra bajo el cursor y el diccionario esta activo.
+# todo, solo si hay una palabra bajo el cursor y el diccionario esta activo;
+# con una seleccion de varias palabras y el clic dentro de ella, "Buscar" esa
+# frase (1.5.10).
 $script:dictMenuItem = New-Object Windows.Controls.MenuItem
 $script:dictMenuItem.Visibility = 'Collapsed'
 $script:dictMenuItem.Add_Click({ Request-PanelDictionary -Info $script:dictMenuInfo })
@@ -3889,14 +4589,20 @@ $script:dictMenuSep.Visibility = 'Collapsed'
 [void]$ui.TextView.ContextMenu.Items.Insert(0, $script:dictMenuItem)
 $ui.TextView.Add_ContextMenuOpening({
     $script:dictMenuInfo = $null
+    $script:dictPeekId++
     $ver = 'Collapsed'
     if (Test-DictionaryOn) {
-        $info = Get-PanelWordAt -Point ([Windows.Input.Mouse]::GetPosition($ui.TextView))
+        $punto = [Windows.Input.Mouse]::GetPosition($ui.TextView)
+        $info = $null
+        try { $info = Get-PanelSelectionInfo -Point $punto } catch { Write-DaemonLog ('Diccionario: seleccion ({0}).' -f $_.Exception.Message) }
+        if ($null -eq $info) { $info = Get-PanelWordAt -Point $punto }
         if ($null -ne $info) {
             $script:dictMenuInfo = $info
+            $buscado = $(if ($info.Phrase) { [string]$info.Phrase } else { [string]$info.Word })
             # Sin "_": en un menu marca la tecla de acceso.
-            $script:dictMenuItem.Header = (T $script:dictBuscar) -f ($info.Word.Replace('_', '__'))
+            $script:dictMenuItem.Header = (T $script:dictBuscar) -f ($buscado.Replace('_', '__'))
             $ver = 'Visible'
+            Request-DictionaryMenuPeek -Info $info
         }
     }
     $script:dictMenuItem.Visibility = $ver
@@ -3960,12 +4666,12 @@ function Set-TextPanel {
 
     if ($Visible) {
         $ui.TextPanel.Visibility = 'Visible'
-        $ui.Bordes.Visibility = 'Visible'
+        $ui.BordesAlto.Visibility = 'Visible'
         $ui.BtnText.Foreground = $colores.Encendido
         $ui.BtnText.ToolTip = 'Ocultar el texto'
     } else {
         $ui.TextPanel.Visibility = 'Collapsed'
-        $ui.Bordes.Visibility = 'Collapsed'
+        $ui.BordesAlto.Visibility = 'Collapsed'
         $ui.BtnText.Foreground = $colores.Apagado
         $ui.BtnText.ToolTip = 'Mostrar el texto que se esta leyendo'
     }
@@ -3986,18 +4692,18 @@ function Set-TextPanel {
 
 if ($script:panelVisible) {
     $ui.TextPanel.Visibility = 'Visible'
-    $ui.Bordes.Visibility = 'Visible'
+    $ui.BordesAlto.Visibility = 'Visible'
     $ui.BtnText.Foreground = $colores.Encendido
     $ui.BtnText.ToolTip = 'Ocultar el texto'
 }
 
 # --------------------------------------------------------------------------
 # Tamano: se cambia arrastrando los bordes de la ventana, como en cualquier
-# aplicacion. Lo que crece es el panel de texto; la barra de controles tiene
-# ancho fijo y la ventana se ajusta sola a los dos.
+# aplicacion. El ancho es el de todo el reproductor: la barra se reparte en el
+# (Update-BarLayout) y el panel de texto lo sigue, abierto o cerrado. El alto
+# es el del panel de texto.
 # --------------------------------------------------------------------------
 $script:panelAlto = 0.0
-$script:panelAncho = 0.0
 
 if ($savedState) {
     $propiedades = $savedState.PSObject.Properties.Name
@@ -4006,11 +4712,12 @@ if ($savedState) {
 }
 
 if ($script:panelAlto -gt 0) { $ui.TextPanel.Height = $script:panelAlto }
-if ($script:panelAncho -gt 0) { $ui.TextPanel.Width = $script:panelAncho }
+Update-BarLayout
 
 function Resize-TextPanel {
     # Cada valor es cuanto se movio ese lado: positivo hacia la derecha o
-    # hacia abajo. Un borde mueve un solo lado; una esquina, dos.
+    # hacia abajo. Un borde mueve un solo lado; una esquina, dos. Solo se
+    # cambia (y se guarda) la medida del lado que se movio.
     param(
         [double]$Izquierda = 0,
         [double]$Derecha = 0,
@@ -4019,24 +4726,33 @@ function Resize-TextPanel {
     )
 
     $area = [Windows.SystemParameters]::WorkArea
-    $anchoAntes = $ui.TextPanel.ActualWidth
+    $anchoAntes = $ui.Bar.ActualWidth
     $altoAntes = $ui.TextPanel.ActualHeight
+    $cambiaAncho = ($Izquierda -ne 0) -or ($Derecha -ne 0)
+    # Con el panel cerrado no hay alto que cambiar.
+    $cambiaAlto = $script:panelVisible -and (($Arriba -ne 0) -or ($Abajo -ne 0))
 
-    # Las medidas del panel van sin la escala del reproductor; las de la
-    # pantalla, con ella.
+    # Las medidas del reproductor van sin su escala; las de la pantalla, con
+    # ella.
     $escala = $ui.Zoom.ScaleX
-    $alto = $altoAntes - $Arriba + $Abajo
-    $alto = [Math]::Max(80, [Math]::Min($alto, $area.Height * 0.8 / $escala))
+    $alto = $altoAntes
+    if ($cambiaAlto) {
+        $alto = $altoAntes - $Arriba + $Abajo
+        $alto = [Math]::Max(80, [Math]::Min($alto, $area.Height * 0.8 / $escala))
+    }
 
-    # Nunca mas estrecho que la barra de controles, que vive debajo.
-    $ancho = $anchoAntes - $Izquierda + $Derecha
-    $ancho = [Math]::Max($ui.Bar.ActualWidth, [Math]::Min($ancho, $area.Width * 0.9 / $escala))
+    # Nunca mas estrecho de lo que cabe la barra con el menu "...".
+    $ancho = $anchoAntes
+    if ($cambiaAncho) {
+        $ancho = $anchoAntes - $Izquierda + $Derecha
+        $ancho = [Math]::Max($script:barLayout.MinWidth, [Math]::Min($ancho, $area.Width * 0.9 / $escala - 22))
+    }
 
     # La ventana se coloca por su esquina inferior derecha. Al mover el lado
     # izquierdo o el de arriba, esa esquina queda donde estaba; al mover el
     # derecho o el de abajo, se desplaza con el, sin salirse del escritorio:
     # fuera de el, Set-PlayerPosition la devolveria a la esquina de la pantalla.
-    if (($Derecha -ne 0) -or ($Abajo -ne 0)) {
+    if (($Derecha -ne 0) -or ($cambiaAlto -and $Abajo -ne 0)) {
         if ($null -eq $script:ancla) {
             $script:ancla = @{
                 Right  = $window.Left + $window.ActualWidth
@@ -4051,7 +4767,7 @@ function Resize-TextPanel {
             $script:ancla.Right += $crece * $escala
         }
 
-        if ($Abajo -ne 0) {
+        if ($cambiaAlto -and $Abajo -ne 0) {
             $limite = [Windows.SystemParameters]::VirtualScreenTop + [Windows.SystemParameters]::VirtualScreenHeight
             $crece = [Math]::Min($alto - $altoAntes, ($limite - $script:ancla.Bottom) / $escala)
             $alto = $altoAntes + $crece
@@ -4059,10 +4775,14 @@ function Resize-TextPanel {
         }
     }
 
-    $ui.TextPanel.Height = $alto
-    $ui.TextPanel.Width = $ancho
-    $script:panelAlto = $alto
-    $script:panelAncho = $ancho
+    if ($cambiaAlto) {
+        $ui.TextPanel.Height = $alto
+        $script:panelAlto = $alto
+    }
+    if ($cambiaAncho) {
+        $script:panelAncho = $ancho
+        Update-BarLayout
+    }
 
     $window.UpdateLayout()
     Set-PlayerPosition
@@ -4181,7 +4901,7 @@ function Add-ReadingChunk {
 
     $generation = $state.Generation
     $index = $state.Chunks.Count
-    $wav = Join-Path $paths.TmpDir ('ra_{0}_{1:d4}.wav' -f $generation, $index)
+    $wav = Join-Path $paths.TmpDir ('ra_{0}_{1}_{2:d4}.wav' -f $PID, $generation, $index)
     $pausa = [double]$Item.PauseAfter
     $estimado = Get-EstimatedDuration -Text $Item.Text
 
@@ -4325,12 +5045,14 @@ function Update-TranslateButtons {
         $ui.BtnSubtitles.Visibility = $(if (-not $t.Failed) { 'Visible' } else { 'Collapsed' })
         $ui.BtnSubtitles.Foreground = $(if ($sub) { $colores.Encendido } else { $colores.Apagado })
         $ui.BtnSubtitles.ToolTip = (T 'Modo subtitulos: {0}. Clic para cambiarlo; la lectura sigue desde la frase en que iba.') -f $(if ($sub) { T 'activado' } else { T 'desactivado' })
+        Update-BarLayout
         return
     }
     $ui.BtnCopyTranslation.Visibility = 'Collapsed'
     $ui.BtnSubtitles.Visibility = 'Collapsed'
     $puede = [bool]$settings.Translate -and ($state.Chunks.Count -gt 0) -and (Test-TranslatorsInstalled)
     $ui.BtnTranslate.Visibility = $(if ($puede) { 'Visible' } else { 'Collapsed' })
+    Update-BarLayout
 }
 
 function New-SecondaryParagraph {
@@ -4496,6 +5218,7 @@ function Start-TranslationRequest {
         Failed       = $false
         Source       = ''
         Target       = ''
+        Combo        = ''
         ReadOriginal = $false
         Requested    = ''
         Blocks       = @()
@@ -4557,6 +5280,8 @@ function Start-TranslationPanel {
     $t.Started = $true
     $t.Source = [string]$Evento.Source
     $t.Target = [string]$Evento.Target
+    # Con que traductor se hace (el diccionario lo dice al mostrar la frase).
+    $t.Combo = [string]$Evento.Combo
     $bloques = $Evento.Blocks
     if ($bloques -is [Collections.Generic.List[object]]) { $bloques = $bloques.ToArray() }
     $t.Blocks = [object[]]$bloques
@@ -4941,8 +5666,27 @@ foreach ($instancia in $players) {
     $instancia.add_MediaOpened({
         param($sender, $e)
 
-        # El que no esta sonando solo se esta precargando: no toca nada.
-        if (-not [object]::ReferenceEquals($sender, (Get-ActivePlayer))) { return }
+        $slot = Get-PlayerSlot $sender
+
+        # El que no esta sonando solo se esta precargando. A otra velocidad se
+        # prepara callado y queda pausado al principio (Start-Settle).
+        if (-not [object]::ReferenceEquals($sender, (Get-ActivePlayer))) {
+            if ($state.PreloadIndex -ge 0 -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$slot])) {
+                Start-Settle -Slot $slot -Target 0 -Mode 'precarga'
+            }
+            return
+        }
+
+        if ($state.IsPlaying -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$slot])) {
+            # A otra velocidad arranca callado, para no saltarse el principio.
+            $destino = 0.0
+            if ($null -ne $state.PendingSeek) { $destino = [double]$state.PendingSeek }
+            $state.PendingSeek = $null
+            Start-Settle -Slot $slot -Target $destino -Mode 'sonar'
+            Set-PlayIcon -Playing $true
+            Open-NextChunk
+            return
+        }
 
         if ($null -ne $state.PendingSeek) {
             $sender.Position = [timespan]::FromSeconds($state.PendingSeek)
@@ -4966,6 +5710,12 @@ foreach ($instancia in $players) {
         param($sender, $e)
 
         if (-not [object]::ReferenceEquals($sender, (Get-ActivePlayer))) { return }
+
+        # Mientras arranca callado, el salto puede llegar al final de un audio
+        # muy corto: no cuenta, porque vuelve a sonar desde el punto pedido.
+        if ($null -ne (Find-Settle -Slot $state.Active)) { return }
+        # Volver a oir un archivo ya terminado es arrancarlo de nuevo.
+        $script:settled[$state.Active] = $null
 
         $next = $state.PlayIndex + 1
 
@@ -5016,6 +5766,7 @@ function Toggle-Playback {
     if ($state.Chunks.Count -eq 0) { return }
 
     if ($state.IsPlaying) {
+        Suspend-Settle -Slot $state.Active
         (Get-ActivePlayer).Pause()
         $state.IsPlaying = $false
         Set-PlayIcon -Playing $false
@@ -5046,7 +5797,7 @@ function Toggle-Playback {
         Invoke-Seek -TargetSeconds 0 -Origen 'inicio'
     } else {
         $state.IsPlaying = $true
-        (Get-ActivePlayer).Play()
+        Resume-ActivePlayer
     }
 
     Set-PlayIcon -Playing $true
@@ -5106,6 +5857,34 @@ $ui.BtnCopyTranslation.Add_Click({
 })
 $ui.BtnSubtitles.Add_Click({ Switch-SubtitlesMode })
 $ui.BtnVoiceBack.Add_Click({ Request-VoiceReturn })
+
+# El menu "..." de la barra angosta. Se coloca con su borde derecho en el del
+# boton, y cada opcion pulsa el boton que no cupo. Como las otras listas, un
+# clic en "..." con el menu abierto lo cierra y no lo vuelve a abrir.
+# Los textos con tilde van aqui: el XAML de este archivo es ASCII.
+foreach ($par in @(@('MoreCopy', (T ('Copiar la traducci' + [char]0xF3 + 'n'))),
+                   @('MoreSubtitles', (T ('Modo subt' + [char]0xED + 'tulos'))))) {
+    $ui[$par[0] + 'Text'].Text = $par[1]
+    [Windows.Automation.AutomationProperties]::SetName($ui[$par[0]], $par[1])
+}
+$ui.MorePopup.Add_Opened({
+    $ui.MorePopup.Child.UpdateLayout()
+    $ui.MorePopup.HorizontalOffset = $ui.BtnMore.ActualWidth - $ui.MorePopup.Child.ActualWidth
+})
+$ui.BtnMore.Add_Click({
+    if (-not $ui.MorePopup.IsOpen) { Update-MoreMenu }
+    $ui.MorePopup.IsOpen = -not $ui.MorePopup.IsOpen
+})
+foreach ($par in @(@('MoreCopy', 'BtnCopyTranslation'), @('MoreSubtitles', 'BtnSubtitles'),
+                   @('MoreSettings', 'BtnSettings'), @('MorePin', 'BtnPin'))) {
+    $ui[$par[0]].Tag = $par[1]
+    $ui[$par[0]].Add_Click({
+        param($sender, $e)
+        $ui.MorePopup.IsOpen = $false
+        $clic = New-Object Windows.RoutedEventArgs([Windows.Controls.Primitives.ButtonBase]::ClickEvent)
+        $ui[[string]$sender.Tag].RaiseEvent($clic)
+    })
+}
 
 $ui.BtnClose.Add_Click({
     Stop-Playback
@@ -5306,6 +6085,10 @@ function Receive-TranslateEvent {
         try { Show-DictionaryExplain -Evento $Evento } catch {
             Write-DaemonLog ('Explicar: error al mostrarlo (linea {0}): {1}' -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message)
         }
+        return
+    }
+    if ($tipo -eq 'dictionary-peek') {
+        try { Show-DictionaryMenuPeek -Evento $Evento } catch { Write-DaemonLog ('Diccionario: menu ({0}).' -f $_.Exception.Message) }
         return
     }
     if ($tipo -eq 'dictionary-examples') {
@@ -5583,7 +6366,7 @@ $timer.Add_Tick({
         }
 
         if ($state.Total -gt 0) {
-            $ui.BufferBar.Width = 170.0 * [Math]::Min(1.0, $readyDuration / $state.Total)
+            $ui.BufferBar.Width = $ui.SeekArea.ActualWidth * [Math]::Min(1.0, $readyDuration / $state.Total)
         }
     }
 
@@ -5668,6 +6451,9 @@ $script:hotkeyHook = [Windows.Interop.HwndSourceHook]{
 }
 [Windows.Interop.HwndSource]::FromHwnd($hotkeyHandle).AddHook($script:hotkeyHook)
 
+if ($atajosMigrados.Count -gt 0) {
+    Write-DaemonLog ('Atajos de la 1.3 en settings.psd1, se usan los de ahora: {0}.' -f ($atajosMigrados -join '; '))
+}
 $script:hotkeyReport = Register-ReadAloudHotkeys -Handle $hotkeyHandle -Hotkeys (Get-ConfiguredHotkeys $settings)
 $hotkeyFailed = @($script:hotkeyReport | Where-Object { -not $_.Active -and $_.Reason -ne 'disabled' })
 foreach ($e in $script:hotkeyReport) {
@@ -6000,12 +6786,18 @@ if (-not $NoWarmup) { Start-Warmup }
 
 Write-DaemonLog 'Proceso residente listo.'
 
+$salidaLimpia = $false
 try {
     [Windows.Threading.Dispatcher]::Run()
+    $salidaLimpia = $true
 } finally {
     $sync.Stopping = $true
     [void]$sync.SynthSignal.Set()
     [void]$sync.TranslateSignal.Set()
+    # El hilo de la tuberia espera al siguiente cliente y no ve Stopping hasta
+    # que llega uno: se le manda uno vacio, para que salga mientras se
+    # termina lo demas.
+    [void](Send-PipeWakeUp -PipeName $paths.PipeName)
 
     try { Write-PendingEventLog } catch { }
     Save-PlayerState
@@ -6021,14 +6813,40 @@ try {
     try { Unregister-ReadAloudHotkeys -Handle $hotkeyHandle -Report $script:hotkeyReport } catch { }
     try { $script:tray.Visible = $false; $script:tray.Dispose() } catch { }
 
-    foreach ($entry in $runspaces) {
-        try { $entry.PowerShell.Dispose() } catch { }
-        try { $entry.Runspace.Dispose() } catch { }
+    # Cada hilo termina su vuelta y sale. Al que no pare a tiempo no se le
+    # espera mas: antes, Dispose() del hilo de la tuberia no volvia nunca y
+    # el proceso quedaba vivo con el mutex, sin dejar arrancar otro lector.
+    # Un error aqui no debe saltarse lo de abajo (el mutex y la salida).
+    # ToArray() y no @($runspaces): @() de un List[object] como argumento
+    # falla con "Argument types do not match".
+    $quedanHilos = $false
+    try {
+        $siguen = @(Stop-BackgroundRunspace -Entries $runspaces.ToArray() -TimeoutMs 6000)
+        if ($siguen.Count -gt 0) {
+            $quedanHilos = $true
+            Write-DaemonLog ('Al salir, estos hilos no terminaron a tiempo y se cortan: {0}.' -f ($siguen -join ', '))
+            # El hilo de voz cierra la voz propia al salir de su bucle; si no
+            # llego a hacerlo, se cierra aqui.
+            try { if ($sync.QwenProcess -and -not $sync.QwenProcess.HasExited) { $sync.QwenProcess.Kill() } } catch { }
+        }
+    } catch {
+        $quedanHilos = $true
+        Write-DaemonLog ('Al salir, no se pudieron cerrar los hilos: {0}' -f $_.Exception.Message)
+    }
+    # La consulta de versiones o la descarga de "Actualizar solo", si iban a
+    # medias, tambien mantendrian vivo el proceso.
+    foreach ($tarea in @($script:revisionActual, $script:autoActualizacion)) {
+        if ($tarea -and $tarea.Handle -and -not $tarea.Handle.IsCompleted) { $quedanHilos = $true }
     }
 
     Get-Process -Name 'piper' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
-    $mutex.ReleaseMutex()
+    try { $mutex.ReleaseMutex() } catch { }
     $mutex.Dispose()
     Write-DaemonLog 'Proceso residente detenido.'
+    # Sin hilos vivos, el proceso termina solo al acabar el script, en un
+    # instante. Con alguno vivo no terminaria nunca: se corta aqui, como al
+    # reiniciar. Solo entonces, porque [Environment]::Exit tarda unos 2 s mas
+    # en Windows PowerShell 5.1.
+    if ($quedanHilos) { [Environment]::Exit($(if ($salidaLimpia) { 0 } else { 1 })) }
 }
