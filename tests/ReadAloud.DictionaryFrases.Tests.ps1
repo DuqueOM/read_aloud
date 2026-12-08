@@ -293,6 +293,50 @@ Describe 'Merge-ModelAnswerIntoView' {
         $b.InSentence | Should -Be 'ribera'
     }
 
+    It 'una respuesta que no esta en la frase traducida no se presenta como de la frase' {
+        # 8 dic: "He looked after dinner for his keys." El 7B traduce la frase
+        # con "busco" y a la pregunta por la palabra responde "cuido".
+        $frase = 'Despues de la cena, busco sus llaves.'
+        $v = Merge-ModelAnswerIntoView -View $script:vista -Translation ('cuid' + [char]0xF3) -Model 'Hy-MT2 7B' -TranslatedSentence $frase
+        $v.ModelUnconfirmed | Should -BeTrue
+        Get-DictionaryHeadingKey -View $v | Should -Be ('Seg' + [char]0xFA + 'n {0}')
+    }
+
+    It 'si la respuesta esta en la frase traducida, o no hay frase, sigue como "En esta frase"' {
+        foreach ($frase in @('Voy a depositar el cheque.', '')) {
+            $v = Merge-ModelAnswerIntoView -View $script:vista -Translation 'depositar' -Model 'Hy-MT2 7B' -TranslatedSentence $frase
+            $v.ModelUnconfirmed | Should -BeFalse
+            Get-DictionaryHeadingKey -View $v | Should -Be 'En esta frase'
+        }
+    }
+
+    It 'si no esta en la frase, van arriba las palabras que el modelo dio para ella' {
+        $primera = 'cuid' + [char]0xF3
+        $v = Merge-ModelAnswerIntoView -View $script:vista -Translation $primera -Model 'Hy-MT2 7B' -TranslatedSentence 'Despues de la cena, busco sus llaves.' -SentenceWords 'busco'
+        $v.InSentence | Should -Be 'busco'
+        $v.ModelAlso | Should -Be $primera
+        $v.ModelUnconfirmed | Should -BeFalse
+        Get-DictionaryHeadingKey -View $v | Should -Be 'En esta frase'
+        # Una respuesta posterior que si esta en la frase no arrastra la nota.
+        $w = Merge-ModelAnswerIntoView -View $v -Translation 'llaves' -Model 'Hy-MT2 7B' -TranslatedSentence 'Despues de la cena, busco sus llaves.'
+        $w.ModelAlso | Should -BeNullOrEmpty
+    }
+
+    It 'las palabras no se usan si la respuesta ya esta, si no aparecen o si son la frase entera' {
+        $frase = 'Despues de la cena, busco sus llaves de la casa.'
+        $casos = @(
+            @{ A = 'llaves'; P = 'busco'; Arriba = 'llaves'; Duda = $false }
+            @{ A = 'cuidar'; P = 'perdio'; Arriba = 'cuidar'; Duda = $true }
+            @{ A = 'cuidar'; P = $frase; Arriba = 'cuidar'; Duda = $true }
+        )
+        foreach ($c in $casos) {
+            $v = Merge-ModelAnswerIntoView -View $script:vista -Translation $c.A -Model 'Hy-MT2 7B' -TranslatedSentence $frase -SentenceWords $c.P
+            $v.InSentence | Should -Be $c.Arriba
+            $v.ModelAlso | Should -BeNullOrEmpty
+            $v.ModelUnconfirmed | Should -Be $c.Duda
+        }
+    }
+
     It 'sin respuesta o sin vista devuelve lo mismo' {
         (Merge-ModelAnswerIntoView -View $script:vista -Translation '').InSentence | Should -Be 'banco'
         Merge-ModelAnswerIntoView -View $null -Translation 'x' | Should -BeNullOrEmpty
@@ -370,6 +414,8 @@ Describe 'La ventana del diccionario en el demonio (1.5.10)' {
         $f | Should -Match "T \('El diccionario propon' \+ \[char\]0xED \+ 'a: \{0\}'\)"
         $f | Should -Match 'Switch-DictionaryAlt'
         $f | Should -Not -Match 'No depende de la frase'
+        # Con la respuesta sin confirmar se ve la frase para comparar.
+        $f | Should -Match '\(-not \$v\.ModelOrigin -or \$v\.ModelUnconfirmed -or \$v\.ModelAlso\) -and \$r\.TranslatedSentence'
     }
 
     It 'la respuesta del modelo vuelve a dibujar todo desde la vista base' {
@@ -414,5 +460,26 @@ Describe 'La ventana del diccionario en el demonio (1.5.10)' {
         $g | Should -Match '\$v = Get-DictionaryShownView'
         $x = [regex]::Match($script:d, '(?s)function Request-DictionaryExplain \{.*?\n\}').Value
         $x | Should -Match "\`$v\.Kind -eq 'phrase'"
+    }
+}
+
+Describe 'La segunda pregunta a Hy-MT2' {
+    BeforeAll {
+        . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\ReadAloud.Translate.ps1')
+        $script:d2 = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'read_aloud_daemon.ps1'))
+    }
+
+    It 'pregunta por las palabras de la traduccion, en los dos idiomas' {
+        $q = Get-SentenceWordsQuestion -Word 'looked' -Sentence 'He "looked" for it.' -Translated 'Lo busco.' -Source 'en' -Target 'es'
+        $q | Should -Match '^English sentence: "He ''looked'' for it\."\nSpanish translation: "Lo busco\."\n'
+        $q | Should -Match 'Which words of the Spanish translation correspond to "looked"\?'
+    }
+
+    It 'se hace al abrir la ventana y en "Explicar", solo si la primera respuesta no esta en la frase' {
+        $d2 = $script:d2.Replace("`r`n", "`n")
+        ([regex]::Matches($d2, 'Get-ModelSentenceWords -Answer')).Count | Should -Be 2
+        $d2 | Should -Match 'if \(-not \$Translated -or \(Test-AnswerInSentence -Answer \$Answer -TranslatedSentence \$Translated\)\) \{ return '''' \}'
+        $d2 | Should -Match 'Translated = \[string\]\$r\.TranslatedSentence'
+        ([regex]::Matches($d2, '-SentenceWords \$palabras|-SentenceWords \(\[string\]\$e\.SentenceWords\)')).Count | Should -Be 2
     }
 }

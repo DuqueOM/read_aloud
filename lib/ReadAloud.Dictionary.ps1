@@ -839,6 +839,15 @@ function Get-SentenceTokens {
     return @([regex]::Split($plano, '[^\p{L}\p{Nd}]+') | Where-Object { $_ })
 }
 
+function Test-AnswerInSentence {
+    # Si una respuesta corta aparece en la frase traducida.
+    param([string]$Answer, [string]$TranslatedSentence)
+
+    $r = ([string]$Answer).Trim()
+    if (-not $r -or -not $TranslatedSentence) { return $false }
+    return ((Get-TranslationMatchScore -Translation $r -Tokens (Get-SentenceTokens $TranslatedSentence)) -gt 0)
+}
+
 function Select-InSentenceTranslation {
     # Elige, de las traducciones de una entrada (Groups de
     # Find-BilingualEntry), la que aparece en la frase traducida. Gana la de
@@ -1793,6 +1802,9 @@ function Get-DictionaryHeadingKey {
     # la primera del diccionario, lo dice.
     param([hashtable]$View)
     if ($null -eq $View -or -not $View.InSentence) { return '' }
+    # El modelo respondio algo que no esta en la traduccion de la frase: se dice
+    # de quien es, sin presentarlo como de la frase.
+    if ($View.ModelUnconfirmed) { return 'Seg' + [char]0xFA + 'n {0}' }
     if ($View.FromSentence) { return 'En esta frase' }
     return 'Primer significado del diccionario'
 }
@@ -1815,10 +1827,20 @@ function Merge-ModelAnswerIntoView {
     # sentido resaltado en "Mas significados" (la ventana lo busca con
     # InSentence). La del diccionario queda en Proposed ("El diccionario
     # proponia"). No cambia la vista original: devuelve una copia.
-    param([hashtable]$View, [string]$Translation, [string]$Model = '')
+    param([hashtable]$View, [string]$Translation, [string]$Model = '', [string]$TranslatedSentence = '', [string]$SentenceWords = '')
 
     $t = ([string]$Translation).Trim()
     if ($null -eq $View -or -not $t) { return $View }
+    # El 7B puede contradecir su propia traduccion de la frase ("cuido" donde
+    # tradujo "busco"). Si su respuesta no aparece en ella pero las palabras que
+    # dio para esa traduccion si, van esas arriba y la primera queda dicha.
+    $tambien = ''
+    $palabras = ([string]$SentenceWords).Trim()
+    if ($palabras -and @($palabras -split '\s+').Count -le 6 -and -not (Test-AnswerInSentence -Answer $t -TranslatedSentence $TranslatedSentence) -and
+        (Test-AnswerInSentence -Answer $palabras -TranslatedSentence $TranslatedSentence)) {
+        $tambien = $t
+        $t = $palabras
+    }
     $nuevo = @{}
     foreach ($k in $View.Keys) { $nuevo[$k] = $View[$k] }
 
@@ -1835,6 +1857,10 @@ function Merge-ModelAnswerIntoView {
     $nuevo.ModelOrigin = $true
     $nuevo.Model = $Model
     $nuevo.DefinitionApproximate = $false
+    $nuevo.ModelAlso = $tambien
+    # Lo que queda arriba y no esta en la frase se marca, para no presentarlo
+    # como de la frase.
+    $nuevo.ModelUnconfirmed = [bool]($TranslatedSentence -and -not (Test-AnswerInSentence -Answer $t -TranslatedSentence $TranslatedSentence))
 
     $marca = Find-InSentenceSense -More @($View.More) -Translation $t -Pos ''
     if ($null -ne $marca) {

@@ -1562,7 +1562,7 @@ $translateScript = {
 
         # Si Hy-MT2 7B ya esta abierto (porque se esta traduciendo con el),
         # se le hace solo la pregunta corta de la traduccion de esta palabra
-        # en esta frase (1,3 a 1,5 s en pantalla) y su respuesta va arriba. Aqui no se abre
+        # en esta frase (0,8 a 1,7 s en pantalla) y su respuesta va arriba. Aqui no se abre
         # ni se le quita la tarjeta a la voz: sin el 7B abierto, esto no
         # cambia nada.
         $preguntaMs = -1
@@ -1577,7 +1577,9 @@ $translateScript = {
                     $resp = Invoke-LlamaChat -Port $t.Server.Port -Content $pregunta.Content -MaxTokens $pregunta.MaxTokens -TimeoutSeconds 20
                     $respuesta = Format-ModelWordAnswer -Text ([string]$resp.Text)
                     if ($respuesta) {
-                        $evento.View = Merge-ModelAnswerIntoView -View $evento.View -Translation $respuesta -Model 'Hy-MT2 7B'
+                        $frase = [string]$evento.TranslatedSentence
+                        $palabras = Get-ModelSentenceWords -Answer $respuesta -Word $quien -Sentence ([string]$Job.Sentence) -Translated $frase -Source $de -Target $a -TimeoutSeconds 20
+                        $evento.View = Merge-ModelAnswerIntoView -View $evento.View -Translation $respuesta -Model 'Hy-MT2 7B' -TranslatedSentence $frase -SentenceWords $palabras
                         $evento.Model = 'Hy-MT2 7B'
                     }
                 } catch {
@@ -1616,6 +1618,22 @@ $translateScript = {
         }
     }
 
+    function Get-ModelSentenceWords {
+        # Si la respuesta del modelo ya abierto no aparece en la frase
+        # traducida, se le pregunta que palabras de ella corresponden. Sin
+        # frase, si ya aparece o si falla: vacio.
+        param([string]$Answer, [string]$Word, [string]$Sentence, [string]$Translated, [string]$Source, [string]$Target, [int]$TimeoutSeconds = 20)
+
+        if (-not $Translated -or (Test-AnswerInSentence -Answer $Answer -TranslatedSentence $Translated)) { return '' }
+        try {
+            $q = Get-SentenceWordsQuestion -Word $Word -Sentence $Sentence -Translated $Translated -Source $Source -Target $Target
+            return (Format-ModelWordAnswer -Text ([string](Invoke-LlamaChat -Port $t.Server.Port -Content $q -MaxTokens 24 -TimeoutSeconds $TimeoutSeconds).Text))
+        } catch {
+            Write-TranslateLog ('Diccionario: la segunda pregunta no respondio ({0}).' -f $_.Exception.Message)
+            return ''
+        }
+    }
+
     function Invoke-ExplainJob {
         # "Explicar en esta frase": abre Hy-MT2 como una traduccion del nivel
         # alto (con la misma regla de memoria, y la voz propia cede la tarjeta
@@ -1636,13 +1654,15 @@ $translateScript = {
             $r = Invoke-LlamaChat -Port $t.Server.Port -Content $q.Content -MaxTokens $q.MaxTokens
             $resp[$q.Kind] = [string]$r.Text
         }
+        $corta = Format-ModelWordAnswer -Text $resp.Translation
+        $palabras = Get-ModelSentenceWords -Answer $corta -Word ([string]$Job.Word) -Sentence ([string]$Job.Sentence) -Translated ([string]$Job.Translated) -Source ([string]$Job.From) -Target ([string]$Job.To) -TimeoutSeconds 60
         $t.Server.LastUse = [DateTime]::Now
         $t.LastTranslation = [DateTime]::Now
         $nombre = $(if ($combo.Translator.Id -eq 'hymt2-7b') { 'Hy-MT2 7B' } else { 'Hy-MT2 1.8B' })
         Write-TranslateLog ('Explicar {0}: {1} en {2:N2} s.' -f $Job.Id, $combo.Id, $reloj.Elapsed.TotalSeconds)
         Send-TranslateEvent @{
             Kind = 'explain'; Id = [int]$Job.Id; Model = $nombre; ModelId = [string]$combo.Translator.Id
-            Translation = (Format-ModelWordAnswer -Text $resp.Translation); Explanation = [string]$resp.Explanation; Error = ''
+            Translation = $corta; SentenceWords = $palabras; Explanation = [string]$resp.Explanation; Error = ''
         }
     }
 
@@ -4132,7 +4152,7 @@ function Get-DictionaryShownView {
     if ($r.ShowAlt -and $null -ne $r.AltView) { $v = $r.AltView }
     $e = $r.Explain
     if ($null -ne $v -and $null -ne $e -and $e.Translation -and $e.ModelId -eq 'hymt2-7b' -and [bool]$e.ForAlt -eq [bool]($r.ShowAlt -and $null -ne $r.AltView)) {
-        $v = Merge-ModelAnswerIntoView -View $v -Translation ([string]$e.Translation) -Model ([string]$e.Model)
+        $v = Merge-ModelAnswerIntoView -View $v -Translation ([string]$e.Translation) -Model ([string]$e.Model) -TranslatedSentence ([string]$r.TranslatedSentence) -SentenceWords ([string]$e.SentenceWords)
     }
     return $v
 }
@@ -4146,7 +4166,7 @@ function Request-DictionaryExplain {
     $r.AskedAlt = [bool]($r.ShowAlt -and $null -ne $r.AltView)
     $script:dictExplain.Children.Clear()
     [void]$script:dictExplain.Children.Add((New-DictText -Text (T 'Preguntando al modelo...') -Color '8A8A94' -Size 11 -Top 6))
-    $sync.TranslateJobs.Enqueue(@{ Kind = 'explain'; Id = [int]$r.Id; Word = $quien; Sentence = [string]$r.Sentence; From = [string]$r.Lang; To = [string]$r.To })
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'explain'; Id = [int]$r.Id; Word = $quien; Sentence = [string]$r.Sentence; From = [string]$r.Lang; To = [string]$r.To; Translated = [string]$r.TranslatedSentence })
     [void]$sync.TranslateSignal.Set()
     Write-ActionEvent 'diccionario_explicar' ([ordered]@{ idioma = [string]$r.Lang })
 }
@@ -4167,7 +4187,7 @@ function Show-DictionaryExplain {
         return
     }
     $r.Explain = @{ Translation = [string]$Evento.Translation; Explanation = [string]$Evento.Explanation; Model = [string]$Evento.Model
-                    ModelId = [string]$Evento.ModelId; ForAlt = [bool]$r.AskedAlt }
+                    ModelId = [string]$Evento.ModelId; ForAlt = [bool]$r.AskedAlt; SentenceWords = [string]$Evento.SentenceWords }
     if ($ui.DictPopup.IsOpen) { Show-DictionaryView }
 }
 
@@ -4302,18 +4322,23 @@ function Show-DictionaryView {
     if ($v.InSentence) {
         # "En esta frase" solo si la traduccion sale de la frase (de la que se
         # ve en el panel, de la de Bergamot o de la respuesta del modelo); si
-        # es la primera del diccionario, el titulo lo dice.
-        [void]$cuerpo.Children.Add((New-DictText -Text (T (Get-DictionaryHeadingKey -View $v)) -Color '8A8A94' -Size 10 -Top 8))
+        # es la primera del diccionario, o una respuesta del modelo que no esta
+        # en la frase traducida, el titulo lo dice.
+        $modelo = $(if ($v.Model) { [string]$v.Model } else { 'Hy-MT2 7B' })
+        [void]$cuerpo.Children.Add((New-DictText -Text ((T (Get-DictionaryHeadingKey -View $v)) -f $modelo) -Color '8A8A94' -Size 10 -Top 8))
         $tb = New-DictText -Text '' -Size 13
         [void]$tb.Inlines.Add((New-DictRun -Text ([string]$v.InSentence) -Color '9AE6B4'))
         $tb.Inlines.LastInline.FontWeight = [Windows.FontWeights]::SemiBold
         if ($v.InSentencePos) { [void]$tb.Inlines.Add((New-DictRun -Text ('  ' + (T ([string]$v.InSentencePos))) -Color '8A8A94')) }
         [void]$cuerpo.Children.Add($tb)
         if ($v.ModelOrigin) {
-            $modelo = $(if ($v.Model) { [string]$v.Model } else { 'Hy-MT2 7B' })
-            [void]$cuerpo.Children.Add((New-DictText -Text ((T 'Respuesta de {0}') -f $modelo) -Color '8A8A94' -Size 10))
+            if (-not $v.ModelUnconfirmed) { [void]$cuerpo.Children.Add((New-DictText -Text ((T 'Respuesta de {0}') -f $modelo) -Color '8A8A94' -Size 10)) }
+            if ($v.ModelAlso) { [void]$cuerpo.Children.Add((New-DictText -Text ((T ('Tambi' + [char]0xE9 + 'n respondi' + [char]0xF3 + ': {0}')) -f $v.ModelAlso) -Color '8A8A94' -Size 10)) }
             if ($v.Proposed) { [void]$cuerpo.Children.Add((New-DictText -Text ((T ('El diccionario propon' + [char]0xED + 'a: {0}')) -f $v.Proposed) -Color '8A8A94' -Size 10)) }
-        } elseif ($r.TranslatedSentence) {
+        }
+        # La frase traducida se ve tambien cuando alguna respuesta del modelo
+        # no esta en ella, para compararlas.
+        if ((-not $v.ModelOrigin -or $v.ModelUnconfirmed -or $v.ModelAlso) -and $r.TranslatedSentence) {
             $origen = Get-DictionarySourceText -Source ([string]$r.SentenceSource)
             if ($origen) { [void]$cuerpo.Children.Add((New-DictText -Text $origen -Color '8A8A94' -Size 10)) }
             [void]$cuerpo.Children.Add((New-DictText -Text ([string][char]0xAB + $r.TranslatedSentence + [char]0xBB) -Color '8A8A94' -Size 11 -Italic))

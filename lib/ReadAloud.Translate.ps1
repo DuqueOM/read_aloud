@@ -948,6 +948,22 @@ function Format-ModelWordAnswer {
     return $t.TrimEnd('.').Trim()
 }
 
+function Get-SentenceWordsQuestion {
+    # La segunda pregunta a Hy-MT2, solo cuando su respuesta no aparece en la
+    # frase traducida: que palabras de esa traduccion corresponden a la
+    # palabra. Medida el 8 dic: en los 3 errores de 95 busquedas respondio bien.
+    param([string]$Word, [string]$Sentence, [string]$Translated, [string]$Source, [string]$Target)
+
+    $de = $script:RA_LanguageNames[$Source]
+    if (-not $de) { $de = 'English' }
+    $a = $script:RA_LanguageNames[$Target]
+    if (-not $a) { $a = 'Spanish' }
+    $w = ([string]$Word).Trim().Replace('"', "'")
+    $s = (([string]$Sentence) -replace '\s+', ' ').Trim().Replace('"', "'")
+    $x = (([string]$Translated) -replace '\s+', ' ').Trim().Replace('"', "'")
+    return "$de sentence: `"$s`"`n$a translation: `"$x`"`nWhich words of the $a translation correspond to `"$w`"? Answer with only those words, without any additional explanation."
+}
+
 function Format-PartTranslation {
     # Lo que devuelve el traductor para una parte: sin espacios en los bordes
     # y en una sola linea, porque cada parte es de un solo bloque.

@@ -362,8 +362,11 @@ usuario el 6 dic, antes de programarlo):
   se usa es la traducción que ya está en el panel (de cualquier traductor; si
   la palabra está en la traducción, el original de esa frase), y si no hay
   panel, Bergamot; la ventana dice cuál. Con Hy-MT2 7B **ya abierto**, al abrirse
-  se le hace solo la pregunta corta (1.3 a 1.5 s vistos en pantalla; la ventana
-  la espera) y su respuesta va arriba;
+  se le hace solo la pregunta corta (0.8 a 1.7 s vistos en pantalla; la ventana
+  la espera) y su respuesta va arriba. Si no aparece en la frase traducida
+  (1 de cada 4 en las pruebas, y ahí estaban sus 3 errores de 95) se le
+  pregunta qué palabras de ella corresponden y esas van arriba; si tampoco
+  aparecen, se titula «Según Hy-MT2 7B»;
   nunca se abre el 7B ni se le quita la tarjeta a la voz. «Explicar»
   actualiza a la vez traducción, categoría, definición y sentido resaltado
   (`Merge-ModelAnswerIntoView`) y dice «El diccionario proponía: …». Si la

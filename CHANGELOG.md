@@ -34,9 +34,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the definition is titled "First definition in the dictionary" when it may
   belong to another meaning.
 - If Hy-MT2 7B is already open, the window asks it the short question when it
-  opens and puts its answer on top (the window waits for it: 1.3-1.5 s in the
-  test on screen); it never opens the model or
-  takes the card from the voice. "Explain in this sentence" now updates the
+  opens and puts its answer on top (the window waits for it: 0.8-1.7 s in the
+  tests on screen); it never opens the model or
+  takes the card from the voice. The model can contradict its own translation
+  of the sentence, so when its answer is not found in it, it is also asked
+  which words of that translation correspond to the word (about one second
+  more, in about one lookup of four): those go on top, with its first answer
+  and the sentence below. If neither is in the sentence, the heading is
+  "According to Hy-MT2 7B" instead of "In this sentence". "Explain in this sentence" now updates the
   translation, the category, the definition and the highlighted meaning
   together, and shows what the dictionary had suggested.
 - The dictionary remembers whether you left "More meanings" open or closed,

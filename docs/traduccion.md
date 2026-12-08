@@ -202,9 +202,27 @@ equivocaba a menudo.
 Si Hy-MT2 7B **ya está abierto** (porque se está traduciendo con él), la
 ventana le hace sola, al abrirse, la pregunta corta de la traducción de esa
 palabra y su respuesta va arriba sin pulsar nada. La ventana espera esa
-respuesta: en pantalla (8 dic, 5 búsquedas) la pregunta tardó 1.3 a 1.5 s. Esa pregunta
-nunca abre el 7B ni le quita la tarjeta a la voz: sin él abierto, la ventana
-es la de antes.
+respuesta: en pantalla (8 dic) la pregunta tardó entre 0.8 y 1.7 s. Esa
+pregunta nunca abre el 7B ni le quita la tarjeta a la voz: sin él abierto, la
+ventana es la de antes.
+
+El 7B puede contradecirse: en «He looked after dinner for his keys.» traduce
+la frase con «buscó» y a la pregunta por *looked* responde «cuidó». Por eso, si
+su respuesta no aparece en la frase traducida, se le hace una pregunta más: qué
+palabras de esa traducción corresponden a la palabra. Esas van arriba, en «En
+esta frase», con «También respondió: …» y la frase para compararlas. Si
+tampoco aparecen, el título es «Según Hy-MT2 7B» y se muestra la frase.
+
+Medido el 8 dic con 95 búsquedas:
+
+- en 72 la primera respuesta ya estaba en la frase, y acertó las 72;
+- en las otras 23 (donde estaban sus 3 errores), con las palabras de la frase
+  quedan 21 bien, 2 a medias («tuvo» por *came up with*) y ninguna mal;
+- a cambio, van como en la frase («pospusimos», no «posponer»), y en 6 de esas
+  23 la definición ya no se puede enlazar con un sentido y se titula «Primera
+  definición del diccionario»;
+- la pregunta extra tardó 1.0 a 1.3 s (3 pruebas): en 1 de cada 4 búsquedas la
+  ventana espera eso de más.
 
 #### Frases hechas
 
