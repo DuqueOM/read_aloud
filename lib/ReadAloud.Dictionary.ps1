@@ -1797,6 +1797,17 @@ function Get-DictionaryHeadingKey {
     return 'Primer significado del diccionario'
 }
 
+function Get-DictionaryDefinitionKey {
+    # El titulo de la definicion. Si la traduccion de arriba no sale de la frase,
+    # o la definicion no es la de esa traduccion (DefinitionApproximate), es la
+    # primera del diccionario y puede ser de otro sentido: se dice ("give up
+    # smoking" mostraba la de "perder un derecho" sin aviso).
+    param([hashtable]$View)
+    $o = [string][char]0xF3
+    if ($null -ne $View -and $View.FromSentence -and -not $View.DefinitionApproximate) { return "Definici${o}n" }
+    return "Primera definici${o}n del diccionario"
+}
+
 function Merge-ModelAnswerIntoView {
     # La respuesta del modelo (Hy-MT2 7B) a "que traduccion tiene esta palabra
     # en esta frase" pasa a ser la de arriba, y con ella cambia todo lo que

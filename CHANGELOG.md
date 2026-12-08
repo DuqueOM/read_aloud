@@ -29,7 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   translation) or, with no translation panel, Bergamot. Before, the top
   translation always came from Bergamot even when the panel used Hy-MT2 7B.
   When the translation does not come from the sentence the heading is now
-  "First meaning in the dictionary", not "In this sentence" with a note.
+  "First meaning in the dictionary", not "In this sentence" with a note, and
+  the definition is titled "First definition in the dictionary" when it may
+  belong to another meaning.
 - If Hy-MT2 7B is already open, the window asks it the short question when it
   opens (about 0.1 s) and puts its answer on top; it never opens the model or
   takes the card from the voice. "Explain in this sentence" now updates the

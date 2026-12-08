@@ -171,7 +171,9 @@ del reproductor con:
   de la palabra sale en la frase, el título pasa a ser **Primer significado
   del diccionario**: no depende de la frase;
 - **Definición:** la primera acepción de WordNet de esa categoría. Con una
-  palabra en español, la de su traducción al inglés;
+  palabra en español, la de su traducción al inglés. Cuando la traducción de
+  arriba no sale de la frase, o la definición no es la de esa traducción, se
+  titula **Primera definición del diccionario**: puede ser de otro sentido;
 - «Escuchar» (con la voz de Piper de su idioma; si se estaba leyendo, la
   lectura se pausa y sigue después), «Guardar» (una fila en
   `Documentos\Read Aloud\palabras_anki.csv`: palabra, frase, traducción,

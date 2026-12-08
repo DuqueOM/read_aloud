@@ -201,6 +201,7 @@ $script:RA_En = @{
     'Palabra suelta' = 'Single word'
     'Ver esta opcion' = 'Show this option'
     'Definición' = 'Definition'
+    'Primera definición del diccionario' = 'First definition in the dictionary'
     'Definiciones (WordNet)' = 'Definitions (WordNet)'
     'Más significados' = 'More meanings'
     'Escuchar' = 'Listen'

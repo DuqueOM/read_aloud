@@ -4297,7 +4297,7 @@ function Show-DictionaryView {
     }
 
     if ($v.Definition) {
-        $etiqueta = T ('Definici' + [char]0xF3 + 'n')
+        $etiqueta = T (Get-DictionaryDefinitionKey -View $v)
         if ($v.DefinitionsLang -and $v.DefinitionsLang -ne $r.Lang -and $v.InSentence) { $etiqueta = '{0} ({1})' -f $etiqueta, $v.InSentence }
         [void]$cuerpo.Children.Add((New-DictText -Text $etiqueta -Color '8A8A94' -Size 10 -Top 8))
         [void]$cuerpo.Children.Add((New-DictText -Text ([string]$v.Definition) -Color 'D8D8DC' -Size 12))

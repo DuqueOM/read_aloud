@@ -307,6 +307,15 @@ Describe 'Titulo y origen de la traduccion de arriba' {
         Get-DictionaryHeadingKey -View $null | Should -BeNullOrEmpty
     }
 
+    It 'la definicion que puede ser de otro sentido se titula como la primera del diccionario' {
+        $o = [string][char]0xF3
+        Get-DictionaryDefinitionKey -View @{ FromSentence = $true } | Should -BeExactly "Definici${o}n"
+        Get-DictionaryDefinitionKey -View @{ FromSentence = $false } | Should -BeExactly "Primera definici${o}n del diccionario"
+        Get-DictionaryDefinitionKey -View @{ FromSentence = $true; DefinitionApproximate = $true } | Should -BeExactly "Primera definici${o}n del diccionario"
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'))
+        $d | Should -Match 'T \(Get-DictionaryDefinitionKey -View \$v\)'
+    }
+
     It 'el traductor sale del id de la combinacion' {
         Get-TranslatorFromComboId -ComboId 'piper+hymt2-7b@gpu' | Should -Be 'hymt2-7b'
         Get-TranslatorFromComboId -ComboId 'qwen+bergamot@cpu' | Should -Be 'bergamot'
