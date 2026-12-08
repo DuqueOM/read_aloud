@@ -40,7 +40,8 @@ Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName WindowsBase
 
 $paths = Get-ReadAloudPaths
-$settings = Get-ReadAloudSettings -Paths $paths
+$atajosMigrados = New-Object System.Collections.Generic.List[string]
+$settings = Get-ReadAloudSettings -Paths $paths -Migrados $atajosMigrados
 Set-UiLanguage (Resolve-UiLanguage -Setting ([string]$settings.Language))
 
 # --------------------------------------------------------------------------
@@ -6314,6 +6315,9 @@ $script:hotkeyHook = [Windows.Interop.HwndSourceHook]{
 }
 [Windows.Interop.HwndSource]::FromHwnd($hotkeyHandle).AddHook($script:hotkeyHook)
 
+if ($atajosMigrados.Count -gt 0) {
+    Write-DaemonLog ('Atajos de la 1.3 en settings.psd1, se usan los de ahora: {0}.' -f ($atajosMigrados -join '; '))
+}
 $script:hotkeyReport = Register-ReadAloudHotkeys -Handle $hotkeyHandle -Hotkeys (Get-ConfiguredHotkeys $settings)
 $hotkeyFailed = @($script:hotkeyReport | Where-Object { -not $_.Active -and $_.Reason -ne 'disabled' })
 foreach ($e in $script:hotkeyReport) {

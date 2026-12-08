@@ -111,6 +111,91 @@ Describe 'Read-PowerShellDataFile' {
     }
 }
 
+Describe 'Atajos de la 1.3 en settings.psd1 (P11)' {
+    BeforeAll {
+        # Los de fabrica de la 1.2.0 a la 1.3.5, como venian en settings.psd1.
+        $script:viejo = @'
+@{
+    HotkeyRead = 'Ctrl+Alt+V'
+    HotkeyStop = 'Ctrl+Shift+Q'
+    HotkeyToggle = 'Ctrl+Shift+Space'
+    HotkeyBack = 'Ctrl+Shift+,'
+    HotkeyForward = 'Ctrl+Shift+.'
+    HotkeyFaster = 'Ctrl+Shift+]'
+    HotkeySlower = 'Ctrl+Shift+['
+}
+'@
+    }
+    BeforeEach {
+        $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $p = New-TestPaths -Dir $dir
+        $migrados = New-Object System.Collections.Generic.List[string]
+    }
+
+    It 'los seis de fabrica viejos pasan a los de ahora y se anotan' {
+        Set-Content -LiteralPath $p.SettingsFile -Value $script:viejo
+        $a = Get-ReadAloudSettings -Paths $p -Migrados $migrados
+        $a.HotkeyStop | Should -BeExactly 'Ctrl+Alt+X'
+        $a.HotkeyToggle | Should -BeExactly 'Ctrl+Alt+P'
+        $a.HotkeyBack | Should -BeExactly 'Ctrl+Alt+,'
+        $a.HotkeyForward | Should -BeExactly 'Ctrl+Alt+.'
+        $a.HotkeyFaster | Should -BeExactly 'Ctrl+Alt+R'
+        $a.HotkeySlower | Should -BeExactly 'Ctrl+Alt+L'
+        $a.HotkeyRead | Should -BeExactly 'Ctrl+Alt+V'
+        $migrados.Count | Should -Be 6
+        $migrados | Should -Contain 'Stop: Ctrl+Shift+Q pasa a Ctrl+Alt+X'
+    }
+
+    It 'no reescribe settings.psd1' {
+        Set-Content -LiteralPath $p.SettingsFile -Value $script:viejo
+        $antes = [IO.File]::ReadAllText($p.SettingsFile)
+        $null = Get-ReadAloudSettings -Paths $p
+        [IO.File]::ReadAllText($p.SettingsFile) | Should -BeExactly $antes
+    }
+
+    It 'un valor cambiado a mano se respeta, tambien un atajo viejo de otra tecla' {
+        Set-Content -LiteralPath $p.SettingsFile -Value "@{ HotkeyStop = 'Ctrl+Shift+Z'; HotkeyBack = 'Ctrl+Shift+Q'; HotkeyToggle = '' }"
+        $a = Get-ReadAloudSettings -Paths $p -Migrados $migrados
+        $a.HotkeyStop | Should -BeExactly 'Ctrl+Shift+Z'
+        $a.HotkeyBack | Should -BeExactly 'Ctrl+Shift+Q'
+        $a.HotkeyToggle | Should -BeExactly ''
+        $migrados.Count | Should -Be 0
+    }
+
+    It 'lo guardado desde el panel manda, aunque sea el atajo viejo' {
+        Set-Content -LiteralPath $p.SettingsFile -Value $script:viejo
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "HotkeyStop": "Ctrl+Shift+Q" }'
+        $a = Get-ReadAloudSettings -Paths $p -Migrados $migrados
+        $a.HotkeyStop | Should -BeExactly 'Ctrl+Shift+Q'
+        $a.HotkeyToggle | Should -BeExactly 'Ctrl+Alt+P'
+        $migrados.Count | Should -Be 5
+    }
+
+    It 'lo de settings.local.psd1 tambien se respeta' {
+        Set-Content -LiteralPath $p.SettingsFile -Value $script:viejo
+        Set-Content -LiteralPath $p.LocalSettingsFile -Value "@{ HotkeySlower = 'Ctrl+Shift+[' }"
+        $a = Get-ReadAloudSettings -Paths $p
+        $a.HotkeySlower | Should -BeExactly 'Ctrl+Shift+['
+        $a.HotkeyFaster | Should -BeExactly 'Ctrl+Alt+R'
+    }
+
+    It 'si el atajo nuevo ya lo usa otra accion, se deja el viejo' {
+        Set-Content -LiteralPath $p.SettingsFile -Value $script:viejo
+        Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "HotkeyRead": "alt+control+p" }'
+        $a = Get-ReadAloudSettings -Paths $p -Migrados $migrados
+        $a.HotkeyToggle | Should -BeExactly 'Ctrl+Shift+Space'
+        $a.HotkeyStop | Should -BeExactly 'Ctrl+Alt+X'
+        $migrados.Count | Should -Be 5
+    }
+
+    It 'el lector anota en el registro lo que cambio' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'))
+        $d | Should -Match ([regex]::Escape('Get-ReadAloudSettings -Paths $paths -Migrados $atajosMigrados'))
+        $d | Should -Match 'Atajos de la 1\.3 en settings\.psd1'
+    }
+}
+
 Describe 'Get-ReadAloudSettings' {
     BeforeEach {
         $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))

@@ -38,6 +38,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A verb in the infinitive now matches its conjugated form in the translated
   sentence (`rechazar` with "rechazo"), so more translations are confirmed
   by the sentence.
+- **Keyboard shortcuts of the 1.2.0 to 1.3.5 installs move to today's ones.**
+  The installer never replaces an existing `config\settings.psd1`, so whoever
+  installed back then still had `Ctrl+Shift+...`, unlike the documentation. A
+  value in that file that is exactly the old default of that same action is now
+  read as the new one (Stop `Ctrl+Alt+X`, Pause `Ctrl+Alt+P`, back and forward
+  `Ctrl+Alt+,` and `Ctrl+Alt+.`, faster `Ctrl+Alt+R`, slower `Ctrl+Alt+L`). The
+  file is not rewritten, any other value is kept, and what was saved from the
+  settings window or set in `settings.local.psd1` wins. If the new shortcut is
+  already used by another action, the old one stays. The log says what changed.
+  To keep an old shortcut, set it in the settings window.
 
 ### Fixed
 
