@@ -492,6 +492,22 @@ latinoamericano; las cifras y la `E`, símbolos en el de España) no se activa,
 para no quitarte ese carácter en todos los programas. Los ajustes lo marcan
 con `!` y dicen qué carácter escribe.
 
+Quien instaló entre la 1.2.0 y la 1.3.5 conserva en `config/settings.psd1` los
+atajos de entonces (`Ctrl+Shift+...`), porque el instalador no reemplaza ese
+archivo. Desde la 1.5.10, un valor de `settings.psd1` exactamente igual al
+viejo de fábrica de esa misma acción se lee como el de la tabla, sin tocar el
+archivo, y `daemon.log` anota cuáles cambiaron. Cualquier otro valor se
+respeta; si el atajo nuevo ya lo usa otra acción, se deja el viejo. Para seguir
+con uno de los viejos, ponlo en los ajustes (o en `settings.local.psd1`): los
+dos mandan.
+
+| Acción | Antes | Ahora |
+|---|---|---|
+| Detener | `Ctrl+Shift+Q` | `Ctrl+Alt+X` |
+| Pausar o continuar | `Ctrl+Shift+Space` | `Ctrl+Alt+P` |
+| Retroceder / avanzar | `Ctrl+Shift+,` / `Ctrl+Shift+.` | `Ctrl+Alt+,` / `Ctrl+Alt+.` |
+| Subir / bajar la velocidad | `Ctrl+Shift+]` / `Ctrl+Shift+[` | `Ctrl+Alt+R` / `Ctrl+Alt+L` |
+
 Para leer no hace falta copiar: el atajo copia lo seleccionado por su cuenta
 (espera a que sueltes las teclas, manda `Ctrl+C` y deja el portapapeles como
 estaba).

@@ -350,6 +350,43 @@ conserva por compatibilidad. Va en la parte de los ajustes.
   único con voz) y «Traducción · auto › ES» (el origen se detecta; con un
   solo idioma de origen, ese idioma).
 
+## Cambios de la 1.5.10 (6 dic)
+
+Dos fallos de la ventana, vistos con la 1.5.x, y su arreglo (aprobado por el
+usuario el 6 dic, antes de programarlo):
+
+- **Una sola fuente por ventana.** Arriba salía la traducción de la frase de
+  Bergamot aunque el panel usara Hy-MT2 7B; «Explicar en esta frase»
+  preguntaba al 7B y solo cambiaba la palabra de arriba, y la frase, la
+  definición y el sentido resaltado quedaban como estaban. Ahora la frase que
+  se usa es la traducción que ya está en el panel (de cualquier traductor; si
+  la palabra está en la traducción, el original de esa frase), y si no hay
+  panel, Bergamot; la ventana dice cuál. Con Hy-MT2 7B **ya abierto**, al abrirse
+  se le hace solo la pregunta corta (0.8 a 1.7 s vistos en pantalla; la ventana
+  la espera) y su respuesta va arriba. Si no aparece en la frase traducida
+  (1 de cada 4 en las pruebas, y ahí estaban sus 3 errores de 95) se le
+  pregunta qué palabras de ella corresponden y esas van arriba; si tampoco
+  aparecen, se titula «Según Hy-MT2 7B»;
+  nunca se abre el 7B ni se le quita la tarjeta a la voz. «Explicar»
+  actualiza a la vez traducción, categoría, definición y sentido resaltado
+  (`Merge-ModelAnswerIntoView`) y dice «El diccionario proponía: …». Si la
+  traducción de arriba no sale de la frase, el título es «Primer significado
+  del diccionario» (antes «En esta frase» con una nota).
+- **Frases hechas.** Los datos instalados ya traían los verbos con partícula
+  (WikDict y WordNet), pero solo se buscaba la palabra tocada. Ahora se mira
+  alrededor (`Find-PhrasalCandidates`: junta o separada por hasta 3 palabras,
+  tocando el verbo o la partícula, con el verbo en su forma base; el menú del
+  clic derecho la nombra) y la
+  traducción de la frase decide qué va arriba (`Find-PanelDictionary`); la
+  otra opción queda a un clic. También se busca una selección de 2 a 6
+  palabras. Medida en `docs/traduccion.md`: 42 de 47 frases hechas arriba y
+  5 falsos positivos de 15 trampas, todos con la palabra suelta a un clic.
+  El costo por búsqueda sube de 68–98 ms a 106–171 ms en Windows PowerShell
+  5.1.
+- Para comparar la traducción de la palabra con la frase, un infinitivo
+  también casa por su raíz (`rechazar` con «rechazo»); antes solo casaba la
+  forma entera, así que los verbos conjugados quedaban sin confirmar.
+
 ## Después: paquetes de idiomas (fase 3, no ahora)
 
 Lo que pidió el usuario para el futuro: al instalar, elegir los idiomas, y

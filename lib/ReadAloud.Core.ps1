@@ -62,7 +62,11 @@ function Get-ReadAloudSettings {
     # Los ajustes viven en config\settings.psd1 para que se puedan cambiar sin
     # tocar el codigo. Si el archivo falta o esta roto, se usan los valores por
     # defecto: el lector nunca debe quedarse mudo por un error de configuracion.
-    param([hashtable]$Paths)
+    param(
+        [hashtable]$Paths,
+        # Lista donde se anotan los atajos viejos que se cambiaron (para el registro).
+        [System.Collections.IList]$Migrados
+    )
 
     $defaults = @{
         VoiceEs             = 'es_MX-claude-high'
@@ -137,6 +141,14 @@ function Get-ReadAloudSettings {
         EventLogMonths      = 12
     }
 
+    # Los atajos de fabrica, antes de que las capas los cambien, y los que quedan
+    # tal como los trae settings.psd1 (Update-OldFactoryHotkeys).
+    $fabrica = @{}
+    foreach ($key in @($defaults.Keys)) {
+        if ($key -like 'Hotkey*') { $fabrica[$key] = $defaults[$key] }
+    }
+    $deSettings = @{}
+
     # settings.local.psd1, ignorado por Git, lleva lo que es de este equipo (la
     # carpeta de la voz propia, por ejemplo) y manda sobre settings.psd1.
     foreach ($archivo in @($Paths.SettingsFile, $Paths.LocalSettingsFile)) {
@@ -145,6 +157,7 @@ function Get-ReadAloudSettings {
             $loaded = Read-PowerShellDataFile -Path $archivo
             foreach ($key in @($loaded.Keys)) {
                 $defaults[$key] = $loaded[$key]
+                if ($archivo -eq $Paths.SettingsFile) { $deSettings[$key] = $true } else { $deSettings.Remove($key) }
             }
         } catch {
             Write-Warning "No pude leer $(Split-Path -Leaf $archivo); uso los valores anteriores. $($_.Exception.Message)"
@@ -156,7 +169,15 @@ function Get-ReadAloudSettings {
     # con un error no debe meter valores raros.
     $usuario = Get-UserSettings -Paths $Paths
     foreach ($key in @($usuario.Keys)) {
-        if ($defaults.ContainsKey($key)) { $defaults[$key] = $usuario[$key] }
+        if ($defaults.ContainsKey($key)) {
+            $defaults[$key] = $usuario[$key]
+            $deSettings.Remove($key)
+        }
+    }
+
+    $cambiados = @(Update-OldFactoryHotkeys -Settings $defaults -FromFile @($deSettings.Keys) -Factory $fabrica)
+    if ($null -ne $Migrados) {
+        foreach ($linea in $cambiados) { [void]$Migrados.Add($linea) }
     }
 
     # El modo practica de la 1.4 pasa a ser el modo subtitulos: quien lo tenia
@@ -166,6 +187,53 @@ function Get-ReadAloudSettings {
     }
 
     return $defaults
+}
+
+function Update-OldFactoryHotkeys {
+    # P11 (1.5.10). Los atajos de fabrica de la 1.2.0 a la 1.3.5 (Ctrl+Shift+...)
+    # siguen en el settings.psd1 de quien instalo entonces: el instalador no
+    # reemplaza ese archivo. Un valor de settings.psd1 igual, letra por letra, al
+    # viejo de esa misma tecla pasa al de ahora, sin reescribir el archivo (ADR
+    # 0015: perderia sus comentarios). Si el atajo nuevo ya lo usa otra accion,
+    # se deja el viejo. $Settings son los ajustes ya mezclados y se cambian aqui;
+    # $FromFile, las claves que ninguna capa posterior toco; $Factory, los atajos
+    # de fabrica de ahora. Devuelve una linea por cada atajo cambiado.
+    param([hashtable]$Settings, [string[]]$FromFile, [hashtable]$Factory)
+
+    $viejos = @{
+        HotkeyStop    = 'Ctrl+Shift+Q'
+        HotkeyToggle  = 'Ctrl+Shift+Space'
+        HotkeyBack    = 'Ctrl+Shift+,'
+        HotkeyForward = 'Ctrl+Shift+.'
+        HotkeyFaster  = 'Ctrl+Shift+]'
+        HotkeySlower  = 'Ctrl+Shift+['
+    }
+    # Para comparar sin mirar mayusculas ni orden: "Alt+Ctrl+x" es "Ctrl+Alt+X".
+    $forma = {
+        param($texto)
+        $partes = foreach ($p in (([string]$texto) -split '\+')) {
+            $p.Trim().ToLowerInvariant() -replace '^(control|ctl)$', 'ctrl' -replace '^(windows|super)$', 'win'
+        }
+        (@($partes | Where-Object { $_ }) | Sort-Object) -join '+'
+    }
+
+    $candidatos = @($FromFile | Where-Object { $viejos.ContainsKey($_) -and ([string]$Settings[$_]) -ceq $viejos[$_] } | Sort-Object)
+
+    $ocupados = @{}
+    foreach ($key in @($Settings.Keys)) {
+        if ($key -like 'Hotkey*' -and $candidatos -notcontains $key) {
+            $f = & $forma $Settings[$key]
+            if ($f) { $ocupados[$f] = $true }
+        }
+    }
+
+    foreach ($key in $candidatos) {
+        $nuevo = [string]$Factory[$key]
+        if (-not $nuevo -or $ocupados.ContainsKey((& $forma $nuevo))) { continue }
+        $viejo = [string]$Settings[$key]
+        $Settings[$key] = $nuevo
+        '{0}: {1} pasa a {2}' -f ($key -replace '^Hotkey', ''), $viejo, $nuevo
+    }
 }
 
 function Get-UserSettings {
@@ -199,6 +267,28 @@ function Invoke-LogRotation {
     } catch {
         return $false
     }
+}
+
+function Add-LogLine {
+    # Una linea al final de un registro sin quitarle el archivo a nadie (1.5.10,
+    # P23). Add-Content lo abria sin compartir la escritura: si otro hilo del
+    # proceso (la traduccion, la sintesis) o quien lo lee con Get-Content -Wait
+    # lo tenia abierto en ese instante, la linea se perdia. Aqui se abre con
+    # FileShare.ReadWrite y, si aun asi falla, se reintenta una vez a los 30 ms.
+    # Nunca lanza: el registro no debe tumbar nada. Devuelve si se escribio.
+    param([string]$Path, [string]$Line)
+
+    $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($Line + [Environment]::NewLine)
+    for ($intento = 0; $intento -lt 2; $intento++) {
+        try {
+            $f = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+            try { $f.Write($bytes, 0, $bytes.Length) } finally { $f.Dispose() }
+            return $true
+        } catch {
+            if ($intento -eq 0) { Start-Sleep -Milliseconds 30 }
+        }
+    }
+    return $false
 }
 
 function Save-UserSetting {

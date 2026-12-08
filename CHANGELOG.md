@@ -7,6 +7,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The panel dictionary now finds phrasal verbs and set phrases in English:
+  touch `give` or `up` in "She decided to give up smoking" and the window shows
+  **give up**, with the single word one click away (and the other way round).
+  The phrase can be joined (`give up`, `look forward to`, `put up with`) or
+  split by up to 3 words (`turn the light off`, `pick him up`); the verb is
+  taken to its base form (`gave` -> `give`). The translation of the sentence
+  decides which one goes first. You can also select 2 to 6 words and
+  right-click inside the selection to look the whole phrase up. The right-click
+  menu names the phrase too (`Look up "give up"` when you point at `up`). In a set of 94
+  test cases, 42 of 47 phrasal verbs now come up first (none before), at the
+  cost of 5 false positives out of 15 look-alike sentences (all with the single
+  word one click away) and a lookup that takes 106-171 ms instead of 68-98 ms.
+
+### Changed
+
+- The dictionary window now uses one source for the whole window and says where
+  it comes from: the translation of that sentence already shown in the panel
+  (whichever translator made it; the original text if the word is in the
+  translation) or, with no translation panel, Bergamot. Before, the top
+  translation always came from Bergamot even when the panel used Hy-MT2 7B.
+  When the translation does not come from the sentence the heading is now
+  "First meaning in the dictionary", not "In this sentence" with a note, and
+  the definition is titled "First definition in the dictionary" when it may
+  belong to another meaning.
+- If Hy-MT2 7B is already open, the window asks it the short question when it
+  opens and puts its answer on top (the window waits for it: 0.8-1.7 s in the
+  tests on screen); it never opens the model or
+  takes the card from the voice. The model can contradict its own translation
+  of the sentence, so when its answer is not found in it, it is also asked
+  which words of that translation correspond to the word (about one second
+  more, in about one lookup of four): those go on top, with its first answer
+  and the sentence below. If neither is in the sentence, the heading is
+  "According to Hy-MT2 7B" instead of "In this sentence". "Explain in this sentence" now updates the
+  translation, the category, the definition and the highlighted meaning
+  together, and shows what the dictionary had suggested.
+- The dictionary remembers whether you left "More meanings" open or closed,
+  for the next words and after restarting.
+- A verb in the infinitive now matches its conjugated form in the translated
+  sentence (`rechazar` with "rechazo"), so more translations are confirmed
+  by the sentence.
+- **Keyboard shortcuts of the 1.2.0 to 1.3.5 installs move to today's ones.**
+  The installer never replaces an existing `config\settings.psd1`, so whoever
+  installed back then still had `Ctrl+Shift+...`, unlike the documentation. A
+  value in that file that is exactly the old default of that same action is now
+  read as the new one (Stop `Ctrl+Alt+X`, Pause `Ctrl+Alt+P`, back and forward
+  `Ctrl+Alt+,` and `Ctrl+Alt+.`, faster `Ctrl+Alt+R`, slower `Ctrl+Alt+L`). The
+  file is not rewritten, any other value is kept, and what was saved from the
+  settings window or set in `settings.local.psd1` wins. If the new shortcut is
+  already used by another action, the old one stays. The log says what changed.
+  To keep an old shortcut, set it in the settings window.
+
+### Fixed
+
+- The log (`daemon.log`) is written without taking the file away from the other
+  threads or from a program reading it (`Get-Content -Wait`): a line is no
+  longer lost when two writers meet, and a failed write is retried once.
+
 ## [1.5.9] - 2026-12-07
 
 ### Fixed

@@ -467,7 +467,7 @@ $xamlAjustes = @'
                   <RadioButton GroupName="DicPanel" Tag="True" Content="Sí"/>
                   <RadioButton GroupName="DicPanel" Tag="False" Content="No"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Nota}" Text="Ctrl+clic en una palabra del panel, o clic derecho y «Buscar». «Guardar» la agrega a un archivo CSV para importarla en Anki."/>
+                <TextBlock Style="{StaticResource Nota}" Text="Ctrl+clic en una palabra del panel, o clic derecho y «Buscar» (también con 2 a 6 palabras seleccionadas, como «give up»). «Guardar» la agrega a un archivo CSV para importarla en Anki."/>
                 <TextBlock Style="{StaticResource Etiqueta}" Text="Archivo para Anki"/>
                 <TextBlock x:Name="AnkiRuta" Style="{StaticResource Nota}"/>
                 <WrapPanel Margin="0,4,0,0">
