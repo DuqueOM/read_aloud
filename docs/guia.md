@@ -120,7 +120,8 @@ en [traduccion.md](traduccion.md).
 ## 6. El diccionario
 
 En el panel de texto, **Ctrl+clic en una palabra** (o clic derecho y
-«Buscar») abre una ventana pequeña con:
+«Buscar»; en inglés, el menú nombra la frase hecha, por ejemplo «Buscar «give
+up»») abre una ventana pequeña con:
 
 - su pronunciación y «Escuchar»;
 - la traducción que le corresponde en esa frase, y de dónde sale esa frase

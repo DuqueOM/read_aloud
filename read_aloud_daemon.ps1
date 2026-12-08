@@ -1517,7 +1517,10 @@ $translateScript = {
         $evento = @{ Kind = 'dictionary'; Id = [int]$Job.Id; From = $de; To = ''; TranslatedSentence = ''; SentenceSource = ''
                      View = $null; AltView = $null; AltKind = ''; Model = ''; Error = ''; Ms = 0 }
         $d = Open-PanelDictionary
-        if ($null -eq $d) { $evento.Error = 'no instalado'; Send-TranslateEvent $evento; return }
+        if ($null -eq $d) {
+            if (-not $Job.Peek) { $evento.Error = 'no instalado'; Send-TranslateEvent $evento }
+            return
+        }
         $a = Get-DictionaryTargetLang -From $de -Installed $d.Installed
         $evento.To = $a
         $traducirMs = 0
@@ -1548,9 +1551,18 @@ $translateScript = {
             $evento.AltKind = [string]$hallado.AltKind
         }
 
+        # Peek: solo para el menu del clic derecho. Si la ventana pondria arriba
+        # una frase hecha, se avisa su nombre; sin modelo, registro ni ejemplos.
+        if ($Job.Peek) {
+            if ($null -ne $evento.View -and $evento.View.Kind -eq 'phrase') {
+                Send-TranslateEvent @{ Kind = 'dictionary-peek'; Id = [int]$Job.Id; Headword = [string]$evento.View.Headword }
+            }
+            return
+        }
+
         # Si Hy-MT2 7B ya esta abierto (porque se esta traduciendo con el),
         # se le hace solo la pregunta corta de la traduccion de esta palabra
-        # en esta frase (unos 0,1 s) y su respuesta va arriba. Aqui no se abre
+        # en esta frase (1,3 a 1,5 s en pantalla) y su respuesta va arriba. Aqui no se abre
         # ni se le quita la tarjeta a la voz: sin el 7B abierto, esto no
         # cambia nada.
         $preguntaMs = -1
@@ -1836,6 +1848,11 @@ $translateScript = {
                         try { Invoke-DictionaryJob -Job $job } catch {
                             Write-TranslateLog ('Diccionario {0}: no se pudo ({1}).' -f $job.Id, $_.Exception.Message)
                             Send-TranslateEvent @{ Kind = 'dictionary'; Id = [int]$job.Id; View = $null; Error = $_.Exception.Message }
+                        }
+                    }
+                    'dictionary-peek' {
+                        try { Invoke-DictionaryJob -Job $job } catch {
+                            Write-TranslateLog ('Diccionario: menu ({0}).' -f $_.Exception.Message)
                         }
                     }
                     'measure' {
@@ -3782,6 +3799,7 @@ function Update-Highlight {
 # --------------------------------------------------------------------------
 $script:dictAvailable = $false
 $script:dictCount = 0
+$script:dictPeekId = 0
 $script:dictRequest = $null
 $script:dictMenuInfo = $null
 $script:dictCredits = @()
@@ -4446,6 +4464,26 @@ function Get-PanelSelectionInfo {
     return $info
 }
 
+function Request-DictionaryMenuPeek {
+    # El menu sale con la palabra tocada; el hilo de traduccion mira si es parte
+    # de una frase hecha (solo en ingles) y, si la ventana la pondria arriba,
+    # "Buscar" pasa a nombrarla ("give up").
+    param([hashtable]$Info)
+
+    if ($null -eq $Info -or -not $Info.Word -or $Info.Phrase -or [string]$Info.Lang -ne 'en') { return }
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'dictionary-peek'; Peek = $true; Id = $script:dictPeekId; Word = [string]$Info.Word; Phrase = ''; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang
+                                   Offset = [int]$Info.Offset; Other = [string]$Info.Other; OtherLang = [string]$Info.OtherLang; OtherSource = [string]$Info.OtherSource })
+    [void]$sync.TranslateSignal.Set()
+}
+
+function Show-DictionaryMenuPeek {
+    # Solo si es la respuesta al menu que se abrio por ultima vez.
+    param($Evento)
+
+    if ([int]$Evento.Id -ne $script:dictPeekId -or $null -eq $script:dictMenuInfo -or -not $Evento.Headword) { return }
+    $script:dictMenuItem.Header = (T $script:dictBuscar) -f (([string]$Evento.Headword).Replace('_', '__'))
+}
+
 # El clic derecho agrega "Buscar <palabra>" arriba de Copiar y Seleccionar
 # todo, solo si hay una palabra bajo el cursor y el diccionario esta activo;
 # con una seleccion de varias palabras y el clic dentro de ella, "Buscar" esa
@@ -4459,6 +4497,7 @@ $script:dictMenuSep.Visibility = 'Collapsed'
 [void]$ui.TextView.ContextMenu.Items.Insert(0, $script:dictMenuItem)
 $ui.TextView.Add_ContextMenuOpening({
     $script:dictMenuInfo = $null
+    $script:dictPeekId++
     $ver = 'Collapsed'
     if (Test-DictionaryOn) {
         $punto = [Windows.Input.Mouse]::GetPosition($ui.TextView)
@@ -4471,6 +4510,7 @@ $ui.TextView.Add_ContextMenuOpening({
             # Sin "_": en un menu marca la tecla de acceso.
             $script:dictMenuItem.Header = (T $script:dictBuscar) -f ($buscado.Replace('_', '__'))
             $ver = 'Visible'
+            Request-DictionaryMenuPeek -Info $info
         }
     }
     $script:dictMenuItem.Visibility = $ver
@@ -5953,6 +5993,10 @@ function Receive-TranslateEvent {
         try { Show-DictionaryExplain -Evento $Evento } catch {
             Write-DaemonLog ('Explicar: error al mostrarlo (linea {0}): {1}' -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message)
         }
+        return
+    }
+    if ($tipo -eq 'dictionary-peek') {
+        try { Show-DictionaryMenuPeek -Evento $Evento } catch { Write-DaemonLog ('Diccionario: menu ({0}).' -f $_.Exception.Message) }
         return
     }
     if ($tipo -eq 'dictionary-examples') {

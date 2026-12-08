@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   split by up to 3 words (`turn the light off`, `pick him up`); the verb is
   taken to its base form (`gave` -> `give`). The translation of the sentence
   decides which one goes first. You can also select 2 to 6 words and
-  right-click inside the selection to look the whole phrase up. In a set of 94
+  right-click inside the selection to look the whole phrase up. The right-click
+  menu names the phrase too (`Look up "give up"` when you point at `up`). In a set of 94
   test cases, 42 of 47 phrasal verbs now come up first (none before), at the
   cost of 5 false positives out of 15 look-alike sentences (all with the single
   word one click away) and a lookup that takes 106-171 ms instead of 68-98 ms.
@@ -33,7 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the definition is titled "First definition in the dictionary" when it may
   belong to another meaning.
 - If Hy-MT2 7B is already open, the window asks it the short question when it
-  opens (about 0.1 s) and puts its answer on top; it never opens the model or
+  opens and puts its answer on top (the window waits for it: 1.3-1.5 s in the
+  test on screen); it never opens the model or
   takes the card from the voice. "Explain in this sentence" now updates the
   translation, the category, the definition and the highlighted meaning
   together, and shows what the dictionary had suggested.

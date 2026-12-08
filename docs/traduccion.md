@@ -154,7 +154,8 @@ traduccion\
 ### El diccionario del panel
 
 **Usarlo:** Ctrl+clic en una palabra del panel de texto, o clic derecho y
-«Buscar «palabra»». Con 2 a 6 palabras seleccionadas en una línea, el clic
+«Buscar «palabra»» (en inglés, si la palabra es parte de una frase hecha, el
+menú la nombra al instante: «Buscar «give up»»). Con 2 a 6 palabras seleccionadas en una línea, el clic
 derecho dentro de la selección busca la frase entera («Buscar «give up»»). El
 clic normal sigue leyendo desde esa frase. Se abre una ventana pequeña encima
 del reproductor con:
@@ -199,7 +200,8 @@ equivocaba a menudo.
 
 Si Hy-MT2 7B **ya está abierto** (porque se está traduciendo con él), la
 ventana le hace sola, al abrirse, la pregunta corta de la traducción de esa
-palabra (unos 0.1 s) y su respuesta va arriba sin pulsar nada. Esa pregunta
+palabra y su respuesta va arriba sin pulsar nada. La ventana espera esa
+respuesta: en pantalla (8 dic, 5 búsquedas) la pregunta tardó 1.3 a 1.5 s. Esa pregunta
 nunca abre el 7B ni le quita la tarjeta a la voz: sin él abierto, la ventana
 es la de antes.
 

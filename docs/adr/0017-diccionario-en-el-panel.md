@@ -362,7 +362,8 @@ usuario el 6 dic, antes de programarlo):
   se usa es la traducción que ya está en el panel (de cualquier traductor; si
   la palabra está en la traducción, el original de esa frase), y si no hay
   panel, Bergamot; la ventana dice cuál. Con Hy-MT2 7B **ya abierto**, al abrirse
-  se le hace solo la pregunta corta (unos 0.1 s) y su respuesta va arriba;
+  se le hace solo la pregunta corta (1.3 a 1.5 s vistos en pantalla; la ventana
+  la espera) y su respuesta va arriba;
   nunca se abre el 7B ni se le quita la tarjeta a la voz. «Explicar»
   actualiza a la vez traducción, categoría, definición y sentido resaltado
   (`Merge-ModelAnswerIntoView`) y dice «El diccionario proponía: …». Si la
@@ -371,7 +372,8 @@ usuario el 6 dic, antes de programarlo):
 - **Frases hechas.** Los datos instalados ya traían los verbos con partícula
   (WikDict y WordNet), pero solo se buscaba la palabra tocada. Ahora se mira
   alrededor (`Find-PhrasalCandidates`: junta o separada por hasta 3 palabras,
-  tocando el verbo o la partícula, con el verbo en su forma base) y la
+  tocando el verbo o la partícula, con el verbo en su forma base; el menú del
+  clic derecho la nombra) y la
   traducción de la frase decide qué va arriba (`Find-PanelDictionary`); la
   otra opción queda a un clic. También se busca una selección de 2 a 6
   palabras. Medida en `docs/traduccion.md`: 42 de 47 frases hechas arriba y

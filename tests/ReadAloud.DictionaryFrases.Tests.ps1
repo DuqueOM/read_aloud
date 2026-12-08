@@ -391,6 +391,14 @@ Describe 'La ventana del diccionario en el demonio (1.5.10)' {
         $r | Should -Match 'Phrase = \$frase'
     }
 
+    It 'el menu del clic derecho pide el nombre de la frase hecha sin preguntar al modelo' {
+        $script:trabajo | Should -Match '(?s)if \(\$Job\.Peek\) \{.*?''dictionary-peek''.*?return.*?hymt2-7b'
+        $script:trabajo | Should -Match 'if \(-not \$Job\.Peek\) \{ \$evento\.Error'
+        $script:d | Should -Match "'dictionary-peek' \{\r?\n\s+try \{ Invoke-DictionaryJob -Job \`$job \}"
+        $script:d | Should -Match 'Request-DictionaryMenuPeek -Info \$info'
+        $script:d | Should -Match 'Show-DictionaryMenuPeek -Evento \$Evento'
+    }
+
     It 'Guardar usa la vista que se ve y Explicar pregunta por la frase hecha si es la que se ve' {
         $g = [regex]::Match($script:d, '(?s)function Save-DictionaryWord \{.*?\n\}').Value
         $g | Should -Match '\$v = Get-DictionaryShownView'
