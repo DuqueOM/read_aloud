@@ -25,8 +25,9 @@ pruebas: `tests/README.md`.
 
 ## Trampas
 
-- El código tiene que correr en Windows PowerShell 5.1, que es donde corre el lector,
-  no solo en PowerShell 7.
+- El código tiene que correr en Windows PowerShell 5.1 y en PowerShell 7 (la CI prueba
+  las dos). El lector instalado arranca con `powershell.exe`, que es la 5.1: nada de
+  sintaxis solo de la 7 (`??`, `?.`, ternario, `-Parallel`).
 - El usuario usa Read Aloud a diario en este equipo. Hay una sola tubería
   (`read_aloud_pipe`, en `lib/ReadAloud.Core.ps1`), un solo mutex
   (`Global\read_aloud_daemon_v2`, en `read_aloud_daemon.ps1`) y los mismos atajos:
