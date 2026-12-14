@@ -266,6 +266,48 @@ function Get-TranslationPieces {
     return $piezas.ToArray()
 }
 
+function Get-LanguageDownloadInfo {
+    # Lo que baja agregar un idioma: su voz, mas los modelos de traduccion y
+    # los diccionarios si se piden (lo que esta instalado). Bytes y Licenses.
+    param([hashtable]$Catalog, [string]$Lang, [bool]$Translation = $false, [bool]$Dictionary = $false)
+
+    $lang = ([string]$Lang).ToLowerInvariant()
+    $bytes = [long]0
+    $licencias = New-Object System.Collections.Generic.List[string]
+    $voz = (Get-PiperVoiceCatalog -Catalog $Catalog)[[string]$Catalog.Idiomas[$lang].Voz]
+    if ($null -ne $voz) { $bytes += [long]$voz.Bytes; if ($voz.License) { $licencias.Add([string]$voz.License) } }
+    if ($Translation) {
+        foreach ($p in @(Get-TranslationPieces -Catalog $Catalog -Lang $lang)) {
+            $bytes += [long]$p.Bytes
+            $l = [string]$Catalog.Pares[$p.Pair].Traduccion.Licencia
+            if ($l -and -not $licencias.Contains($l)) { $licencias.Add($l) }
+        }
+    }
+    if ($Dictionary -and $lang -ne 'es' -and $lang -ne 'en' -and $null -ne $Catalog.Pares) {
+        foreach ($par in @($Catalog.Pares.Keys | Where-Object { (([string]$_) -split '-') -contains $lang })) {
+            $pieza = $Catalog.Pares[$par].Bilingue
+            if ($null -eq $pieza) { continue }
+            $bytes += [long]$pieza.Bytes
+            if ($pieza.Licencia -and -not $licencias.Contains([string]$pieza.Licencia)) { $licencias.Add([string]$pieza.Licencia) }
+        }
+    }
+    return @{ Bytes = $bytes; Licenses = $licencias.ToArray() }
+}
+
+function Get-UiLanguageToSave {
+    # El idioma elegido al empezar el instalador (-UiLanguage) pasa a ser el
+    # de la aplicacion (ADR 0018), salvo que la persona ya tenga uno puesto:
+    # en sus ajustes (UserSettings, runtime\ajustes.json) o en los de config.
+    param([hashtable]$Settings, [hashtable]$UserSettings = @{}, [string]$UiLanguage = '')
+
+    $pedido = ([string]$UiLanguage).Trim().ToLowerInvariant()
+    if ($pedido -ne 'es' -and $pedido -ne 'en') { return '' }
+    if ($null -ne $UserSettings -and $UserSettings.ContainsKey('Language')) { return '' }
+    $actual = ([string]$Settings['Language']).Trim().ToLowerInvariant()
+    if ($actual -and $actual -ne 'auto') { return '' }
+    return $pedido
+}
+
 function Get-LanguageSettings {
     # Lo que la app necesita saber de los idiomas, resuelto una vez: Active
     # (los activos del catalogo), Main, Second y, por idioma activo, Voice

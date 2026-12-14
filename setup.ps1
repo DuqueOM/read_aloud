@@ -7,6 +7,8 @@
 #                                (el ajuste Languages: espanol e ingles si no
 #                                se eligio otra cosa)
 #   .\setup.ps1 -SkipEnglish     Sin la voz en ingles (no cambia Languages)
+#   .\setup.ps1 -UiLanguage en   El idioma de la aplicacion, si no hay otro puesto
+#                               (lo pasa el instalador al instalar de cero)
 #   .\setup.ps1 -Force           Vuelve a descargar aunque ya este todo
 #
 # Idiomas (docs\adr\0018-paquetes-de-idiomas.md), los de config\idiomas.psd1:
@@ -80,6 +82,9 @@ param(
     [string[]]$Languages = @(),
     [string]$AddLanguage = '',
     [string]$RemoveLanguage = '',
+    # El idioma elegido al empezar el instalador (es o en): pasa a ser el de
+    # la aplicacion si la persona no habia puesto otro.
+    [string]$UiLanguage = '',
     # Para probar la instalacion en otra carpeta.
     [string]$PiperBaseDir = ''
 )
@@ -1125,6 +1130,12 @@ try {
     } elseif (-not $OnlyTranslation -and -not $OnlyDictionary) {
         Write-Step 'Motor Piper' 'motor'
         Install-Piper
+
+        $idiomaApp = Get-UiLanguageToSave -Settings $settings -UserSettings (Get-UserSettings -Paths $paths) -UiLanguage $UiLanguage
+        if ($idiomaApp) {
+            if (-not (Test-Path -LiteralPath $paths.RuntimeDir)) { New-Item -ItemType Directory -Path $paths.RuntimeDir -Force | Out-Null }
+            Save-UserSetting -Paths $paths -Name 'Language' -Value $idiomaApp
+        }
 
         # Con -Languages, los idiomas se guardan antes de bajar sus voces: si
         # una descarga falla, "Instalar o reparar las voces" la completa.

@@ -519,11 +519,13 @@ function Select-VisibleVoice {
     # Las voces que ofrece el panel de ajustes: las de calidad alta (el nombre
     # acaba en -high) y la que esta elegida, aunque no lo sea, para no esconder
     # lo que ya se usa. Una carpeta de voces con una media que quedo de una
-    # version anterior no muestra dos opciones para el mismo idioma.
+    # version anterior no muestra dos opciones para el mismo idioma. Un idioma
+    # sin ninguna voz alta (el frances, ADR 0018) muestra las que tenga.
     param([string[]]$Names, [string[]]$Configured = @())
 
+    $conAlta = @($Names | Where-Object { $_ -match '^[a-z]{2}_.*-high$' } | ForEach-Object { $_.Substring(0, 2) } | Select-Object -Unique)
     foreach ($n in $Names) {
-        if ($n -match '-high$' -or $Configured -contains $n) { $n }
+        if ($n -match '-high$' -or $Configured -contains $n -or ($n -match '^[a-z]{2}_' -and $conAlta -notcontains $n.Substring(0, 2))) { $n }
     }
 }
 

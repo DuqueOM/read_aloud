@@ -209,6 +209,27 @@ $xamlAjustes = @'
             <RadioButton GroupName="IdiomaUI" Tag="en" Content="English (EN)"/>
           </WrapPanel>
           <TextBlock Style="{StaticResource Nota}" Text="El lector se reinicia para cambiar el idioma."/>
+          <!-- Los idiomas que se leen (ADR 0018). Las pastillas de los beta se
+               agregan al abrir, y las filas para agregarlos o quitarlos. -->
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Idioma principal (traducción y diccionario)"/>
+          <WrapPanel x:Name="Principales">
+            <RadioButton GroupName="Principal" Tag="auto" Content="Como la aplicación"/>
+            <RadioButton GroupName="Principal" Tag="es" Content="Español (ES)"/>
+            <RadioButton GroupName="Principal" Tag="en" Content="English (EN)"/>
+          </WrapPanel>
+          <!-- Con solo espanol e ingles el segundo es el otro de los dos. -->
+          <StackPanel x:Name="SegundoFila" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource Etiqueta}" Text="Segundo idioma (si el texto ya está en el principal)"/>
+            <WrapPanel x:Name="Segundos">
+              <RadioButton GroupName="Segundo" Tag="auto" Content="Automático"/>
+              <RadioButton GroupName="Segundo" Tag="es" Content="Español (ES)"/>
+              <RadioButton GroupName="Segundo" Tag="en" Content="English (EN)"/>
+            </WrapPanel>
+          </StackPanel>
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Idiomas que se leen"/>
+          <StackPanel x:Name="IdiomasFilas"/>
+          <TextBlock Style="{StaticResource Nota}" Text="Los tamaños incluyen la traducción y el diccionario, si están instalados. Las voces y los diccionarios son de otros proyectos."/>
+          <TextBlock x:Name="IdiomasNota" Style="{StaticResource Nota}" Visibility="Collapsed"/>
           <TextBlock Style="{StaticResource Etiqueta}" Text="Tema"/>
           <WrapPanel>
             <RadioButton GroupName="Tema" Tag="system" Content="Como Windows"/>
@@ -315,6 +336,7 @@ $xamlAjustes = @'
           <WrapPanel x:Name="VocesEs"/>
           <TextBlock Style="{StaticResource Etiqueta}" Text="Voz de Piper en inglés"/>
           <WrapPanel x:Name="VocesEn"/>
+          <StackPanel x:Name="VocesExtra"/>
           <TextBlock Style="{StaticResource Nota}"
                      Text="Piper lee cuando no hay voz propia y mientras otro paso ocupa la tarjeta gráfica."/>
           <!-- Crea tu propia voz (1.5.2): la guia para desarrolladores, de
@@ -601,7 +623,7 @@ Set-ThemeResources -Resources $ajustesVentana.Resources -Palette $script:paleta
 $aj = @{}
 foreach ($nombre in @('Titulo', 'Cerrar', 'Scroll', 'Opacidad', 'OpacidadValor', 'Fuente', 'FuenteValor',
                       'PanelAlto', 'PanelAltoValor', 'PanelAncho', 'PanelAnchoValor', 'MotorQwen', 'MotorNota',
-                      'VocesEs', 'VocesEn', 'RendimientoNota', 'MinutosFila', 'PausaFrase', 'PausaFraseValor',
+                      'VocesEs', 'VocesEn', 'VocesExtra', 'Principales', 'SegundoFila', 'Segundos', 'IdiomasFilas', 'IdiomasNota', 'RendimientoNota', 'MinutosFila', 'PausaFrase', 'PausaFraseValor',
                       'PausaParrafo', 'PausaParrafoValor', 'Restablecer',
                       'AtajosFilas', 'BtnAtajosRestablecer', 'AtajosAviso', 'AcercaVersion', 'BtnDiagnostico', 'BtnActualizar', 'BtnGitHub',
                       'ActualizarNota', 'BtnInstalarUpdate',
@@ -841,6 +863,8 @@ function Set-PanelSize {
 # --------------------------------------------------------------------------
 $gruposAjustes = @{
     IdiomaUI    = @{ Clave = 'Language'; Aplicar = { param($v) Restart-Lector } }
+    Principal   = @{ Clave = 'MainLanguage'; Aplicar = { param($v) Request-SynthApply } }
+    Segundo     = @{ Clave = 'SecondLanguage'; Aplicar = { param($v) Request-SynthApply } }
     Tema        = @{ Clave = 'Theme'; Aplicar = { param($v) Set-AppTheme } }
     Acento      = @{ Clave = 'Accent'; Aplicar = { param($v) Set-AppTheme } }
     Escala      = @{ Clave = 'PlayerScale'; Tipo = 'double'; Aplicar = { param($v) Set-PlayerScale $v; Update-PlayerLayout } }
@@ -943,7 +967,7 @@ function Get-OpcionesAjuste {
 $calidades = @{ x_low = (T 'muy baja'); low = (T 'baja'); medium = (T 'media'); high = (T 'alta') }
 $instaladas = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | Sort-Object Name |
     Where-Object { Test-Path -LiteralPath ($_.FullName + '.json') })
-$visibles = @(Select-VisibleVoice -Names @($instaladas | ForEach-Object { $_.BaseName }) -Configured @($settings.VoiceEs, $settings.VoiceEn))
+$visibles = @(Select-VisibleVoice -Names @($instaladas | ForEach-Object { $_.BaseName }) -Configured (@($settings.VoiceEs, $settings.VoiceEn) + @($(if ($settings.Voices) { $settings.Voices.Values }))))
 
 function Get-VozEtiqueta {
     # Como se muestra una voz: "claude · MX · alta"; un nombre que no tiene esa
@@ -965,6 +989,21 @@ function Add-VozOpcion {
     $grupo = ''
     if ($Nombre -like 'es_*') { $caja = $aj.VocesEs; $grupo = 'VozEs' }
     elseif ($Nombre -like 'en_*') { $caja = $aj.VocesEn; $grupo = 'VozEn' }
+    elseif ($Nombre -match '^([a-z]{2})_' -and $idiomasActivos -contains $Matches[1]) {
+        $lang = $Matches[1]
+        $grupo = "Voz_$lang"
+        if (-not $cajasDeVoz.ContainsKey($lang)) {
+            $titulo = New-Object Windows.Controls.TextBlock
+            $titulo.Style = $ajustesVentana.FindResource('Etiqueta')
+            $titulo.Text = (T 'Voz de Piper ({0})') -f (Get-LanguageName -Catalog $languageCatalog -Lang $lang)
+            $cajasDeVoz[$lang] = New-Object Windows.Controls.WrapPanel
+            [void]$aj.VocesExtra.Children.Add($titulo)
+            [void]$aj.VocesExtra.Children.Add($cajasDeVoz[$lang])
+            $elegida = [string]$(if ($settings.Voices -and $settings.Voices[$lang]) { $settings.Voices[$lang] } else { $languageCatalog.Idiomas[$lang].Voz })
+            $gruposAjustes[$grupo] = @{ Clave = ''; Voz = $lang; Defecto = $elegida; Aplicar = { param($v) Request-SynthApply } }
+        }
+        $caja = $cajasDeVoz[$lang]
+    }
     if ($null -eq $caja) { return $null }
 
     $etiqueta = Get-VozEtiqueta -Nombre $Nombre
@@ -977,9 +1016,120 @@ function Add-VozOpcion {
     return $opcion
 }
 
+$idiomasActivos = @(@($settings.Languages) | ForEach-Object { ([string]$_).ToLowerInvariant() })
+$cajasDeVoz = @{}
 foreach ($modelo in $instaladas) {
     if ($visibles -notcontains $modelo.BaseName) { continue }
     [void](Add-VozOpcion -Nombre $modelo.BaseName)
+}
+
+# --------------------------------------------------------------------------
+# Los idiomas beta (ADR 0018): su pastilla de idioma principal y la fila para
+# agregarlos o quitarlos con setup.ps1 en segundo plano. Al terminar, el
+# lector se reinicia: relee voces, traductores, diccionarios y deteccion.
+# --------------------------------------------------------------------------
+$script:idiomaEnMarcha = $null
+$script:botonesDeIdioma = New-Object System.Collections.Generic.List[object]
+$script:idiomaTimer = New-Object Windows.Threading.DispatcherTimer
+$script:idiomaTimer.Interval = [timespan]::FromSeconds(1)
+
+function Set-IdiomasNota {
+    param([string]$Texto)
+    $aj.IdiomasNota.Text = $Texto
+    $aj.IdiomasNota.Visibility = 'Visible'
+}
+
+function Get-TamanoDeIdioma {
+    # Lo que bajaria agregar ese idioma en este equipo.
+    param([string]$Lang)
+    return Get-LanguageDownloadInfo -Catalog $languageCatalog -Lang $Lang `
+        -Translation (Test-Path -LiteralPath (Join-Path $paths.TranslateDir 'translateLocally\translateLocally.exe')) `
+        -Dictionary (Test-Path -LiteralPath (Join-Path $paths.DictionaryDir 'wikdict-en-es'))
+}
+
+function Start-CambioDeIdioma {
+    param([string]$Lang, [bool]$Agregar)
+
+    if ($null -ne $script:idiomaEnMarcha) { return }
+    $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $Lang
+    if ($Agregar) {
+        $info = Get-TamanoDeIdioma -Lang $Lang
+        $pregunta = (T '¿Agregar {0}? Se bajan unos {1} MB. Licencias: {2}.') -f $nombre, [int][Math]::Ceiling($info.Bytes / 1e6), ($info.Licenses -join ', ')
+    } elseif ($Lang -eq 'en') {
+        $pregunta = T '¿Quitar la voz en inglés? El texto en inglés se leerá con la voz en español.'
+    } else {
+        $pregunta = (T '¿Quitar {0}? Se borran sus voces, su traducción y su diccionario.') -f $nombre
+    }
+    $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $pregunta, 'Read Aloud', 'YesNo', 'Question') }
+    if ($respuesta -ne 'Yes') { return }
+    $opcion = $(if ($Agregar) { '-AddLanguage' } else { '-RemoveLanguage' })
+    try {
+        $proceso = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $paths.Root 'setup.ps1') + '"'), '-NoStartupPrompt', $opcion, $Lang)
+    } catch {
+        Set-IdiomasNota ((T 'No se pudo: {0}') -f $_.Exception.Message)
+        return
+    }
+    $script:idiomaEnMarcha = @{ Proceso = $proceso; Lang = $Lang; Opcion = $opcion; Nombre = $nombre }
+    foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $false }
+    Set-IdiomasNota $(if ($Agregar) { (T 'Instalando {0}: puede tardar unos minutos. Al terminar, Read Aloud se reinicia.') -f $nombre } else { (T 'Quitando {0}...') -f $nombre })
+    Write-DaemonLog ('Idiomas: setup.ps1 {0} {1}.' -f $opcion, $Lang)
+    $script:idiomaTimer.Start()
+}
+
+$script:idiomaTimer.Add_Tick({
+    $m = $script:idiomaEnMarcha
+    if ($null -eq $m) { $script:idiomaTimer.Stop(); return }
+    if (-not $m.Proceso.HasExited) { return }
+    $script:idiomaTimer.Stop()
+    $script:idiomaEnMarcha = $null
+    $codigo = $m.Proceso.ExitCode
+    Write-DaemonLog ('Idiomas: setup.ps1 {0} {1} termino con {2}.' -f $m.Opcion, $m.Lang, $codigo)
+    if ($codigo -eq 2) {
+        [void](Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana,
+            ((T '{0} se lee, pero falta su traducción o su diccionario. El detalle queda en read_aloud_piper\runtime\setup.log.') -f $m.Nombre), 'Read Aloud', 'OK', 'Warning') })
+    } elseif ($codigo -ne 0) {
+        foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $true }
+        Set-IdiomasNota (T 'No se pudo: el detalle queda en read_aloud_piper\runtime\setup.log.')
+        return
+    }
+    Restart-Lector -Motivo 'el cambio de idiomas'
+})
+
+# El espanol no se quita; el ingles y los demas, si.
+foreach ($codigoIdioma in @($languageCatalog.Codigos | Where-Object { $_ -and $_ -ne 'es' })) {
+    $nombreIdioma = Get-LanguageName -Catalog $languageCatalog -Lang $codigoIdioma
+    $activo = $idiomasActivos -contains $codigoIdioma
+    $beta = (Get-LanguageStatus -Catalog $languageCatalog -Lang $codigoIdioma) -eq 'beta'
+    if ($activo -and $codigoIdioma -ne 'en') {
+        foreach ($par in @(@{ Caja = $aj.Principales; Grupo = 'Principal' }, @{ Caja = $aj.Segundos; Grupo = 'Segundo' })) {
+            $pastilla = New-Object Windows.Controls.RadioButton
+            $pastilla.GroupName = $par.Grupo
+            $pastilla.Tag = $codigoIdioma
+            $pastilla.Content = $nombreIdioma
+            [void]$par.Caja.Children.Add($pastilla)
+        }
+        $aj.SegundoFila.Visibility = 'Visible'
+    }
+    $fila = New-Object Windows.Controls.DockPanel
+    $fila.Margin = New-Object Windows.Thickness(0, 2, 0, 2)
+    $boton = New-Object Windows.Controls.Button
+    $boton.Content = $(if ($activo) { T 'Quitar' } else { T 'Agregar' })
+    $boton.Padding = New-Object Windows.Thickness(12, 3, 12, 3)
+    $boton.SetResourceReference([Windows.Controls.Control]::BackgroundProperty, 'T_14FFFFFF')
+    $boton.Tag = @{ Lang = $codigoIdioma; Agregar = (-not $activo) }
+    $boton.Add_Click({ param($x, $e) Start-CambioDeIdioma -Lang $x.Tag.Lang -Agregar $x.Tag.Agregar })
+    [Windows.Controls.DockPanel]::SetDock($boton, 'Right')
+    [void]$script:botonesDeIdioma.Add($boton)
+    $texto = New-Object Windows.Controls.TextBlock
+    $texto.Style = $ajustesVentana.FindResource('Etiqueta')
+    $texto.Margin = New-Object Windows.Thickness(0)
+    $texto.VerticalAlignment = 'Center'
+    $rotulo = $(if ($beta) { "$nombreIdioma (beta)" } else { $nombreIdioma })
+    $texto.Text = $(if ($activo) { (T '{0}: instalado') -f $rotulo } else { (T '{0}: sin instalar, {1} MB') -f $rotulo, [int][Math]::Ceiling((Get-TamanoDeIdioma -Lang $codigoIdioma).Bytes / 1e6) })
+    [void]$fila.Children.Add($boton)
+    [void]$fila.Children.Add($texto)
+    [void]$aj.IdiomasFilas.Children.Add($fila)
 }
 
 # Al elegir una pastilla: guarda su ajuste y lo aplica. Tambien para las que
