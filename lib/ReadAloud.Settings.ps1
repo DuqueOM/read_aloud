@@ -308,6 +308,42 @@ $xamlAjustes = @'
           <StackPanel x:Name="IdiomasNuevos" Visibility="Collapsed" Margin="0,4,0,0"/>
           <TextBlock x:Name="IdiomasNota" Style="{StaticResource Nota}" Visibility="Collapsed"/>
           <StackPanel x:Name="IdiomasFilas"/>
+          <!-- Voces de la persona: una que bajo (archivo) o una creada desde
+               una grabacion, con nuestro modelo o con otro Qwen3-TTS Base. -->
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Más voces, para cualquier idioma" FontWeight="Bold" Margin="0,16,0,4"/>
+          <WrapPanel>
+            <Button x:Name="BtnAgregarVoz" Content="Agregar una voz desde un archivo" Padding="12,5" Margin="0,0,6,6"
+                    Background="#14FFFFFF"/>
+            <Button x:Name="BtnCrearVoz" Content="Crear una voz desde una grabación" Padding="12,5" Margin="0,0,6,6"
+                    Background="#14FFFFFF"/>
+          </WrapPanel>
+          <TextBlock Style="{StaticResource Nota}" Text="Puedes agregar una voz de Piper (.onnx) o de Qwen3-TTS (ajuste.json) que hayas bajado. Solo se aceptan archivos de datos, que no ejecutan código."/>
+          <StackPanel x:Name="CrearVozForm" Visibility="Collapsed" Margin="0,8,0,0">
+            <TextBlock Style="{StaticResource Nota}" Text="Graba de 10 a 30 segundos de una sola persona, sin música ni ruido. La voz imita su timbre; no hay que entrenar nada."/>
+            <Button x:Name="BtnVozGrabacion" Content="Elegir la grabación" Padding="12,3" Margin="0,4,0,0"
+                    HorizontalAlignment="Left" Background="#14FFFFFF"/>
+            <TextBlock x:Name="VozGrabacionNombre" Style="{StaticResource Nota}" Visibility="Collapsed"/>
+            <TextBlock Style="{StaticResource Etiqueta}" Text="Nombre de la voz"/>
+            <TextBox x:Name="VozNombre" Style="{StaticResource Campo}" MaxLength="40"
+                     AutomationProperties.Name="Nombre de la voz"/>
+            <TextBlock Style="{StaticResource Etiqueta}" Text="Idioma de la grabación"/>
+            <WrapPanel x:Name="VozIdiomas"/>
+            <TextBlock Style="{StaticResource Etiqueta}" Text="Modelo"/>
+            <WrapPanel>
+              <RadioButton x:Name="VozModeloNuestro" GroupName="VozModelo" Content="Qwen3-TTS de Read Aloud" IsChecked="True"/>
+              <RadioButton x:Name="VozModeloOtro" GroupName="VozModelo" Content="Otro que descargué"/>
+            </WrapPanel>
+            <StackPanel x:Name="VozModeloFila" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Nota}" Text="Sirve un Qwen3-TTS Base en formato .safetensors: elige el config.json de su carpeta. En la tarjeta cabe un modelo: las voces de otro se leen con Piper."/>
+              <Button x:Name="BtnVozModelo" Content="Elegir el config.json del modelo" Padding="12,3" Margin="0,4,0,0"
+                      HorizontalAlignment="Left" Background="#14FFFFFF"/>
+              <TextBlock x:Name="VozModeloNota" Style="{StaticResource Nota}" Visibility="Collapsed"/>
+            </StackPanel>
+            <CheckBox x:Name="VozPermiso" Content="Es mi voz, o tengo permiso para usarla" Foreground="#E6E6EA"
+                      Margin="0,8,0,0"/>
+            <Button x:Name="BtnVozCrear" Content="Crear la voz" Padding="12,5" Margin="0,8,0,0" IsEnabled="False"
+                    HorizontalAlignment="Left" Background="#14FFFFFF"/>
+          </StackPanel>
           <TextBlock x:Name="MotorNota" Style="{StaticResource Nota}" Margin="0,8,0,0"/>
           <TextBlock Style="{StaticResource Etiqueta}" Text="Idioma principal (traducción y diccionario)"/>
           <WrapPanel x:Name="Principales">
@@ -619,7 +655,9 @@ foreach ($nombre in @('Titulo', 'Cerrar', 'Scroll', 'Opacidad', 'OpacidadValor',
                       'BtnMedir', 'MedirNota', 'VozLentaFila', 'VozLentaNota', 'BtnVozRapida',
                       'AnkiRuta', 'BtnAnkiCambiar', 'BtnAnkiAbrir', 'AcercaCreditos', 'BtnNotice',
                       'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo', 'BtnVozPropia', 'BtnGuia', 'BtnReiniciar',
-                      'AvisoUpdateFila')) {
+                      'AvisoUpdateFila', 'BtnAgregarVoz', 'BtnCrearVoz', 'CrearVozForm', 'BtnVozGrabacion', 'VozGrabacionNombre',
+                      'VozNombre', 'VozIdiomas', 'VozModeloNuestro', 'VozModeloOtro', 'VozModeloFila', 'BtnVozModelo', 'VozModeloNota',
+                      'VozPermiso', 'BtnVozCrear')) {
     $aj[$nombre] = $ajustesVentana.FindName($nombre)
 }
 
@@ -1065,7 +1103,8 @@ function Update-IdiomasVoces {
     $avisoQwen = $(if (-not $conEntorno) { T 'Falta Qwen3-TTS: ver Crea tu propia voz.' } elseif (-not $conTarjeta) { T 'La tarjeta gráfica de este equipo no alcanza.' } else { '' })
     $instaladas = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | Sort-Object Name |
         Where-Object { Test-Path -LiteralPath ($_.FullName + '.json') } | ForEach-Object { $_.BaseName })
-    $visibles = @(Select-VisibleVoice -Names $instaladas -Configured (@($settings.VoiceEs, $settings.VoiceEn) + @($(if ($settings.Voices) { $settings.Voices.Values }))))
+    $agregadas = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.agregada' -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
+    $visibles = @(Select-VisibleVoice -Names $instaladas -Added $agregadas -Configured (@($settings.VoiceEs, $settings.VoiceEn) + @($(if ($settings.Voices) { $settings.Voices.Values }))))
 
     foreach ($lang in @(Get-IdiomasDeAjustes)) {
         $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $lang
@@ -1243,19 +1282,81 @@ function Start-VozAlta {
     $pregunta = (T '¿Preparar la voz de alta calidad en {0}? No se descarga nada: usa la tarjeta gráfica alrededor de un minuto y, mientras, se lee con Piper.') -f $nombre
     $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $pregunta, 'Read Aloud', 'YesNo', 'Question') }
     if ($respuesta -ne 'Yes') { return }
+    Start-SetupDeVoz -Arguments @('-AddQwenVoice', $Lang) -Lang $Lang `
+        -Nota ((T 'Preparando la voz de alta calidad en {0}: alrededor de un minuto.') -f $nombre) `
+        -Listo ((T 'Lista la voz de alta calidad en {0}: elígela abajo.') -f $nombre)
+}
+
+function Start-SetupDeVoz {
+    # setup.ps1 en segundo plano para agregar o preparar una voz. Al terminar
+    # no hace falta reiniciar: la voz nueva aparece en la lista.
+    param([string[]]$Arguments, [string]$Lang, [string]$Nota, [string]$Listo)
+
+    if ($null -ne $script:idiomaEnMarcha) { return }
     try {
-        $proceso = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList @(
-            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $paths.Root 'setup.ps1') + '"'), '-NoStartupPrompt', '-AddQwenVoice', $Lang)
+        $proceso = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList (@(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $paths.Root 'setup.ps1') + '"'), '-NoStartupPrompt') + $Arguments)
     } catch {
         Set-IdiomasNota ((T 'No se pudo: {0}') -f $_.Exception.Message)
         return
     }
-    $script:idiomaEnMarcha = @{ Proceso = $proceso; Lang = $Lang; Opcion = '-AddQwenVoice'; Nombre = $nombre }
+    $script:idiomaEnMarcha = @{ Proceso = $proceso; Lang = $Lang; Opcion = $Arguments[0]; Nombre = ''; Listo = $Listo }
     foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $false }
-    Set-IdiomasNota ((T 'Preparando la voz de alta calidad en {0}: alrededor de un minuto.') -f $nombre)
-    Write-DaemonLog ('Voces: setup.ps1 -AddQwenVoice {0}.' -f $Lang)
+    Set-IdiomasNota $Nota
+    Write-DaemonLog ('Voces: setup.ps1 {0}.' -f $Arguments[0])
     Update-IdiomasVoces
     $script:idiomaTimer.Start()
+}
+
+function Show-ArchivoDeAjustes {
+    # El cuadro de abrir archivo sobre los ajustes; '' si se cancela.
+    param([string]$Titulo, [string]$Filtro)
+
+    $dialogo = New-Object Microsoft.Win32.OpenFileDialog
+    $dialogo.Title = $Titulo
+    $dialogo.Filter = $Filtro
+    if ((Invoke-SettingsDialog { $dialogo.ShowDialog($ajustesVentana) }) -ne $true) { return '' }
+    return [string]$dialogo.FileName
+}
+
+function Start-AgregarVoz {
+    if ($null -ne $script:idiomaEnMarcha) { return }
+    $ruta = Show-ArchivoDeAjustes -Titulo (T 'Agregar una voz desde un archivo') -Filtro ((T 'Voz de Piper o de Qwen3-TTS') + '|*.onnx;ajuste.json')
+    if (-not $ruta) { return }
+    # Lo que se puede saber sin copiar nada, para decir por que no sirve.
+    $voz = Get-VoiceImport -Path $ruta -Languages @(Get-IdiomasDeAjustes)
+    if ($voz.Error) { Set-IdiomasNota (T $voz.Error); return }
+    if ($voz.Kind -eq 'qwen' -and -not (Test-QwenRuntime -QwenVoice $qwenVoice)) { Set-IdiomasNota (T 'Falta Qwen3-TTS: ver Crea tu propia voz.'); return }
+    Start-SetupDeVoz -Arguments @('-ImportVoice', ('"' + $ruta + '"')) -Lang $voz.Lang `
+        -Nota (T 'Comprobando y agregando la voz...') -Listo (T 'Voz agregada: elígela en la lista.')
+}
+
+$script:vozNueva = @{ Grabacion = ''; Modelo = '' }
+
+function Get-NombreDeVozNueva {
+    return (ConvertTo-VoiceName -Text $aj.VozNombre.Text).Replace('"', '').TrimEnd('\')
+}
+
+function Update-CrearVoz {
+    # El boton de crear, solo con todo lo que hace falta.
+    $aj.VozModeloFila.Visibility = $(if ($aj.VozModeloOtro.IsChecked) { 'Visible' } else { 'Collapsed' })
+    $aj.BtnVozCrear.IsEnabled = ($null -eq $script:idiomaEnMarcha) -and [bool]$script:vozNueva.Grabacion -and
+        [bool](Get-NombreDeVozNueva) -and [bool]$aj.VozPermiso.IsChecked -and
+        (-not $aj.VozModeloOtro.IsChecked -or [bool]$script:vozNueva.Modelo)
+    $aj.BtnVozCrear.Opacity = $(if ($aj.BtnVozCrear.IsEnabled) { 1.0 } else { 0.45 })
+}
+
+function Start-CrearVoz {
+    if ($null -ne $script:idiomaEnMarcha) { return }
+    $nombre = Get-NombreDeVozNueva
+    $idioma = @($aj.VozIdiomas.Children | Where-Object { $_.IsChecked } | ForEach-Object { [string]$_.Tag }) | Select-Object -First 1
+    if (-not $nombre -or -not $idioma -or -not $script:vozNueva.Grabacion) { return }
+    $argumentos = @('-NewVoice', $idioma, '-Recording', ('"' + $script:vozNueva.Grabacion + '"'), '-VoiceTitle', ('"' + $nombre + '"'))
+    if ($aj.VozModeloOtro.IsChecked) { $argumentos += @('-BaseModel', ('"' + $script:vozNueva.Modelo + '"')) }
+    $aj.CrearVozForm.Visibility = 'Collapsed'
+    Start-SetupDeVoz -Arguments $argumentos -Lang $idioma `
+        -Nota ((T 'Creando la voz {0}: alrededor de un minuto. Mientras, se lee con Piper.') -f $nombre) `
+        -Listo ((T 'Lista la voz {0}: elígela en Tus voces.') -f $nombre)
 }
 
 $script:idiomaTimer.Add_Tick({
@@ -1275,8 +1376,8 @@ $script:idiomaTimer.Add_Tick({
         Update-IdiomasVoces
         return
     }
-    if ($m.Opcion -eq '-AddQwenVoice') {
-        Set-IdiomasNota ((T 'Lista la voz de alta calidad en {0}: elígela abajo.') -f $m.Nombre)
+    if ($m.ContainsKey('Listo')) {
+        Set-IdiomasNota $m.Listo
         foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $true }
         Update-IdiomasVoces
         return
@@ -1319,6 +1420,45 @@ foreach ($codigoIdioma in $faltantes) {
 $aj.BtnAgregarIdioma.Add_Click({
     $aj.IdiomasNuevos.Visibility = $(if ($aj.IdiomasNuevos.Visibility -eq 'Visible') { 'Collapsed' } else { 'Visible' })
 })
+foreach ($codigoIdioma in @(Get-IdiomasDeAjustes)) {
+    $pastilla = New-Object Windows.Controls.RadioButton
+    $pastilla.GroupName = 'VozIdioma'
+    $pastilla.Tag = $codigoIdioma
+    $pastilla.Content = Get-LanguageName -Catalog $languageCatalog -Lang $codigoIdioma
+    $pastilla.IsChecked = ($codigoIdioma -eq 'es')
+    [void]$aj.VozIdiomas.Children.Add($pastilla)
+}
+[void]$script:botonesDeIdioma.Add($aj.BtnAgregarVoz)
+[void]$script:botonesDeIdioma.Add($aj.BtnCrearVoz)
+$aj.BtnAgregarVoz.Add_Click({ Start-AgregarVoz })
+$aj.BtnCrearVoz.Add_Click({
+    if (-not (Test-QwenRuntime -QwenVoice $qwenVoice)) { Set-IdiomasNota (T 'Falta Qwen3-TTS: ver Crea tu propia voz.'); return }
+    $aj.CrearVozForm.Visibility = $(if ($aj.CrearVozForm.Visibility -eq 'Visible') { 'Collapsed' } else { 'Visible' })
+    Update-CrearVoz
+})
+$aj.BtnVozGrabacion.Add_Click({
+    $ruta = Show-ArchivoDeAjustes -Titulo (T 'Elegir la grabación') -Filtro ((T 'Audio') + '|*.wav;*.flac;*.mp3;*.ogg')
+    if (-not $ruta) { return }
+    $script:vozNueva.Grabacion = $ruta
+    $aj.VozGrabacionNombre.Text = Split-Path -Leaf $ruta
+    $aj.VozGrabacionNombre.Visibility = 'Visible'
+    Update-CrearVoz
+})
+$aj.BtnVozModelo.Add_Click({
+    $ruta = Show-ArchivoDeAjustes -Titulo (T 'Elegir el config.json del modelo') -Filtro ((T 'Modelo Qwen3-TTS') + '|config.json')
+    if (-not $ruta) { return }
+    $carpeta = Split-Path -Parent $ruta
+    $motivo = Test-BaseModelFolder -Dir $carpeta
+    $script:vozNueva.Modelo = $(if ($motivo) { '' } else { $carpeta })
+    $aj.VozModeloNota.Text = $(if ($motivo) { T $motivo } else { Split-Path -Leaf $carpeta })
+    $aj.VozModeloNota.Visibility = 'Visible'
+    Update-CrearVoz
+})
+$aj.VozNombre.Add_TextChanged({ Update-CrearVoz })
+$aj.VozPermiso.Add_Click({ Update-CrearVoz })
+$aj.VozModeloNuestro.Add_Checked({ Update-CrearVoz })
+$aj.VozModeloOtro.Add_Checked({ Update-CrearVoz })
+$aj.BtnVozCrear.Add_Click({ Start-CrearVoz })
 Update-IdiomasVoces
 
 # Al elegir una pastilla: guarda su ajuste y lo aplica. Tambien para las que

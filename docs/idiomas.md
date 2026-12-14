@@ -46,6 +46,40 @@ Se lee con la voz marcada. **Cambiar el nombre de la voz elegida** le pone el
 nombre que quieras; si lo dejas vacío, vuelve el de fábrica. Si falta la
 tarjeta o la voz, ese idioma lee con Piper y los ajustes dicen por qué.
 
+### Voces tuyas o que hayas bajado
+
+Debajo de la lista, **Más voces, para cualquier idioma** tiene dos botones
+(Ajustes no descarga nada: eliges archivos que ya tienes).
+
+**Agregar una voz desde un archivo** acepta:
+
+| Qué eliges | Qué necesita | Cómo se comprueba |
+|---|---|---|
+| El `.onnx` de una voz de Piper | Su `.onnx.json` al lado y que el idioma esté instalado | Dice una frase; si no suena, no se agrega |
+| El `ajuste.json` de una voz de Qwen3-TTS | `voz.safetensors` (y `lora.safetensors` si es entrenada) en la misma carpeta; el modelo base en este equipo | Se revisa la forma de los archivos; el sonido se oye al elegirla |
+
+**Crear una voz desde una grabación** imita el timbre de una grabación de 10 a
+30 segundos (WAV, FLAC, MP3 u OGG), sin entrenar; para que además copie tu
+forma de hablar, entrénala con [voz-personalizada.md](voz-personalizada.md).
+Puedes usar el modelo de Read Aloud (Qwen3-TTS 1.7B Base) u otro que hayas
+descargado, eligiendo el `config.json` de su carpeta. Ese modelo debe ser un
+Qwen3-TTS **Base** con sus pesos en `.safetensors`; solo está probado el 1.7B.
+En la tarjeta cabe un modelo base a la vez: manda el de la voz del idioma
+principal, y las voces hechas con otro se leen con Piper.
+
+Solo se aceptan archivos de datos (`.onnx`, `.json`, `.safetensors`): los
+`.pt` y `.bin` de PyTorch pueden ejecutar código al abrirse. Usa solo tu voz o
+una con permiso de su dueño. Desde la consola:
+
+```powershell
+.\setup.ps1 -ImportVoice <ruta del .onnx o del ajuste.json>
+```
+
+```powershell
+.\setup.ps1 -NewVoice es -Recording <audio> -VoiceTitle "Mi voz" [-BaseModel <carpeta>]
+```
+
+
 ## Cómo decide el idioma
 
 Cada frase recibe un puntaje por cada idioma instalado, y gana el

@@ -135,7 +135,19 @@ Describe 'La seccion de idiomas de Ajustes' {
         $f = [regex]::Match($script:ajustes, '(?s)function Start-VozAlta \{.*?\r?\n\}').Value
         $f | Should -Match "'YesNo'"
         $f | Should -Match '-AddQwenVoice'
-        $f | Should -Match '-WindowStyle Hidden'
+        $f | Should -Match 'Start-SetupDeVoz'
+        $run = [regex]::Match($script:ajustes, '(?s)function Start-SetupDeVoz \{.*?\r?\n\}').Value
+        $run | Should -Match '-WindowStyle Hidden'
+        $run | Should -Match 'setup\.ps1'
+    }
+
+    It 'agrega una voz desde un archivo y crea otra desde una grabacion, con permiso' {
+        $f = [regex]::Match($script:ajustes, '(?s)function Start-AgregarVoz \{.*?\r?\n\}').Value
+        $f | Should -Match 'Get-VoiceImport'
+        $f | Should -Match '-ImportVoice'
+        $f = [regex]::Match($script:ajustes, '(?s)function Start-CrearVoz \{.*?\r?\n\}').Value
+        foreach ($x in '-NewVoice', '-Recording', '-VoiceTitle', '-BaseModel') { $f | Should -Match $x -Because $x }
+        [regex]::Match($script:ajustes, '(?s)function Update-CrearVoz \{.*?\r?\n\}').Value | Should -Match 'VozPermiso\.IsChecked'
     }
 
     It 'cada idioma ofrece la voz basica, la de alta calidad y las propias, y se puede renombrar' {

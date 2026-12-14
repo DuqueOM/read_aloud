@@ -521,11 +521,12 @@ function Select-VisibleVoice {
     # lo que ya se usa. Una carpeta de voces con una media que quedo de una
     # version anterior no muestra dos opciones para el mismo idioma. Un idioma
     # sin ninguna voz alta (el frances, ADR 0018) muestra las que tenga.
-    param([string[]]$Names, [string[]]$Configured = @())
+    param([string[]]$Names, [string[]]$Configured = @(), [string[]]$Added = @())
 
-    $conAlta = @($Names | Where-Object { $_ -match '^[a-z]{2}_.*-high$' } | ForEach-Object { $_.Substring(0, 2) } | Select-Object -Unique)
+    # Las que agrego la persona se ven siempre y no esconden a las demas.
+    $conAlta = @($Names | Where-Object { $_ -match '^[a-z]{2}_.*-high$' -and $Added -notcontains $_ } | ForEach-Object { $_.Substring(0, 2) } | Select-Object -Unique)
     foreach ($n in $Names) {
-        if ($n -match '-high$' -or $Configured -contains $n -or ($n -match '^[a-z]{2}_' -and $conAlta -notcontains $n.Substring(0, 2))) { $n }
+        if ($n -match '-high$' -or $Configured -contains $n -or $Added -contains $n -or ($n -match '^[a-z]{2}_' -and $conAlta -notcontains $n.Substring(0, 2))) { $n }
     }
 }
 

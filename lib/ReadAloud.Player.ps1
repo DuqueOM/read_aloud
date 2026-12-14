@@ -195,7 +195,7 @@ function Get-NextStep {
 
 function Get-SynthReloadPlan {
     # Que procesos de voz hay que tocar al cambiar ajustes, comparando el antes y
-    # el despues (@{ Models; Silence; QwenIdle; Engines }). Cada recarga de Qwen
+    # el despues (@{ Models; Silence; QwenIdle; Engines; QwenBase }). Cada recarga de Qwen
     # cuesta de 15 a 60 s, asi que solo se hace si cambio algo que el servidor lee
     # al arrancar. Cambiar solo el motor no reinicia nada: si ninguna voz usa ya
     # Qwen, se cierra para liberar la tarjeta; si pasa a usarse, se carga.
@@ -213,7 +213,9 @@ function Get-SynthReloadPlan {
 
     $usedBefore = @($Before.Engines.Values) -contains 'qwen'
     $usedAfter = @($After.Engines.Values) -contains 'qwen'
-    $qwenArgs = ([string]$Before.Silence -ne [string]$After.Silence) -or ([string]$Before.QwenIdle -ne [string]$After.QwenIdle)
+    $qwenArgs = ([string]$Before.Silence -ne [string]$After.Silence) -or ([string]$Before.QwenIdle -ne [string]$After.QwenIdle) -or
+        # Otro modelo base: el servidor carga uno solo.
+        ([string]$Before.QwenBase -ne [string]$After.QwenBase)
 
     $qwen = 'none'
     if (-not $usedAfter) {

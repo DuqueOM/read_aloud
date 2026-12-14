@@ -408,7 +408,9 @@ def cargar(carpeta: Path) -> Voces:
     ajuste = json.loads((carpeta / "ajuste.json").read_text(encoding="utf-8"))
     # Desde la carpeta local de la cache: con el nombre del modelo, el
     # tokenizador consulta Hugging Face aunque ya tenga todo descargado.
-    base = snapshot_download(ajuste["modelo_base"], local_files_only=True)
+    modelo = ajuste["modelo_base"]
+    # Una voz creada con un modelo que la persona bajo trae aqui su carpeta.
+    base = modelo if Path(modelo).is_dir() else snapshot_download(modelo, local_files_only=True)
     qwen = Qwen3TTSModel.from_pretrained(base, device_map="cuda:0", dtype=torch.bfloat16, attn_implementation="sdpa")
     voces = Voces(qwen, ajuste["modelo_base"])
     voces.defecto = voces.agregar(carpeta)

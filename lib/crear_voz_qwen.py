@@ -65,6 +65,7 @@ def main() -> int:
     argumentos.add_argument("--hf-home", required=True, help="cache de Hugging Face con el modelo base")
     argumentos.add_argument("--idioma", required=True, help="codigo del idioma de la voz: es, en, fr...")
     argumentos.add_argument("--nombre", default="", help="como se muestra en Ajustes")
+    argumentos.add_argument("--modelo", default=MODELO_BASE, help="modelo base: el de Read Aloud o la carpeta de otro")
     argumentos.add_argument("--marca", default="", help="archivo que avisa que la tarjeta esta ocupada")
     argumentos.add_argument("--espera", type=float, default=12.0, help="segundos para que la voz abierta la suelte")
     opciones = argumentos.parse_args()
@@ -74,6 +75,16 @@ def main() -> int:
         referencia = Path(opciones.referencia)
         if not referencia.is_file():
             print(f"No existe la referencia: {referencia.name}", file=sys.stderr)
+            return 1
+        import soundfile as sf
+
+        try:
+            duracion = sf.info(str(referencia)).duration
+        except RuntimeError:
+            print("No puedo leer ese audio: usa un WAV, FLAC, MP3 u OGG.", file=sys.stderr)
+            return 1
+        if duracion < 5:
+            print("La grabacion es muy corta: hacen falta al menos 5 segundos (mejor de 10 a 30).", file=sys.stderr)
             return 1
     else:
         referencia = salida / "referencia.wav"
@@ -101,7 +112,7 @@ def main() -> int:
         time.sleep(opciones.espera)
 
     def cargar(modelo: str):
-        carpeta = snapshot_download(modelo, local_files_only=True)
+        carpeta = modelo if Path(modelo).is_dir() else snapshot_download(modelo, local_files_only=True)
         return Qwen3TTSModel.from_pretrained(
             carpeta, device_map="cuda:0", dtype=torch.bfloat16, attn_implementation="sdpa"
         )
@@ -121,12 +132,12 @@ def main() -> int:
         del hablantes
         torch.cuda.empty_cache()
 
-    qwen = cargar(MODELO_BASE)
+    qwen = cargar(opciones.modelo)
     huella = qwen.create_voice_clone_prompt(ref_audio=str(referencia), x_vector_only_mode=True)[0].ref_spk_embedding
 
     save_file({"voz": huella.detach().float().to("cpu").reshape(1, -1).contiguous()}, salida / "voz.safetensors")
     # Al final: una carpeta sin ajuste.json no cuenta como voz.
-    ajuste = {"modelo_base": MODELO_BASE, "idioma": opciones.idioma, "nombre": opciones.nombre}
+    ajuste = {"modelo_base": opciones.modelo, "idioma": opciones.idioma, "nombre": opciones.nombre}
     (salida / "ajuste.json").write_text(json.dumps(ajuste, indent=1), encoding="utf-8")
     print(f"Voz creada en {salida.name}")
     return 0

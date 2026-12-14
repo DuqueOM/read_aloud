@@ -125,3 +125,92 @@ Describe 'Test-QwenSpeakerModel' {
         Test-QwenSpeakerModel -HfHome $hf | Should -BeTrue
     }
 }
+
+Describe 'Voces que trae la persona' {
+    BeforeAll {
+        function New-Safetensors {
+            param([string]$Path, [hashtable]$Tensores)
+            $cabecera = @{}
+            foreach ($k in $Tensores.Keys) { $cabecera[$k] = @{ dtype = 'F32'; shape = $Tensores[$k]; data_offsets = @(0, 4) } }
+            $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $cabecera -Depth 5 -Compress))
+            [IO.File]::WriteAllBytes($Path, [byte[]]([BitConverter]::GetBytes([long]$bytes.Length) + $bytes + (New-Object byte[] 4)))
+        }
+        function New-PiperFalsa {
+            param([string]$Dir, [string]$Nombre, [string]$Codigo)
+            New-Item -ItemType Directory -Path $Dir -Force | Out-Null
+            $onnx = Join-Path $Dir "$Nombre.onnx"
+            [IO.File]::WriteAllBytes($onnx, [byte[]](1))
+            $json = @{ audio = @{ sample_rate = 22050; quality = 'high' }; espeak = @{ voice = 'es' }; language = @{ code = $Codigo }; phoneme_id_map = @{ a = @(1) } }
+            [IO.File]::WriteAllText("$onnx.json", (ConvertTo-Json -InputObject $json -Depth 5))
+            return $onnx
+        }
+        function New-VozFalsa {
+            param([string]$Dir, [hashtable]$Ajuste, [int[]]$Forma = @(1, 2048))
+            New-Item -ItemType Directory -Path $Dir -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $Dir 'ajuste.json'), (ConvertTo-Json -InputObject $Ajuste))
+            New-Safetensors -Path (Join-Path $Dir 'voz.safetensors') -Tensores @{ voz = $Forma }
+            return (Join-Path $Dir 'ajuste.json')
+        }
+    }
+
+    It 'una voz de Piper toma un nombre que la app entiende, sin repetir' {
+        $onnx = New-PiperFalsa -Dir (Join-Path $TestDrive 'p1') -Nombre 'Mi Voz Rara' -Codigo 'es_AR'
+        $r = Get-VoiceImport -Path $onnx -Languages @('es')
+        $r.Error | Should -BeNullOrEmpty
+        $r.Id | Should -Be 'es_AR-mi_voz_rara-high'
+        @($r.Files.To) | Should -Be @('es_AR-mi_voz_rara-high.onnx', 'es_AR-mi_voz_rara-high.onnx.json')
+        (Get-VoiceImport -Path $onnx -Languages @('es') -Taken @($r.Id)).Id | Should -Be 'es_AR-mi_voz_rara_2-high'
+    }
+
+    It 'rechaza una voz de Piper sin su json o de un idioma que no esta' {
+        $dir = Join-Path $TestDrive 'p2'
+        $onnx = New-PiperFalsa -Dir $dir -Nombre 'fr_FR-x-medium' -Codigo 'fr_FR'
+        (Get-VoiceImport -Path $onnx -Languages @('es')).Error | Should -Match 'idioma'
+        Remove-Item -LiteralPath "$onnx.json"
+        (Get-VoiceImport -Path $onnx -Languages @('es', 'fr')).Error | Should -Match 'onnx\.json'
+    }
+
+    It 'acepta una voz de Qwen con su huella y rechaza la que no lo es' {
+        $ok = New-VozFalsa -Dir (Join-Path $TestDrive 'Voz Clara') -Ajuste @{ modelo_base = 'Qwen/Qwen3-TTS-12Hz-1.7B-Base'; idioma = 'es' }
+        $r = Get-VoiceImport -Path $ok -Taken @('voz_clara')
+        $r.Error | Should -BeNullOrEmpty
+        $r.Id | Should -Be 'voz_clara_2'
+        @($r.Files.To) | Should -Be @('ajuste.json', 'voz.safetensors')
+
+        $mala = New-VozFalsa -Dir (Join-Path $TestDrive 'mala') -Ajuste @{} -Forma @(5, 5, 5)
+        (Get-VoiceImport -Path $mala).Error | Should -Match 'huella'
+        $ajena = New-VozFalsa -Dir (Join-Path $TestDrive 'ajena') -Ajuste @{ modelo_base = 'Otro/Modelo' }
+        (Get-VoiceImport -Path $ajena).Error | Should -Match 'modelo base'
+    }
+
+    It 'un modelo base necesita ser Base y traer solo safetensors' {
+        $dir = Join-Path $TestDrive 'modelo'
+        New-Item -ItemType Directory -Path (Join-Path $dir 'speech_tokenizer') -Force | Out-Null
+        Test-BaseModelFolder -Dir $dir | Should -Match 'config\.json'
+        [IO.File]::WriteAllText((Join-Path $dir 'config.json'), '{"tts_model_type":"custom_voice"}')
+        Test-BaseModelFolder -Dir $dir | Should -Match 'Base'
+        [IO.File]::WriteAllText((Join-Path $dir 'config.json'), '{"tts_model_type":"base"}')
+        Test-BaseModelFolder -Dir $dir | Should -Match 'faltan'
+        [IO.File]::WriteAllBytes((Join-Path $dir 'model.safetensors'), [byte[]](1))
+        [IO.File]::WriteAllBytes((Join-Path $dir 'speech_tokenizer\model.safetensors'), [byte[]](1))
+        Test-BaseModelFolder -Dir $dir | Should -BeNullOrEmpty
+        [IO.File]::WriteAllBytes((Join-Path $dir 'pytorch_model.bin'), [byte[]](1))
+        Test-BaseModelFolder -Dir $dir | Should -Match 'PyTorch'
+    }
+
+    It 'en la tarjeta cabe un modelo: la voz de otro se lee con Piper' {
+        $voces = @(@{ Id = 'otra'; Dir = 'x'; Kind = 'propia'; Trained = $false; Base = 'D:\modelos\otro' })
+        $ajustes = @{ Engines = @{ fr = 'qwen' }; QwenVoices = @{ fr = 'otra' } }
+        $args_ = @{ Settings = $ajustes; Lang = 'fr'; Voices = $voces; Runtime = $true; VramGB = 8; MinVramGB = 7 }
+        (Resolve-LanguageVoice @args_).Engine | Should -Be 'qwen'
+        (Resolve-LanguageVoice @args_).Base | Should -Be 'D:\modelos\otro'
+        $r = Resolve-LanguageVoice @args_ -Base 'Qwen/Qwen3-TTS-12Hz-1.7B-Base'
+        $r.Engine | Should -Be 'piper'
+        $r.Reason | Should -Match 'modelo base'
+    }
+
+    It 'las voces agregadas se ven y no esconden a las demas' {
+        $nombres = @('fr_FR-siwis-medium', 'fr_FR-mia-high')
+        @(Select-VisibleVoice -Names $nombres -Added @('fr_FR-mia-high')) | Should -Be $nombres
+    }
+}

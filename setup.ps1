@@ -21,6 +21,7 @@
 #                                de Bergamot con el ingles (unos 52 MB)
 #   .\setup.ps1 -RemoveLanguage fr  Lo quita de Languages y borra sus voces y
 #                                sus modelos (el espanol no se quita)
+#   .\setup.ps1 -ImportVoice <.onnx o ajuste.json>  Agrega una voz propia o bajada.
 #   .\setup.ps1 -AddQwenVoice fr  La voz de alta calidad (sin entrenar) de un
 #                                idioma, a partir de su voz de Piper. Necesita
 #                                la voz de Qwen3-TTS (docs\voz-personalizada.md)
@@ -88,6 +89,16 @@ param(
     [string]$RemoveLanguage = '',
     # La voz de alta calidad (Qwen3-TTS sin entrenar) de un idioma.
     [string]$AddQwenVoice = '',
+    # Una voz que trae la persona: el .onnx de una voz de Piper o el
+    # ajuste.json de una voz de Qwen3-TTS.
+    [string]$ImportVoice = '',
+    # Una voz de Qwen3-TTS a partir de una grabacion (sin entrenar):
+    # -NewVoice <idioma> -Recording <audio> [-VoiceTitle <nombre>]
+    # [-BaseModel <carpeta de un Qwen3-TTS Base que se haya bajado>].
+    [string]$NewVoice = '',
+    [string]$Recording = '',
+    [string]$VoiceTitle = '',
+    [string]$BaseModel = '',
     # El idioma elegido al empezar el instalador (es o en): pasa a ser el de
     # la aplicacion si la persona no habia puesto otro.
     [string]$UiLanguage = '',
@@ -136,7 +147,7 @@ try {
 # se eligio en el asistente, que el instalador guarda en
 # runtime\opciones_instalacion.txt. Solo se aceptan estas cuatro opciones.
 $opcionesElegibles = @('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipDictionary')
-$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice', 'Languages', 'AddLanguage', 'RemoveLanguage', 'AddQwenVoice') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
+$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice', 'Languages', 'AddLanguage', 'RemoveLanguage', 'AddQwenVoice', 'ImportVoice', 'NewVoice') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
 $archivoOpciones = Join-Path $paths.RuntimeDir 'opciones_instalacion.txt'
 if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
     $guardadas = @(([IO.File]::ReadAllText($archivoOpciones)).Split(@(' ', "`t", "`r", "`n"), [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.TrimStart('-') })
@@ -157,7 +168,7 @@ if ($AddVoice) {
     $SkipTranslation = [switch]$true
     $SkipDictionary = [switch]$true
 }
-if ($AddQwenVoice) {
+if ($AddQwenVoice -or $ImportVoice -or $NewVoice) {
     $planDePasos = @('voz_alta')
     $SkipTranslation = [switch]$true
     $SkipDictionary = [switch]$true
@@ -613,6 +624,80 @@ function Get-SetupVoiceName {
     return Get-LanguageVoiceName -Settings $settings -Lang $Lang -Default (Get-LanguageDefaultVoice -Catalog $languageCatalog -Lang $Lang)
 }
 
+function Add-SetupImportedVoice {
+    # La voz que la persona eligio: se comprueba (Get-VoiceImport), se copia y,
+    # si es de Piper, dice una frase; si no suena, se borra.
+    param([string]$Path)
+
+    Write-Step 'Agregar una voz desde un archivo' 'voz_alta'
+    $idiomas = @(@('es') + @($settings.Languages) | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() } | Select-Object -Unique)
+    $qwen = Get-QwenVoice -Paths $paths -Settings $settings
+    $carpetaVoces = ''
+    $tomados = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
+    if ($Path -like '*.json') {
+        if (-not $qwen.HfHome -or -not (Test-QwenRuntime -QwenVoice $qwen)) { throw 'Falta la voz de Qwen3-TTS: una voz de ese tipo no se puede usar en este equipo.' }
+        $carpetaVoces = [IO.Path]::Combine([string]$settings.QwenWorkDir, 'modelos\voces')
+        $tomados = @('voz_app') + @(Get-ChildItem -LiteralPath $carpetaVoces -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    }
+    $voz = Get-VoiceImport -Path $Path -Languages $idiomas -Taken $tomados
+    if ($voz.Error) { throw $voz.Error }
+
+    if ($voz.Kind -eq 'qwen') {
+        $destino = Join-Path $carpetaVoces $voz.Id
+        New-Item -ItemType Directory -Path $destino -Force | Out-Null
+        # ajuste.json al final: sin el, la carpeta no cuenta como voz.
+        foreach ($a in @($voz.Files | Sort-Object { $_.To -eq 'ajuste.json' })) { Copy-Item -LiteralPath $a.From -Destination (Join-Path $destino $a.To) -Force }
+        Write-Host ('    agregada la voz {0}' -f $voz.Id) -ForegroundColor Gray
+        return
+    }
+
+    if (-not (Test-Path -LiteralPath $paths.PiperExe)) { throw 'Falta Piper: instala primero Read Aloud.' }
+    foreach ($d in @($paths.VoicesDir, $paths.TmpDir)) { if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null } }
+    foreach ($a in $voz.Files) { Copy-Item -LiteralPath $a.From -Destination (Join-Path $paths.VoicesDir $a.To) -Force }
+    $modelo = Join-Path $paths.VoicesDir ($voz.Id + '.onnx')
+    $prueba = Join-Path $paths.TmpDir 'prueba_voz.wav'
+    try {
+        $texto = [string]$languageCatalog.Idiomas[$voz.Lang].Datos.Referencia
+        if (-not $texto) { $texto = '1, 2, 3.' }
+        Save-PiperSample -PiperExe $paths.PiperExe -EspeakData $paths.EspeakData -Model $modelo -Text (($texto -split '(?<=\.)\s')[0]) -OutFile $prueba -TimeoutSeconds 90
+    } catch {
+        Remove-Item -LiteralPath $modelo, "$modelo.json" -Force -ErrorAction SilentlyContinue
+        throw ('Esa voz no genero audio y no se agrego: {0}' -f $_.Exception.Message)
+    } finally {
+        Remove-Item -LiteralPath $prueba -Force -ErrorAction SilentlyContinue
+    }
+    # La marca de una voz agregada: se muestra siempre en Ajustes.
+    [IO.File]::WriteAllText((Join-Path $paths.VoicesDir ($voz.Id + '.agregada')), '')
+    Write-Host ('    agregada la voz {0}' -f $voz.Id) -ForegroundColor Gray
+}
+
+function Add-SetupOwnVoice {
+    # Una voz de Qwen3-TTS a partir de una grabacion, sin entrenar: queda en
+    # <carpeta de trabajo>\modelos\voces\<id> y aparece en "Tus voces".
+    param([string]$Lang, [string]$Recording, [string]$Title, [string]$BaseModel)
+
+    $lang = ([string]$Lang).Trim().ToLowerInvariant()
+    if (@($languageCatalog.Codigos) -notcontains $lang) { throw ("No conozco el idioma '{0}'." -f $lang) }
+    if (-not $Recording -or -not (Test-Path -LiteralPath $Recording -PathType Leaf)) { throw 'No encuentro la grabacion.' }
+    $qwen = Get-QwenVoice -Paths $paths -Settings $settings
+    if (-not (Test-QwenRuntime -QwenVoice $qwen)) {
+        throw 'Falta la voz de Qwen3-TTS (su entorno y el modelo base): docs\voz-personalizada.md, instalar.ps1 -SoloLectura, y QwenWorkDir en los ajustes.'
+    }
+    if ($BaseModel) {
+        $motivo = Test-BaseModelFolder -Dir $BaseModel
+        if ($motivo) { throw $motivo }
+    }
+    Write-Step ('Crear una voz a partir de una grabacion ({0})' -f $lang) 'voz_alta'
+    $carpetaVoces = [IO.Path]::Combine([string]$settings.QwenWorkDir, 'modelos\voces')
+    $nombre = (ConvertTo-VoiceName -Text $Title).Replace('"', '')
+    if (-not $nombre) { $nombre = 'Mi voz nueva' }
+    $tomados = @('voz_app') + @(Get-ChildItem -LiteralPath $carpetaVoces -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    $salida = Join-Path $carpetaVoces (New-VoiceId -Text $nombre -Taken $tomados)
+    $argumentos = @('--referencia', $Recording, '--salida', $salida, '--idioma', $lang, '--nombre', $nombre)
+    if ($BaseModel) { $argumentos += @('--modelo', $BaseModel.TrimEnd('\')) }
+    Invoke-SetupQwenVoiceScript -Qwen $qwen -Arguments $argumentos
+}
+
 function Add-SetupQwenVoice {
     # Las voces de alta calidad de un idioma: el modelo de la voz propia, sin
     # entrenar, con la huella de una muestra. Si esta bajado Qwen3-TTS
@@ -738,7 +823,7 @@ function Remove-SetupLanguage {
     $voces = @(Get-VoicesToRemove -Catalog $languageCatalog -Settings $settings -Lang $Lang -Active $planIdiomas.Active)
     $cerrados = $false
     foreach ($nombre in $voces) {
-        foreach ($archivo in @((Join-Path $paths.VoicesDir ($nombre + '.onnx')), (Join-Path $paths.VoicesDir ($nombre + '.onnx.json')))) {
+        foreach ($archivo in @((Join-Path $paths.VoicesDir ($nombre + '.onnx')), (Join-Path $paths.VoicesDir ($nombre + '.onnx.json')), (Join-Path $paths.VoicesDir ($nombre + '.agregada')))) {
             if (-not (Test-Path -LiteralPath $archivo)) { continue }
             try {
                 Remove-Item -LiteralPath $archivo -Force -ErrorAction Stop
@@ -1206,6 +1291,10 @@ try {
         }
     } elseif ($AddQwenVoice) {
         Add-SetupQwenVoice -Lang $AddQwenVoice
+    } elseif ($ImportVoice) {
+        Add-SetupImportedVoice -Path $ImportVoice
+    } elseif ($NewVoice) {
+        Add-SetupOwnVoice -Lang $NewVoice -Recording $Recording -Title $VoiceTitle -BaseModel $BaseModel
     } elseif ($AddVoice) {
         # Solo esa voz, medida (el boton "Usar la voz mas rapida" de Ajustes).
         Write-Step ("Voz {0}" -f $AddVoice) 'voz_rapida'

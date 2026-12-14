@@ -236,6 +236,9 @@ $qwenVoice = Get-QwenVoice -Paths $paths -Settings $settings
 $vramGB = 0.0
 $engines = [hashtable]::Synchronized(@{})
 $qwenDirs = [hashtable]::Synchronized(@{})
+# Con que voz arranca el servidor de Qwen y que modelo base carga: en la
+# tarjeta cabe uno solo, el de la voz del idioma principal.
+$qwenStart = [hashtable]::Synchronized(@{ Dir = ''; Base = '' })
 
 function Set-LanguageEngines {
     # Las dos tablas se cambian en su lugar: las lee el hilo de voz. es y en
@@ -249,13 +252,20 @@ function Set-LanguageEngines {
     foreach ($l in @($engines.Keys)) {
         if ($todos -notcontains $l) { $engines.Remove($l); $qwenDirs.Remove($l) }
     }
-    foreach ($l in $todos) {
+    $principal = ([string]$settings.MainLanguage).ToLowerInvariant()
+    $orden = @(@($principal) + $todos | Where-Object { $todos -contains $_ } | Select-Object -Unique)
+    $base = ''
+    $inicio = ''
+    foreach ($l in $orden) {
         $r = Resolve-LanguageVoice -Settings $settings -Lang $l -Voices $voces -Runtime $conQwen `
-            -VramGB $script:vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
+            -VramGB $script:vramGB -MinVramGB ([double]$settings.QwenMinVramGB) -Base $base
         if ($Log -and $r.Reason) { Write-DaemonLog "Voz Qwen no disponible para '$l' ($($r.Reason)): se lee con Piper." }
         $engines[$l] = $r.Engine
         if ($r.VoiceDir) { $qwenDirs[$l] = $r.VoiceDir } else { $qwenDirs.Remove($l) }
+        if ($r.Engine -eq 'qwen' -and -not $base) { $base = $r.Base; $inicio = $r.VoiceDir }
     }
+    $qwenStart.Base = $base
+    $qwenStart.Dir = $inicio
 }
 Set-LanguageEngines -Languages @() -Log
 
@@ -467,9 +477,10 @@ $synthScript = {
         # El servidor crea este archivo cuando termina de cargar; uno de una
         # vida anterior no debe hacerlo pasar por listo.
         Remove-Item -LiteralPath $q.ReadyFile -Force -ErrorAction SilentlyContinue
-        # La voz con que arranca: la propia; sin ella, la primera que se use
-        # (las demas llegan en cada orden).
-        $voz = [string]$q.VoiceDir
+        # La voz con que arranca (su modelo base es el que se carga); las
+        # demas llegan en cada orden.
+        $voz = [string]$q.Start.Dir
+        if (-not $voz) { $voz = [string]$q.VoiceDir }
         if (-not $voz -or -not (Test-Path -LiteralPath ([IO.Path]::Combine($voz, 'ajuste.json')))) { $voz = [string](@($q.Dirs.Values) | Select-Object -First 1) }
         $qwenArgs = @(
             ('"' + $q.Script + '"')
@@ -1046,6 +1057,7 @@ $synthConfig = @{
             # La carpeta de la voz de cada idioma que se lee con Qwen: va en
             # cada orden al servidor.
             Dirs        = $qwenDirs
+            Start       = $qwenStart
             HfHome      = $qwenVoice.HfHome
             Log         = $qwenVoice.Log
             BusyFile    = $qwenVoice.BusyFile
@@ -2119,6 +2131,7 @@ function Get-SynthSnapshot {
         Silence  = [string]$synthConfig.SentenceSilence
         QwenIdle = [string]$synthConfig.Qwen.IdleMinutes
         Engines  = $motores
+        QwenBase = [string]$qwenStart.Base
     }
 }
 

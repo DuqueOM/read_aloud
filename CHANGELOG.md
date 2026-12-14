@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is downloaded; Qwen3-TTS must already be installed.
 - More than one own voice: folders in `modelos\voces\<name>` of the voice
   work folder.
+- Bring your own voice (Settings > "Idiomas y voces" > "Más voces"): add a
+  Piper voice (`.onnx` + `.onnx.json`) or a Qwen3-TTS voice (`ajuste.json` +
+  `voz.safetensors`) you downloaded, or create one from a 10 to 30 second
+  recording without training, with Read Aloud's base model or another
+  Qwen3-TTS Base model you downloaded (`.safetensors` only). Also
+  `setup.ps1 -ImportVoice` and `-NewVoice`.
 - Settings: main language (for translation and the dictionary) and, with a
   third language, second language.
 - `setup.ps1 -Languages`, `-AddLanguage`, `-RemoveLanguage` and `-UiLanguage`.

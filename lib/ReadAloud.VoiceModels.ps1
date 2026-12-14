@@ -20,6 +20,9 @@
 # Solo ASCII.
 
 $script:RA_DefaultOwnVoice = 'voz_app'
+# El modelo base con el que se entrenan y crean las voces de Read Aloud. Una
+# voz puede pedir otro: la carpeta de un Qwen3-TTS Base que la persona bajo.
+$script:RA_BaseModel = 'Qwen/Qwen3-TTS-12Hz-1.7B-Base'
 
 function Test-VoiceId {
     # El id de una voz de Qwen es el nombre de su carpeta: sin rutas.
@@ -38,10 +41,12 @@ function Get-QwenVoiceInfo {
     if (-not (Test-Path -LiteralPath $ajuste) -or -not (Test-Path -LiteralPath ([IO.Path]::Combine($Dir, 'voz.safetensors')))) { return $null }
     $lang = ''
     $nombre = ''
+    $base = $script:RA_BaseModel
     try {
         $datos = [IO.File]::ReadAllText($ajuste, [Text.Encoding]::UTF8) | ConvertFrom-Json
         if ($datos.idioma) { $lang = ([string]$datos.idioma).ToLowerInvariant() }
         if ($datos.nombre) { $nombre = [string]$datos.nombre }
+        if ($datos.modelo_base) { $base = [string]$datos.modelo_base }
     } catch {
         return $null
     }
@@ -52,6 +57,7 @@ function Get-QwenVoiceInfo {
         Lang        = $(if ($Kind -eq 'alta') { $lang } else { '' })
         Trained     = (Test-Path -LiteralPath ([IO.Path]::Combine($Dir, 'lora.safetensors')))
         DefaultName = $nombre
+        Base        = $base
     }
 }
 
@@ -147,7 +153,10 @@ function Resolve-LanguageVoice {
         [object[]]$Voices = @(),
         [bool]$Runtime,
         [double]$VramGB,
-        [double]$MinVramGB
+        [double]$MinVramGB,
+        # El modelo base que se va a cargar; '' si todavia no se sabe. En la
+        # tarjeta cabe uno solo: una voz de otro se lee con Piper.
+        [string]$Base = ''
     )
 
     $lang = ([string]$Lang).ToLowerInvariant()
@@ -167,7 +176,12 @@ function Resolve-LanguageVoice {
         $piper.Reason = 'la tarjeta grafica tiene {0:N1} GB y Qwen pide {1} GB' -f $VramGB, $MinVramGB
         return $piper
     }
-    return @{ Engine = 'qwen'; VoiceId = $voz.Id; VoiceDir = $voz.Dir; Reason = '' }
+    $baseVoz = $(if ($voz.Base) { [string]$voz.Base } else { $script:RA_BaseModel })
+    if ($Base -and $baseVoz -ne $Base) {
+        $piper.Reason = 'su voz usa otro modelo base que la del idioma principal'
+        return $piper
+    }
+    return @{ Engine = 'qwen'; VoiceId = $voz.Id; VoiceDir = $voz.Dir; Base = $baseVoz; Reason = '' }
 }
 
 function Get-VoiceKey {
@@ -204,4 +218,147 @@ function Get-VoiceNamesUpdate {
     $nombre = ConvertTo-VoiceName -Text $Name
     if ($nombre) { $nombres[$Key] = $nombre } else { [void]$nombres.Remove($Key) }
     return $nombres
+}
+
+# --------------------------------------------------------------------------
+# Voces que trae la persona: una de Piper (.onnx y .onnx.json), una carpeta de
+# Qwen3-TTS (ajuste.json y voz.safetensors) o un modelo base de Qwen3-TTS para
+# crear voces. Solo se aceptan formatos de datos (onnx, json, safetensors):
+# los .pt y .bin de PyTorch pueden ejecutar codigo al abrirse.
+# --------------------------------------------------------------------------
+
+function Get-SafetensorsHeader {
+    # La cabecera de un .safetensors: nombre -> @{ shape }, o $null si el
+    # archivo no tiene esa forma. No lee los datos.
+    param([string]$Path)
+
+    try {
+        $f = [IO.File]::OpenRead($Path)
+        try {
+            $largo = New-Object byte[] 8
+            if ($f.Read($largo, 0, 8) -ne 8) { return $null }
+            $n = [BitConverter]::ToInt64($largo, 0)
+            if ($n -le 2 -or $n -gt 20MB -or $n -gt ($f.Length - 8)) { return $null }
+            $bytes = New-Object byte[] ([int]$n)
+            $leidos = 0
+            while ($leidos -lt $n) {
+                $k = $f.Read($bytes, $leidos, [int]$n - $leidos)
+                if ($k -le 0) { return $null }
+                $leidos += $k
+            }
+        } finally {
+            $f.Dispose()
+        }
+        $datos = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+    } catch {
+        return $null
+    }
+    $cabecera = @{}
+    foreach ($p in $datos.PSObject.Properties) {
+        if ($p.Name -ne '__metadata__') { $cabecera[$p.Name] = @{ shape = @($p.Value.shape) } }
+    }
+    return $cabecera
+}
+
+function Test-BaseModelFolder {
+    # '' si Dir es un Qwen3-TTS Base que se puede usar; si no, por que no.
+    param([string]$Dir)
+
+    $config = [IO.Path]::Combine([string]$Dir, 'config.json')
+    if (-not $Dir -or -not (Test-Path -LiteralPath $config)) { return 'En esa carpeta no hay un modelo (falta config.json).' }
+    try { $tipo = [string]([IO.File]::ReadAllText($config) | ConvertFrom-Json).tts_model_type } catch { $tipo = '' }
+    if ($tipo -ne 'base') { return 'No es un Qwen3-TTS Base: solo esos pueden imitar una voz.' }
+    $archivos = @(Get-ChildItem -LiteralPath $Dir -Recurse -File -ErrorAction SilentlyContinue)
+    if (@($archivos | Where-Object { $_.Extension -in @('.bin', '.pt', '.pth', '.ckpt', '.pkl') }).Count) {
+        return 'El modelo trae archivos de PyTorch que pueden ejecutar codigo: usa uno solo con .safetensors.'
+    }
+    $pesos = @(Get-ChildItem -LiteralPath $Dir -Filter '*.safetensors' -File -ErrorAction SilentlyContinue)
+    $voz = @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($Dir, 'speech_tokenizer')) -Filter '*.safetensors' -File -ErrorAction SilentlyContinue)
+    if (-not $pesos.Count -or -not $voz.Count) { return 'Al modelo le faltan archivos (.safetensors y la carpeta speech_tokenizer).' }
+    return ''
+}
+
+function New-VoiceId {
+    # El nombre de carpeta o de archivo de una voz a partir de como la llamo la
+    # persona: letras, cifras y guion bajo, sin repetir uno de Taken.
+    param([string]$Text, [string[]]$Taken = @())
+
+    $plano = ([string]$Text).Normalize([Text.NormalizationForm]::FormD) -replace '\p{Mn}', ''
+    $id = (($plano.ToLowerInvariant() -replace '[^a-z0-9]+', '_').Trim('_'))
+    if ($id.Length -gt 30) { $id = $id.Substring(0, 30).Trim('_') }
+    if (-not $id) { $id = 'voz' }
+    $nuevo = $id
+    for ($n = 2; $Taken -contains $nuevo; $n++) { $nuevo = "${id}_$n" }
+    return $nuevo
+}
+
+function Get-VoiceImport {
+    # Comprueba, sin tocar nada, la voz que la persona eligio: su .onnx o su
+    # ajuste.json. Devuelve Error ('' si sirve), Kind ('piper' o 'qwen'), Lang,
+    # Id (con el nombre que tendra aqui) y Files (@{ From; To }, con To
+    # relativo a la carpeta de voces que corresponda).
+    param([string]$Path, [string[]]$Languages = @('es', 'en'), [string[]]$Taken = @())
+
+    $r = @{ Error = ''; Kind = ''; Lang = ''; Id = ''; Files = @() }
+    function Deny-Import { param($Motivo) $r.Error = $Motivo; return $r }
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return (Deny-Import 'No encuentro ese archivo.') }
+    $carpeta = Split-Path -Parent $Path
+    $archivo = Split-Path -Leaf $Path
+
+    if ($archivo -like '*.onnx') {
+        $r.Kind = 'piper'
+        $json = "$Path.json"
+        if (-not (Test-Path -LiteralPath $json)) { return (Deny-Import 'Falta el archivo .onnx.json junto a la voz.') }
+        try { $c = [IO.File]::ReadAllText($json, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $c = $null }
+        if (-not $c -or -not $c.audio.sample_rate -or -not $c.phoneme_id_map -or -not $c.espeak.voice) {
+            return (Deny-Import 'El .onnx.json no es el de una voz de Piper.')
+        }
+        $codigo = [string]$c.language.code
+        if (-not $codigo) { $codigo = ([string]$c.espeak.voice).Replace('-', '_') }
+        $r.Lang = ($codigo -split '_')[0].ToLowerInvariant()
+        if ($Languages -notcontains $r.Lang) { return (Deny-Import 'Esa voz es de un idioma que no esta instalado: agregalo primero.') }
+        $base = $archivo.Substring(0, $archivo.Length - 5)
+        $region = $(if ($codigo -cmatch '^[a-z]{2}_([A-Z]{2})$') { $Matches[1] } else { 'XX' })
+        $calidad = [string]$c.audio.quality
+        if ($calidad -notin @('x_low', 'low', 'medium', 'high')) { $calidad = 'medium' }
+        if ($base -cmatch "^$($r.Lang)_[A-Z]{2}-(.+)-(x_low|low|medium|high)$") {
+            $corto = $Matches[1]
+            $calidad = $Matches[2]
+            $region = $base.Substring(3, 2)
+        } else {
+            $corto = $base
+        }
+        $corto = New-VoiceId -Text $corto
+        $r.Id = '{0}_{1}-{2}-{3}' -f $r.Lang, $region, $corto, $calidad
+        for ($n = 2; $Taken -contains $r.Id; $n++) { $r.Id = '{0}_{1}-{2}_{3}-{4}' -f $r.Lang, $region, $corto, $n, $calidad }
+        $r.Files = @(@{ From = $Path; To = "$($r.Id).onnx" }, @{ From = $json; To = "$($r.Id).onnx.json" })
+        return $r
+    }
+
+    if ($archivo -ne 'ajuste.json') { return (Deny-Import 'Elige el .onnx de una voz de Piper o el ajuste.json de una voz de Qwen3-TTS.') }
+    $r.Kind = 'qwen'
+    try { $a = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $a = $null }
+    if (-not $a) { return (Deny-Import 'El ajuste.json no se puede leer.') }
+    $huella = [IO.Path]::Combine($carpeta, 'voz.safetensors')
+    $forma = $null
+    if (Test-Path -LiteralPath $huella) { $forma = Get-SafetensorsHeader -Path $huella }
+    if (-not $forma -or -not $forma['voz'] -or $forma['voz'].shape.Count -ne 2 -or $forma['voz'].shape[0] -ne 1) {
+        return (Deny-Import 'Falta voz.safetensors o no es la huella de una voz.')
+    }
+    $base = [string]$a.modelo_base
+    if ($base -and $base -ne $script:RA_BaseModel -and (Test-BaseModelFolder -Dir $base)) {
+        return (Deny-Import 'Esa voz usa un modelo base que no esta en este equipo.')
+    }
+    $r.Files = @(@{ From = $Path; To = 'ajuste.json' }, @{ From = $huella; To = 'voz.safetensors' })
+    $lora = [IO.Path]::Combine($carpeta, 'lora.safetensors')
+    if (Test-Path -LiteralPath $lora) {
+        $capas = Get-SafetensorsHeader -Path $lora
+        if (-not $capas -or -not @($capas.Keys | Where-Object { $_ -like '*lora_A*' }).Count -or -not $a.r -or -not $a.lora_alpha -or -not $a.target_modules) {
+            return (Deny-Import 'El entrenamiento (lora.safetensors) no corresponde a su ajuste.json.')
+        }
+        $r.Files += @{ From = $lora; To = 'lora.safetensors' }
+    }
+    $r.Lang = ([string]$a.idioma).ToLowerInvariant()
+    $r.Id = New-VoiceId -Text (Split-Path -Leaf $carpeta) -Taken $Taken
+    return $r
 }
