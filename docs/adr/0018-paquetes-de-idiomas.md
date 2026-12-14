@@ -630,9 +630,14 @@ Se hizo como está arriba, con estas diferencias:
 | 2. Si la voz se entiende | sin medir (necesita FLEURS y Whisper) | no más de 25 % peor | Pendiente |
 | 3. Traducción | sin medir (necesita dos jueces) | Bergamot 2.4; 1.8B 3.5; 7B 4.3 | Pendiente |
 | 4. Diccionario, 30 frases | 27 de 30 (90 %) | 75 % | Pasa |
-| 4. Diccionario, cobertura | sin medir (necesita textos) | 85 % | Pendiente |
+| 4. Diccionario, cobertura | 85,6 % de las palabras distintas (89,6 % sin nombres propios; 92,2 % del texto) | 85 % | Pasa |
 | 5. Detección | 137 de 138 (99,3 %); 0 cambios de voz por frases cortas | 95 % | Pasa |
 | 6. Cifras, unidades y siglas | sin medir (necesita Whisper) | 90 % | Pendiente |
+
+La cobertura se midió con las 137 frases de FLEURS fr_fr dev (3100 palabras,
+de Wikinews, Wikijunior y Wikivoyage), después de darle al diccionario las
+formas de las palabras gramaticales («cette», «aux», «telle»). Faltan sobre
+todo «ne», los posesivos («sa», «notre») y «plupart», que WikDict no trae.
 
 Las frases de las pruebas 4 y 5 las escribió quien hizo la implementación, no
 son de textos reales. La detección empezó en 94,9 % y se ajustaron las listas

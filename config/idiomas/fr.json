@@ -49,6 +49,13 @@
       ["u", "re"], ["ds", "dre"], ["d", "dre"]
     ],
     "Irregulares": {
+      "ce": "cet cette ces",
+      "celui": "celle ceux celles",
+      "quel": "quelle quels quelles",
+      "tel": "telle tels telles",
+      "tout": "toute tous toutes",
+      "aucun": "aucune",
+      "à": "au aux",
       "être": "suis es est sommes êtes sont étais était étions étiez étaient serai seras sera serons serez seront serais serait serions seriez seraient sois soit soyons soyez soient été étant fus fut furent",
       "avoir": "ai as a avons avez ont avais avait avions aviez avaient aurai auras aura aurons aurez auront aurais aurait aurions auriez auraient aie aies ait ayons ayez aient eu eue eus eues ayant eut eurent",
       "aller": "vais vas va allons allez vont irai iras ira irons irez iront irais irait irions iriez iraient aille ailles aillent",

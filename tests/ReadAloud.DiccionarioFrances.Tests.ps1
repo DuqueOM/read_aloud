@@ -93,6 +93,14 @@ Describe 'Las formas del frances' {
     }
 }
 
+Describe 'Las palabras gramaticales del frances' {
+    It 'una forma sin entrada propia lleva a su base' {
+        foreach ($par in @(@('cette', 'ce'), @('ces', 'ce'), @('telles', 'tel'), @('toutes', 'tout'), @('aux', [string][char]0x00E0))) {
+            @(Get-DictionaryVerbCandidates -Word $par[0] -Lang 'fr') | Should -Contain $par[1] -Because $par[0]
+        }
+    }
+}
+
 Describe 'El .syn de WikDict (formas.tsv)' {
     BeforeAll {
         $script:dirSyn = Join-Path $TestDrive 'syn'
