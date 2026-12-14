@@ -62,8 +62,8 @@ es.LangEs=Español (siempre): voz de 63 MB
 en.LangEs=Spanish (always): 63 MB voice
 es.LangEn=English: voz de 114 MB
 en.LangEn=English: 114 MB voice
-es.LangFr=Français (beta, sin pruebas de calidad todavía): voz 63 MB, traducción 52 MB, diccionario 12 MB
-en.LangFr=Français (beta, quality not tested yet): voice 63 MB, translation 52 MB, dictionary 12 MB
+es.LangFr=Français (demo, sin revisar por hablantes): voz 63 MB, traducción 52 MB, diccionario 12 MB
+en.LangFr=Français (demo, not reviewed by speakers): voice 63 MB, translation 52 MB, dictionary 12 MB
 es.TaskAutostart=Iniciar Read Aloud al encender el equipo (recomendado)
 en.TaskAutostart=Start Read Aloud when I sign in (recommended)
 es.TaskDesktop=Crear un acceso directo en el escritorio que abre los ajustes
@@ -146,8 +146,8 @@ es.Step_voz_es=descargando la voz en español
 en.Step_voz_es=downloading the Spanish voice
 es.Step_voz_en=descargando la voz en inglés
 en.Step_voz_en=downloading the English voice
-es.Step_voz_fr=descargando la voz en francés (beta)
-en.Step_voz_fr=downloading the French voice (beta)
+es.Step_voz_fr=descargando la voz en francés (demo)
+en.Step_voz_fr=downloading the French voice (demo)
 es.Step_quitar_idioma=quitando el idioma
 en.Step_quitar_idioma=removing the language
 es.Step_vcredist=comprobando Visual C++ (si falta, Windows pide permiso para instalarlo)
@@ -186,7 +186,7 @@ en.FailReason=Reason: %1
 [Types]
 Name: "custom"; Description: "Custom"; Flags: iscustom
 
-; Los idiomas (ADR 0018): el español fijo, el inglés marcado y los beta
+; Los idiomas (ADR 0018): el español fijo, el inglés marcado y los demo
 ; desmarcados. Al actualizar no se preguntan (se cambian en Ajustes).
 [Components]
 Name: "lang_es"; Description: "{cm:LangEs}"; Types: custom; Flags: fixed; ExtraDiskSpaceRequired: 63122309

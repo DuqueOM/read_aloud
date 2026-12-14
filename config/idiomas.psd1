@@ -8,7 +8,7 @@
 #
 # Cada idioma (Idiomas.<codigo ISO 639-1>) lleva:
 #
-#   Estado        'estable' (con las pruebas de calidad de es-en) o 'beta'
+#   Estado        'estable' (con las pruebas de calidad de es-en) o 'demo'
 #                 (con las pruebas automaticas, sin oidos nativos; ADR 0018)
 #   Orden         como se listan (en el asistente y en Ajustes)
 #   Fijo          $true si siempre esta instalado (el espanol)
@@ -116,7 +116,7 @@
         # Su traduccion, en los pares fr-en y en-fr; el diccionario llega en la
         # parte 6.
         fr = @{
-            Estado       = 'beta'
+            Estado       = 'demo'
             Orden        = 3
             NombreIngles = 'French'
             Voz          = 'fr_FR-siwis-medium'

@@ -100,12 +100,12 @@ function Get-LanguageName {
 }
 
 function Get-LanguageStatus {
-    # 'estable' o 'beta'. Un idioma sin Estado es beta: estable es solo el que
+    # 'estable' o 'demo'. Un idioma sin Estado es demo: estable es solo el que
     # paso las pruebas de calidad de es-en.
     param([hashtable]$Catalog, [string]$Lang)
     $fila = Get-LanguageEntry -Catalog $Catalog -Lang $Lang
     if ($null -ne $fila -and ([string]$fila.Estado) -eq 'estable') { return 'estable' }
-    return 'beta'
+    return 'demo'
 }
 
 function Get-LanguageDefaultVoice {

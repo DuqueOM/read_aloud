@@ -8,14 +8,14 @@ BeforeAll {
     . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Languages.ps1')
 
     function New-TestCatalog {
-        # Un catalogo chico en una carpeta de la prueba: es, en y fr (beta),
+        # Un catalogo chico en una carpeta de la prueba: es, en y fr (demo),
         # con sus .json en UTF-8. Las tildes se escriben con [char].
         param([string]$Dir)
         New-Item -ItemType Directory -Path (Join-Path $Dir 'idiomas') -Force | Out-Null
         $psd = @"
 @{
     Idiomas = @{
-        fr = @{ Estado = 'beta'; Orden = 3; NombreIngles = 'French'; Voz = 'fr_FR-siwis-medium' }
+        fr = @{ Estado = 'demo'; Orden = 3; NombreIngles = 'French'; Voz = 'fr_FR-siwis-medium' }
         en = @{ Estado = 'estable'; Orden = 2; NombreIngles = 'English'; Voz = 'en_US-lessac-high'; VozRapida = 'en_US-lessac-medium' }
         es = @{ Estado = 'estable'; Orden = 1; Fijo = `$true; NombreIngles = 'Spanish'; Voz = 'es_MX-claude-high' }
         xx = @{ NombreIngles = 'Sin orden' }
@@ -87,11 +87,11 @@ Describe 'Nombre, estado y voz de un idioma' {
         Get-LanguageName -Catalog $script:cat -Lang 'xx' | Should -BeExactly 'XX'
     }
 
-    It 'estable solo si lo dice; si no, beta' {
+    It 'estable solo si lo dice; si no, demo' {
         Get-LanguageStatus -Catalog $script:cat -Lang 'es' | Should -BeExactly 'estable'
-        Get-LanguageStatus -Catalog $script:cat -Lang 'fr' | Should -BeExactly 'beta'
-        Get-LanguageStatus -Catalog $script:cat -Lang 'xx' | Should -BeExactly 'beta'
-        Get-LanguageStatus -Catalog $script:cat -Lang 'de' | Should -BeExactly 'beta'
+        Get-LanguageStatus -Catalog $script:cat -Lang 'fr' | Should -BeExactly 'demo'
+        Get-LanguageStatus -Catalog $script:cat -Lang 'xx' | Should -BeExactly 'demo'
+        Get-LanguageStatus -Catalog $script:cat -Lang 'de' | Should -BeExactly 'demo'
     }
 
     It 'la voz por defecto y la rapida' {
@@ -213,7 +213,7 @@ Describe 'Get-LanguageSettings' {
         $r.Languages.en.Engine | Should -BeExactly 'piper'
         # La voz propia solo existe en es y en.
         $r.Languages.fr.Engine | Should -BeExactly 'piper'
-        $r.Languages.fr.Status | Should -BeExactly 'beta'
+        $r.Languages.fr.Status | Should -BeExactly 'demo'
         $r.Languages.fr.Name | Should -BeExactly ('Fran' + [char]0x00E7 + 'ais')
     }
 }

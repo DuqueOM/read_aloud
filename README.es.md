@@ -294,9 +294,9 @@ Ese diccionario es un archivo de texto que puedes editar:
 [config/terms_es.tsv](config/terms_es.tsv). Trae 250 términos de programación
 y trabajo. Más detalles en [docs/idiomas.md](docs/idiomas.md).
 
-El **francés (beta)** se agrega en el instalador o después en Ajustes >
+El **francés (demo)** se agrega en el instalador o después en Ajustes >
 Idiomas: voz propia del idioma, detección, traducción y diccionario, todo sin
-conexión. Está en beta porque aún no lo ha revisado alguien que lo hable.
+conexión. Es una demo: ningún hablante lo ha revisado, solo pruebas automáticas y jueces de IA.
 
 ## Ajustes
 

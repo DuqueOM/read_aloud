@@ -607,7 +607,7 @@ function Get-LanguageStepTitle {
     switch ($Lang) {
         'es' { return 'Voz en espanol' }
         'en' { return 'Voz en ingles' }
-        default { return ("Voz en {0} ({1}, beta)" -f (Get-LanguageName -Catalog $languageCatalog -Lang $Lang -English), $Lang) }
+        default { return ("Voz en {0} ({1}, demo)" -f (Get-LanguageName -Catalog $languageCatalog -Lang $Lang -English), $Lang) }
     }
 }
 

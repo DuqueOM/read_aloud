@@ -6,7 +6,7 @@ original en pequeño debajo, párrafo por párrafo, y lo lee con la voz del idio
 de destino. Todo corre en tu equipo: sin conexión, sin cuentas y sin enviar el
 texto a ningún servidor.
 
-Con el francés instalado ([idiomas](idiomas.md#más-idiomas-beta-francés)), se
+Con el francés instalado ([idiomas](idiomas.md#más-idiomas-demo-francés)), se
 traduce entre el idioma principal y el segundo que elijas en Ajustes.
 
 La primera frase suena enseguida y el panel se llena a medida que llegan los

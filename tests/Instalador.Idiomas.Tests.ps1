@@ -37,11 +37,11 @@ Describe 'Las casillas de idiomas del asistente' {
         $linea | Should -Match ("diccionario {0} MB" -f [int][Math]::Round($dicc / 1e6))
     }
 
-    It 'el espanol es fijo, el ingles viene marcado y los beta no' {
+    It 'el espanol es fijo, el ingles viene marcado y los demo no' {
         $script:iss | Should -Match '(?m)^Name: "lang_es";.*Flags: fixed'
         $script:iss | Should -Match '(?m)^Name: "lang_en";.*Types: custom'
         foreach ($codigo in $script:catalogo.Codigos) {
-            if ((Get-LanguageStatus -Catalog $script:catalogo -Lang $codigo) -ne 'beta') { continue }
+            if ((Get-LanguageStatus -Catalog $script:catalogo -Lang $codigo) -ne 'demo') { continue }
             [regex]::Match($script:iss, "(?m)^Name: ""lang_$codigo"";.*$").Value | Should -Not -Match 'Types:'
         }
     }

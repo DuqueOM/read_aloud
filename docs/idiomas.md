@@ -1,9 +1,10 @@
 # Idiomas y pronunciación
 
-## Más idiomas (beta): francés
+## Más idiomas (demo): francés
 
 Read Aloud trae español e inglés. Desde la 1.6.0 se puede agregar el francés,
-en beta: su calidad no la ha revisado alguien que lo hable.
+como **demo**: ningún hablante ha revisado su calidad; solo pruebas
+automáticas y jueces de IA.
 
 | Dónde | Cómo |
 |---|---|
@@ -187,7 +188,7 @@ Mira las que tienes instaladas:
 | `en_US-lessac-medium` | la misma voz, más ligera |
 | `en_US-amy-medium` | inglés de Estados Unidos |
 | `en_GB-alba-medium` | inglés británico |
-| `fr_FR-siwis-medium` | francés de Francia (beta; la instala `setup.ps1 -AddLanguage fr`) |
+| `fr_FR-siwis-medium` | francés de Francia (demo; la instala `setup.ps1 -AddLanguage fr`) |
 
 Elige la voz en Ajustes, Voz, o cambia `Voices` en `config/settings.local.psd1`
 (por ejemplo `Voices = @{ en = 'en_GB-alba-medium' }`), ejecuta `setup.ps1` y

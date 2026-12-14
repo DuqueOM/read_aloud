@@ -97,7 +97,7 @@ El botón `≡` despliega el texto que se está leyendo.
 ## 5. Traducir
 
 Selecciona un texto en inglés o en español (o en francés, si lo
-[agregaste](idiomas.md#más-idiomas-beta-francés)) y pulsa **Ctrl+Alt+T** (o el
+[agregaste](idiomas.md#más-idiomas-demo-francés)) y pulsa **Ctrl+Alt+T** (o el
 botón Traducir del reproductor mientras lees). Read Aloud traduce al otro idioma,
 sin conexión, y lee la traducción. En el panel, cada frase traducida va en
 grande con su original en pequeño justo debajo, así puedes seguirlos a la vez.

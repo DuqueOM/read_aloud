@@ -209,7 +209,7 @@ $xamlAjustes = @'
             <RadioButton GroupName="IdiomaUI" Tag="en" Content="English (EN)"/>
           </WrapPanel>
           <TextBlock Style="{StaticResource Nota}" Text="El lector se reinicia para cambiar el idioma."/>
-          <!-- Los idiomas que se leen (ADR 0018). Las pastillas de los beta se
+          <!-- Los idiomas que se leen (ADR 0018). Las pastillas de los demo se
                agregan al abrir, y las filas para agregarlos o quitarlos. -->
           <TextBlock Style="{StaticResource Etiqueta}" Text="Idioma principal (traducción y diccionario)"/>
           <WrapPanel x:Name="Principales">
@@ -1024,7 +1024,7 @@ foreach ($modelo in $instaladas) {
 }
 
 # --------------------------------------------------------------------------
-# Los idiomas beta (ADR 0018): su pastilla de idioma principal y la fila para
+# Los idiomas demo (ADR 0018): su pastilla de idioma principal y la fila para
 # agregarlos o quitarlos con setup.ps1 en segundo plano. Al terminar, el
 # lector se reinicia: relee voces, traductores, diccionarios y deteccion.
 # --------------------------------------------------------------------------
@@ -1100,7 +1100,7 @@ $script:idiomaTimer.Add_Tick({
 foreach ($codigoIdioma in @($languageCatalog.Codigos | Where-Object { $_ -and $_ -ne 'es' })) {
     $nombreIdioma = Get-LanguageName -Catalog $languageCatalog -Lang $codigoIdioma
     $activo = $idiomasActivos -contains $codigoIdioma
-    $beta = (Get-LanguageStatus -Catalog $languageCatalog -Lang $codigoIdioma) -eq 'beta'
+    $demo = (Get-LanguageStatus -Catalog $languageCatalog -Lang $codigoIdioma) -eq 'demo'
     if ($activo -and $codigoIdioma -ne 'en') {
         foreach ($par in @(@{ Caja = $aj.Principales; Grupo = 'Principal' }, @{ Caja = $aj.Segundos; Grupo = 'Segundo' })) {
             $pastilla = New-Object Windows.Controls.RadioButton
@@ -1125,7 +1125,7 @@ foreach ($codigoIdioma in @($languageCatalog.Codigos | Where-Object { $_ -and $_
     $texto.Style = $ajustesVentana.FindResource('Etiqueta')
     $texto.Margin = New-Object Windows.Thickness(0)
     $texto.VerticalAlignment = 'Center'
-    $rotulo = $(if ($beta) { "$nombreIdioma (beta)" } else { $nombreIdioma })
+    $rotulo = $(if ($demo) { "$nombreIdioma (demo)" } else { $nombreIdioma })
     $texto.Text = $(if ($activo) { (T '{0}: instalado') -f $rotulo } else { (T '{0}: sin instalar, {1} MB') -f $rotulo, [int][Math]::Ceiling((Get-TamanoDeIdioma -Lang $codigoIdioma).Bytes / 1e6) })
     [void]$fila.Children.Add($boton)
     [void]$fila.Children.Add($texto)

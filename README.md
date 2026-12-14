@@ -303,9 +303,9 @@ That dictionary is a text file you can edit:
 [config/terms_es.tsv](config/terms_es.tsv). It has 250 programming and work
 terms. More in [docs/idiomas.md](docs/idiomas.md).
 
-**French (beta)** can be added in the installer or later in Settings >
+**French (demo)** can be added in the installer or later in Settings >
 Languages: its own voice, language detection, translation and dictionary,
-all offline. It is in beta because no French speaker has reviewed it yet.
+all offline. It is a demo: no French speaker has reviewed it, only automated tests and AI judges.
 
 ## Settings
 
