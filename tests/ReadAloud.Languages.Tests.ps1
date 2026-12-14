@@ -390,12 +390,12 @@ Describe 'El proceso residente con los idiomas activos (ADR 0018, parte 4b)' {
         $script:daemonL.IndexOf("lib\ReadAloud.Languages.ps1") | Should -BeLessThan $script:daemonL.IndexOf("lib\ReadAloud.Text.ps1")
     }
 
-    It 'al arrancar, detecta los idiomas con voz lista y les da Piper' {
+    It 'al arrancar, detecta los idiomas con voz lista y resuelve su motor' {
         $script:daemonL | Should -Match '\$lectorIdiomas = Get-ReaderLanguages -Paths \$paths -Settings \$settings -Catalog \$languageCatalog'
-        $script:daemonL | Should -Match 'Set-ReaderEngines -Languages \$lectorIdiomas\.Detect'
+        $script:daemonL | Should -Match 'Set-LanguageEngines -Languages \$lectorIdiomas\.Detect'
         $script:daemonL | Should -Match 'Set-ReaderLanguages -Languages \$lectorIdiomas\.Detect'
-        $f = [regex]::Match($script:daemonL, '(?s)function Set-ReaderEngines \{.*?\n\}').Value
-        $f | Should -Match "\`$engines\[\`$l\] = 'piper'"
+        $f = [regex]::Match($script:daemonL, '(?s)function Set-LanguageEngines \{.*?\n\}').Value
+        $f | Should -Match 'Resolve-LanguageVoice'
     }
 
     It 'el diccionario de pronunciacion es el de los idiomas que se detectan' {
@@ -410,7 +410,7 @@ Describe 'El proceso residente con los idiomas activos (ADR 0018, parte 4b)' {
 
     It 'los cambios de Ajustes recalculan los idiomas, las voces y los motores' {
         $script:synthL | Should -Match 'Get-ReaderLanguages -Paths \$paths -Settings \$settings -Catalog \$languageCatalog'
-        $script:synthL | Should -Match 'Set-ReaderEngines -Languages \$lectura\.Detect'
+        $script:synthL | Should -Match 'Set-LanguageEngines -Languages \$lectura\.Detect'
         $script:synthL | Should -Match 'Set-ReaderLanguages -Languages \$lectura\.Detect'
     }
 

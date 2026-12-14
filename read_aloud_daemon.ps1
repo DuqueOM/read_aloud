@@ -27,6 +27,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Player.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.VoiceModels.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Cache.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Events.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Hotkeys.ps1')
@@ -228,20 +229,35 @@ if (-not $voiceEn.Ready) {
     Write-DaemonLog "Falta la voz en ingles: $($voiceEn.Model). El texto en ingles se leera con la voz en espanol."
 }
 
-# Motor de cada idioma. Sin la voz propia o sin una tarjeta que la mueva, se
-# lee con Piper: el lector nunca debe quedarse mudo por la voz personalizada.
+# Motor de cada idioma y, con Qwen, la carpeta de su voz (lib\ReadAloud.
+# VoiceModels.ps1). Sin la voz pedida o sin una tarjeta que la mueva, se lee
+# con Piper: el lector nunca debe quedarse mudo por una voz de Qwen.
 $qwenVoice = Get-QwenVoice -Paths $paths -Settings $settings
 $vramGB = 0.0
-if ($qwenVoice.Ready) { $vramGB = Get-NvidiaVramGB }
 $engines = [hashtable]::Synchronized(@{})
-foreach ($par in @(@{ Lang = 'es'; Ajuste = 'EngineEs' }, @{ Lang = 'en'; Ajuste = 'EngineEn' })) {
-    $resolved = Resolve-VoiceEngine -Requested $settings[$par.Ajuste] -QwenVoice $qwenVoice `
-        -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
-    if ($resolved.Reason) {
-        Write-DaemonLog "Voz Qwen no disponible para '$($par.Lang)' ($($resolved.Reason)): se lee con Piper."
+$qwenDirs = [hashtable]::Synchronized(@{})
+
+function Set-LanguageEngines {
+    # Las dos tablas se cambian en su lugar: las lee el hilo de voz. es y en
+    # estan siempre; los demas, solo si se leen.
+    param([string[]]$Languages, [switch]$Log)
+
+    $voces = @(Get-QwenVoiceFolders -WorkDir ([string]$settings.QwenWorkDir) -RuntimeDir $paths.RuntimeDir)
+    $conQwen = Test-QwenRuntime -QwenVoice $qwenVoice
+    if ($conQwen -and $script:vramGB -le 0) { $script:vramGB = Get-NvidiaVramGB }
+    $todos = @(@('es', 'en') + @($Languages) | Where-Object { $_ } | Select-Object -Unique)
+    foreach ($l in @($engines.Keys)) {
+        if ($todos -notcontains $l) { $engines.Remove($l); $qwenDirs.Remove($l) }
     }
-    $engines[$par.Lang] = $resolved.Engine
+    foreach ($l in $todos) {
+        $r = Resolve-LanguageVoice -Settings $settings -Lang $l -Voices $voces -Runtime $conQwen `
+            -VramGB $script:vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
+        if ($Log -and $r.Reason) { Write-DaemonLog "Voz Qwen no disponible para '$l' ($($r.Reason)): se lee con Piper." }
+        $engines[$l] = $r.Engine
+        if ($r.VoiceDir) { $qwenDirs[$l] = $r.VoiceDir } else { $qwenDirs.Remove($l) }
+    }
 }
+Set-LanguageEngines -Languages @() -Log
 
 # Los idiomas (ADR 0018): los activos (Languages) con su voz de Piper. Un
 # idioma nuevo se detecta solo si su voz esta instalada, y siempre va con
@@ -262,16 +278,6 @@ function Set-ReaderLanguages {
     if ((@($Languages) -join ',') -ne $antes) { Update-SpeechDictionary }
 }
 
-function Set-ReaderEngines {
-    # El motor de los idiomas nuevos que se detectan (Piper) y fuera los de
-    # los que ya no; es y en los resuelve Resolve-VoiceEngine.
-    param([string[]]$Languages)
-    foreach ($l in @($engines.Keys)) {
-        if ($l -ne 'es' -and $l -ne 'en' -and @($Languages) -notcontains $l) { $engines.Remove($l) }
-    }
-    foreach ($l in @($Languages)) { if ($l -ne 'es' -and $l -ne 'en') { $engines[$l] = 'piper' } }
-}
-
 function Get-EnginesForLog {
     # Los motores para el registro: es y en primero, despues los demas.
     $m = [ordered]@{ es = $engines['es']; en = $engines['en'] }
@@ -283,7 +289,7 @@ $lectorIdiomas = Get-ReaderLanguages -Paths $paths -Settings $settings -Catalog 
 foreach ($l in @($lectorIdiomas.Missing)) {
     Write-DaemonLog ("Falta la voz de '{0}' ({1}): no se detecta hasta instalarla (setup.ps1 -AddLanguage {0})." -f $l, $lectorIdiomas.Voices[$l].Name)
 }
-Set-ReaderEngines -Languages $lectorIdiomas.Detect
+Set-LanguageEngines -Languages $lectorIdiomas.Detect
 Set-ReaderLanguages -Languages $lectorIdiomas.Detect
 Write-DaemonLog ('Idiomas que se detectan: {0}' -f (@($lectorIdiomas.Detect) -join ', '))
 Write-DaemonLog ('Motores: {0}' -f (@((Get-EnginesForLog).GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ', '))
@@ -461,9 +467,13 @@ $synthScript = {
         # El servidor crea este archivo cuando termina de cargar; uno de una
         # vida anterior no debe hacerlo pasar por listo.
         Remove-Item -LiteralPath $q.ReadyFile -Force -ErrorAction SilentlyContinue
+        # La voz con que arranca: la propia; sin ella, la primera que se use
+        # (las demas llegan en cada orden).
+        $voz = [string]$q.VoiceDir
+        if (-not $voz -or -not (Test-Path -LiteralPath ([IO.Path]::Combine($voz, 'ajuste.json')))) { $voz = [string](@($q.Dirs.Values) | Select-Object -First 1) }
         $qwenArgs = @(
             ('"' + $q.Script + '"')
-            '--voz', ('"' + $q.VoiceDir + '"')
+            '--voz', ('"' + $voz + '"')
             '--hf-home', ('"' + $q.HfHome + '"')
             '--registro', ('"' + $q.Log + '"')
             '--silencio', $cfg.SentenceSilence
@@ -698,7 +708,7 @@ $synthScript = {
                 $engine = Get-PiperProcess -Lang $Batch[0].Lang -Key $Key
 
                 if ($Key -eq 'qwen') {
-                    $items = @(foreach ($b in $Batch) { @{ text = $b.Text; output_file = $b.Wav; lang = $b.Lang; grupo = $grupoId } })
+                    $items = @(foreach ($b in $Batch) { @{ text = $b.Text; output_file = $b.Wav; lang = $b.Lang; grupo = $grupoId; voz = [string]$cfg.Qwen.Dirs[$b.Lang] } })
                     $payload = ConvertTo-Json -InputObject $items -Compress
                 } else {
                     $payload = @{ text = $Batch[0].Text; output_file = $Batch[0].Wav } | ConvertTo-Json -Compress
@@ -1033,6 +1043,9 @@ $synthConfig = @{
             Python      = $qwenVoice.Python
             Script      = $qwenVoice.Script
             VoiceDir    = $qwenVoice.VoiceDir
+            # La carpeta de la voz de cada idioma que se lee con Qwen: va en
+            # cada orden al servidor.
+            Dirs        = $qwenDirs
             HfHome      = $qwenVoice.HfHome
             Log         = $qwenVoice.Log
             BusyFile    = $qwenVoice.BusyFile
@@ -2025,7 +2038,7 @@ $translateConfig = [hashtable]::Synchronized(@{
     ProfileFile    = (Join-Path $paths.RuntimeDir 'perfil_equipo.json')
     ReserveFile    = $synthConfig.Qwen.ReserveFile
     QwenReadyFile  = $synthConfig.Qwen.ReadyFile
-    QwenReady      = [bool]$qwenVoice.Ready
+    QwenReady      = [bool](Test-QwenRuntime -QwenVoice $qwenVoice)
     BusyFile       = $qwenVoice.BusyFile
     Engines        = $engines
     # nvidia-smi, si esta: sin el no hay tarjeta NVIDIA para la regla de memoria.
@@ -2078,12 +2091,7 @@ function Update-SynthSettings {
     foreach ($k in @($lectura.Models.Keys)) { $models[$k] = $lectura.Models[$k] }
     $script:idiomasConVoz = @($lectura.WithVoice)
 
-    foreach ($par in @(@{ Lang = 'es'; Ajuste = 'EngineEs' }, @{ Lang = 'en'; Ajuste = 'EngineEn' })) {
-        $resolved = Resolve-VoiceEngine -Requested $settings[$par.Ajuste] -QwenVoice $qwenVoice `
-            -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
-        $engines[$par.Lang] = $resolved.Engine
-    }
-    Set-ReaderEngines -Languages $lectura.Detect
+    Set-LanguageEngines -Languages $lectura.Detect
     Set-ReaderLanguages -Languages $lectura.Detect
     Update-TranslationLanguages -Detect $lectura.Detect
 

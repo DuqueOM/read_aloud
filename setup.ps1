@@ -21,6 +21,10 @@
 #                                de Bergamot con el ingles (unos 52 MB)
 #   .\setup.ps1 -RemoveLanguage fr  Lo quita de Languages y borra sus voces y
 #                                sus modelos (el espanol no se quita)
+#   .\setup.ps1 -AddQwenVoice fr  La voz de alta calidad (sin entrenar) de un
+#                                idioma, a partir de su voz de Piper. Necesita
+#                                la voz de Qwen3-TTS (docs\voz-personalizada.md)
+#                                y una tarjeta NVIDIA
 #   .\setup.ps1 -PauseOnError    Si algo falla, espera una tecla antes de cerrar
 #                                (lo usan el instalador y el aviso del programa,
 #                                que abren esta ventana y no queremos que el
@@ -82,6 +86,8 @@ param(
     [string[]]$Languages = @(),
     [string]$AddLanguage = '',
     [string]$RemoveLanguage = '',
+    # La voz de alta calidad (Qwen3-TTS sin entrenar) de un idioma.
+    [string]$AddQwenVoice = '',
     # El idioma elegido al empezar el instalador (es o en): pasa a ser el de
     # la aplicacion si la persona no habia puesto otro.
     [string]$UiLanguage = '',
@@ -99,6 +105,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Setup.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.VoiceModels.ps1')
 
 # En Windows PowerShell 5.1, sin las carpetas de modulos de PowerShell 7 (si
 # se abrio desde alli, su Expand-Archive falla aqui): Get-DesktopPSModulePath.
@@ -129,7 +136,7 @@ try {
 # se eligio en el asistente, que el instalador guarda en
 # runtime\opciones_instalacion.txt. Solo se aceptan estas cuatro opciones.
 $opcionesElegibles = @('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipDictionary')
-$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice', 'Languages', 'AddLanguage', 'RemoveLanguage') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
+$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice', 'Languages', 'AddLanguage', 'RemoveLanguage', 'AddQwenVoice') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
 $archivoOpciones = Join-Path $paths.RuntimeDir 'opciones_instalacion.txt'
 if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
     $guardadas = @(([IO.File]::ReadAllText($archivoOpciones)).Split(@(' ', "`t", "`r", "`n"), [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.TrimStart('-') })
@@ -147,6 +154,11 @@ $planDePasos = Get-SetupStepPlan -Engine (-not $OnlyTranslation -and -not $OnlyD
 # -AddVoice instala solo esa voz: ni la traduccion ni el diccionario.
 if ($AddVoice) {
     $planDePasos = @('voz_rapida')
+    $SkipTranslation = [switch]$true
+    $SkipDictionary = [switch]$true
+}
+if ($AddQwenVoice) {
+    $planDePasos = @('voz_alta')
     $SkipTranslation = [switch]$true
     $SkipDictionary = [switch]$true
 }
@@ -601,6 +613,44 @@ function Get-SetupVoiceName {
     return Get-LanguageVoiceName -Settings $settings -Lang $Lang -Default (Get-LanguageDefaultVoice -Catalog $languageCatalog -Lang $Lang)
 }
 
+function Add-SetupQwenVoice {
+    # La voz de alta calidad de un idioma: el modelo de la voz propia, sin
+    # entrenar, con la huella de su voz de Piper diciendo un parrafo fijo.
+    # Queda en runtime\voces_qwen\alta-<idioma>.
+    param([string]$Lang)
+
+    $lang = ([string]$Lang).Trim().ToLowerInvariant()
+    if (@($languageCatalog.Codigos) -notcontains $lang) { throw ("No conozco el idioma '{0}'." -f $lang) }
+    $qwen = Get-QwenVoice -Paths $paths -Settings $settings
+    if (-not (Test-QwenRuntime -QwenVoice $qwen)) {
+        throw 'Falta la voz de Qwen3-TTS (su entorno y el modelo base): docs\voz-personalizada.md, instalar.ps1 -SoloLectura, y QwenWorkDir en los ajustes.'
+    }
+    $nombre = Get-SetupVoiceName -Lang $lang
+    $modelo = Join-Path $paths.VoicesDir ($nombre + '.onnx')
+    if (-not (Test-Path -LiteralPath $modelo)) { throw ("Falta la voz de Piper {0}: instala primero el idioma." -f $nombre) }
+    $texto = [string]$languageCatalog.Idiomas[$lang].Datos.Referencia
+    if (-not $texto) { throw ("No hay texto de referencia para '{0}'." -f $lang) }
+
+    Write-Step ("Voz de alta calidad ({0}), a partir de {1}" -f $lang, $nombre) 'voz_alta'
+    if (-not (Test-Path -LiteralPath $paths.TmpDir)) { New-Item -ItemType Directory -Path $paths.TmpDir -Force | Out-Null }
+    $referencia = Join-Path $paths.TmpDir ('referencia_{0}.wav' -f $lang)
+    Save-PiperSample -PiperExe $paths.PiperExe -EspeakData $paths.EspeakData -Model $modelo -Text $texto -OutFile $referencia
+    $corto = $(if ($nombre -match '^[a-z]{2}_[A-Z]{2}-(.+)-[a-z_]+$') { $Matches[1] } else { $nombre })
+    $salida = Join-Path (Join-Path $paths.RuntimeDir 'voces_qwen') ('alta-' + $lang)
+    Write-Host '    calculando la voz con la tarjeta grafica (alrededor de un minuto)' -ForegroundColor Gray
+    $argumentos = @((Join-Path $paths.LibDir 'crear_voz_qwen.py'), '--referencia', $referencia, '--salida', $salida,
+        '--hf-home', $qwen.HfHome, '--idioma', $lang, '--nombre', $corto)
+    if ($qwen.BusyFile) { $argumentos += @('--marca', $qwen.BusyFile) }
+    # Los avisos de las librerias van por la salida de error: que no corten.
+    $antes = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $qwen.Python @argumentos 2>&1 | ForEach-Object { Write-Host ('    ' + $_) -ForegroundColor DarkGray } }
+    finally { $ErrorActionPreference = $antes }
+    $codigo = $LASTEXITCODE
+    Remove-Item -LiteralPath $referencia -Force -ErrorAction SilentlyContinue
+    if ($codigo -ne 0) { throw ("No se pudo crear la voz de alta calidad (codigo {0})." -f $codigo) }
+}
+
 function Get-LanguageStepTitle {
     # El titulo del paso de la voz de un idioma, en la consola.
     param([string]$Lang)
@@ -675,6 +725,12 @@ function Remove-SetupLanguage {
             }
             Write-Host ("    borrada {0}" -f (Split-Path -Leaf $archivo)) -ForegroundColor Gray
         }
+    }
+    # La voz de alta calidad que se creo para este idioma (-AddQwenVoice).
+    $alta = Join-Path (Join-Path $paths.RuntimeDir 'voces_qwen') ('alta-' + $Lang)
+    if (Test-Path -LiteralPath $alta) {
+        Remove-Item -LiteralPath $alta -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host '    borrada su voz de alta calidad' -ForegroundColor Gray
     }
 }
 
@@ -1117,6 +1173,8 @@ try {
             Write-Host ''
             Write-Host 'El idioma se lee, pero su diccionario no se pudo instalar (arriba esta el motivo).' -ForegroundColor Yellow
         }
+    } elseif ($AddQwenVoice) {
+        Add-SetupQwenVoice -Lang $AddQwenVoice
     } elseif ($AddVoice) {
         # Solo esa voz, medida (el boton "Usar la voz mas rapida" de Ajustes).
         Write-Step ("Voz {0}" -f $AddVoice) 'voz_rapida'

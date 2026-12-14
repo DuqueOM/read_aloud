@@ -24,5 +24,6 @@
   "PalabrasDePlural": ["the", "many", "few", "several", "some"],
   "Flechas": { "=>": "produces", "->": "to" },
   "Barra": "slash",
-  "SiglaML": "M L"
+  "SiglaML": "M L",
+  "Referencia": "Hello, it is good to have you here. Today we are going to read a quiet story together, with no hurry at all. Shall we start from the beginning? The sun rose slowly over the rooftops, and the street smelled of fresh bread. What a lovely morning for a walk!"
 }

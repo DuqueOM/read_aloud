@@ -295,6 +295,46 @@ function Measure-PiperVoice {
     return $r
 }
 
+function Save-PiperSample {
+    # Un WAV con Text dicho por una voz de Piper: la referencia de una voz de
+    # Qwen sin entrenar (lib\crear_voz_qwen.py). Lanza si no sale audio.
+    param(
+        [string]$PiperExe,
+        [string]$EspeakData,
+        [string]$Model,
+        [string]$Text,
+        [string]$OutFile,
+        [int]$TimeoutSeconds = 180
+    )
+
+    $carpetaPiper = Split-Path -Parent $PiperExe
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $PiperExe
+    $psi.Arguments = @(
+        '--model', ('"' + (Get-PiperArgPath -Path $Model -From $carpetaPiper) + '"')
+        '--espeak_data', ('"' + (Get-PiperArgPath -Path $EspeakData -From $carpetaPiper) + '"')
+        '--json-input', '--quiet'
+    ) -join ' '
+    $psi.WorkingDirectory = $carpetaPiper
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.CreateNoWindow = $true
+    $proceso = [Diagnostics.Process]::Start($psi)
+    try {
+        $escritor = New-Object IO.StreamWriter($proceso.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
+        $escritor.WriteLine((@{ text = $Text; output_file = $OutFile } | ConvertTo-Json -Compress))
+        $escritor.Close()
+        $leer = $proceso.StandardOutput.ReadLineAsync()
+        if (-not $leer.Wait($TimeoutSeconds * 1000)) { throw ('Piper no termino en {0} s' -f $TimeoutSeconds) }
+        [void]$proceso.WaitForExit(10000)
+    } finally {
+        try { if (-not $proceso.HasExited) { $proceso.Kill() } } catch { }
+        $proceso.Dispose()
+    }
+    if ((Get-WavSeconds -Path $OutFile) -le 0) { throw 'La voz de Piper no genero el audio de referencia.' }
+}
+
 # --------------------------------------------------------------------------
 # Lo medido, en runtime\voces_equipo.json.
 # --------------------------------------------------------------------------

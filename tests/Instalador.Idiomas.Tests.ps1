@@ -114,7 +114,7 @@ Describe 'Las voces de un idioma sin voz alta' {
 
 Describe 'La seccion de idiomas de Ajustes' {
     It 'tiene el principal, el segundo y las filas de los idiomas' {
-        foreach ($n in 'Principales', 'SegundoFila', 'Segundos', 'IdiomasFilas', 'IdiomasNota', 'VocesExtra') {
+        foreach ($n in 'Principales', 'SegundoFila', 'Segundos', 'BtnAgregarIdioma', 'IdiomasNuevos', 'IdiomasFilas', 'IdiomasNota') {
             $script:ajustes | Should -Match "x:Name=""$n""" -Because $n
         }
         $script:ajustes | Should -Match "Principal\s+= @\{ Clave = 'MainLanguage'"
@@ -129,5 +129,17 @@ Describe 'La seccion de idiomas de Ajustes' {
         $f | Should -Match '-NoStartupPrompt'
         $f | Should -Match '-WindowStyle Hidden'
         $script:ajustes | Should -Match "Restart-Lector -Motivo 'el cambio de idiomas'"
+    }
+
+    It 'prepara la voz de alta calidad con setup.ps1 -AddQwenVoice, con confirmacion' {
+        $f = [regex]::Match($script:ajustes, '(?s)function Start-VozAlta \{.*?\r?\n\}').Value
+        $f | Should -Match "'YesNo'"
+        $f | Should -Match '-AddQwenVoice'
+        $f | Should -Match '-WindowStyle Hidden'
+    }
+
+    It 'cada idioma ofrece la voz basica, la de alta calidad y las propias, y se puede renombrar' {
+        $f = [regex]::Match($script:ajustes, '(?s)function Update-IdiomasVoces \{.*?\r?\n\}').Value
+        foreach ($x in 'piper:', 'qwen:', 'Start-VozAlta', 'Show-NombreDeVoz', 'Tus voces') { $f | Should -Match ([regex]::Escape($x)) -Because $x }
     }
 }

@@ -209,27 +209,6 @@ $xamlAjustes = @'
             <RadioButton GroupName="IdiomaUI" Tag="en" Content="English (EN)"/>
           </WrapPanel>
           <TextBlock Style="{StaticResource Nota}" Text="El lector se reinicia para cambiar el idioma."/>
-          <!-- Los idiomas que se leen (ADR 0018). Las pastillas de los demo se
-               agregan al abrir, y las filas para agregarlos o quitarlos. -->
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Idioma principal (traducción y diccionario)"/>
-          <WrapPanel x:Name="Principales">
-            <RadioButton GroupName="Principal" Tag="auto" Content="Como la aplicación"/>
-            <RadioButton GroupName="Principal" Tag="es" Content="Español (ES)"/>
-            <RadioButton GroupName="Principal" Tag="en" Content="English (EN)"/>
-          </WrapPanel>
-          <!-- Con solo espanol e ingles el segundo es el otro de los dos. -->
-          <StackPanel x:Name="SegundoFila" Visibility="Collapsed">
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Segundo idioma (si el texto ya está en el principal)"/>
-            <WrapPanel x:Name="Segundos">
-              <RadioButton GroupName="Segundo" Tag="auto" Content="Automático"/>
-              <RadioButton GroupName="Segundo" Tag="es" Content="Español (ES)"/>
-              <RadioButton GroupName="Segundo" Tag="en" Content="English (EN)"/>
-            </WrapPanel>
-          </StackPanel>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Idiomas que se leen"/>
-          <StackPanel x:Name="IdiomasFilas"/>
-          <TextBlock Style="{StaticResource Nota}" Text="Los tamaños incluyen la traducción y el diccionario, si están instalados. Las voces y los diccionarios son de otros proyectos."/>
-          <TextBlock x:Name="IdiomasNota" Style="{StaticResource Nota}" Visibility="Collapsed"/>
           <TextBlock Style="{StaticResource Etiqueta}" Text="Tema"/>
           <WrapPanel>
             <RadioButton GroupName="Tema" Tag="system" Content="Como Windows"/>
@@ -317,32 +296,38 @@ $xamlAjustes = @'
             <RadioButton GroupName="Avanzadas" Tag="True" Content="Sí"/>
             <RadioButton GroupName="Avanzadas" Tag="False" Content="No"/>
           </WrapPanel>
-          <TextBlock Style="{StaticResource Nota}" Text="Las técnicas: el motor y el rendimiento de la voz propia, la tarjeta gráfica y el modelo del traductor. Sin ellas, Read Aloud elige solo lo mejor para este equipo."/>
+          <TextBlock Style="{StaticResource Nota}" Text="Las técnicas: el rendimiento de la voz de Qwen3-TTS, la tarjeta gráfica y el modelo del traductor. Sin ellas, Read Aloud elige solo lo mejor para este equipo."/>
 
-          <TextBlock Style="{StaticResource Seccion}" Text="VOZ"/>
-
-          <StackPanel x:Name="AvanzadoMotor">
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Motor de voz"/>
-            <WrapPanel>
-              <RadioButton GroupName="Motor" Tag="auto" Content="Automático"
-                           ToolTip="La voz propia si está instalada y la tarjeta alcanza; si no, Piper"/>
-              <RadioButton x:Name="MotorQwen" GroupName="Motor" Tag="qwen" Content="Voz propia (Qwen)"/>
-              <RadioButton GroupName="Motor" Tag="piper" Content="Piper"/>
+          <TextBlock Style="{StaticResource Seccion}" Text="IDIOMAS Y VOCES"/>
+          <TextBlock Style="{StaticResource Nota}" Text="Cada idioma lee con una voz. Básica (Piper): en cualquier equipo. Alta calidad (Qwen3-TTS sin entrenar): con tarjeta NVIDIA de 8 GB. Tus voces: las que entrenas en Crea tu propia voz."/>
+          <!-- Los idiomas (ADR 0018): "Agregar idioma" muestra los que faltan;
+               debajo, cada idioma instalado con sus voces por calidad
+               (Update-IdiomasVoces). -->
+          <Button x:Name="BtnAgregarIdioma" Content="+ Agregar idioma" Padding="12,5" Margin="0,8,0,0"
+                  HorizontalAlignment="Left" Background="#14FFFFFF"/>
+          <StackPanel x:Name="IdiomasNuevos" Visibility="Collapsed" Margin="0,4,0,0"/>
+          <TextBlock x:Name="IdiomasNota" Style="{StaticResource Nota}" Visibility="Collapsed"/>
+          <StackPanel x:Name="IdiomasFilas"/>
+          <TextBlock x:Name="MotorNota" Style="{StaticResource Nota}" Margin="0,8,0,0"/>
+          <TextBlock Style="{StaticResource Etiqueta}" Text="Idioma principal (traducción y diccionario)"/>
+          <WrapPanel x:Name="Principales">
+            <RadioButton GroupName="Principal" Tag="auto" Content="Como la aplicación"/>
+            <RadioButton GroupName="Principal" Tag="es" Content="Español (ES)"/>
+            <RadioButton GroupName="Principal" Tag="en" Content="English (EN)"/>
+          </WrapPanel>
+          <!-- Con solo espanol e ingles el segundo es el otro de los dos. -->
+          <StackPanel x:Name="SegundoFila" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource Etiqueta}" Text="Segundo idioma (si el texto ya está en el principal)"/>
+            <WrapPanel x:Name="Segundos">
+              <RadioButton GroupName="Segundo" Tag="auto" Content="Automático"/>
+              <RadioButton GroupName="Segundo" Tag="es" Content="Español (ES)"/>
+              <RadioButton GroupName="Segundo" Tag="en" Content="English (EN)"/>
             </WrapPanel>
-            <TextBlock x:Name="MotorNota" Style="{StaticResource Nota}"/>
           </StackPanel>
-
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Voz de Piper en español"/>
-          <WrapPanel x:Name="VocesEs"/>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Voz de Piper en inglés"/>
-          <WrapPanel x:Name="VocesEn"/>
-          <StackPanel x:Name="VocesExtra"/>
-          <TextBlock Style="{StaticResource Nota}"
-                     Text="Piper lee cuando no hay voz propia y mientras otro paso ocupa la tarjeta gráfica."/>
           <!-- Crea tu propia voz (1.5.2): la guia para desarrolladores, de
                entrenarla a dejarla leyendo aqui (docs\voz-personalizada.md). -->
           <TextBlock Style="{StaticResource Nota}" Margin="0,6,0,0"
-                     Text="¿Quieres leer con tu propia voz? La guía explica cómo entrenarla con Qwen3-TTS y dejarla leyendo en Read Aloud. Necesita una tarjeta NVIDIA de 8 GB y algo de práctica con la consola."/>
+                     Text="¿Quieres leer con tu propia voz? La guía explica cómo entrenarla con Qwen3-TTS y dejarla leyendo en Read Aloud. Aparece en Tus voces de cada idioma. Necesita una tarjeta NVIDIA de 8 GB y algo de práctica con la consola."/>
           <Button x:Name="BtnVozPropia" Content="Crea tu propia voz" Padding="12,5" Margin="0,6,0,0"
                   HorizontalAlignment="Left" Background="#14FFFFFF"
                   ToolTip="Abre la guía para desarrolladores en GitHub"/>
@@ -622,8 +607,8 @@ $ajustesVentana = [Windows.Markup.XamlReader]::Load([Xml.XmlReader]::Create((New
 Set-ThemeResources -Resources $ajustesVentana.Resources -Palette $script:paleta
 $aj = @{}
 foreach ($nombre in @('Titulo', 'Cerrar', 'Scroll', 'Opacidad', 'OpacidadValor', 'Fuente', 'FuenteValor',
-                      'PanelAlto', 'PanelAltoValor', 'PanelAncho', 'PanelAnchoValor', 'MotorQwen', 'MotorNota',
-                      'VocesEs', 'VocesEn', 'VocesExtra', 'Principales', 'SegundoFila', 'Segundos', 'IdiomasFilas', 'IdiomasNota', 'RendimientoNota', 'MinutosFila', 'PausaFrase', 'PausaFraseValor',
+                      'PanelAlto', 'PanelAltoValor', 'PanelAncho', 'PanelAnchoValor', 'MotorNota',
+                      'BtnAgregarIdioma', 'IdiomasNuevos', 'Principales', 'SegundoFila', 'Segundos', 'IdiomasFilas', 'IdiomasNota', 'RendimientoNota', 'MinutosFila', 'PausaFrase', 'PausaFraseValor',
                       'PausaParrafo', 'PausaParrafoValor', 'Restablecer',
                       'AtajosFilas', 'BtnAtajosRestablecer', 'AtajosAviso', 'AcercaVersion', 'BtnDiagnostico', 'BtnActualizar', 'BtnGitHub',
                       'ActualizarNota', 'BtnInstalarUpdate',
@@ -633,7 +618,7 @@ foreach ($nombre in @('Titulo', 'Cerrar', 'Scroll', 'Opacidad', 'OpacidadValor',
                       'TradPrioridadFila', 'TradMinutosFila', 'TradModeloFila', 'DicPanelFila', 'TradModelos', 'TradDondeFila', 'TradDondeGpu',
                       'BtnMedir', 'MedirNota', 'VozLentaFila', 'VozLentaNota', 'BtnVozRapida',
                       'AnkiRuta', 'BtnAnkiCambiar', 'BtnAnkiAbrir', 'AcercaCreditos', 'BtnNotice',
-                      'AvanzadoMotor', 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo', 'BtnVozPropia', 'BtnGuia', 'BtnReiniciar',
+                      'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo', 'BtnVozPropia', 'BtnGuia', 'BtnReiniciar',
                       'AvisoUpdateFila')) {
     $aj[$nombre] = $ajustesVentana.FindName($nombre)
 }
@@ -708,24 +693,31 @@ function Update-SkipLabels {
 }
 
 function Update-MotorNota {
-    $minimo = [double]$settings.QwenMinVramGB
-    if (-not $qwenVoice.Ready) {
-        $aj.MotorQwen.IsEnabled = $false
-        $aj.MotorNota.Text = (T 'No hay voz propia instalada (docs\voz-personalizada.md): se lee con Piper.')
-    } elseif ($vramGB -lt $minimo) {
-        $aj.MotorQwen.IsEnabled = $false
-        $aj.MotorNota.Text = ((T 'La tarjeta gráfica tiene {0:N1} GB y la voz propia pide {1}: se lee con Piper.') -f $vramGB, $minimo)
-    } elseif ($engines['es'] -eq 'qwen') {
-        $aj.MotorNota.Text = (T 'Ahora lee con la voz propia.')
-    } else {
-        $aj.MotorNota.Text = (T 'Ahora lee con Piper.')
+    # Que idiomas leen con Qwen3-TTS y por que alguno que lo pedia no.
+    $voces = @(Get-QwenVoiceFolders -WorkDir ([string]$settings.QwenWorkDir) -RuntimeDir $paths.RuntimeDir)
+    $conEntorno = Test-QwenRuntime -QwenVoice $qwenVoice
+    $lineas = New-Object System.Collections.Generic.List[string]
+    $conQwen = New-Object System.Collections.Generic.List[string]
+    foreach ($lang in @(Get-IdiomasDeAjustes)) {
+        $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $lang
+        $r = Resolve-LanguageVoice -Settings $settings -Lang $lang -Voices $voces -Runtime $conEntorno -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
+        if ($r.Engine -eq 'qwen') { $conQwen.Add($nombre) }
+        elseif ($r.Reason) {
+            $porque = $(if ($conEntorno -and $vramGB -lt [double]$settings.QwenMinVramGB) {
+                    (T 'la tarjeta gráfica tiene {0:N1} GB y esa voz pide {1}') -f $vramGB, [double]$settings.QwenMinVramGB
+                } else { T 'no está la voz elegida' })
+            $lineas.Add(((T '{0}: {1}, se lee con Piper.') -f $nombre, $porque))
+        }
     }
+    if ($conQwen.Count -gt 0) { $lineas.Insert(0, ((T 'Ahora con Qwen3-TTS: {0}. Piper lee lo demás y mientras otro paso ocupa la tarjeta gráfica.') -f ($conQwen -join ', '))) }
+    elseif ($lineas.Count -eq 0) { $lineas.Add((T 'Ahora todos los idiomas leen con Piper.')) }
+    $aj.MotorNota.Text = ($lineas -join "`n")
 }
 
 function Update-RendimientoNota {
     $ahorroElegido = ([string]$settings.Performance) -eq 'ahorro'
     $aj.MinutosFila.Visibility = $(if ($ahorroElegido) { 'Visible' } else { 'Collapsed' })
-    if (-not ($qwenVoice.Ready -and $vramGB -ge [double]$settings.QwenMinVramGB)) {
+    if (-not ((Test-QwenRuntime -QwenVoice $qwenVoice) -and $vramGB -ge [double]$settings.QwenMinVramGB)) {
         $aj.RendimientoNota.Text = (T 'Solo cambia algo con la voz propia: Piper apenas usa recursos.')
     } elseif ($ahorroElegido) {
         $aj.RendimientoNota.Text = (T 'La voz propia se carga al leer (la primera lectura espera unos 20 s) y se libera tras el tiempo de abajo sin leer. Sin lecturas no ocupa la tarjeta ni la memoria.')
@@ -874,11 +866,6 @@ $gruposAjustes = @{
     # La palabra que se lee (1.5.1): el reproductor lee el ajuste en cada
     # pulso, asi que se aplica al momento.
     Palabra     = @{ Clave = 'HighlightWord'; Tipo = 'bool'; Aplicar = { param($v) if (-not $v) { Clear-WordHighlight } } }
-    Motor       = @{ Clave = 'EngineEs'; Tambien = 'EngineEn'; Aplicar = { param($v) Request-SynthApply } }
-    # Las voces se guardan por idioma (Save-VozIdioma); Clave es lo que se
-    # muestra elegido al abrir.
-    VozEs       = @{ Clave = 'VoiceEs'; Voz = 'es'; Aplicar = { param($v) Request-SynthApply } }
-    VozEn       = @{ Clave = 'VoiceEn'; Voz = 'en'; Aplicar = { param($v) Request-SynthApply } }
     Rendimiento = @{ Clave = 'Performance'; Aplicar = { param($v) Update-RendimientoNota; Request-SynthApply } }
     AvisoUpdate = @{ Clave = 'UpdateCheck'; Tipo = 'bool' }
     # Actualizar solo (1.5.4): con No aparece el aviso de antes.
@@ -965,9 +952,7 @@ function Get-OpcionesAjuste {
 # Las voces de Piper que hay en voices\: "es_MX-claude-high" se muestra como
 # "claude · MX · alta".
 $calidades = @{ x_low = (T 'muy baja'); low = (T 'baja'); medium = (T 'media'); high = (T 'alta') }
-$instaladas = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | Sort-Object Name |
-    Where-Object { Test-Path -LiteralPath ($_.FullName + '.json') })
-$visibles = @(Select-VisibleVoice -Names @($instaladas | ForEach-Object { $_.BaseName }) -Configured (@($settings.VoiceEs, $settings.VoiceEn) + @($(if ($settings.Voices) { $settings.Voices.Values }))))
+$idiomasActivos = @(@($settings.Languages) | ForEach-Object { ([string]$_).ToLowerInvariant() })
 
 function Get-VozEtiqueta {
     # Como se muestra una voz: "claude · MX · alta"; un nombre que no tiene esa
@@ -980,52 +965,222 @@ function Get-VozEtiqueta {
     return $Nombre
 }
 
-function Add-VozOpcion {
-    # La pastilla de una voz en su idioma. Devuelve la pastilla, o $null si
-    # la voz no es de espanol ni de ingles.
-    param([string]$Nombre)
-
-    $caja = $null
-    $grupo = ''
-    if ($Nombre -like 'es_*') { $caja = $aj.VocesEs; $grupo = 'VozEs' }
-    elseif ($Nombre -like 'en_*') { $caja = $aj.VocesEn; $grupo = 'VozEn' }
-    elseif ($Nombre -match '^([a-z]{2})_' -and $idiomasActivos -contains $Matches[1]) {
-        $lang = $Matches[1]
-        $grupo = "Voz_$lang"
-        if (-not $cajasDeVoz.ContainsKey($lang)) {
-            $titulo = New-Object Windows.Controls.TextBlock
-            $titulo.Style = $ajustesVentana.FindResource('Etiqueta')
-            $titulo.Text = (T 'Voz de Piper ({0})') -f (Get-LanguageName -Catalog $languageCatalog -Lang $lang)
-            $cajasDeVoz[$lang] = New-Object Windows.Controls.WrapPanel
-            [void]$aj.VocesExtra.Children.Add($titulo)
-            [void]$aj.VocesExtra.Children.Add($cajasDeVoz[$lang])
-            $elegida = [string]$(if ($settings.Voices -and $settings.Voices[$lang]) { $settings.Voices[$lang] } else { $languageCatalog.Idiomas[$lang].Voz })
-            $gruposAjustes[$grupo] = @{ Clave = ''; Voz = $lang; Defecto = $elegida; Aplicar = { param($v) Request-SynthApply } }
-        }
-        $caja = $cajasDeVoz[$lang]
-    }
-    if ($null -eq $caja) { return $null }
-
-    $etiqueta = Get-VozEtiqueta -Nombre $Nombre
-    $opcion = New-Object Windows.Controls.RadioButton
-    $opcion.GroupName = $grupo
-    $opcion.Tag = $Nombre
-    $opcion.Content = $etiqueta
-    $opcion.ToolTip = $Nombre
-    [void]$caja.Children.Add($opcion)
-    return $opcion
+function Get-IdiomasDeAjustes {
+    # Los idiomas instalados en el orden del catalogo; el espanol, siempre.
+    return @(@($languageCatalog.Codigos) | Where-Object { $_ -eq 'es' -or $idiomasActivos -contains $_ })
 }
 
-$idiomasActivos = @(@($settings.Languages) | ForEach-Object { ([string]$_).ToLowerInvariant() })
-$cajasDeVoz = @{}
-foreach ($modelo in $instaladas) {
-    if ($visibles -notcontains $modelo.BaseName) { continue }
-    [void](Add-VozOpcion -Nombre $modelo.BaseName)
+function Get-VozDeFabrica {
+    # El nombre con que se muestra una voz si la persona no le puso otro.
+    param([hashtable]$Voz)
+    if ($Voz.Kind -eq 'alta') {
+        $base = $(if ($Voz.DefaultName) { $Voz.DefaultName } else { $Voz.Id })
+        return (T '{0} · sin entrenar') -f $base
+    }
+    if ($Voz.DefaultName) { return $Voz.DefaultName }
+    if ($Voz.Id -eq 'voz_app') { return (T 'Mi voz') }
+    return $Voz.Id
+}
+
+function Save-MotorIdioma {
+    # El motor de un idioma: EngineEs, EngineEn o, para los demas, Engines.
+    param([string]$Lang, [string]$Motor)
+    if ($Lang -eq 'es') { Save-Ajuste 'EngineEs' $Motor; return }
+    if ($Lang -eq 'en') { Save-Ajuste 'EngineEn' $Motor; return }
+    $motores = ConvertTo-PlainHashtable -Value $settings.Engines
+    $motores[$Lang] = $Motor
+    Save-Ajuste 'Engines' $motores
+}
+
+$script:alElegirVoz = {
+    param($sender, $e)
+    if ($script:cargandoAjustes) { return }
+    $lang = [string]$sender.Tag.Lang
+    $key = [string]$sender.Tag.Key
+    $motor = $key.Substring(0, $key.IndexOf(':'))
+    $id = $key.Substring($motor.Length + 1)
+    if ($motor -eq 'piper') {
+        Save-VozIdioma $lang $id
+    } else {
+        $elegidas = ConvertTo-PlainHashtable -Value $settings.QwenVoices
+        $elegidas[$lang] = $id
+        Save-Ajuste 'QwenVoices' $elegidas
+    }
+    Save-MotorIdioma -Lang $lang -Motor $motor
+    Write-DaemonLog ('Voz de {0}: {1}.' -f $lang, $key)
+    Request-SynthApply
+    Update-VozAviso
+}
+
+function New-AjusteTexto {
+    param([string]$Texto, [string]$Estilo = 'Nota')
+    $b = New-Object Windows.Controls.TextBlock
+    $b.Style = $ajustesVentana.FindResource($Estilo)
+    $b.Text = $Texto
+    $b.TextWrapping = 'Wrap'
+    return $b
+}
+
+function New-CalidadTexto {
+    # El rotulo de cada grupo de voces de un idioma.
+    param([string]$Texto)
+    $b = New-AjusteTexto -Texto $Texto
+    $b.Margin = New-Object Windows.Thickness(0, 6, 0, 3)
+    return $b
+}
+
+function New-AjusteBoton {
+    param([string]$Texto, $Etiqueta, [scriptblock]$AlPulsar)
+    $b = New-Object Windows.Controls.Button
+    $b.Content = $Texto
+    $b.Tag = $Etiqueta
+    $b.Padding = New-Object Windows.Thickness(12, 3, 12, 3)
+    $b.Margin = New-Object Windows.Thickness(0, 4, 0, 0)
+    $b.HorizontalAlignment = 'Left'
+    $b.SetResourceReference([Windows.Controls.Control]::BackgroundProperty, 'T_14FFFFFF')
+    $b.Add_Click($AlPulsar)
+    return $b
+}
+
+function Add-VozPastilla {
+    param($Caja, [string]$Lang, [string]$Key, [string]$Fabrica, [string]$Elegida, [bool]$Disponible = $true, [string]$Aviso = '')
+    $opcion = New-Object Windows.Controls.RadioButton
+    $opcion.GroupName = "Modelo_$Lang"
+    $opcion.Tag = @{ Lang = $Lang; Key = $Key; Fabrica = $Fabrica }
+    $opcion.Content = Get-VoiceName -Settings $settings -Key $Key -Default $Fabrica
+    $opcion.ToolTip = $(if ($Aviso) { $Aviso } else { $Key.Substring($Key.IndexOf(':') + 1) })
+    $opcion.IsEnabled = $Disponible
+    $opcion.IsChecked = ($Key -eq $Elegida)
+    $opcion.Add_Checked($script:alElegirVoz)
+    [void]$Caja.Children.Add($opcion)
+}
+
+function Update-IdiomasVoces {
+    # Un bloque por idioma instalado, con sus voces por calidad. Se rehace
+    # entero tras cada cambio: es barato y no hay estado que se desfase.
+    $aj.IdiomasFilas.Children.Clear()
+    $voces = @(Get-QwenVoiceFolders -WorkDir ([string]$settings.QwenWorkDir) -RuntimeDir $paths.RuntimeDir)
+    $conEntorno = Test-QwenRuntime -QwenVoice $qwenVoice
+    $conTarjeta = $vramGB -ge [double]$settings.QwenMinVramGB
+    $avisoQwen = $(if (-not $conEntorno) { T 'Falta Qwen3-TTS: ver Crea tu propia voz.' } elseif (-not $conTarjeta) { T 'La tarjeta gráfica de este equipo no alcanza.' } else { '' })
+    $instaladas = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | Sort-Object Name |
+        Where-Object { Test-Path -LiteralPath ($_.FullName + '.json') } | ForEach-Object { $_.BaseName })
+    $visibles = @(Select-VisibleVoice -Names $instaladas -Configured (@($settings.VoiceEs, $settings.VoiceEn) + @($(if ($settings.Voices) { $settings.Voices.Values }))))
+
+    foreach ($lang in @(Get-IdiomasDeAjustes)) {
+        $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $lang
+        if ((Get-LanguageStatus -Catalog $languageCatalog -Lang $lang) -eq 'demo') { $nombre = "$nombre (demo)" }
+
+        $fila = New-Object Windows.Controls.DockPanel
+        $fila.Margin = New-Object Windows.Thickness(0, 12, 0, 0)
+        if ($lang -ne 'es') {
+            $quitar = New-AjusteBoton -Texto (T 'Quitar') -Etiqueta $lang -AlPulsar { param($x, $e) Start-CambioDeIdioma -Lang $x.Tag -Agregar $false }
+            $quitar.IsEnabled = ($null -eq $script:idiomaEnMarcha)
+            [Windows.Controls.DockPanel]::SetDock($quitar, 'Right')
+            [void]$fila.Children.Add($quitar)
+        }
+        $titulo = New-AjusteTexto -Texto $nombre -Estilo 'Etiqueta'
+        $titulo.Margin = New-Object Windows.Thickness(0)
+        $titulo.FontWeight = 'Bold'
+        $titulo.VerticalAlignment = 'Center'
+        [void]$fila.Children.Add($titulo)
+        [void]$aj.IdiomasFilas.Children.Add($fila)
+
+        # La voz marcada: la que se pidio; con 'auto', la que se esta usando.
+        $pedido = Get-RequestedEngine -Settings $settings -Lang $lang
+        $piperElegida = Get-LanguageVoiceName -Settings $settings -Lang $lang -Default (Get-LanguageDefaultVoice -Catalog $languageCatalog -Lang $lang)
+        $r = Resolve-LanguageVoice -Settings $settings -Lang $lang -Voices $voces -Runtime $conEntorno -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
+        $elegida = $(if ($pedido -eq 'qwen') { 'qwen:' + (Get-ChosenQwenVoice -Settings $settings -Lang $lang) }
+            elseif ($r.Engine -eq 'qwen') { 'qwen:' + $r.VoiceId }
+            else { 'piper:' + $piperElegida })
+
+        [void]$aj.IdiomasFilas.Children.Add((New-CalidadTexto -Texto (T 'Básica · cualquier equipo')))
+        $caja = New-Object Windows.Controls.WrapPanel
+        foreach ($v in @($visibles | Where-Object { $_ -like "$($lang)_*" })) {
+            Add-VozPastilla -Caja $caja -Lang $lang -Key "piper:$v" -Fabrica (Get-VozEtiqueta -Nombre $v) -Elegida $elegida
+        }
+        [void]$aj.IdiomasFilas.Children.Add($caja)
+
+        [void]$aj.IdiomasFilas.Children.Add((New-CalidadTexto -Texto (T 'Alta calidad · tarjeta NVIDIA de 8 GB')))
+        $altas = @($voces | Where-Object { $_.Kind -eq 'alta' -and $_.Lang -eq $lang })
+        if ($altas.Count -gt 0) {
+            $caja = New-Object Windows.Controls.WrapPanel
+            foreach ($v in $altas) {
+                Add-VozPastilla -Caja $caja -Lang $lang -Key "qwen:$($v.Id)" -Fabrica (Get-VozDeFabrica -Voz $v) -Elegida $elegida -Disponible ($conEntorno -and $conTarjeta) -Aviso $avisoQwen
+            }
+            [void]$aj.IdiomasFilas.Children.Add($caja)
+        } elseif ($conEntorno -and $conTarjeta) {
+            $preparar = New-AjusteBoton -Texto (T 'Preparar la voz de alta calidad') -Etiqueta $lang -AlPulsar { param($x, $e) Start-VozAlta -Lang $x.Tag }
+            $preparar.IsEnabled = ($null -eq $script:idiomaEnMarcha)
+            [void]$aj.IdiomasFilas.Children.Add($preparar)
+        } else {
+            [void]$aj.IdiomasFilas.Children.Add((New-AjusteTexto -Texto $avisoQwen))
+        }
+
+        $propias = @($voces | Where-Object { $_.Kind -eq 'propia' })
+        if ($propias.Count -gt 0) {
+            [void]$aj.IdiomasFilas.Children.Add((New-CalidadTexto -Texto (T 'Tus voces')))
+            $caja = New-Object Windows.Controls.WrapPanel
+            foreach ($v in $propias) {
+                Add-VozPastilla -Caja $caja -Lang $lang -Key "qwen:$($v.Id)" -Fabrica (Get-VozDeFabrica -Voz $v) -Elegida $elegida -Disponible ($conEntorno -and $conTarjeta) -Aviso $avisoQwen
+            }
+            [void]$aj.IdiomasFilas.Children.Add($caja)
+        }
+
+        $renombrar = New-AjusteBoton -Texto (T 'Cambiar el nombre de la voz elegida') -Etiqueta $lang -AlPulsar { param($x, $e) Show-NombreDeVoz -Boton $x }
+        [void]$aj.IdiomasFilas.Children.Add($renombrar)
+    }
+}
+
+function Get-VozElegidaDeIdioma {
+    # La pastilla marcada de un idioma, o $null.
+    param([string]$Lang)
+    foreach ($hijo in @($aj.IdiomasFilas.Children)) {
+        if ($hijo -isnot [Windows.Controls.WrapPanel]) { continue }
+        foreach ($o in @($hijo.Children)) {
+            if ($o.GroupName -eq "Modelo_$Lang" -and $o.IsChecked) { return $o }
+        }
+    }
+    return $null
+}
+
+function Show-NombreDeVoz {
+    # La casilla para renombrar la voz marcada, debajo del boton. Vacia,
+    # vuelve el nombre de fabrica.
+    param($Boton)
+
+    $lang = [string]$Boton.Tag
+    $opcion = Get-VozElegidaDeIdioma -Lang $lang
+    if ($null -eq $opcion) { return }
+    $indice = $aj.IdiomasFilas.Children.IndexOf($Boton)
+    $caja = New-Object Windows.Controls.DockPanel
+    $caja.Margin = New-Object Windows.Thickness(0, 4, 0, 0)
+    $texto = New-Object Windows.Controls.TextBox
+    $texto.Style = $ajustesVentana.FindResource('Campo')
+    $texto.Text = [string]$opcion.Content
+    $texto.MaxLength = 40
+    $texto.MinWidth = 180
+    $texto.VerticalContentAlignment = 'Center'
+    [Windows.Automation.AutomationProperties]::SetName($texto, (T 'Nombre de la voz'))
+    $guardar = New-AjusteBoton -Texto (T 'Guardar') -Etiqueta @{ Key = $opcion.Tag.Key; Fabrica = $opcion.Tag.Fabrica; Texto = $texto } -AlPulsar {
+        param($x, $e)
+        $nuevo = ConvertTo-VoiceName -Text $x.Tag.Texto.Text
+        if ($nuevo -eq $x.Tag.Fabrica) { $nuevo = '' }
+        Save-Ajuste 'VoiceNames' (Get-VoiceNamesUpdate -Settings $settings -Key $x.Tag.Key -Name $nuevo)
+        Update-IdiomasVoces
+    }
+    $guardar.Margin = New-Object Windows.Thickness(6, 0, 0, 0)
+    [Windows.Controls.DockPanel]::SetDock($guardar, 'Right')
+    [void]$caja.Children.Add($guardar)
+    [void]$caja.Children.Add($texto)
+    $Boton.Visibility = 'Collapsed'
+    $aj.IdiomasFilas.Children.Insert($indice, $caja)
+    [void]$texto.Focus()
+    $texto.SelectAll()
 }
 
 # --------------------------------------------------------------------------
-# Los idiomas demo (ADR 0018): su pastilla de idioma principal y la fila para
-# agregarlos o quitarlos con setup.ps1 en segundo plano. Al terminar, el
+# Agregar y quitar idiomas (ADR 0018) con setup.ps1 en segundo plano. Al terminar, el
 # lector se reinicia: relee voces, traductores, diccionarios y deteccion.
 # --------------------------------------------------------------------------
 $script:idiomaEnMarcha = $null
@@ -1074,6 +1229,32 @@ function Start-CambioDeIdioma {
     foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $false }
     Set-IdiomasNota $(if ($Agregar) { (T 'Instalando {0}: puede tardar unos minutos. Al terminar, Read Aloud se reinicia.') -f $nombre } else { (T 'Quitando {0}...') -f $nombre })
     Write-DaemonLog ('Idiomas: setup.ps1 {0} {1}.' -f $opcion, $Lang)
+    Update-IdiomasVoces
+    $script:idiomaTimer.Start()
+}
+
+function Start-VozAlta {
+    # setup.ps1 -AddQwenVoice en segundo plano: la voz de alta calidad de un
+    # idioma, sin descargas. Usa la tarjeta grafica alrededor de un minuto.
+    param([string]$Lang)
+
+    if ($null -ne $script:idiomaEnMarcha) { return }
+    $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $Lang
+    $pregunta = (T '¿Preparar la voz de alta calidad en {0}? No se descarga nada: usa la tarjeta gráfica alrededor de un minuto y, mientras, se lee con Piper.') -f $nombre
+    $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $pregunta, 'Read Aloud', 'YesNo', 'Question') }
+    if ($respuesta -ne 'Yes') { return }
+    try {
+        $proceso = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $paths.Root 'setup.ps1') + '"'), '-NoStartupPrompt', '-AddQwenVoice', $Lang)
+    } catch {
+        Set-IdiomasNota ((T 'No se pudo: {0}') -f $_.Exception.Message)
+        return
+    }
+    $script:idiomaEnMarcha = @{ Proceso = $proceso; Lang = $Lang; Opcion = '-AddQwenVoice'; Nombre = $nombre }
+    foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $false }
+    Set-IdiomasNota ((T 'Preparando la voz de alta calidad en {0}: alrededor de un minuto.') -f $nombre)
+    Write-DaemonLog ('Voces: setup.ps1 -AddQwenVoice {0}.' -f $Lang)
+    Update-IdiomasVoces
     $script:idiomaTimer.Start()
 }
 
@@ -1091,46 +1272,54 @@ $script:idiomaTimer.Add_Tick({
     } elseif ($codigo -ne 0) {
         foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $true }
         Set-IdiomasNota (T 'No se pudo: el detalle queda en read_aloud_piper\runtime\setup.log.')
+        Update-IdiomasVoces
+        return
+    }
+    if ($m.Opcion -eq '-AddQwenVoice') {
+        Set-IdiomasNota ((T 'Lista la voz de alta calidad en {0}: elígela abajo.') -f $m.Nombre)
+        foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $true }
+        Update-IdiomasVoces
         return
     }
     Restart-Lector -Motivo 'el cambio de idiomas'
 })
 
-# El espanol no se quita; el ingles y los demas, si.
-foreach ($codigoIdioma in @($languageCatalog.Codigos | Where-Object { $_ -and $_ -ne 'es' })) {
-    $nombreIdioma = Get-LanguageName -Catalog $languageCatalog -Lang $codigoIdioma
-    $activo = $idiomasActivos -contains $codigoIdioma
-    $demo = (Get-LanguageStatus -Catalog $languageCatalog -Lang $codigoIdioma) -eq 'demo'
-    if ($activo -and $codigoIdioma -ne 'en') {
-        foreach ($par in @(@{ Caja = $aj.Principales; Grupo = 'Principal' }, @{ Caja = $aj.Segundos; Grupo = 'Segundo' })) {
-            $pastilla = New-Object Windows.Controls.RadioButton
-            $pastilla.GroupName = $par.Grupo
-            $pastilla.Tag = $codigoIdioma
-            $pastilla.Content = $nombreIdioma
-            [void]$par.Caja.Children.Add($pastilla)
-        }
-        $aj.SegundoFila.Visibility = 'Visible'
+# Los idiomas nuevos instalados tambien pueden ser el principal o el segundo.
+foreach ($codigoIdioma in @($idiomasActivos | Where-Object { $_ -ne 'es' -and $_ -ne 'en' })) {
+    if (@($languageCatalog.Codigos) -notcontains $codigoIdioma) { continue }
+    foreach ($par in @(@{ Caja = $aj.Principales; Grupo = 'Principal' }, @{ Caja = $aj.Segundos; Grupo = 'Segundo' })) {
+        $pastilla = New-Object Windows.Controls.RadioButton
+        $pastilla.GroupName = $par.Grupo
+        $pastilla.Tag = $codigoIdioma
+        $pastilla.Content = Get-LanguageName -Catalog $languageCatalog -Lang $codigoIdioma
+        [void]$par.Caja.Children.Add($pastilla)
     }
+    $aj.SegundoFila.Visibility = 'Visible'
+}
+
+# "Agregar idioma": los que faltan, con lo que se baja.
+$faltantes = @($languageCatalog.Codigos | Where-Object { $_ -and $_ -ne 'es' -and $idiomasActivos -notcontains $_ })
+foreach ($codigoIdioma in $faltantes) {
+    $nombreIdioma = Get-LanguageName -Catalog $languageCatalog -Lang $codigoIdioma
+    if ((Get-LanguageStatus -Catalog $languageCatalog -Lang $codigoIdioma) -eq 'demo') { $nombreIdioma = "$nombreIdioma (demo)" }
     $fila = New-Object Windows.Controls.DockPanel
     $fila.Margin = New-Object Windows.Thickness(0, 2, 0, 2)
-    $boton = New-Object Windows.Controls.Button
-    $boton.Content = $(if ($activo) { T 'Quitar' } else { T 'Agregar' })
-    $boton.Padding = New-Object Windows.Thickness(12, 3, 12, 3)
-    $boton.SetResourceReference([Windows.Controls.Control]::BackgroundProperty, 'T_14FFFFFF')
-    $boton.Tag = @{ Lang = $codigoIdioma; Agregar = (-not $activo) }
-    $boton.Add_Click({ param($x, $e) Start-CambioDeIdioma -Lang $x.Tag.Lang -Agregar $x.Tag.Agregar })
+    $boton = New-AjusteBoton -Texto (T 'Agregar') -Etiqueta $codigoIdioma -AlPulsar { param($x, $e) Start-CambioDeIdioma -Lang $x.Tag -Agregar $true }
+    $boton.Margin = New-Object Windows.Thickness(0)
     [Windows.Controls.DockPanel]::SetDock($boton, 'Right')
     [void]$script:botonesDeIdioma.Add($boton)
-    $texto = New-Object Windows.Controls.TextBlock
-    $texto.Style = $ajustesVentana.FindResource('Etiqueta')
-    $texto.Margin = New-Object Windows.Thickness(0)
+    $texto = New-AjusteTexto -Texto ((T '{0}: {1} MB (voz básica, traducción y diccionario)') -f $nombreIdioma, [int][Math]::Ceiling((Get-TamanoDeIdioma -Lang $codigoIdioma).Bytes / 1e6)) -Estilo 'Etiqueta'
+    $texto.Margin = New-Object Windows.Thickness(0, 0, 8, 0)
     $texto.VerticalAlignment = 'Center'
-    $rotulo = $(if ($demo) { "$nombreIdioma (demo)" } else { $nombreIdioma })
-    $texto.Text = $(if ($activo) { (T '{0}: instalado') -f $rotulo } else { (T '{0}: sin instalar, {1} MB') -f $rotulo, [int][Math]::Ceiling((Get-TamanoDeIdioma -Lang $codigoIdioma).Bytes / 1e6) })
     [void]$fila.Children.Add($boton)
     [void]$fila.Children.Add($texto)
-    [void]$aj.IdiomasFilas.Children.Add($fila)
+    [void]$aj.IdiomasNuevos.Children.Add($fila)
 }
+[void]$aj.IdiomasNuevos.Children.Add((New-AjusteTexto -Texto $(if ($faltantes.Count -gt 0) { T 'La voz de alta calidad se prepara después, en su idioma. Las voces y los diccionarios son de otros proyectos.' } else { T 'No hay más idiomas por agregar en esta versión.' })))
+$aj.BtnAgregarIdioma.Add_Click({
+    $aj.IdiomasNuevos.Visibility = $(if ($aj.IdiomasNuevos.Visibility -eq 'Visible') { 'Collapsed' } else { 'Visible' })
+})
+Update-IdiomasVoces
 
 # Al elegir una pastilla: guarda su ajuste y lo aplica. Tambien para las que
 # se agregan despues (la voz mas rapida, abajo).
@@ -1178,16 +1367,7 @@ function Set-VozElegida {
     param([string]$Lang, [string]$Nombre)
 
     Save-VozIdioma $Lang $Nombre
-    $caja = $(if ($Lang -eq 'en') { $aj.VocesEn } else { $aj.VocesEs })
-    $opcion = @($caja.Children | Where-Object { [string]$_.Tag -eq $Nombre })[0]
-    if ($null -eq $opcion) {
-        $opcion = Add-VozOpcion -Nombre $Nombre
-        if ($null -ne $opcion) { $opcion.Add_Checked($script:alElegirOpcion) }
-    }
-    if ($null -ne $opcion) {
-        $script:cargandoAjustes = $true
-        try { $opcion.IsChecked = $true } finally { $script:cargandoAjustes = $false }
-    }
+    Update-IdiomasVoces
     Request-SynthApply
     Write-DaemonLog ('Voz mas rapida: {0} pasa a {1}.' -f $Lang, $Nombre)
 }
@@ -1359,6 +1539,7 @@ function Show-SettingsWindow {
     } finally {
         $script:cargandoAjustes = $false
     }
+    Update-IdiomasVoces
     Update-MotorNota
     Update-RendimientoNota
     Update-VozAviso
@@ -1792,7 +1973,7 @@ function Update-Avanzadas {
     # cada fila ya muestra u oculta por su cuenta (la prioridad de la tarjeta
     # sin tarjeta, los minutos en el modo rapido) sigue igual dentro.
     $ver = $(if ([bool]$settings.ShowAdvancedSettings) { 'Visible' } else { 'Collapsed' })
-    foreach ($n in 'AvanzadoMotor', 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') {
+    foreach ($n in 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') {
         if ($null -ne $aj[$n]) { $aj[$n].Visibility = $ver }
     }
 }

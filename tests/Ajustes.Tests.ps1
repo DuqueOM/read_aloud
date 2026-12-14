@@ -40,14 +40,12 @@ Describe 'Las opciones avanzadas' {
         $tags | Should -Be @('True', 'False')
         $script:ajTexto | Should -Match "Avanzadas\s+= @\{ Clave = 'ShowAdvancedSettings'; Tipo = 'bool'; Aplicar = \{ param\(\`$v\) Update-Avanzadas \} \}"
         $f = [regex]::Match($script:ajTexto, '(?s)function Update-Avanzadas \{.*?\n\}').Value
-        foreach ($n in 'AvanzadoMotor', 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') { $f | Should -Match $n }
+        foreach ($n in 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') { $f | Should -Match $n }
     }
 
-    It 'el motor de voz va en las avanzadas' {
-        $n = Get-Nodo 'AvanzadoMotor'
-        $n | Should -Not -BeNullOrEmpty
-        Get-Grupos $n | Should -Contain 'Motor'
-        Get-Nombres $n | Should -Contain 'MotorNota'
+    It 'las voces de cada idioma van a la vista, con su nota, y no hay un motor global' {
+        foreach ($n in 'BtnAgregarIdioma', 'IdiomasNuevos', 'IdiomasFilas', 'MotorNota') { Get-Nodo $n | Should -Not -BeNullOrEmpty -Because $n }
+        $script:doc.SelectNodes("//w:RadioButton[@GroupName='Motor']", $script:ns).Count | Should -Be 0
     }
 
     It 'el rendimiento y la espera de la voz propia van en las avanzadas' {
@@ -62,11 +60,11 @@ Describe 'Las opciones avanzadas' {
         foreach ($x in 'TradModeloFila', 'TradDondeFila', 'BtnMedir', 'MedirNota') { $m | Should -Contain $x }
     }
 
-    It 'lo de uso diario queda fuera: la calidad, el modo subtitulos, el diccionario y las voces de Piper' {
-        $dentro = @('AvanzadoMotor', 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo' | ForEach-Object { Get-Grupos (Get-Nodo $_) })
+    It 'lo de uso diario queda fuera: la calidad, el modo subtitulos, el diccionario y las voces' {
+        $dentro = @('AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo' | ForEach-Object { Get-Grupos (Get-Nodo $_) })
         foreach ($g in 'TradCalidad', 'TradPractica', 'DicPanel', 'Traducir') { $dentro | Should -Not -Contain $g }
-        foreach ($n in 'VocesEs', 'VocesEn', 'BtnVozRapida', 'TradCalidadFila', 'DicPanelFila') {
-            foreach ($a in 'AvanzadoMotor', 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') { Get-Nombres (Get-Nodo $a) | Should -Not -Contain $n }
+        foreach ($n in 'IdiomasFilas', 'BtnAgregarIdioma', 'BtnVozRapida', 'TradCalidadFila', 'DicPanelFila') {
+            foreach ($a in 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') { Get-Nombres (Get-Nodo $a) | Should -Not -Contain $n }
         }
     }
 
@@ -87,7 +85,7 @@ Describe 'La marca del texto pequeno de una traduccion (1.5.3)' {
     }
 
     It 'va con la traduccion, a la vista (no en las avanzadas), y por defecto es Siempre (1.5.4)' {
-        foreach ($a in 'AvanzadoMotor', 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') { Get-Grupos (Get-Nodo $a) | Should -Not -Contain 'TradMarca' }
+        foreach ($a in 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') { Get-Grupos (Get-Nodo $a) | Should -Not -Contain 'TradMarca' }
         . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\ReadAloud.Core.ps1')
         (Get-ReadAloudSettings -Paths @{ SettingsFile = ''; LocalSettingsFile = ''; UserSettingsFile = (Join-Path $TestDrive 'no.json') }).TranslateMarkOther | Should -BeExactly 'always'
     }

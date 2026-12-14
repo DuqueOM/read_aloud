@@ -31,5 +31,6 @@
   "PalabrasDePlural": ["los", "unos", "varios", "muchos", "pocos", "cuantos", "cuántos"],
   "Flechas": { "=>": "produce", "->": "hacia" },
   "Barra": "barra",
-  "SiglaML": "eme ele"
+  "SiglaML": "eme ele",
+  "Referencia": "Hola, me alegra que estés aquí. Hoy vamos a leer juntos una historia tranquila, sin prisa. ¿Te parece bien que empecemos por el principio? El sol salía despacio sobre los tejados, y en la calle olía a pan recién hecho. ¡Qué buena mañana para caminar!"
 }
