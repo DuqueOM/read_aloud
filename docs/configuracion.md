@@ -69,6 +69,7 @@ borra lo de cada idioma:
 .\setup.ps1 -AddLanguage fr       # baja su voz, la mide y, si genera audio, lo agrega
 .\setup.ps1 -RemoveLanguage fr    # lo quita y borra sus voces (el español no se quita)
 .\setup.ps1 -Languages es,en,fr   # deja exactamente esos e instala la voz de cada uno
+.\setup.ps1 -UiLanguage en        # idioma de la interfaz, si no habías elegido otro
 ```
 
 Sin opciones, `setup.ps1` instala o repara la voz de cada idioma activo.
@@ -332,7 +333,7 @@ cerrándola.
 | Sección | Ajuste | Cuándo se nota |
 |---|---|---|
 | Apariencia | Opacidad en reposo, tamaño y ancho del reproductor, letra del texto, panel de texto al aparecer y su alto | Al momento |
-| Voz | Motor (automático, voz propia o Piper), voz de Piper en español y en inglés | En unos segundos (se recargan las voces) |
+| Voz | Motor (automático, voz propia o Piper), voz de Piper de cada idioma | En unos segundos (se recargan las voces) |
 | Voz | Rendimiento: rápido o ahorro de recursos, y en ahorro, a los cuántos minutos sin leer se libera la voz | En unos segundos (se recargan las voces) |
 | Lectura | Cerrar al terminar, salto de los botones, idioma de los textos ambiguos, pausa entre párrafos | Al momento o en la próxima lectura |
 | Lectura | Pausa entre frases | En unos segundos (se recargan las voces) |

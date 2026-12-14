@@ -605,3 +605,38 @@ Recomiendo cuatro, en este orden: **francés, alemán, portugués e italiano.**
 ## Preguntas abiertas
 
 Ninguna por ahora. Lo que falta saber sale de las pruebas de cada idioma.
+
+## Implementación (1.6.0, 30 de noviembre a 14 de diciembre de 2026)
+
+Se hizo como está arriba, con estas diferencias:
+
+- **Solo el francés.** Alemán, portugués e italiano quedan para después.
+- **Voces:** el catálogo usa una versión fija del repositorio de voces de
+  Piper, porque las voces reentrenadas después no cargan en el motor que se
+  instala.
+- **Instalador:** las casillas tienen sus tamaños escritos en
+  `instalador/read_aloud.iss` y una prueba falla si no coinciden con el
+  catálogo (no se generan al compilar). Al actualizar, la página de idiomas no
+  se muestra, para no deshacer lo que se cambió en Ajustes.
+- **Ajustes:** el segundo idioma solo aparece con un tercer idioma instalado.
+- **Diccionario:** los WikDict del francés se bajan del release
+  `datos-diccionario-2026-12`. El índice español-francés se arma en el equipo.
+
+### Lo medido del francés (14 de diciembre)
+
+| Prueba | Resultado | Mínimo | Estado |
+|---|---|---|---|
+| 1. Velocidad de la voz | factor 0.05 (como `es_MX-claude-high`) | 1.0 en el equipo lento | Falta el equipo lento |
+| 2. Si la voz se entiende | sin medir (necesita FLEURS y Whisper) | no más de 25 % peor | Pendiente |
+| 3. Traducción | sin medir (necesita dos jueces) | Bergamot 2.4; 1.8B 3.5; 7B 4.3 | Pendiente |
+| 4. Diccionario, 30 frases | 27 de 30 (90 %) | 75 % | Pasa |
+| 4. Diccionario, cobertura | sin medir (necesita textos) | 85 % | Pendiente |
+| 5. Detección | 137 de 138 (99,3 %); 0 cambios de voz por frases cortas | 95 % | Pasa |
+| 6. Cifras, unidades y siglas | sin medir (necesita Whisper) | 90 % | Pendiente |
+
+Las frases de las pruebas 4 y 5 las escribió quien hizo la implementación, no
+son de textos reales. La detección empezó en 94,9 % y se ajustaron las listas
+del francés con esas mismas frases; en otras 40 que no se usaron para ajustar
+pasó de 92,3 % a 97,4 %. Los tres fallos del diccionario: dos por una mala
+traducción de la frase (Bergamot) y uno porque WikDict no trae «prohibir» para
+«défendre».

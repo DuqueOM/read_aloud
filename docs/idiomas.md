@@ -1,9 +1,35 @@
 # Idiomas y pronunciación
 
+## Más idiomas (beta): francés
+
+Read Aloud trae español e inglés. Desde la 1.6.0 se puede agregar el francés,
+en beta: su calidad no la ha revisado alguien que lo hable.
+
+| Dónde | Cómo |
+|---|---|
+| Al instalar | La página **Idiomas** del instalador (solo en una instalación nueva) |
+| Después | Ajustes, Apariencia, **Idiomas que se leen**: **Agregar** o **Quitar** |
+| En la consola | `.\setup.ps1 -AddLanguage fr` y `.\setup.ps1 -RemoveLanguage fr` |
+
+Agregarlo baja su voz (63 MB) y, si la traducción básica y el diccionario
+están instalados, sus modelos de traducción (52 MB) y sus diccionarios
+(12 MB). Con el francés instalado:
+
+- **Lectura:** las frases en francés se detectan y suenan con la voz francesa
+  (`fr_FR-siwis-medium`).
+- **Traducción:** entre el idioma principal y el segundo (Ajustes). Con el
+  traductor básico, entre el francés y el español pasa por el inglés, así que
+  pierde algo más; Hy-MT2 traduce directo.
+- **Diccionario:** traducciones de WikDict; las definiciones son las de la
+  palabra en inglés (WordNet), porque no hay uno en francés.
+
+El diseño y lo medido están en el
+[ADR 0018](adr/0018-paquetes-de-idiomas.md).
+
 ## Cómo decide el idioma
 
-Cada frase recibe dos puntajes, uno de español y otro de inglés, y gana el
-más alto si le saca al otro un margen suficiente. Los puntajes se dividen
+Cada frase recibe un puntaje por cada idioma instalado, y gana el
+más alto si le saca al segundo un margen suficiente. Los puntajes se dividen
 entre el número de palabras, y esa normalización es lo que permite comparar
 una frase de seis palabras con un párrafo de sesenta.
 
@@ -13,10 +39,13 @@ Cuentan tres tipos de evidencia:
   idioma. Las ambiguas se dejaron fuera a propósito: `a`, `no`, `me`, `son` y
   `van` existen en ambos y en la versión anterior inflaban el puntaje del
   español en textos que eran inglés.
-- **Ortografía.** Las letras acentuadas, la eñe y los signos de apertura
-  suman al español.
+- **Ortografía.** Las letras propias de cada idioma suman a ese idioma: las
+  acentuadas, la eñe y los signos de apertura al español; `ç`, `è` o `œ` al
+  francés.
 - **Terminaciones.** `ción`, `mente`, `ando` y `iendo` suman al español;
-  `ing`, `tion`, `ness` y `ment` suman al inglés.
+  `ing`, `tion`, `ness` y `ment` al inglés; `eau`, `eur` o `aient` al francés.
+
+Las listas de cada idioma están en `config/idiomas/`.
 
 Para que una frase cambie el idioma que se venía leyendo necesita al menos
 cinco palabras y un idioma claro. Una frase corta o ambigua hereda el idioma

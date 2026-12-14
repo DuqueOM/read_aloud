@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Language packs, with French as the first one (beta).** Add it on the new
+  Languages page of the installer (new installations only) or in Settings >
+  Appearance > "Idiomas que se leen" (`setup.ps1 -AddLanguage fr` and
+  `-RemoveLanguage fr` do the same). It brings a French Piper voice
+  (`fr_FR-siwis-medium`), detection of French sentences, translation, and
+  dictionary lookups with WikDict (definitions in English, from WordNet).
+  Beta: no French speaker has reviewed it, and translation quality and speech
+  intelligibility have not been measured yet.
+- Settings: main language (for translation and the dictionary) and, with a
+  third language, second language.
+- `setup.ps1 -Languages`, `-AddLanguage`, `-RemoveLanguage` and `-UiLanguage`.
+  A new installation now uses the language of the installer as the language of
+  the app.
+
+### Changed
+
+- Translation goes between the main and the second language instead of always
+  between English and Spanish. With Bergamot, pairs without a direct model go
+  through English.
+- The dictionary also handles inflected forms and elisions of French, and
+  shows Spanish names for the parts of speech it did not translate before
+  (interjection, preposition, conjunction, pronoun and others).
+
 ## [1.5.10] - 2026-12-08
 
 ### Added

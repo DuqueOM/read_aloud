@@ -47,6 +47,7 @@ Offline translation (installed by setup.ps1, see config/traduccion.psd1)
   translateLocally, https://github.com/XapaJIaMnu/translateLocally
     MIT License.
   Bergamot / Firefox Translations models en-es and es-en (base-memory),
+    and, with French, fr-en and en-fr,
     https://github.com/mozilla/firefox-translations-models
     MPL 2.0 (Mozilla Public License 2.0).
   llama.cpp b12780 (Vulkan), https://github.com/ggml-org/llama.cpp
@@ -68,6 +69,13 @@ WikDict en-es and es-en (StarDict), https://www.wikdict.com
   month, so setup.ps1 downloads an unmodified copy of the 2026-11-26 build
   from the release datos-diccionario-2026-11 of this repository, to check a
   fixed sha256.
+
+WikDict fr-en, en-fr, fr-es and es-fr (StarDict), only with French,
+https://www.wikdict.com
+  CC BY-SA 4.0, by Karl Bartel, from Wiktionary data via DBnary, like the
+  ones above. setup.ps1 downloads an unmodified copy of the 2026-11-26 build
+  from the release datos-diccionario-2026-12 of this repository. The es-fr
+  lookup also uses an index that setup.ps1 builds on the computer from fr-es.
 
 Spanish-English reverse index (es-en.tsv.gz), derived from WikDict en-es
   CC BY-SA 4.0, like WikDict, by Karl Bartel, from Wiktionary data via
