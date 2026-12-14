@@ -116,5 +116,6 @@
     "Corta": "Ceci est un court essai pour voir à quelle vitesse parle cette voix.",
     "Larga": "L'installation est terminée. Cette phrase plus longue mesure à quelle vitesse cet ordinateur transforme le texte en parole avec cette voix, par rapport à la durée du son."
   },
+  "VocesQwen": ["serena", "ryan"],
   "Referencia": "Bonjour, je suis content que vous soyez là. Aujourd'hui, nous allons lire ensemble une histoire tranquille, sans nous presser. Voulez-vous commencer par le début ? Le soleil se levait lentement sur les toits, et la rue sentait le pain frais. Quelle belle matinée pour marcher !"
 }

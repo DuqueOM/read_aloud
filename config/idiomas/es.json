@@ -36,5 +36,6 @@
   "Flechas": { "=>": "produce", "->": "hacia" },
   "Barra": "barra",
   "SiglaML": "eme ele",
+  "VocesQwen": ["serena", "ryan"],
   "Referencia": "Hola, me alegra que estés aquí. Hoy vamos a leer juntos una historia tranquila, sin prisa. ¿Te parece bien que empecemos por el principio? El sol salía despacio sobre los tejados, y en la calle olía a pan recién hecho. ¡Qué buena mañana para caminar!"
 }

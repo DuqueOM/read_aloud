@@ -111,3 +111,17 @@ Describe 'Los nombres de las voces' {
         (ConvertTo-VoiceName -Text ('a' * 60)).Length | Should -Be 40
     }
 }
+
+Describe 'Test-QwenSpeakerModel' {
+    It 'solo si CustomVoice esta bajado entero' {
+        $hf = Join-Path $TestDrive 'hf'
+        Test-QwenSpeakerModel -HfHome $hf | Should -BeFalse
+        Test-QwenSpeakerModel -HfHome '' | Should -BeFalse
+        $repo = Join-Path $hf 'hub\models--Qwen--Qwen3-TTS-12Hz-1.7B-CustomVoice'
+        New-Item -ItemType Directory -Path (Join-Path $repo 'refs'), (Join-Path $repo 'snapshots\abc') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $repo 'refs\main'), 'abc')
+        Test-QwenSpeakerModel -HfHome $hf | Should -BeFalse
+        [IO.File]::WriteAllBytes((Join-Path $repo 'snapshots\abc\model.safetensors'), [byte[]](1))
+        Test-QwenSpeakerModel -HfHome $hf | Should -BeTrue
+    }
+}

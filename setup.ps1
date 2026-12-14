@@ -614,9 +614,11 @@ function Get-SetupVoiceName {
 }
 
 function Add-SetupQwenVoice {
-    # La voz de alta calidad de un idioma: el modelo de la voz propia, sin
-    # entrenar, con la huella de su voz de Piper diciendo un parrafo fijo.
-    # Queda en runtime\voces_qwen\alta-<idioma>.
+    # Las voces de alta calidad de un idioma: el modelo de la voz propia, sin
+    # entrenar, con la huella de una muestra. Si esta bajado Qwen3-TTS
+    # CustomVoice, la muestra la dicen las voces ya hechas que indica el idioma
+    # (VocesQwen), una carpeta alta-<idioma>-<voz> cada una; si no, la voz de
+    # Piper, en alta-<idioma>. Todo en runtime\voces_qwen.
     param([string]$Lang)
 
     $lang = ([string]$Lang).Trim().ToLowerInvariant()
@@ -625,29 +627,56 @@ function Add-SetupQwenVoice {
     if (-not (Test-QwenRuntime -QwenVoice $qwen)) {
         throw 'Falta la voz de Qwen3-TTS (su entorno y el modelo base): docs\voz-personalizada.md, instalar.ps1 -SoloLectura, y QwenWorkDir en los ajustes.'
     }
+    $texto = [string]$languageCatalog.Idiomas[$lang].Datos.Referencia
+    if (-not $texto) { throw ("No hay texto de referencia para '{0}'." -f $lang) }
+    if (-not (Test-Path -LiteralPath $paths.TmpDir)) { New-Item -ItemType Directory -Path $paths.TmpDir -Force | Out-Null }
+    $voces = Join-Path $paths.RuntimeDir 'voces_qwen'
+
+    $hablantes = @($languageCatalog.Idiomas[$lang].Datos.VocesQwen | Where-Object { $_ })
+    if ($hablantes.Count -and (Test-QwenSpeakerModel -HfHome $qwen.HfHome)) {
+        $archivo = Join-Path $paths.TmpDir ('referencia_{0}.txt' -f $lang)
+        [IO.File]::WriteAllText($archivo, $texto, (New-Object Text.UTF8Encoding($false)))
+        try {
+            foreach ($h in $hablantes) {
+                Write-Step ("Voz de alta calidad ({0}): {1}" -f $lang, $h) 'voz_alta'
+                $nombre = (Get-Culture).TextInfo.ToTitleCase(([string]$h).Replace('_', ' '))
+                Invoke-SetupQwenVoiceScript -Qwen $qwen -Arguments @('--hablante', $h, '--texto-archivo', $archivo,
+                    '--salida', (Join-Path $voces "alta-$lang-$h"), '--idioma', $lang, '--nombre', $nombre)
+            }
+        } finally {
+            Remove-Item -LiteralPath $archivo -Force -ErrorAction SilentlyContinue
+        }
+        return
+    }
+
     $nombre = Get-SetupVoiceName -Lang $lang
     $modelo = Join-Path $paths.VoicesDir ($nombre + '.onnx')
     if (-not (Test-Path -LiteralPath $modelo)) { throw ("Falta la voz de Piper {0}: instala primero el idioma." -f $nombre) }
-    $texto = [string]$languageCatalog.Idiomas[$lang].Datos.Referencia
-    if (-not $texto) { throw ("No hay texto de referencia para '{0}'." -f $lang) }
-
     Write-Step ("Voz de alta calidad ({0}), a partir de {1}" -f $lang, $nombre) 'voz_alta'
-    if (-not (Test-Path -LiteralPath $paths.TmpDir)) { New-Item -ItemType Directory -Path $paths.TmpDir -Force | Out-Null }
     $referencia = Join-Path $paths.TmpDir ('referencia_{0}.wav' -f $lang)
     Save-PiperSample -PiperExe $paths.PiperExe -EspeakData $paths.EspeakData -Model $modelo -Text $texto -OutFile $referencia
     $corto = $(if ($nombre -match '^[a-z]{2}_[A-Z]{2}-(.+)-[a-z_]+$') { $Matches[1] } else { $nombre })
-    $salida = Join-Path (Join-Path $paths.RuntimeDir 'voces_qwen') ('alta-' + $lang)
+    try {
+        Invoke-SetupQwenVoiceScript -Qwen $qwen -Arguments @('--referencia', $referencia,
+            '--salida', (Join-Path $voces "alta-$lang"), '--idioma', $lang, '--nombre', $corto)
+    } finally {
+        Remove-Item -LiteralPath $referencia -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Invoke-SetupQwenVoiceScript {
+    # lib\crear_voz_qwen.py con el Python de la voz.
+    param([hashtable]$Qwen, [string[]]$Arguments)
+
+    $argumentos = @((Join-Path $paths.LibDir 'crear_voz_qwen.py'), '--hf-home', $Qwen.HfHome) + $Arguments
+    if ($Qwen.BusyFile) { $argumentos += @('--marca', $Qwen.BusyFile) }
     Write-Host '    calculando la voz con la tarjeta grafica (alrededor de un minuto)' -ForegroundColor Gray
-    $argumentos = @((Join-Path $paths.LibDir 'crear_voz_qwen.py'), '--referencia', $referencia, '--salida', $salida,
-        '--hf-home', $qwen.HfHome, '--idioma', $lang, '--nombre', $corto)
-    if ($qwen.BusyFile) { $argumentos += @('--marca', $qwen.BusyFile) }
     # Los avisos de las librerias van por la salida de error: que no corten.
     $antes = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    try { & $qwen.Python @argumentos 2>&1 | ForEach-Object { Write-Host ('    ' + $_) -ForegroundColor DarkGray } }
+    try { & $Qwen.Python @argumentos 2>&1 | ForEach-Object { Write-Host ('    ' + $_) -ForegroundColor DarkGray } }
     finally { $ErrorActionPreference = $antes }
     $codigo = $LASTEXITCODE
-    Remove-Item -LiteralPath $referencia -Force -ErrorAction SilentlyContinue
     if ($codigo -ne 0) { throw ("No se pudo crear la voz de alta calidad (codigo {0})." -f $codigo) }
 }
 
@@ -726,11 +755,13 @@ function Remove-SetupLanguage {
             Write-Host ("    borrada {0}" -f (Split-Path -Leaf $archivo)) -ForegroundColor Gray
         }
     }
-    # La voz de alta calidad que se creo para este idioma (-AddQwenVoice).
-    $alta = Join-Path (Join-Path $paths.RuntimeDir 'voces_qwen') ('alta-' + $Lang)
-    if (Test-Path -LiteralPath $alta) {
-        Remove-Item -LiteralPath $alta -Recurse -Force -ErrorAction SilentlyContinue
-        Write-Host '    borrada su voz de alta calidad' -ForegroundColor Gray
+    # Las voces de alta calidad que se crearon para este idioma (-AddQwenVoice):
+    # alta-<idioma> y alta-<idioma>-<voz>.
+    $altas = @(Get-ChildItem -LiteralPath (Join-Path $paths.RuntimeDir 'voces_qwen') -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -eq "alta-$Lang" -or $_.Name -like "alta-$Lang-*" })
+    foreach ($alta in $altas) {
+        Remove-Item -LiteralPath $alta.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host ('    borrada su voz de alta calidad {0}' -f $alta.Name) -ForegroundColor Gray
     }
 }
 

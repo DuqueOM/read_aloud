@@ -2,13 +2,17 @@
 
 Guarda en --salida la huella de la voz (voz.safetensors) y ajuste.json, lo que
 lee lib\\servidor_qwen.py. No entrena nada: usa el mismo modelo base que la voz
-propia, asi que no hay que bajar nada.
+propia.
 
     <python de la voz> lib\\crear_voz_qwen.py --referencia frase.wav
         --salida <carpeta> --hf-home <cache> --idioma fr --nombre siwis
 
 La referencia es de unos 10 a 30 s de una sola persona, sin musica ni ruido.
 Solo hay que usar una voz propia o una que su licencia permita usar asi.
+
+Con --hablante, la referencia la dice antes una de las voces ya hechas de
+Qwen3-TTS CustomVoice (si esta bajado) a partir de --texto-archivo; despues se
+lee con el modelo base, como las demas: los dos modelos no caben a la vez.
 """
 
 import argparse
@@ -20,6 +24,8 @@ import sys
 from pathlib import Path
 
 MODELO_BASE = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+MODELO_HABLANTES = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+IDIOMAS = {"es": "Spanish", "en": "English", "fr": "French", "de": "German", "it": "Italian", "pt": "Portuguese"}
 
 
 def proceso_vivo(pid: int) -> bool:
@@ -51,7 +57,10 @@ def marcar_tarjeta(archivo: str) -> bool:
 
 def main() -> int:
     argumentos = argparse.ArgumentParser(description=__doc__)
-    argumentos.add_argument("--referencia", required=True, help="WAV con la voz a imitar")
+    origen = argumentos.add_mutually_exclusive_group(required=True)
+    origen.add_argument("--referencia", help="WAV con la voz a imitar")
+    origen.add_argument("--hablante", help="voz de CustomVoice que dice la referencia: serena, ryan...")
+    argumentos.add_argument("--texto-archivo", default="", help="con --hablante, el texto que dice (UTF-8)")
     argumentos.add_argument("--salida", required=True, help="carpeta de la voz nueva")
     argumentos.add_argument("--hf-home", required=True, help="cache de Hugging Face con el modelo base")
     argumentos.add_argument("--idioma", required=True, help="codigo del idioma de la voz: es, en, fr...")
@@ -60,10 +69,18 @@ def main() -> int:
     argumentos.add_argument("--espera", type=float, default=12.0, help="segundos para que la voz abierta la suelte")
     opciones = argumentos.parse_args()
 
-    referencia = Path(opciones.referencia)
-    if not referencia.is_file():
-        print(f"No existe la referencia: {referencia.name}", file=sys.stderr)
-        return 1
+    salida = Path(opciones.salida)
+    if opciones.referencia:
+        referencia = Path(opciones.referencia)
+        if not referencia.is_file():
+            print(f"No existe la referencia: {referencia.name}", file=sys.stderr)
+            return 1
+    else:
+        referencia = salida / "referencia.wav"
+        texto = Path(opciones.texto_archivo)
+        if opciones.idioma not in IDIOMAS or not texto.is_file():
+            print("Con --hablante hacen falta --texto-archivo y un idioma que Qwen3-TTS hable.", file=sys.stderr)
+            return 1
     os.environ["HF_HOME"] = opciones.hf_home
     os.environ["HF_HUB_OFFLINE"] = "1"
 
@@ -83,12 +100,30 @@ def main() -> int:
     if opciones.marca:
         time.sleep(opciones.espera)
 
-    base = snapshot_download(MODELO_BASE, local_files_only=True)
-    qwen = Qwen3TTSModel.from_pretrained(base, device_map="cuda:0", dtype=torch.bfloat16, attn_implementation="sdpa")
+    def cargar(modelo: str):
+        carpeta = snapshot_download(modelo, local_files_only=True)
+        return Qwen3TTSModel.from_pretrained(
+            carpeta, device_map="cuda:0", dtype=torch.bfloat16, attn_implementation="sdpa"
+        )
+
+    salida.mkdir(parents=True, exist_ok=True)
+    if opciones.hablante:
+        import soundfile as sf
+
+        hablantes = cargar(MODELO_HABLANTES)
+        torch.manual_seed(1234)
+        audios, tasa = hablantes.generate_custom_voice(
+            text=Path(opciones.texto_archivo).read_text(encoding="utf-8-sig").strip(),
+            speaker=opciones.hablante,
+            language=IDIOMAS[opciones.idioma],
+        )
+        sf.write(referencia, audios[0], tasa)
+        del hablantes
+        torch.cuda.empty_cache()
+
+    qwen = cargar(MODELO_BASE)
     huella = qwen.create_voice_clone_prompt(ref_audio=str(referencia), x_vector_only_mode=True)[0].ref_spk_embedding
 
-    salida = Path(opciones.salida)
-    salida.mkdir(parents=True, exist_ok=True)
     save_file({"voz": huella.detach().float().to("cpu").reshape(1, -1).contiguous()}, salida / "voz.safetensors")
     # Al final: una carpeta sin ajuste.json no cuenta como voz.
     ajuste = {"modelo_base": MODELO_BASE, "idioma": opciones.idioma, "nombre": opciones.nombre}

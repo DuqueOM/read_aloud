@@ -91,6 +91,18 @@ function Test-QwenRuntime {
     return $true
 }
 
+function Test-QwenSpeakerModel {
+    # Si esta bajado Qwen3-TTS CustomVoice, el de las voces ya hechas (solo se
+    # usa para grabar la muestra de una voz de alta calidad).
+    param([string]$HfHome)
+    if (-not $HfHome) { return $false }
+    $repo = [IO.Path]::Combine($HfHome, 'hub\models--Qwen--Qwen3-TTS-12Hz-1.7B-CustomVoice')
+    $ref = [IO.Path]::Combine($repo, 'refs\main')
+    if (-not (Test-Path -LiteralPath $ref)) { return $false }
+    $revision = ([IO.File]::ReadAllText($ref)).Trim()
+    return (Test-Path -LiteralPath ([IO.Path]::Combine($repo, "snapshots\$revision\model.safetensors")))
+}
+
 function Get-RequestedEngine {
     # Lo que la persona pidio para un idioma: 'auto', 'piper' o 'qwen'. Sin
     # ajuste, es y en van en 'auto' (la voz propia si se puede) y los demas,
