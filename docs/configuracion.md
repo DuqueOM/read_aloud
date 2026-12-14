@@ -80,6 +80,9 @@ Sin opciones, `setup.ps1` instala o repara la voz de cada idioma activo.
 |---|---|---|
 | `EngineEs` | `auto` | Motor del español: `auto`, `piper` o `qwen` |
 | `EngineEn` | `auto` | Motor del inglés |
+| `Engines` | vacío | Motor de los demás idiomas, por ejemplo `@{ fr = 'qwen' }` |
+| `QwenVoices` | vacío | Voz de Qwen de cada idioma, por ejemplo `@{ fr = 'alta-fr' }`; sin ella, la tuya (`voz_app`) |
+| `VoiceNames` | vacío | Los nombres que pusiste a las voces |
 | `QwenWorkDir` | vacío | Carpeta de trabajo de la voz propia ([voz-personalizada.md](voz-personalizada.md)) |
 | `QwenMinVramGB` | `7` | Memoria mínima de la tarjeta NVIDIA para usar Qwen |
 | `QwenBatch` | `4` | Frases que se generan juntas |
@@ -95,8 +98,9 @@ Read Aloud lee con Piper en cualquier equipo. Si además tienes una voz propia
 entrenada con [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) y una tarjeta
 NVIDIA con al menos `QwenMinVramGB` de memoria, `auto` la usa; si falta
 cualquiera de las dos cosas, sigue con Piper sin que tengas que cambiar nada.
-`piper` fuerza Piper; `qwen` es igual que `auto`, pero deja en `daemon.log`
-por qué no se pudo usar Qwen. Si Qwen falla en medio de una lectura, la frase
+`piper` fuerza Piper; `qwen` usa la voz que diga `QwenVoices` y, si no se
+puede, deja en `daemon.log` por qué. Lo normal es elegir la voz en Ajustes,
+Idiomas y voces ([idiomas.md](idiomas.md#las-voces-de-cada-idioma)). Si Qwen falla en medio de una lectura, la frase
 se lee con Piper, y si el proceso no responde ni al reabrirlo, el resto de la
 sesión también.
 
@@ -107,8 +111,9 @@ entrenada, basta `voz_personalizada\instalar.ps1 -Trabajo D:\voces\mi_voz
 
 La voz la genera `lib\servidor_qwen.py`, un proceso de Python que habla el
 mismo protocolo que Piper y que usa, de la carpeta de trabajo, el entorno
-`.venv_qwen`, la cache del modelo base en `modelos\hf` y la voz elegida en
-`modelos\voz_app` (`ajuste.json`, `voz.safetensors` y `lora.safetensors`). Lo
+`.venv_qwen`, la cache del modelo base en `modelos\hf` y las voces elegidas
+(`modelos\voz_app` o `modelos\voces\<nombre>`, con `ajuste.json`,
+`voz.safetensors` y, si está entrenada, `lora.safetensors`). Lo
 que pasa dentro queda en `read_aloud_piper\runtime\qwen.log`.
 
 A veces Qwen calla casi un segundo a mitad de frase, más que la pausa entre

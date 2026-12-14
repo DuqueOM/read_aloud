@@ -347,12 +347,12 @@ $xamlAjustes = @'
               <RadioButton GroupName="Rendimiento" Tag="ahorro" Content="Ahorro de recursos"/>
             </WrapPanel>
             <TextBlock x:Name="RendimientoNota" Style="{StaticResource Nota}"/>
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Si la voz propia aún está cargando"/>
+            <TextBlock Style="{StaticResource Etiqueta}" Text="Si la voz de Qwen3-TTS aún está cargando"/>
             <WrapPanel>
               <RadioButton GroupName="EsperaQwen" Tag="6" Content="Leer con Piper mientras tanto"/>
-              <RadioButton GroupName="EsperaQwen" Tag="120" Content="Esperar a la voz propia"/>
+              <RadioButton GroupName="EsperaQwen" Tag="120" Content="Esperar a esa voz"/>
             </WrapPanel>
-            <TextBlock Style="{StaticResource Nota}" Text="Cargar la voz propia tarda de 15 a 50 s al abrir Read Aloud. Con Piper mientras tanto, la lectura empieza enseguida pero las primeras frases suenan con otra voz."/>
+            <TextBlock Style="{StaticResource Nota}" Text="Cargar la voz de Qwen3-TTS tarda de 15 a 50 s al abrir Read Aloud. Con Piper mientras tanto, la lectura empieza enseguida pero las primeras frases suenan con otra voz."/>
             <StackPanel x:Name="MinutosFila">
               <TextBlock Style="{StaticResource Etiqueta}" Text="Liberar la voz tras este tiempo sin leer"/>
               <WrapPanel>
@@ -718,11 +718,11 @@ function Update-RendimientoNota {
     $ahorroElegido = ([string]$settings.Performance) -eq 'ahorro'
     $aj.MinutosFila.Visibility = $(if ($ahorroElegido) { 'Visible' } else { 'Collapsed' })
     if (-not ((Test-QwenRuntime -QwenVoice $qwenVoice) -and $vramGB -ge [double]$settings.QwenMinVramGB)) {
-        $aj.RendimientoNota.Text = (T 'Solo cambia algo con la voz propia: Piper apenas usa recursos.')
+        $aj.RendimientoNota.Text = (T 'Solo cambia algo con las voces de Qwen3-TTS: Piper apenas usa recursos.')
     } elseif ($ahorroElegido) {
-        $aj.RendimientoNota.Text = (T 'La voz propia se carga al leer (la primera lectura espera unos 20 s) y se libera tras el tiempo de abajo sin leer. Sin lecturas no ocupa la tarjeta ni la memoria.')
+        $aj.RendimientoNota.Text = (T 'La voz de Qwen3-TTS se carga al leer (la primera lectura espera unos 20 s) y se libera tras el tiempo de abajo sin leer. Sin lecturas no ocupa la tarjeta ni la memoria.')
     } else {
-        $aj.RendimientoNota.Text = (T 'La voz propia queda cargada: cada lectura empieza en 1 o 2 s. Ocupa unos 5 GB de la tarjeta y 2,3 GB de RAM, y los cede si otro programa los necesita.')
+        $aj.RendimientoNota.Text = (T 'La voz de Qwen3-TTS queda cargada: cada lectura empieza en 1 o 2 s. Ocupa unos 5 GB de la tarjeta y 2,3 GB de RAM, y los cede si otro programa los necesita.')
     }
 }
 

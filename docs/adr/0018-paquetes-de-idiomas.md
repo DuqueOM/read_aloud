@@ -640,3 +640,17 @@ del francés con esas mismas frases; en otras 40 que no se usaron para ajustar
 pasó de 92,3 % a 97,4 %. Los tres fallos del diccionario: dos por una mala
 traducción de la frase (Bergamot) y uno porque WikDict no trae «prohibir» para
 «défendre».
+
+## Cambios tras revisarlo con el usuario (14 de diciembre de 2026)
+
+- **«Demo» y no «beta».** Nadie que hable francés lo ha revisado: la interfaz
+  y la documentación lo llaman demo hasta que alguien lo haga.
+- **Voces por calidad, por idioma.** Los ajustes muestran en cada idioma la
+  voz básica (Piper), la de alta calidad y las propias, con un botón visible
+  para agregar idiomas y otro para renombrar la voz. El motor deja de ser un
+  ajuste global: sale de la voz elegida.
+- **La voz de alta calidad** es Qwen3-TTS base sin entrenar: se le da el
+  vector de timbre (x-vector) de una muestra que genera la voz de Piper del
+  idioma, así que no hace falta grabar a nadie ni bajar nada. Qwen3-TTS
+  CustomVoice (voces ya hechas, otra descarga de 4,5 GB) queda sin usar por
+  ahora.

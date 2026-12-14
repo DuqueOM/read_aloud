@@ -413,21 +413,25 @@ punto en orden; si uno falla, el siguiente no va a funcionar.
    instalador no toca ese archivo al actualizar.
 3. **Reinicia Read Aloud**: en el menú del icono de la bandeja, o en Ajustes,
    Acerca de, «Reiniciar Read Aloud». La voz tarda de 15 a 50 s en cargar
-   la primera vez; mientras tanto se lee con Piper (Ajustes, Voz, «Si la voz
-   propia aún está cargando»).
-4. **Comprueba que la usa.** En Ajustes, Apariencia, activa «Mostrar las
-   opciones avanzadas»; en Voz, la nota de «Motor de voz» dice «Ahora lee
-   con la voz propia.» Si dice «No hay voz propia instalada», falta algo del
-   punto 1 o el 2; si habla de la memoria de la tarjeta, la tarjeta tiene
-   menos que `QwenMinVramGB` (7 GB por defecto). En
-   `read_aloud_piper\runtime\daemon.log`, al arrancar, «Motores: es=qwen,
-   en=qwen»; si no se pudo, «Voz Qwen no disponible para 'es' (motivo): se
-   lee con Piper.». Lo del servidor de la voz queda en
+   la primera vez; mientras tanto se lee con Piper (Ajustes, opciones
+   avanzadas, «Si la voz de Qwen3-TTS aún está cargando»).
+4. **Comprueba que la usa.** En Ajustes, **Idiomas y voces**, tu voz aparece
+   en **Tus voces** de cada idioma («Mi voz» si no le pusiste otro nombre) y
+   la nota de abajo dice «Ahora con Qwen3-TTS: Español, English.» Si no
+   aparece, falta algo del punto 1 o el 2; si las voces salen apagadas, la
+   tarjeta tiene menos memoria que `QwenMinVramGB` (7 GB por defecto) o falta
+   el entorno de Qwen3-TTS. En `read_aloud_piper\runtime\daemon.log`, si una
+   voz pedida no se pudo usar, queda «Voz Qwen no disponible para 'es'
+   (motivo): se lee con Piper.». Lo del servidor de la voz queda en
    `read_aloud_piper\runtime\qwen.log`.
-5. **Elige con qué idioma la usas.** «Motor de voz» (Automático, Voz propia
-   o Piper) vale para los dos idiomas; con ajustes a mano, `EngineEs` y
-   `EngineEn` por separado (por ejemplo, la voz propia en español y Piper en
-   inglés).
+5. **Elige con qué idioma la usas.** En cada idioma, marca tu voz o una de
+   Piper. Con ajustes a mano: `EngineEs`, `EngineEn` y `Engines` (el motor de
+   cada idioma) y `QwenVoices` (la voz de Qwen de cada idioma).
+
+   **Más de una voz propia:** cada una va en `modelos\voces\<nombre>`, con
+   los mismos tres archivos y entrenada sobre el mismo modelo base; aparecen
+   juntas en **Tus voces**. Un campo `"nombre"` en su `ajuste.json` es el
+   nombre con que se muestra, y en Ajustes se puede cambiar.
 6. **Afina la pronunciación para esa voz.** En Ajustes, Pronunciación, elige
    «Voz propia»: lo que cambies ahí vale solo para ella (Qwen y Piper no
    dicen igual las mismas grafías: el diccionario guarda una para cada uno).

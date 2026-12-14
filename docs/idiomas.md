@@ -9,7 +9,7 @@ automáticas y jueces de IA.
 | Dónde | Cómo |
 |---|---|
 | Al instalar | La página **Idiomas** del instalador (solo en una instalación nueva) |
-| Después | Ajustes, Apariencia, **Idiomas que se leen**: **Agregar** o **Quitar** |
+| Después | Ajustes, **Idiomas y voces**: **+ Agregar idioma** o **Quitar** |
 | En la consola | `.\setup.ps1 -AddLanguage fr` y `.\setup.ps1 -RemoveLanguage fr` |
 
 Agregarlo baja su voz (63 MB) y, si la traducción básica y el diccionario
@@ -26,6 +26,25 @@ están instalados, sus modelos de traducción (52 MB) y sus diccionarios
 
 El diseño y lo medido están en el
 [ADR 0018](adr/0018-paquetes-de-idiomas.md).
+
+## Las voces de cada idioma
+
+En Ajustes, **Idiomas y voces**, cada idioma instalado muestra sus voces en
+tres grupos:
+
+| Grupo | Qué es | Qué pide |
+|---|---|---|
+| **Básica** | Una voz de Piper | Cualquier equipo |
+| **Alta calidad** | Qwen3-TTS sin entrenar, con un timbre parecido al de la voz de Piper del idioma | Tarjeta NVIDIA de 8 GB y Qwen3-TTS instalado ([voz-personalizada.md](voz-personalizada.md)) |
+| **Tus voces** | Las que entrenas en «Crea tu propia voz» | Lo mismo |
+
+La voz de alta calidad se prepara una vez por idioma, con el botón **Preparar
+la voz de alta calidad** o con `.\setup.ps1 -AddQwenVoice fr`: no descarga nada
+y usa la tarjeta alrededor de un minuto.
+
+Se lee con la voz marcada. **Cambiar el nombre de la voz elegida** le pone el
+nombre que quieras; si lo dejas vacío, vuelve el de fábrica. Si falta la
+tarjeta o la voz, ese idioma lee con Piper y los ajustes dicen por qué.
 
 ## Cómo decide el idioma
 
@@ -190,7 +209,7 @@ Mira las que tienes instaladas:
 | `en_GB-alba-medium` | inglés británico |
 | `fr_FR-siwis-medium` | francés de Francia (demo; la instala `setup.ps1 -AddLanguage fr`) |
 
-Elige la voz en Ajustes, Voz, o cambia `Voices` en `config/settings.local.psd1`
+Elige la voz en Ajustes, Idiomas y voces, o cambia `Voices` en `config/settings.local.psd1`
 (por ejemplo `Voices = @{ en = 'en_GB-alba-medium' }`), ejecuta `setup.ps1` y
 reinicia el proceso residente.
 
@@ -208,7 +227,7 @@ esperaría entre frases, así que instala la más ligera de ese idioma
 (`en_US-lessac-medium` para el inglés, `es_MX-ald-medium` para el español), la
 mide y, si de verdad es más rápida, la deja elegida. La alta sigue instalada.
 No lo hace si ya elegiste la voz en los ajustes: entonces los ajustes avisan,
-en Voz, con el botón **Usar la voz más rápida** (si falta, la baja,
+en Idiomas y voces, con el botón **Usar la voz más rápida** (si falta, la baja,
 unos 60 MB). Lo medido queda en `read_aloud_piper\runtime\voces_equipo.json`, y
 **Medir este equipo** lo vuelve a medir. En el equipo de prueba con pocos
 recursos (un i3-2375M sin AVX2), `en_US-lessac-high` tardaba de 4 a 8 veces lo

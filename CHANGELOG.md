@@ -11,12 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Language packs, with French as the first one (demo).** Add it on the new
   Languages page of the installer (new installations only) or in Settings >
-  Appearance > "Idiomas que se leen" (`setup.ps1 -AddLanguage fr` and
+  "Idiomas y voces" > "+ Agregar idioma" (`setup.ps1 -AddLanguage fr` and
   `-RemoveLanguage fr` do the same). It brings a French Piper voice
   (`fr_FR-siwis-medium`), detection of French sentences, translation, and
   dictionary lookups with WikDict (definitions in English, from WordNet).
   Demo: no French speaker has reviewed it; its quality is checked only with
   automated tests and AI judges.
+- Settings > "Idiomas y voces" (Languages and voices): each language lists its
+  voices in three groups: basic (Piper, any computer), high quality (untrained
+  Qwen3-TTS, needs an 8 GB NVIDIA card) and your own voices. Any voice can be
+  renamed.
+- `setup.ps1 -AddQwenVoice <lang>` (or the button in Settings) sets up the
+  high-quality voice of a language from a sample of its Piper voice. Nothing
+  is downloaded; Qwen3-TTS must already be installed.
+- More than one own voice: folders in `modelos\voces\<name>` of the voice
+  work folder.
 - Settings: main language (for translation and the dictionary) and, with a
   third language, second language.
 - `setup.ps1 -Languages`, `-AddLanguage`, `-RemoveLanguage` and `-UiLanguage`.
@@ -25,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The global "voice engine" option is gone: each language reads with the voice
+  you pick for it. Saved settings keep working.
 - Translation goes between the main and the second language instead of always
   between English and Spanish. With Bergamot, pairs without a direct model go
   through English.
