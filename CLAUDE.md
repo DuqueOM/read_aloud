@@ -19,9 +19,8 @@ pruebas: `tests/README.md`.
   instala `setup.ps1` (ver `.gitignore`). Los datos y modelos de una voz
   personalizada tampoco van al repo.
 - Poner en archivos, commits o nombres de rama rutas locales, datos de un equipo
-  concreto o el origen de una voz de prueba: el repo es público y su historial se
-  limpió por eso. `tools/check_terms.ps1` (en pre-commit) los busca con una lista
-  que no se versiona.
+  concreto o el origen de una voz de prueba: el repo es público.
+  `tools/check_terms.ps1` (en pre-commit) los busca con una lista que no se versiona.
 
 ## Trampas
 
