@@ -16,6 +16,10 @@
   "Abreviaturas": ["mr", "mrs", "ms", "st", "vs", "e.g", "i.e", "u.s", "u.k", "a.m", "p.m"],
   "AbreviaturasAntesDeNumero": ["no", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"],
   "Unidades": [
+    { "Patron": "km/h", "Palabra": "kilometer per hour", "Plural": "kilometers per hour", "SoloConNumero": true },
+    { "Patron": "Gb/s", "Palabra": "gigabit per second", "Plural": "gigabits per second", "SoloConNumero": true },
+    { "Patron": "Mb/s", "Palabra": "megabit per second", "Plural": "megabits per second", "SoloConNumero": true },
+    { "Patron": "m[lL]", "Palabra": "milliliter", "Plural": "milliliters", "SoloConNumero": true },
     { "Patron": "TB", "Palabra": "terabyte" },
     { "Patron": "GB", "Palabra": "gigabyte" },
     { "Patron": "MB", "Palabra": "megabyte" },

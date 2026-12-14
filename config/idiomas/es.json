@@ -19,6 +19,10 @@
   ],
   "AbreviaturasAntesDeNumero": ["no"],
   "Unidades": [
+    { "Patron": "km/h", "Palabra": "kilómetro por hora", "Plural": "kilómetros por hora", "SoloConNumero": true },
+    { "Patron": "Gb/s", "Palabra": "gigabit por segundo", "Plural": "gigabits por segundo", "SoloConNumero": true },
+    { "Patron": "Mb/s", "Palabra": "megabit por segundo", "Plural": "megabits por segundo", "SoloConNumero": true },
+    { "Patron": "m[lL]", "Palabra": "mililitro", "Plural": "mililitros", "SoloConNumero": true },
     { "Patron": "TB", "Palabra": "terabyte" },
     { "Patron": "GB", "Palabra": "gigabyte" },
     { "Patron": "MB", "Palabra": "megabyte" },

@@ -85,13 +85,13 @@ Describe 'Get-SpeechWords' {
         $p = Get-SpeechWords -Lang 'xx'
         $p.Arrows['->'] | Should -BeExactly 'to'
         $p.Slash | Should -BeExactly 'slash'
-        @($p.Units | ForEach-Object { $_.Word }) | Should -Be @('terabyte', 'gigabyte', 'megabyte', 'kilobyte')
+        @($p.Units | ForEach-Object { $_.Word }) | Should -Be @('kilometer per hour', 'gigabit per second', 'megabit per second', 'milliliter', 'terabyte', 'gigabyte', 'megabyte', 'kilobyte')
     }
 
     It 'el espanol trae tambien las unidades de tiempo, en orden (ms antes que s)' {
         $p = Get-SpeechWords -Lang 'es'
-        @($p.Units | ForEach-Object { $_.Pattern }) | Should -Be @('TB', 'GB', 'MB', '[kK]B', 'ms', 's', 'min', 'h')
-        @($p.Units | Where-Object { $_.NumberOnly } | ForEach-Object { $_.Word }) | Should -Be @('milisegundo', 'segundo', 'minuto', 'hora')
+        @($p.Units | ForEach-Object { $_.Pattern }) | Should -Be @('km/h', 'Gb/s', 'Mb/s', 'm[lL]', 'TB', 'GB', 'MB', '[kK]B', 'ms', 's', 'min', 'h')
+        @($p.Units | Where-Object { $_.NumberOnly -and $_.Pattern -notmatch '/|\[lL\]' } | ForEach-Object { $_.Word }) | Should -Be @('milisegundo', 'segundo', 'minuto', 'hora')
     }
 }
 

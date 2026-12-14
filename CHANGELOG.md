@@ -43,6 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows Spanish names for the parts of speech it did not translate before
   (interjection, preposition, conjunction, pronoun and others).
 
+### Fixed
+
+- "250 ml" is read as millilitres instead of "250 machine learning", and
+  "km/h", "Gb/s" and "Mb/s" are read in full instead of saying "slash" (all
+  languages).
+
 ## [1.5.10] - 2026-12-08
 
 ### Added

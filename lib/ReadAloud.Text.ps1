@@ -905,10 +905,13 @@ function Normalize-ForSpeech {
         $t = [regex]::Replace($t, '\s*[\|\t]+\s*', ', ')
     }
 
+    # "ml" suelto es machine learning; tras un numero ("250 ml"), mililitros,
+    # y lo dice Expand-Units.
+    $siglaMl = '(?<![\p{L}\p{N}])(?!(?<=\d\s*)(?-i:m[lL])(?![\p{L}\p{N}]))ml(?![\p{L}\p{N}])'
     if ($MlMode -eq 'MachineLearning') {
-        $t = [regex]::Replace($t, '(?<![\p{L}\p{N}])ml(?![\p{L}\p{N}])', 'machine learning', 'IgnoreCase')
+        $t = [regex]::Replace($t, $siglaMl, 'machine learning', 'IgnoreCase')
     } elseif ($MlMode -eq 'Letters') {
-        $t = [regex]::Replace($t, '(?<![\p{L}\p{N}])ml(?![\p{L}\p{N}])', $palabras.MlLetters, 'IgnoreCase')
+        $t = [regex]::Replace($t, $siglaMl, $palabras.MlLetters, 'IgnoreCase')
     }
 
     $t = Expand-Units -Text $t -Lang $Lang

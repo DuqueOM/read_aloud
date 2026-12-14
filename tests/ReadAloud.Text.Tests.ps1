@@ -498,3 +498,20 @@ Describe 'Build-SpeechPlan' {
         @($plan.Chunks | ForEach-Object { $_.Lang }) | Should -Be @('es', 'es', 'en', 'en')
     }
 }
+
+Describe 'Mililitros y unidades con barra' {
+    # "250 ml" se leia "250 machine learning", y "320 km/h", "km barra h".
+    It '<Lang>: <Texto> dice <Esperado>' -ForEach @(
+        @{ Lang = 'es'; Texto = 'Agrega 250 ml de leche.'; Esperado = '250 mililitros' }
+        @{ Lang = 'en'; Texto = 'Add 250 ml of milk.'; Esperado = '250 milliliters' }
+        @{ Lang = 'fr'; Texto = 'Ajoutez 1 ml de lait.'; Esperado = '1 millilitre ' }
+        @{ Lang = 'es'; Texto = 'Va a 320 km/h.'; Esperado = 'por hora' }
+        @{ Lang = 'en'; Texto = 'It runs at 320 km/h.'; Esperado = 'kilometers per hour' }
+        @{ Lang = 'fr'; Texto = 'Il roule a 320 km/h.'; Esperado = 'kilom.tres heure' }
+        @{ Lang = 'es'; Texto = 'Son 1,5 Gb/s de fibra.'; Esperado = 'gigabits por segundo' }
+        @{ Lang = 'es'; Texto = 'El modelo de ML entrena.'; Esperado = 'de machine learning' }
+        @{ Lang = 'es'; Texto = 'Los 3 ML del equipo.'; Esperado = '3 machine learning' }
+    ) {
+        Normalize-ForSpeech -Text $Texto -Lang $Lang | Should -Match $Esperado
+    }
+}
