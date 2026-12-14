@@ -47,6 +47,8 @@
         # sha256 fijo: WikDict rearma sus archivos cada mes y no publica sumas.
         # Los de aqui son los del 26 nov 2026 (la fecha de su .ifo).
         DatosDiccionario = 'https://github.com/DuqueOM/read_aloud/releases/download/datos-diccionario-2026-11'
+        # Los del frances (WikDict del 26 nov 2026), en su propio release de datos.
+        DatosDiccionarioFr = 'https://github.com/DuqueOM/read_aloud/releases/download/datos-diccionario-2026-12'
         # Las voces, de una version fija del repositorio oficial de voces de
         # Piper: el commit del 2 nov 2026. Desde el 9 nov ese repositorio
         # reentreno muchas voces medias con fonemas de dos letras en
@@ -126,6 +128,20 @@
         # (Bergamot no tiene pares directos con el espanol: fr -> es pasa por
         # el ingles). La de es-en sigue en config\traduccion.psd1.
         'fr-en' = @{
+            Bilingue = @{
+                Id         = 'wikdict-fr-en'
+                Url        = '{DatosDiccionarioFr}/wikdict-fr-en.zip'
+                Bytes      = 4960884
+                Sha256     = 'ebedd55bdc39677c5dc0b699d221f830354c9790642b955813f7d36643edb0fd'
+                Destino    = 'wikdict-fr-en'
+                Tipo       = 'zip'
+                Formato    = 'stardict'
+                Archivos   = @('stardict.ifo', 'stardict.idx', 'stardict.dict', 'stardict.syn')
+                Excluir    = @()
+                Licencia   = 'CC BY-SA 4.0'
+                Atribucion = 'WikDict by Karl Bartel, from Wiktionary data via DBnary'
+                Fuente     = 'https://www.wikdict.com'
+            }
             Traduccion = @{
                 Licencia = 'MPL 2.0'
                 Piezas   = @(
@@ -136,6 +152,20 @@
             }
         }
         'en-fr' = @{
+            Bilingue = @{
+                Id         = 'wikdict-en-fr'
+                Url        = '{DatosDiccionarioFr}/wikdict-en-fr.zip'
+                Bytes      = 3877443
+                Sha256     = '5ed52126e5f28594899a3083215d5a375ef09ad555efe4482f5dd10bd7fc1312'
+                Destino    = 'wikdict-en-fr'
+                Tipo       = 'zip'
+                Formato    = 'stardict'
+                Archivos   = @('stardict.ifo', 'stardict.idx', 'stardict.dict')
+                Excluir    = @()
+                Licencia   = 'CC BY-SA 4.0'
+                Atribucion = 'WikDict by Karl Bartel, from Wiktionary data via DBnary'
+                Fuente     = 'https://www.wikdict.com'
+            }
             Traduccion = @{
                 Licencia = 'MPL 2.0'
                 Piezas   = @(
@@ -144,6 +174,40 @@
                     @{ Id = 'bergamot-enfr-vocab'; Url = '{Bergamot}/models/en-fr/retrain_hr_NLIxDbE1TBGyOTI-zwZagw/exported/vocab.enfr.spm.gz'; Bytes = 409706; Sha256 = '5dcadaad8191fb4eb7677bce07098a20221dec95976a4db796f3a17cc82b4541'; Destino = 'translateLocally\models\en-fr-base-memory\vocab.enfr.spm'; Tipo = 'gz' }
                 )
             }
+        }
+        'fr-es' = @{
+            Bilingue = @{
+                Id         = 'wikdict-fr-es'
+                Url        = '{DatosDiccionarioFr}/wikdict-fr-es.zip'
+                Bytes      = 2214256
+                Sha256     = 'e31e3b91e24aed0e9779170bafbfc1df85e37d98986a5deca24f388847fd2247'
+                Destino    = 'wikdict-fr-es'
+                Tipo       = 'zip'
+                Formato    = 'stardict'
+                Archivos   = @('stardict.ifo', 'stardict.idx', 'stardict.dict', 'stardict.syn')
+                Excluir    = @()
+                Licencia   = 'CC BY-SA 4.0'
+                Atribucion = 'WikDict by Karl Bartel, from Wiktionary data via DBnary'
+                Fuente     = 'https://www.wikdict.com'
+            }
+        }
+        'es-fr' = @{
+            Bilingue = @{
+                Id         = 'wikdict-es-fr'
+                Url        = '{DatosDiccionarioFr}/wikdict-es-fr.zip'
+                Bytes      = 693522
+                Sha256     = '4609fc0c327b52707f8edf81da5ab6316da754bfd4560c0e3b0736f687e4900b'
+                Destino    = 'wikdict-es-fr'
+                Tipo       = 'zip'
+                Formato    = 'stardict'
+                Archivos   = @('stardict.ifo', 'stardict.idx', 'stardict.dict')
+                Excluir    = @()
+                Licencia   = 'CC BY-SA 4.0'
+                Atribucion = 'WikDict by Karl Bartel, from Wiktionary data via DBnary'
+                Fuente     = 'https://www.wikdict.com'
+            }
+            # es-fr es chico: se completa con el indice inverso del de fr-es.
+            Inverso = 'fr-es'
         }
         'en-es' = @{
             Bilingue = @{

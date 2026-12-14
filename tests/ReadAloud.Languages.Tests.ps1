@@ -255,7 +255,7 @@ Describe 'config\idiomas.psd1 del repositorio' {
     It 'el diccionario sigue leyendo sus piezas' {
         . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Dictionary.ps1')
         $cat = Read-PowerShellDataFile -Path (Join-Path $PSScriptRoot '..\config\idiomas.psd1')
-        $piezas = @(Get-DictionaryPieces -Catalog $cat)
+        $piezas = @(Get-DictionaryPieces -Catalog $cat -Langs @('es', 'en'))
         @($piezas | ForEach-Object { $_.Id }) | Should -Be @('oewn2025', 'wikdict-en-es', 'wikdict-es-en')
     }
 

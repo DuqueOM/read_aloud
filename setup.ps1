@@ -146,17 +146,24 @@ if ($AddVoice) {
     $SkipDictionary = [switch]$true
 }
 # -AddLanguage y -RemoveLanguage, solo lo del idioma: su voz y, si la
-# traduccion basica esta instalada, su traduccion (su diccionario llega con la
-# parte 6 del ADR 0018).
+# traduccion basica o el diccionario estan instalados, los del idioma.
 $conTraduccionDeIdioma = $false
+$conDiccionarioDeIdioma = $false
 $script:idiomaSinTraduccion = $false
+$script:idiomaSinDiccionario = $false
 if ($planIdiomas.Mode -ne 'normal') {
     $conTraduccionDeIdioma = $planIdiomas.Mode -eq 'add' -and -not $SkipTranslation -and
         (Test-Path -LiteralPath (Join-Path $paths.TranslateDir 'translateLocally\translateLocally.exe')) -and
         @(Get-TranslationPairNames -Catalog $languageCatalog -Lang $planIdiomas.Install[0]).Count -gt 0
+    $conDiccionarioDeIdioma = $planIdiomas.Mode -eq 'add' -and -not $SkipDictionary -and
+        (Test-Path -LiteralPath (Join-Path $paths.DictionaryDir 'wikdict-en-es'))
     $planDePasos = switch ($planIdiomas.Mode) {
         'remove' { @('quitar_idioma') }
-        'add' { if ($conTraduccionDeIdioma) { @(('voz_' + $planIdiomas.Install[0]), 'trad_basica') } else { @('voz_' + $planIdiomas.Install[0]) } }
+        'add' {
+            @('voz_' + $planIdiomas.Install[0])
+            if ($conTraduccionDeIdioma) { 'trad_basica' }
+            if ($conDiccionarioDeIdioma) { 'diccionario'; 'indice' }
+        }
         default { @('idiomas') }
     }
     $SkipTranslation = [switch]$true
@@ -629,6 +636,8 @@ function Add-SetupLanguage {
         Write-Step ("Traduccion de {0}" -f (Get-LanguageName -Catalog $languageCatalog -Lang $Lang -English)) 'trad_basica'
         if (-not (Install-LanguageTranslation -Langs @($Lang))) { $script:idiomaSinTraduccion = $true }
     }
+    # Y sus diccionarios, si el diccionario esta instalado.
+    if ($conDiccionarioDeIdioma -and -not (Install-Dictionary -Langs $planIdiomas.Active)) { $script:idiomaSinDiccionario = $true }
 }
 
 function Remove-SetupLanguage {
@@ -641,6 +650,7 @@ function Remove-SetupLanguage {
     Write-Step ("Quitar el idioma {0}" -f $Lang) 'quitar_idioma'
     Save-ActiveLanguages -Active $planIdiomas.Active
     Remove-LanguageTranslation -Lang $Lang
+    Remove-LanguageDictionary -Lang $Lang
     $voces = @(Get-VoicesToRemove -Catalog $languageCatalog -Settings $settings -Lang $Lang -Active $planIdiomas.Active)
     $cerrados = $false
     foreach ($nombre in $voces) {
@@ -969,17 +979,43 @@ function Install-DictionaryItem {
     }
 }
 
+function Remove-LanguageDictionary {
+    # Los diccionarios de ese idioma (los pares con el) y sus indices
+    # inversos. El ingles y el espanol siguen.
+    param([string]$Lang)
+
+    if ($Lang -eq 'es' -or $Lang -eq 'en' -or -not (Test-Path -LiteralPath $paths.DictionaryDir)) { return }
+    $catalogo = Read-PowerShellDataFile -Path (Join-Path $paths.ConfigDir 'idiomas.psd1')
+    $delIdioma = { param($par) (([string]$par) -split '-') -contains $Lang }
+    foreach ($p in @(Get-DictionaryPieces -Catalog $catalogo | Where-Object { $_.Pair -and (& $delIdioma $_.Pair) })) {
+        $carpeta = Join-Path $paths.DictionaryDir $p.Destino
+        if (Test-Path -LiteralPath $carpeta) {
+            Remove-Item -LiteralPath $carpeta -Recurse -Force
+            Write-Host ("    diccionario {0} borrado" -f $p.Pair) -ForegroundColor DarkGray
+        }
+    }
+    foreach ($i in @(Get-DictionaryReverseIndexes -Catalog $catalogo -DictionaryDir $paths.DictionaryDir | Where-Object { & $delIdioma $_.Pair })) {
+        foreach ($f in @(Get-ChildItem -LiteralPath (Split-Path -Parent $i.Path) -Filter ($i.Pair + '.*') -File -ErrorAction SilentlyContinue)) {
+            Remove-Item -LiteralPath $f.FullName -Force
+        }
+    }
+}
+
 function Install-Dictionary {
     # Cada pieza por su lado: si una falla, las otras se instalan igual. Al
     # final, los indices inversos cuyo diccionario de origen quedo instalado.
-    # Devuelve $true si quedo todo.
-    Write-Step 'Diccionario del panel (Open English WordNet y WikDict, unos 15 MB)' 'diccionario'
+    # Devuelve $true si quedo todo. Langs: los idiomas (es y en van siempre,
+    # como antes aun sin las voces en ingles).
+    param([string[]]$Langs = @())
+
+    $idiomas = @(@('es', 'en') + @($Langs) | Where-Object { $_ } | Select-Object -Unique)
+    Write-Step 'Diccionario del panel (Open English WordNet y WikDict)' 'diccionario'
     Write-Host '    Open English WordNet, licencia CC BY 4.0: https://en-word.net' -ForegroundColor DarkGray
     Write-Host '    WikDict de Karl Bartel, con datos de Wiktionary via DBnary, licencia CC BY-SA 4.0: https://www.wikdict.com' -ForegroundColor DarkGray
     if (-not (Test-Path -LiteralPath $paths.DictionaryDir)) { New-Item -ItemType Directory -Path $paths.DictionaryDir -Force | Out-Null }
 
     $ok = $true
-    $piezas = @(Get-DictionaryPieces -Catalog $dictionaryCatalog)
+    $piezas = @(Get-DictionaryPieces -Catalog $dictionaryCatalog -Langs $idiomas)
     foreach ($p in $piezas) {
         try {
             Install-DictionaryItem -Item $p
@@ -992,7 +1028,7 @@ function Install-Dictionary {
 
     Set-SetupProgressStep -Progress $script:avance -Step 'indice'
 
-    foreach ($i in @(Get-DictionaryReverseIndexes -Catalog $dictionaryCatalog -DictionaryDir $paths.DictionaryDir)) {
+    foreach ($i in @(Get-DictionaryReverseIndexes -Catalog $dictionaryCatalog -DictionaryDir $paths.DictionaryDir -Langs $idiomas)) {
         $origen = @($piezas | Where-Object { $_.Pair -eq $i.From })[0]
         if ($null -eq $origen -or -not (Test-DictionaryPiece -Piece $origen -DictionaryDir $paths.DictionaryDir)) {
             Write-Host ("    sin el indice inverso {0}: falta el diccionario {1}" -f $i.Pair, $i.From) -ForegroundColor Yellow
@@ -1071,6 +1107,11 @@ try {
             Write-Host ''
             Write-Host 'El idioma se lee, pero su traduccion no se pudo instalar (arriba esta el motivo).' -ForegroundColor Yellow
         }
+        if ($script:idiomaSinDiccionario) {
+            $exitCode = 2
+            Write-Host ''
+            Write-Host 'El idioma se lee, pero su diccionario no se pudo instalar (arriba esta el motivo).' -ForegroundColor Yellow
+        }
     } elseif ($AddVoice) {
         # Solo esa voz, medida (el boton "Usar la voz mas rapida" de Ajustes).
         Write-Step ("Voz {0}" -f $AddVoice) 'voz_rapida'
@@ -1115,7 +1156,7 @@ try {
 
     # El diccionario, al final: si falla, la lectura y la traduccion funcionan.
     if (-not $SkipDictionary -and -not $OnlyTranslation) {
-        if (-not (Install-Dictionary)) {
+        if (-not (Install-Dictionary -Langs $planIdiomas.Active)) {
             $exitCode = 2
             Write-Host ''
             Write-Host 'La lectura funciona, pero alguna parte del diccionario no se pudo instalar (arriba esta el motivo).' -ForegroundColor Yellow

@@ -1544,7 +1544,7 @@ $translateScript = {
         $t.DictTried = $true
         if (-not $tcfg.DictCatalog) { return $null }
         try {
-            $t.Dict = Open-DictionarySources -Catalog $tcfg.DictCatalog -DictionaryDir $tcfg.DictionaryDir
+            $t.Dict = Open-DictionarySources -Catalog $tcfg.DictCatalog -DictionaryDir $tcfg.DictionaryDir -FormsDir $tcfg.DictFormsDir
         } catch {
             Write-TranslateLog ('Diccionario del panel: no se pudo abrir ({0}).' -f $_.Exception.Message)
             $t.Dict = $null
@@ -1600,7 +1600,7 @@ $translateScript = {
             if (-not $Job.Peek) { $evento.Error = 'no instalado'; Send-TranslateEvent $evento }
             return
         }
-        $a = Get-DictionaryTargetLang -From $de -Installed $d.Installed
+        $a = Get-DictionaryTargetLang -From $de -Installed $d.Installed -Preferred @([string]$tcfg.Main, [string]$tcfg.Second)
         $evento.To = $a
         $traducirMs = 0
         if ($a) {
@@ -2017,6 +2017,7 @@ $translateConfig = [hashtable]::Synchronized(@{
     VoiceSpeedFile = $paths.VoiceSpeedFile
     DictionaryDir  = $paths.DictionaryDir
     DictCatalog    = $dictCatalog
+    DictFormsDir   = (Join-Path $paths.ConfigDir 'idiomas')
     DictEnabled    = [bool]$settings.DictionaryPanel
     TranslateDir   = $paths.TranslateDir
     LlamaLog       = $paths.LlamaLog
