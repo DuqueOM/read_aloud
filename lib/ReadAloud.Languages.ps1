@@ -195,6 +195,77 @@ function Get-TranslationTarget {
     return ([string]$Second).ToLowerInvariant()
 }
 
+function Get-TranslationChoice {
+    # Entre que idiomas se traduce y a cual. Languages: el espanol y el ingles
+    # (su traduccion no depende de tener voz, como en la 1.5) y cada idioma
+    # nuevo que se lee (Detect de Get-ReaderLanguages: con su voz lista). Main
+    # es el principal (Resolve-MainLanguage) y Second el segundo, entre esos.
+    param([hashtable]$Settings, [string[]]$Detect = @(), [string]$UiLanguage = 'es')
+
+    $lista = New-Object System.Collections.Generic.List[string]
+    foreach ($c in @(@('es', 'en') + @($Detect))) {
+        $codigo = ([string]$c).Trim().ToLowerInvariant()
+        if ((Test-LanguageCode -Code $codigo) -and -not $lista.Contains($codigo)) { $lista.Add($codigo) }
+    }
+    $disponibles = $lista.ToArray()
+    $principal = Resolve-MainLanguage -Setting ([string]$Settings['MainLanguage']) -UiLanguage $UiLanguage -Active $disponibles
+    $segundo = Resolve-SecondLanguage -Setting ([string]$Settings['SecondLanguage']) -Main $principal -Active $disponibles
+    return @{ Languages = $disponibles; Main = $principal; Second = $segundo }
+}
+
+function Get-TranslationLanguageNames {
+    # Los nombres en ingles de los idiomas del catalogo (NombreIngles), para
+    # pedirle una traduccion a Hy-MT2.
+    param([hashtable]$Catalog)
+
+    $nombres = @{}
+    if ($null -eq $Catalog -or $null -eq $Catalog.Idiomas) { return $nombres }
+    foreach ($c in @($Catalog.Idiomas.Keys)) {
+        $n = [string]$Catalog.Idiomas[$c].NombreIngles
+        if ($n) { $nombres[([string]$c).ToLowerInvariant()] = $n }
+    }
+    return $nombres
+}
+
+# --------------------------------------------------------------------------
+# Los modelos de Bergamot de un idioma (Pares.<xx-en>.Traduccion).
+# --------------------------------------------------------------------------
+
+function Get-TranslationPairNames {
+    # Los pares de traduccion del catalogo que tocan un idioma ('fr-en' y
+    # 'en-fr'), en orden. El espanol y el ingles no tienen: su traduccion es
+    # la de config\traduccion.psd1.
+    param([hashtable]$Catalog, [string]$Lang)
+
+    $lang = ([string]$Lang).ToLowerInvariant()
+    if ($null -eq $Catalog -or $null -eq $Catalog.Pares -or $lang -eq 'es' -or $lang -eq 'en') { return @() }
+    return @($Catalog.Pares.Keys | Where-Object { $null -ne $Catalog.Pares[$_].Traduccion -and (([string]$_) -split '-') -contains $lang } | Sort-Object)
+}
+
+function Get-TranslationPieces {
+    # Las piezas que setup.ps1 baja para traducir un idioma, como copias con
+    # la Url ya resuelta (la '{Bergamot}/...' de Origenes) y su par (Pair).
+    param([hashtable]$Catalog, [string]$Lang)
+
+    $piezas = New-Object System.Collections.Generic.List[object]
+    foreach ($par in @(Get-TranslationPairNames -Catalog $Catalog -Lang $Lang)) {
+        foreach ($p in @($Catalog.Pares[$par].Traduccion.Piezas)) {
+            $copia = @{}
+            foreach ($k in $p.Keys) { $copia[$k] = $p[$k] }
+            $url = [string]$p.Url
+            if ($url -match '^\{([A-Za-z0-9]+)\}') {
+                $origen = $Matches[1]
+                if ($null -eq $Catalog.Origenes -or -not $Catalog.Origenes.ContainsKey($origen)) { throw "El origen '$origen' no esta en Origenes." }
+                $url = ([string]$Catalog.Origenes[$origen]).TrimEnd('/') + $url.Substring($Matches[0].Length)
+            }
+            $copia.Url = $url
+            $copia.Pair = [string]$par
+            $piezas.Add($copia)
+        }
+    }
+    return $piezas.ToArray()
+}
+
 function Get-LanguageSettings {
     # Lo que la app necesita saber de los idiomas, resuelto una vez: Active
     # (los activos del catalogo), Main, Second y, por idioma activo, Voice

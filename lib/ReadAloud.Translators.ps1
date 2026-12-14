@@ -215,6 +215,23 @@ function Invoke-BergamotTranslate {
     }
 }
 
+function Invoke-BergamotRoute {
+    # Traduce por los pasos de Get-BergamotRoute: con dos (por el ingles), la
+    # traduccion del primero es el texto del segundo.
+    param(
+        [hashtable]$Client,
+        [string]$Text,
+        [object[]]$Route,
+        [int]$TimeoutMs = 30000
+    )
+
+    $texto = $Text
+    foreach ($paso in @($Route)) {
+        $texto = Invoke-BergamotTranslate -Client $Client -Text $texto -Source ([string]$paso.Source) -Target ([string]$paso.Target) -TimeoutMs $TimeoutMs
+    }
+    return $texto
+}
+
 function Stop-TranslatorProcess {
     # Cierra un traductor: primero su entrada (translateLocally termina
     # solo), y si sigue vivo, a la fuerza.

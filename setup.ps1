@@ -13,10 +13,12 @@
 #   .\setup.ps1 -Languages es,en,fr  Estos idiomas: los guarda en Languages
 #                                (runtime\ajustes.json) e instala la voz de
 #                                cada uno; el espanol va siempre
-#   .\setup.ps1 -AddLanguage fr  Solo la voz de ese idioma, la mide y, si
-#                                funciona, lo agrega a Languages
-#   .\setup.ps1 -RemoveLanguage fr  Lo quita de Languages y borra sus voces
-#                                (el espanol no se quita)
+#   .\setup.ps1 -AddLanguage fr  Solo lo de ese idioma: su voz (la mide y, si
+#                                funciona, lo agrega a Languages) y, si la
+#                                traduccion basica esta instalada, sus modelos
+#                                de Bergamot con el ingles (unos 52 MB)
+#   .\setup.ps1 -RemoveLanguage fr  Lo quita de Languages y borra sus voces y
+#                                sus modelos (el espanol no se quita)
 #   .\setup.ps1 -PauseOnError    Si algo falla, espera una tecla antes de cerrar
 #                                (lo usan el instalador y el aviso del programa,
 #                                que abren esta ventana y no queremos que el
@@ -143,12 +145,18 @@ if ($AddVoice) {
     $SkipTranslation = [switch]$true
     $SkipDictionary = [switch]$true
 }
-# -AddLanguage y -RemoveLanguage, solo la voz del idioma por ahora: su
-# traduccion y su diccionario llegan con las partes 5 y 6 del ADR 0018.
+# -AddLanguage y -RemoveLanguage, solo lo del idioma: su voz y, si la
+# traduccion basica esta instalada, su traduccion (su diccionario llega con la
+# parte 6 del ADR 0018).
+$conTraduccionDeIdioma = $false
+$script:idiomaSinTraduccion = $false
 if ($planIdiomas.Mode -ne 'normal') {
+    $conTraduccionDeIdioma = $planIdiomas.Mode -eq 'add' -and -not $SkipTranslation -and
+        (Test-Path -LiteralPath (Join-Path $paths.TranslateDir 'translateLocally\translateLocally.exe')) -and
+        @(Get-TranslationPairNames -Catalog $languageCatalog -Lang $planIdiomas.Install[0]).Count -gt 0
     $planDePasos = switch ($planIdiomas.Mode) {
         'remove' { @('quitar_idioma') }
-        'add' { @('voz_' + $planIdiomas.Install[0]) }
+        'add' { if ($conTraduccionDeIdioma) { @(('voz_' + $planIdiomas.Install[0]), 'trad_basica') } else { @('voz_' + $planIdiomas.Install[0]) } }
         default { @('idiomas') }
     }
     $SkipTranslation = [switch]$true
@@ -615,6 +623,12 @@ function Add-SetupLanguage {
     if (-not $r.Ok) { throw ("La voz {0} no genero audio: {1}" -f $nombre, $r.Error) }
     if (Test-VoiceTooSlow -Factor $r.Factor) { Use-FasterVoice -Lang $Lang -Slow $r }
     Save-ActiveLanguages -Active $planIdiomas.Active
+
+    # Su traduccion, si la basica esta instalada. Si falla, la voz ya sirve.
+    if ($conTraduccionDeIdioma) {
+        Write-Step ("Traduccion de {0}" -f (Get-LanguageName -Catalog $languageCatalog -Lang $Lang -English)) 'trad_basica'
+        if (-not (Install-LanguageTranslation -Langs @($Lang))) { $script:idiomaSinTraduccion = $true }
+    }
 }
 
 function Remove-SetupLanguage {
@@ -626,6 +640,7 @@ function Remove-SetupLanguage {
 
     Write-Step ("Quitar el idioma {0}" -f $Lang) 'quitar_idioma'
     Save-ActiveLanguages -Active $planIdiomas.Active
+    Remove-LanguageTranslation -Lang $Lang
     $voces = @(Get-VoicesToRemove -Catalog $languageCatalog -Settings $settings -Lang $Lang -Active $planIdiomas.Active)
     $cerrados = $false
     foreach ($nombre in $voces) {
@@ -652,33 +667,6 @@ function Remove-SetupLanguage {
 # Traduccion (docs\adr\0016-traduccion-local.md).
 # --------------------------------------------------------------------------
 $translateCatalog = Read-PowerShellDataFile -Path (Join-Path $paths.ConfigDir 'traduccion.psd1')
-
-# Opciones de marian para los modelos de Mozilla (las que usa Firefox).
-# translateLocally busca los modelos en una carpeta models junto al .exe; cada
-# modelo es una carpeta con model_info.json y config.intgemm8bitalpha.yml.
-$bergamotConfig = @'
-models:
-  - {0}
-vocabs:
-  - {1}
-  - {1}
-shortlist:
-  - {2}
-  - false
-beam-size: 1
-normalize: 1.0
-word-penalty: 0
-max-length-break: 128
-mini-batch-words: 1024
-workspace: 128
-max-length-factor: 2.0
-skip-cost: true
-cpu-threads: 0
-quiet: true
-quiet-translation: true
-gemm-precision: int8shiftAlphaAll
-alignment: soft
-'@
 
 function Get-FileSha256 {
     param([string]$Path)
@@ -781,48 +769,115 @@ function Stop-TranslatorsInUse {
 }
 
 function Initialize-BergamotModels {
-    # Los dos modelos de Mozilla como modelos de translateLocally.
-    $nombres = @{ en = 'English'; es = 'Spanish' }
-    foreach ($par in @('en-es', 'es-en')) {
+    # Los modelos de Mozilla de cada par instalado (es-en y los de los demas
+    # idiomas) como modelos de translateLocally. El de es-en siempre.
+    $modelos = Join-Path $paths.TranslateDir 'translateLocally\models'
+    $pares = New-Object System.Collections.Generic.List[string]
+    $pares.Add('en-es'); $pares.Add('es-en')
+    foreach ($d in (Get-ChildItem -LiteralPath $modelos -Directory -ErrorAction SilentlyContinue)) {
+        if ($d.Name -match '^([a-z]{2}-[a-z]{2})-base-memory$' -and -not $pares.Contains($Matches[1])) { $pares.Add($Matches[1]) }
+    }
+    foreach ($par in $pares) {
         $origen, $destino = $par -split '-'
-        $carpeta = Join-Path $paths.TranslateDir "translateLocally\models\$par-base-memory"
-        $archivos = @(Get-ChildItem -LiteralPath $carpeta -File)
-        $modelo = ($archivos | Where-Object { $_.Name -like 'model.*' } | Select-Object -First 1).Name
-        $vocab = ($archivos | Where-Object { $_.Name -like 'vocab.*' } | Select-Object -First 1).Name
-        $lex = ($archivos | Where-Object { $_.Name -like 'lex.*' } | Select-Object -First 1).Name
-        if (-not $modelo -or -not $vocab -or -not $lex) { throw "Faltan archivos del modelo $par de Bergamot." }
-
-        $utf8 = New-Object Text.UTF8Encoding($false)
-        [IO.File]::WriteAllText((Join-Path $carpeta 'config.intgemm8bitalpha.yml'), ($bergamotConfig -f $modelo, $vocab, $lex), $utf8)
-        $info = [ordered]@{
-            modelName = '{0}-{1} base-memory' -f $nombres[$origen], $nombres[$destino]
-            shortName = "$par-base-memory"
-            type      = 'base-memory'
-            src       = $nombres[$origen]
-            trg       = $nombres[$destino]
-            srcTags   = @{ $origen = $nombres[$origen] }
-            trgTag    = $destino
-            version   = 1
-            API       = 1
+        $carpeta = Join-Path $modelos "$par-base-memory"
+        try {
+            Write-BergamotModel -Folder $carpeta -Source $origen -Target $destino `
+                -SourceName (Get-LanguageName -Catalog $languageCatalog -Lang $origen -English) `
+                -TargetName (Get-LanguageName -Catalog $languageCatalog -Lang $destino -English)
+        } catch {
+            if ($par -eq 'en-es' -or $par -eq 'es-en') { throw }
+            # Un idioma a medias no debe dejar sin traduccion a los demas: sin
+            # su configuracion, el lector no lo cuenta.
+            Write-Host ("    el modelo {0} esta incompleto: {1}" -f $par, $_.Exception.Message) -ForegroundColor Yellow
+            Remove-Item -LiteralPath (Join-Path $carpeta 'config.intgemm8bitalpha.yml') -Force -ErrorAction SilentlyContinue
         }
-        [IO.File]::WriteAllText((Join-Path $carpeta 'model_info.json'), (ConvertTo-Json -InputObject $info), $utf8)
     }
 }
 
 function Test-BergamotWorks {
-    # Una traduccion de prueba con translateLocally, como la hara el lector.
+    # Una traduccion de prueba con translateLocally, como la hara el lector: de
+    # ingles a espanol y, con cada idioma nuevo (Langs), de ida y vuelta con
+    # el ingles.
+    param([string[]]$Langs = @())
+
     $exe = Join-Path $paths.TranslateDir 'translateLocally\translateLocally.exe'
     $cliente = $null
     try {
         $cliente = Start-BergamotProcess -Exe $exe -Threads (Get-TranslatorThreads -PhysicalCores (Get-PhysicalCoreCount))
-        $texto = Invoke-BergamotTranslate -Client $cliente -Text 'The installation is complete.' -Source 'en' -Target 'es' -TimeoutMs 60000
-        Write-Host ("    prueba correcta: ""{0}""" -f $texto) -ForegroundColor Green
+        $pruebas = New-Object System.Collections.Generic.List[object]
+        $pruebas.Add(@{ Text = 'The installation is complete.'; Source = 'en'; Target = 'es' })
+        foreach ($lang in @($Langs)) {
+            $fila = Get-LanguageEntry -Catalog $languageCatalog -Lang $lang
+            $frase = ''
+            if ($null -ne $fila -and $null -ne $fila.Datos.TextosDeMedida) { $frase = [string]$fila.Datos.TextosDeMedida.Corta }
+            if ($frase) { $pruebas.Add(@{ Text = $frase; Source = $lang; Target = 'en' }) }
+            $pruebas.Add(@{ Text = 'The installation is complete.'; Source = 'en'; Target = $lang })
+        }
+        foreach ($p in $pruebas) {
+            $texto = Invoke-BergamotTranslate -Client $cliente -Text $p.Text -Source $p.Source -Target $p.Target -TimeoutMs 60000
+            if (-not ([string]$texto).Trim()) { throw ("la traduccion de {0} a {1} salio vacia" -f $p.Source, $p.Target) }
+            Write-Host ("    prueba correcta ({0} a {1}): ""{2}""" -f $p.Source, $p.Target, $texto) -ForegroundColor Green
+        }
         return $true
     } catch {
         Write-Host ("    la prueba de la traduccion fallo: {0}" -f $_.Exception.Message) -ForegroundColor Red
         return $false
     } finally {
         if ($null -ne $cliente) { Stop-TranslatorProcess -Process $cliente.Process -Stdin $cliente.In }
+    }
+}
+
+function Install-LanguageTranslation {
+    # Los modelos de Bergamot de los idiomas nuevos (Langs), con su prueba.
+    # Necesita translateLocally (la traduccion basica). Devuelve $true si
+    # quedaron bien.
+    param([string[]]$Langs)
+
+    $nuevos = @($Langs | Where-Object { @(Get-TranslationPieces -Catalog $languageCatalog -Lang $_).Count -gt 0 })
+    if ($nuevos.Count -eq 0) { return $true }
+    $ok = $true
+    $instalados = New-Object System.Collections.Generic.List[string]
+    foreach ($lang in $nuevos) {
+        $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $lang -English
+        Write-Host ("    traduccion de {0} (Bergamot de Mozilla, MPL 2.0)" -f $nombre) -ForegroundColor Gray
+        if (Install-TranslationLevel -Nombre ("la traduccion de {0}" -f $nombre) -Items @(Get-TranslationPieces -Catalog $languageCatalog -Lang $lang)) {
+            $instalados.Add($lang)
+        } else {
+            $ok = $false
+        }
+    }
+    if ($instalados.Count -eq 0) { return $false }
+    try {
+        # translateLocally lee sus modelos al arrancar: el que este abierto se
+        # cierra, y el lector lo vuelve a abrir cuando haga falta.
+        Stop-TranslatorsInUse
+        Initialize-BergamotModels
+        Set-SetupProgressDetail -Progress $script:avance -Detail 'prueba'
+        if (-not (Test-BergamotWorks -Langs $instalados.ToArray())) { $ok = $false; $script:ultimoFallo = 'la prueba de la traduccion fallo' }
+    } catch {
+        Write-Host ("    no se pudieron preparar los modelos de Bergamot: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
+        $script:ultimoFallo = $_.Exception.Message
+        $ok = $false
+    }
+    return $ok
+}
+
+function Remove-LanguageTranslation {
+    # Borra los modelos de Bergamot de un idioma que se quita.
+    param([string]$Lang)
+
+    $modelos = Join-Path $paths.TranslateDir 'translateLocally\models'
+    $pares = @(Get-TranslationPairNames -Catalog $languageCatalog -Lang $Lang)
+    $carpetas = @($pares | ForEach-Object { Join-Path $modelos "$_-base-memory" } | Where-Object { Test-Path -LiteralPath $_ })
+    if ($carpetas.Count -eq 0) { return }
+    Stop-TranslatorsInUse
+    foreach ($c in $carpetas) {
+        try {
+            Remove-Item -LiteralPath $c -Recurse -Force -ErrorAction Stop
+            Write-Host ("    borrado el modelo {0}" -f (Split-Path -Leaf $c)) -ForegroundColor Gray
+        } catch {
+            Write-Host ("    no pude borrar {0}: {1}" -f (Split-Path -Leaf $c), $_.Exception.Message) -ForegroundColor Yellow
+        }
     }
 }
 
@@ -861,6 +916,9 @@ function Install-Translation {
     } else {
         $ok = $false
     }
+
+    # Los idiomas nuevos activos, encima de la basica.
+    if ($ok -and -not (Install-LanguageTranslation -Langs $planIdiomas.Active)) { $ok = $false }
 
     $modelos = Join-Path $paths.TranslateDir 'modelos'
     $tenia18 = Test-Path -LiteralPath (Join-Path $modelos 'Hy-MT2-1.8B-Q4_K_M.gguf')
@@ -1008,6 +1066,11 @@ try {
         Remove-SetupLanguage -Lang $planIdiomas.Remove
     } elseif ($planIdiomas.Mode -eq 'add') {
         Add-SetupLanguage -Lang $planIdiomas.Install[0]
+        if ($script:idiomaSinTraduccion) {
+            $exitCode = 2
+            Write-Host ''
+            Write-Host 'El idioma se lee, pero su traduccion no se pudo instalar (arriba esta el motivo).' -ForegroundColor Yellow
+        }
     } elseif ($AddVoice) {
         # Solo esa voz, medida (el boton "Usar la voz mas rapida" de Ajustes).
         Write-Step ("Voz {0}" -f $AddVoice) 'voz_rapida'

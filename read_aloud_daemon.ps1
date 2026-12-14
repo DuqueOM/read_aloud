@@ -43,7 +43,8 @@ Add-Type -AssemblyName WindowsBase
 $paths = Get-ReadAloudPaths
 $atajosMigrados = New-Object System.Collections.Generic.List[string]
 $settings = Get-ReadAloudSettings -Paths $paths -Migrados $atajosMigrados
-Set-UiLanguage (Resolve-UiLanguage -Setting ([string]$settings.Language))
+$script:idiomaInterfaz = Resolve-UiLanguage -Setting ([string]$settings.Language)
+Set-UiLanguage $script:idiomaInterfaz
 
 # --------------------------------------------------------------------------
 # Una sola instancia. Sin esto, dos daemons pelean por la tuberia y el audio
@@ -1095,6 +1096,8 @@ $translateScript = {
         Dict            = $null
         DictTried       = $false
         HasNvidia       = $false
+        # Los idiomas puestos en este hilo (Set-TranslationContext).
+        Languages       = ''
     }
 
     function Update-TranslateCapabilities {
@@ -1352,8 +1355,10 @@ $translateScript = {
         # lo abre de nuevo en vez de usar un proceso roto.
         param([hashtable]$Combo, [string]$Text, [string]$Source, [string]$Target)
         if ($Combo.Translator.Engine -eq 'bergamot') {
+            $ruta = Get-BergamotRoute -Source $Source -Target $Target -Pairs ([string[]]@($Combo.Translator.Pairs))
+            if ($ruta.Count -eq 0) { throw ('Bergamot no tiene el modelo para traducir de {0} a {1}' -f $Source, $Target) }
             try {
-                $texto = Invoke-BergamotTranslate -Client $t.Bergamot -Text $Text -Source $Source -Target $Target
+                $texto = Invoke-BergamotRoute -Client $t.Bergamot -Text $Text -Route $ruta
             } catch {
                 Stop-Bergamot -Why ('fallo: {0}' -f $_.Exception.Message)
                 throw
@@ -1369,6 +1374,18 @@ $translateScript = {
         }
         $t.Server.LastUse = [DateTime]::Now
         return $r.Text
+    }
+
+    function Set-TranslationContext {
+        # Los idiomas entre los que se traduce (ADR 0018), antes de cada
+        # trabajo: pueden cambiar en Ajustes. La deteccion y los nombres para
+        # el modelo de lenguaje, solo cuando cambian.
+        $idiomas = [string[]]@($tcfg.Languages)
+        $clave = $idiomas -join ','
+        if ($t.Languages -eq $clave) { return }
+        $t.Languages = $clave
+        Set-DetectionLanguages -Languages $idiomas
+        Set-TranslationLanguageNames -Names $tcfg.LanguageNames
     }
 
     function Get-CachedParts {
@@ -1397,9 +1414,18 @@ $translateScript = {
         $texto = [string]$Job.Text
         if ([string]::IsNullOrWhiteSpace($texto)) { throw 'no hay texto que traducir' }
 
-        $dir = Get-TranslationDirection -Text $texto -Fallback ([string]$tcfg.Fallback)
+        $dir = Get-TranslationDirection -Text $texto -Fallback ([string]$tcfg.Fallback) -Main ([string]$tcfg.Main) -Second ([string]$tcfg.Second)
         $opciones = Get-TranslateOptions -Overrides $Job.Options
         $instalados = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir)
+        # Sin el modelo de Bergamot de esa direccion (un idioma sin su
+        # traduccion), solo valen los modelos de lenguaje, que traducen entre
+        # cualquier par.
+        foreach ($b in @($instalados | Where-Object { $_.Id -eq 'bergamot' })) {
+            if ((Get-BergamotRoute -Source $dir.Source -Target $dir.Target -Pairs ([string[]]@($b.Pairs))).Count -eq 0) {
+                Write-TranslateLog ('Traduccion {0}: Bergamot no tiene el modelo de {1} a {2} (setup.ps1 -AddLanguage lo instala).' -f $n, $dir.Source, $dir.Target)
+                $instalados = @($instalados | Where-Object { $_.Id -ne 'bergamot' })
+            }
+        }
         $eleccion = Select-Combo -Options $opciones -Translators $instalados
         $sel = $eleccion.Selection
         $d = $eleccion.Device
@@ -1541,13 +1567,15 @@ $translateScript = {
         if (-not [bool]$tcfg.Enabled -or -not $Text.Trim()) { return '' }
         $b = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir | Where-Object { $_.Engine -eq 'bergamot' })
         if ($b.Count -eq 0) { return '' }
+        $ruta = Get-BergamotRoute -Source $Source -Target $Target -Pairs ([string[]]@($b[0].Pairs))
+        if ($ruta.Count -eq 0) { return '' }
         $minutos = [Math]::Max(1, [double]$tcfg.CacheMinutes)
         $clave = Get-TranslationCacheKey -Text $Text -Source $Source -Target $Target -Model $b[0].Id
         $guardada = Get-CachedTranslation -Memory $memoria -Key $clave -Minutes $minutos
         if ($null -ne $guardada) { return [string]$guardada }
         if (-not (Test-BergamotAlive)) { Open-Bergamot -Translator $b[0] }
         try {
-            $texto = Format-PartTranslation -Text (Invoke-BergamotTranslate -Client $t.Bergamot -Text $Text -Source $Source -Target $Target)
+            $texto = Format-PartTranslation -Text (Invoke-BergamotRoute -Client $t.Bergamot -Text $Text -Route $ruta)
         } catch {
             Stop-Bergamot -Why ('fallo: {0}' -f $_.Exception.Message)
             throw
@@ -1907,6 +1935,7 @@ $translateScript = {
         $job = $null
         if ($sync.TranslateJobs.TryDequeue([ref]$job)) {
             try {
+                Set-TranslationContext
                 switch ([string]$job.Kind) {
                     'translate' { Invoke-TranslateJob -Job $job }
                     'explain' {
@@ -2010,7 +2039,24 @@ $translateConfig = [hashtable]::Synchronized(@{
     ReturnMinutes  = [double]$settings.TranslateReturnMinutes
     IdleMinutes    = [double]$settings.TranslateIdleMinutes
     CacheMinutes   = [double]$settings.AudioCacheMinutes
+    # Los idiomas entre los que se traduce (ADR 0018): Update-TranslationLanguages.
+    Languages      = [string[]]@('es', 'en')
+    Main           = ''
+    Second         = ''
+    LanguageNames  = (Get-TranslationLanguageNames -Catalog $languageCatalog)
 })
+
+function Update-TranslationLanguages {
+    # A que idiomas se traduce segun los ajustes y las voces que hay
+    # (Get-TranslationChoice); lo lee el hilo de traduccion.
+    param([string[]]$Detect)
+    $eleccion = Get-TranslationChoice -Settings $settings -Detect $Detect -UiLanguage $script:idiomaInterfaz
+    $translateConfig.Languages = [string[]]$eleccion.Languages
+    $translateConfig.Main = [string]$eleccion.Main
+    $translateConfig.Second = [string]$eleccion.Second
+    Write-DaemonLog ('Traduccion: entre {0}; a {1} y, desde ese, a {2}.' -f (@($eleccion.Languages) -join ', '), $eleccion.Main, $eleccion.Second)
+}
+Update-TranslationLanguages -Detect $lectorIdiomas.Detect
 
 Start-BackgroundRunspace -Name 'traduccion' -Script $translateScript -Variables @{
     sync = $sync
@@ -2038,6 +2084,7 @@ function Update-SynthSettings {
     }
     Set-ReaderEngines -Languages $lectura.Detect
     Set-ReaderLanguages -Languages $lectura.Detect
+    Update-TranslationLanguages -Detect $lectura.Detect
 
     $script:ahorro = ([string]$settings.Performance).ToLowerInvariant() -eq 'ahorro'
     $synthConfig.SentenceSilence = ([double]$settings.SentenceSilence).ToString($invariant)
@@ -3423,9 +3470,8 @@ function Update-ModeBadge {
     if ($null -ne $t) {
         $origen = $(if ($t.Started) { [string]$t.Source } else { '' })
         $destino = $(if ($t.Started) { [string]$t.Target } else { '' })
-        # Hoy los traductores van entre ingles y espanol en los dos sentidos:
-        # el origen siempre se detecta.
-        $detalle = Get-ModeBadgeDetail -Translation $true -Source $origen -Target $destino -Languages @('en', 'es')
+        # El origen se detecta entre los idiomas que se traducen.
+        $detalle = Get-ModeBadgeDetail -Translation $true -Source $origen -Target $destino -Languages ([string[]]@($translateConfig.Languages))
         $ui.LangBadge.Text = (T ('Traducci' + [char]0xF3 + 'n ' + [char]0xB7 + ' {0}')) -f $detalle
     } else {
         # Con voz de un solo idioma (setup.ps1 -SkipEnglish), la lectura no

@@ -67,21 +67,39 @@ function Get-TranslatorCatalog {
     return $script:RA_TranslatorCatalog
 }
 
+function Set-TranslationLanguageNames {
+    # Los nombres en ingles de los idiomas nuevos (NombreIngles del catalogo,
+    # Get-TranslationLanguageNames), que Hy-MT2 pide escritos enteros. El
+    # espanol y el ingles ya estan.
+    param([hashtable]$Names)
+
+    if ($null -eq $Names) { return }
+    foreach ($k in @($Names.Keys)) {
+        $codigo = ([string]$k).Trim().ToLowerInvariant()
+        if ($codigo -ne 'es' -and $codigo -ne 'en' -and [string]$Names[$k]) { $script:RA_LanguageNames[$codigo] = [string]$Names[$k] }
+    }
+}
+
 # --------------------------------------------------------------------------
 # Direccion y troceo.
 # --------------------------------------------------------------------------
 
 function Get-TranslationDirection {
-    # Ingles -> espanol y espanol -> ingles, con la misma deteccion de idioma
-    # que la lectura. Un texto ambiguo usa el idioma de respaldo como origen.
+    # A que idioma se traduce, con la misma deteccion que la lectura (un texto
+    # ambiguo usa el idioma de respaldo como origen): al principal (Main); si
+    # el texto ya esta en el principal, al segundo (ADR 0018). Sin Main, o sin
+    # segundo, ingles -> espanol y espanol -> ingles, como en la 1.5.
     param(
         [string]$Text,
-        [string]$Fallback = 'es'
+        [string]$Fallback = 'es',
+        [string]$Main = '',
+        [string]$Second = ''
     )
 
     $origen = Get-DocumentLanguage -Text $Text -Fallback $Fallback
-    $destino = 'es'
-    if ($origen -eq 'es') { $destino = 'en' }
+    $destino = ''
+    if ($Main) { $destino = $(if ($origen -ne $Main) { $Main } else { $Second }) }
+    if (-not $destino) { $destino = $(if ($origen -eq 'es') { 'en' } else { 'es' }) }
     return @{ Source = $origen; Target = $destino }
 }
 
@@ -330,6 +348,41 @@ function Get-BergamotTranslateData {
     return [ordered]@{ src = $Source; trg = $Target; text = $Text; html = $false }
 }
 
+function Get-BergamotPairs {
+    # Los pares instalados en translateLocally\models ('en-es', 'fr-en'...):
+    # las carpetas <xx>-<yy>-base-memory con su configuracion escrita.
+    param([string]$ModelsDir)
+
+    $pares = New-Object System.Collections.Generic.List[string]
+    if (-not $ModelsDir -or -not (Test-Path -LiteralPath $ModelsDir)) { return ,$pares.ToArray() }
+    foreach ($d in (Get-ChildItem -LiteralPath $ModelsDir -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        if ($d.Name -notmatch '^([a-z]{2})-([a-z]{2})-base-memory$') { continue }
+        if (-not (Test-Path -LiteralPath (Join-Path $d.FullName 'config.intgemm8bitalpha.yml'))) { continue }
+        $pares.Add($Matches[1] + '-' + $Matches[2])
+    }
+    return ,$pares.ToArray()
+}
+
+function Get-BergamotRoute {
+    # Los pasos (Source, Target) para traducir con Bergamot de un idioma a
+    # otro: el par directo o, si no lo hay, por el ingles (fr -> en -> es).
+    # Sin saber que pares hay (Pairs vacio), directo, como en la 1.5. Ningun
+    # paso: no se puede. Devuelve una lista (usar .Count; no envolver en @()).
+    param([string]$Source, [string]$Target, [string[]]$Pairs = @())
+
+    $de = ([string]$Source).ToLowerInvariant()
+    $a = ([string]$Target).ToLowerInvariant()
+    $pasos = New-Object System.Collections.Generic.List[object]
+    $hay = @($Pairs | Where-Object { $_ })
+    if ($hay.Count -eq 0 -or $hay -contains "$de-$a") {
+        $pasos.Add(@{ Source = $de; Target = $a })
+    } elseif ($de -ne 'en' -and $a -ne 'en' -and $hay -contains "$de-en" -and $hay -contains "en-$a") {
+        $pasos.Add(@{ Source = $de; Target = 'en' })
+        $pasos.Add(@{ Source = 'en'; Target = $a })
+    }
+    return ,$pasos.ToArray()
+}
+
 # --------------------------------------------------------------------------
 # Traductores instalados.
 #
@@ -355,6 +408,7 @@ function Get-InstalledTranslators {
         $t = @{} + @($script:RA_TranslatorCatalog | Where-Object { $_.Id -eq 'bergamot' })[0]
         $t.Path = $tlExe
         $t.FileMiB = [Math]::Ceiling([double]$bytes / 1MB)
+        $t.Pairs = Get-BergamotPairs -ModelsDir $tlModelos
         [void]$lista.Add($t)
     }
 
@@ -1012,11 +1066,22 @@ function Get-TranslationReadingMode {
     )
 
     if ($Subtitles -and $script:RA_LanguageNames.ContainsKey($Source)) {
-        return @{ ReadOriginal = $true; Lang = $Source; Requested = $script:RA_LanguageNames[$Source] }
+        return @{ ReadOriginal = $true; Lang = $Source; Requested = (ConvertTo-ReadingRequest -Lang $Source) }
     }
     $pedido = 'Spanish'
-    if ($script:RA_LanguageNames.ContainsKey($Target)) { $pedido = $script:RA_LanguageNames[$Target] }
+    if ($script:RA_LanguageNames.ContainsKey($Target)) { $pedido = ConvertTo-ReadingRequest -Lang $Target }
     return @{ ReadOriginal = $false; Lang = $Target; Requested = $pedido }
+}
+
+function ConvertTo-ReadingRequest {
+    # El idioma que se pide a la lectura (-Requested de Build-SpeechPlan):
+    # 'Spanish' y 'English' como en la 1.5, y el codigo de los demas.
+    param([string]$Lang)
+    switch ($Lang) {
+        'es' { return 'Spanish' }
+        'en' { return 'English' }
+        default { return ([string]$Lang).ToLowerInvariant() }
+    }
 }
 
 function Test-EarlyTranslationStart {

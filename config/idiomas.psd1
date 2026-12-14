@@ -1,10 +1,10 @@
 #
 # Lo que hay para cada idioma y para cada par de idiomas: los paquetes de
 # idiomas (docs\adr\0018-paquetes-de-idiomas.md), las voces de Piper que sabe
-# instalar setup.ps1 y el diccionario del panel
-# (docs\adr\0017-diccionario-en-el-panel.md). Los traductores siguen en
-# config\traduccion.psd1 hasta que su parte de la fase 3 los traiga aqui, al
-# par que les toca.
+# instalar setup.ps1, los modelos de Bergamot de los idiomas nuevos y el
+# diccionario del panel (docs\adr\0017-diccionario-en-el-panel.md). La
+# traduccion entre espanol e ingles, y los modelos de lenguaje, siguen en
+# config\traduccion.psd1.
 #
 # Cada idioma (Idiomas.<codigo ISO 639-1>) lleva:
 #
@@ -55,6 +55,9 @@
         # en espanol. Las de esta version son piper_version 1.0.0, como las
         # que ya funcionan.
         VocesPiper       = 'https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4'
+        # Los modelos de Bergamot de Mozilla (MPL 2.0), los del registro
+        # models.json del 1 dic 2026 marcados como "Release".
+        Bergamot         = 'https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data'
     }
 
     Voces = @{
@@ -108,7 +111,8 @@
         # El primero de los nuevos, como prueba de todo el sistema (ADR 0018,
         # "Los primeros idiomas"). Sin VozRapida por ahora: la siwis ya es
         # media, y una mas liviana se decide con las pruebas de la parte 8.
-        # La traduccion y el diccionario llegan en las partes 5 y 6.
+        # Su traduccion, en los pares fr-en y en-fr; el diccionario llega en la
+        # parte 6.
         fr = @{
             Estado       = 'beta'
             Orden        = 3
@@ -118,6 +122,29 @@
     }
 
     Pares = @{
+        # La traduccion de un idioma nuevo va con el ingles en los dos sentidos
+        # (Bergamot no tiene pares directos con el espanol: fr -> es pasa por
+        # el ingles). La de es-en sigue en config\traduccion.psd1.
+        'fr-en' = @{
+            Traduccion = @{
+                Licencia = 'MPL 2.0'
+                Piezas   = @(
+                    @{ Id = 'bergamot-fren-modelo'; Url = '{Bergamot}/models/fr-en/retrain_hr_EFgIftH_RrCyzl5gjemVNg/exported/model.fren.intgemm.alphas.bin.gz'; Bytes = 23175075; Sha256 = '06b1eeedd3944260d00a393d12ec7192490c5b7c930b97212faf4d5f5c90a2ee'; Destino = 'translateLocally\models\fr-en-base-memory\model.fren.intgemm.alphas.bin'; Tipo = 'gz' }
+                    @{ Id = 'bergamot-fren-lex'; Url = '{Bergamot}/models/fr-en/retrain_hr_EFgIftH_RrCyzl5gjemVNg/exported/lex.50.50.fren.s2t.bin.gz'; Bytes = 2649934; Sha256 = '395aa7767220e1bcfc085f2b2787ff98005d0075e55451f1e0832885e3d9642a'; Destino = 'translateLocally\models\fr-en-base-memory\lex.50.50.fren.s2t.bin'; Tipo = 'gz' }
+                    @{ Id = 'bergamot-fren-vocab'; Url = '{Bergamot}/models/fr-en/retrain_hr_EFgIftH_RrCyzl5gjemVNg/exported/vocab.fren.spm.gz'; Bytes = 409706; Sha256 = '8d15b219ffd32327b4cabf0d94a05a4fecb8923a4f386badbcbe5e86ede453a7'; Destino = 'translateLocally\models\fr-en-base-memory\vocab.fren.spm'; Tipo = 'gz' }
+                )
+            }
+        }
+        'en-fr' = @{
+            Traduccion = @{
+                Licencia = 'MPL 2.0'
+                Piezas   = @(
+                    @{ Id = 'bergamot-enfr-modelo'; Url = '{Bergamot}/models/en-fr/retrain_hr_NLIxDbE1TBGyOTI-zwZagw/exported/model.enfr.intgemm.alphas.bin.gz'; Bytes = 23045432; Sha256 = '22cdaf3dc9a1da6e5818b5576737182467f3cd97e6fd6f94e4273eb7b56d1e3f'; Destino = 'translateLocally\models\en-fr-base-memory\model.enfr.intgemm.alphas.bin'; Tipo = 'gz' }
+                    @{ Id = 'bergamot-enfr-lex'; Url = '{Bergamot}/models/en-fr/retrain_hr_NLIxDbE1TBGyOTI-zwZagw/exported/lex.50.50.enfr.s2t.bin.gz'; Bytes = 2297334; Sha256 = '055987f0b585b61c4914fb4469e2392fda0b25d3f7784275974f920e7b631997'; Destino = 'translateLocally\models\en-fr-base-memory\lex.50.50.enfr.s2t.bin'; Tipo = 'gz' }
+                    @{ Id = 'bergamot-enfr-vocab'; Url = '{Bergamot}/models/en-fr/retrain_hr_NLIxDbE1TBGyOTI-zwZagw/exported/vocab.enfr.spm.gz'; Bytes = 409706; Sha256 = '5dcadaad8191fb4eb7677bce07098a20221dec95976a4db796f3a17cc82b4541'; Destino = 'translateLocally\models\en-fr-base-memory\vocab.enfr.spm'; Tipo = 'gz' }
+                )
+            }
+        }
         'en-es' = @{
             Bilingue = @{
                 Id         = 'wikdict-en-es'
