@@ -2,7 +2,8 @@
 
 - **Estado:** aceptada el 30 de noviembre de 2026, con las decisiones del
   usuario de ese día (ver «Decisiones del usuario»); sin preguntas abiertas.
-  Falta implementarla: es la fase 3, en la versión 1.6.0.
+  Implementada en la 1.6.0, solo con el francés y en demo (ver
+  «Implementación»).
 - **Fecha:** 30 de noviembre de 2026
 
 ## Contexto

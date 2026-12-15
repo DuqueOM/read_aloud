@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `setup.ps1 -Languages`, `-AddLanguage`, `-RemoveLanguage` and `-UiLanguage`.
   A new installation now uses the language of the installer as the language of
   the app.
+- The panel dictionary shows a translation under each English definition (the
+  one at the top and those in "Más significados"), made with Bergamot. It is
+  automatic and some come out odd.
 
 ### Changed
 
@@ -54,6 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "250 ml" is read as millilitres instead of "250 machine learning", and
   "km/h", "Gb/s" and "Mb/s" are read in full instead of saying "slash" (all
   languages).
+- In Spanish (and French) the minus sign is now said, so "-4 °C" no longer
+  sounds like 4 degrees above zero.
+- In Spanish (and French) "850,00 €" is read as "850 euros"; some voices read
+  it as 850 thousand.
 
 ## [1.5.10] - 2026-12-08
 
