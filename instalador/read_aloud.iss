@@ -64,6 +64,12 @@ es.LangEn=English: voz de 114 MB
 en.LangEn=English: 114 MB voice
 es.LangFr=Français (demo, sin revisar por hablantes): voz 63 MB, traducción 52 MB, diccionario 12 MB
 en.LangFr=Français (demo, not reviewed by speakers): voice 63 MB, translation 52 MB, dictionary 12 MB
+es.LangDe=Deutsch (demo, sin revisar por hablantes): voz 114 MB, traducción 51 MB, diccionario 24 MB
+en.LangDe=Deutsch (demo, not reviewed by speakers): voice 114 MB, translation 51 MB, dictionary 24 MB
+es.LangPt=Português (demo, sin revisar por hablantes): voz 63 MB, traducción 51 MB, diccionario 4 MB
+en.LangPt=Português (demo, not reviewed by speakers): voice 63 MB, translation 51 MB, dictionary 4 MB
+es.LangIt=Italiano (demo, sin revisar por hablantes): voz 64 MB, traducción 53 MB, diccionario 5 MB
+en.LangIt=Italiano (demo, not reviewed by speakers): voice 64 MB, translation 53 MB, dictionary 5 MB
 es.TaskAutostart=Iniciar Read Aloud al encender el equipo (recomendado)
 en.TaskAutostart=Start Read Aloud when I sign in (recommended)
 es.TaskDesktop=Crear un acceso directo en el escritorio que abre los ajustes
@@ -148,6 +154,12 @@ es.Step_voz_en=descargando la voz en inglés
 en.Step_voz_en=downloading the English voice
 es.Step_voz_fr=descargando la voz en francés (demo)
 en.Step_voz_fr=downloading the French voice (demo)
+es.Step_voz_de=descargando la voz en alemán (demo)
+en.Step_voz_de=downloading the German voice (demo)
+es.Step_voz_pt=descargando la voz en portugués (demo)
+en.Step_voz_pt=downloading the Portuguese voice (demo)
+es.Step_voz_it=descargando la voz en italiano (demo)
+en.Step_voz_it=downloading the Italian voice (demo)
 es.Step_quitar_idioma=quitando el idioma
 en.Step_quitar_idioma=removing the language
 es.Step_vcredist=comprobando Visual C++ (si falta, Windows pide permiso para instalarlo)
@@ -194,6 +206,9 @@ Name: "custom"; Description: "Custom"; Flags: iscustom
 Name: "lang_es"; Description: "{cm:LangEs}"; Types: custom; Flags: fixed; ExtraDiskSpaceRequired: 63122309
 Name: "lang_en"; Description: "{cm:LangEn}"; Types: custom; ExtraDiskSpaceRequired: 113895201
 Name: "lang_fr"; Description: "{cm:LangFr}"; ExtraDiskSpaceRequired: 126934586
+Name: "lang_de"; Description: "{cm:LangDe}"; ExtraDiskSpaceRequired: 188718384
+Name: "lang_pt"; Description: "{cm:LangPt}"; ExtraDiskSpaceRequired: 118776515
+Name: "lang_it"; Description: "{cm:LangIt}"; ExtraDiskSpaceRequired: 120880814
 
 [Tasks]
 Name: "autostart"; Description: "{cm:TaskAutostart}"
@@ -386,6 +401,9 @@ begin
   Lista := 'es';
   if WizardIsComponentSelected('lang_en') then Lista := Lista + ',en';
   if WizardIsComponentSelected('lang_fr') then Lista := Lista + ',fr';
+  if WizardIsComponentSelected('lang_de') then Lista := Lista + ',de';
+  if WizardIsComponentSelected('lang_pt') then Lista := Lista + ',pt';
+  if WizardIsComponentSelected('lang_it') then Lista := Lista + ',it';
   if Lista <> 'es,en' then Result := ' -Languages ' + Lista;
   Result := Result + ' -UiLanguage ' + ActiveLanguage;
 end;

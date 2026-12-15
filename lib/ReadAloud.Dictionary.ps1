@@ -2123,17 +2123,20 @@ function Get-DictionaryDefinitionTexts {
 function Format-DefinitionTranslation {
     # La traduccion de una definicion, como se muestra: sin el "para" o el
     # "pour" que salen del "to" puesto a los verbos, y en minuscula si la
-    # definicion en ingles empieza asi (las siglas se dejan).
+    # definicion en ingles empieza asi (las siglas se dejan; en aleman tambien,
+    # que los sustantivos van con mayuscula).
     param([string]$Text, [string]$Definition, [string]$Pos, [string]$Target)
 
     $t = ([string]$Text).Trim()
     if ($Pos -eq 'verbo') {
         $antes = ''
-        if ($Target -eq 'es') { $antes = 'para ' }
+        if ($Target -eq 'es' -or $Target -eq 'pt') { $antes = 'para ' }
+        if ($Target -eq 'it') { $antes = 'per |di ' }
+        if ($Target -eq 'de') { $antes = 'um zu |um |zu ' }
         if ($Target -eq 'fr') { $antes = 'pour |de |' + [char]0xE0 + ' |d[' + "'" + [char]0x2019 + ']' }
         if ($antes) { $t = $t -replace ('^(\([^)]*\)\s*)?(?:' + $antes + ')'), '$1' }
     }
-    if ($Definition -cmatch '^[\p{Ll}(]' -and $t -cmatch ('^\p{Lu}[\p{Ll} ' + "'" + [char]0x2019 + ']')) {
+    if ($Target -ne 'de' -and $Definition -cmatch '^[\p{Ll}(]' -and $t -cmatch ('^\p{Lu}[\p{Ll} ' + "'" + [char]0x2019 + ']')) {
         $t = $t.Substring(0, 1).ToLower() + $t.Substring(1)
     }
     return $t

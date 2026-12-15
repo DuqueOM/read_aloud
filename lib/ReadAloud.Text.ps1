@@ -45,6 +45,8 @@ function Remove-Diacritics {
 #   Alfabeto       una clase de expresion regular del alfabeto (\p{IsCyrillic})
 #                  si no es el latino
 #   Abreviaturas, AbreviaturasAntesDeNumero   ver Test-SentenceEnd
+#   PalabrasTrasOrdinal   si siguen a un numero con punto, el punto es de
+#                  ordinal y no cierra la frase ("am 3. Mai")
 #
 # Solo compiten los idiomas activos (Set-DetectionLanguages). Una palabra
 # funcional, una letra o una terminacion solo cuenta para un idioma si no es
@@ -58,6 +60,7 @@ $script:RA_DetectionLanguages = @('es', 'en')
 $script:RA_DetectionTables = @{}
 $script:RA_Abbreviations = @()
 $script:RA_AbbreviationsBeforeNumber = @()
+$script:RA_OrdinalFollowers = @()
 $script:RA_PluralWordsRegex = $null
 
 function Get-DetectionField {
@@ -104,6 +107,7 @@ function ConvertTo-DetectionProfile {
         Script     = $(if ($alfabeto.Count -gt 0) { [string]$alfabeto[0] } else { '' })
         Abbr       = [string[]](ConvertTo-ComparableWords (Get-DetectionField $Data 'Abreviaturas'))
         AbbrNumber = [string[]](ConvertTo-ComparableWords (Get-DetectionField $Data 'AbreviaturasAntesDeNumero'))
+        AfterOrdinal = [string[]](ConvertTo-ComparableWords (Get-DetectionField $Data 'PalabrasTrasOrdinal'))
         Speech     = ConvertTo-SpeechWords -Data $Data
     }
 }
@@ -252,12 +256,15 @@ function Set-DetectionLanguages {
 
     $abrev = New-Object System.Collections.Generic.List[string]
     $antesDeNumero = New-Object System.Collections.Generic.List[string]
+    $trasOrdinal = New-Object System.Collections.Generic.List[string]
     foreach ($c in $lista) {
+        foreach ($w in $script:RA_LangProfiles[$c].AfterOrdinal) { if (-not $trasOrdinal.Contains($w)) { $trasOrdinal.Add($w) } }
         foreach ($a in $script:RA_LangProfiles[$c].Abbr) { if (-not $abrev.Contains($a)) { $abrev.Add($a) } }
         foreach ($a in $script:RA_LangProfiles[$c].AbbrNumber) { if (-not $antesDeNumero.Contains($a)) { $antesDeNumero.Add($a) } }
     }
     $script:RA_Abbreviations = $abrev.ToArray()
     $script:RA_AbbreviationsBeforeNumber = $antesDeNumero.ToArray()
+    $script:RA_OrdinalFollowers = $trasOrdinal.ToArray()
 
     # Las palabras tras las que una unidad sin numero va en plural ("los MB",
     # "many GB"): las de todos los idiomas activos, como en la 1.5, que
@@ -476,6 +483,12 @@ function Test-SentenceEnd {
     # Puntos suspensivos, pregunta o exclamacion: fin de frase.
     if ($Punct -ne '.') { return $true }
 
+    # "am 3. Mai", "im 3. Stock": el punto es del ordinal.
+    if ($script:RA_OrdinalFollowers.Count -and $Before -match '(?<![\p{L}\p{N}.,:])\d{1,2}$') {
+        $sigue = [regex]::Match($After, '^\p{L}+').Value
+        if ($sigue -and $script:RA_OrdinalFollowers -contains (Remove-Diacritics $sigue).ToLowerInvariant()) { return $false }
+    }
+
     # Solo importa el final: la palabra pegada al punto y la anterior.
     if ($Before.Length -gt 40) { $Before = $Before.Substring($Before.Length - 40) }
     $word = ([regex]::Match($Before, '\p{L}[\p{L}.]*$')).Value
@@ -519,7 +532,8 @@ function Split-IntoSentences {
             $punct = $m.Value.TrimEnd()
             $desde = [Math]::Max(0, $m.Index - 40)
             $before = $trimmed.Substring($desde, $m.Index - $desde)
-            $after = $trimmed.Substring($m.Index + $m.Length, 1)
+            $sigue = $m.Index + $m.Length
+            $after = $trimmed.Substring($sigue, [Math]::Min(20, $trimmed.Length - $sigue))
             if (-not (Test-SentenceEnd -Before $before -Punct $punct -After $after)) { continue }
 
             $p = $trimmed.Substring($start, $m.Index + $punct.Length - $start).Trim()

@@ -157,6 +157,43 @@ Describe 'Normalize-ForSpeech por idioma' {
     }
 }
 
+Describe 'Aleman, portugues e italiano (ADR 0018)' {
+    BeforeAll { Set-DetectionLanguages -Languages @('es', 'en', 'de', 'pt', 'it') }
+    AfterAll { Set-DetectionLanguages -Languages @('es', 'en') }
+
+    # Lo que Piper decia mal en esos idiomas: "kg" letra por letra, "850,00"
+    # como "coma cero cero", "$" antes del numero.
+    It 'en <Idioma>: <Texto>' -ForEach @(
+        @{ Idioma = 'de'; Texto = '3 kg, 1 kg und 1 h bei 28 <00B0>C'; Esperado = '3 Kilogramm, ein Kilogramm und eine Stunde bei 28 Grad' }
+        @{ Idioma = 'de'; Texto = 'Nr. 5 kostet 850,00 <20AC>, z. B. $ 320'; Esperado = 'Nummer 5 kostet 850 Euro, zum Beispiel 320 Dollar' }
+        @{ Idioma = 'de'; Texto = '1/3 des Ganzen und 1/2 Stunde'; Esperado = 'ein Drittel des Ganzen und eine halbe Stunde' }
+        @{ Idioma = 'pt'; Texto = '3 kg e 1 h a 28 <00B0>C'; Esperado = '3 quilos e uma hora a 28 graus' }
+        @{ Idioma = 'pt'; Texto = 'n.<00BA> 5: R$ 320 e US$ 1'; Esperado = 'n<00FA>mero 5: 320 reais e 1 d<00F3>lar' }
+        @{ Idioma = 'pt'; Texto = '1/3 do total'; Esperado = 'um ter<00E7>o do total' }
+        @{ Idioma = 'it'; Texto = '3 kg e 1 h a 28 <00B0>C'; Esperado = "3 chili e un'ora a 28 gradi" }
+        @{ Idioma = 'it'; Texto = 'n. 5 costa 850,00 <20AC>, ecc.'; Esperado = 'numero 5 costa 850 euro, eccetera' }
+        @{ Idioma = 'it'; Texto = '1/3 del totale e $ 320'; Esperado = 'un terzo del totale e 320 dollari' }
+    ) {
+        Normalize-ForSpeech -Text (ConvertFrom-Escaped $Texto) -Lang $Idioma | Should -BeExactly (ConvertFrom-Escaped $Esperado)
+    }
+
+    It 'el punto de un ordinal aleman no corta la frase' {
+        $frases = Split-IntoSentences -Text 'Wir sehen uns am 3. Mai im 2. Stock. Danach gehen wir.'
+        $frases.Count | Should -Be 2
+        $frases[0] | Should -BeExactly 'Wir sehen uns am 3. Mai im 2. Stock.'
+    }
+
+    It 'detecta el idioma de una frase: <Lang>' -ForEach @(
+        @{ Lang = 'de'; Texto = 'Die Wissenschaft weist nun darauf hin, dass wir nicht mehr viel Zeit haben.' }
+        @{ Lang = 'pt'; Texto = 'O presidente disse que n<00E3>o vai aceitar uma mudan<00E7>a sem mais informa<00E7><00F5>es.' }
+        @{ Lang = 'it'; Texto = 'Il viaggio nella citt<00E0> vecchia <00E8> stato molto bello e anche tranquillo.' }
+        @{ Lang = 'es'; Texto = 'El presidente dijo que no va a aceptar un cambio sin m<00E1>s informaci<00F3>n.' }
+        @{ Lang = 'en'; Texto = 'The president said he will not accept a change without more information.' }
+    ) {
+        Get-DocumentLanguage -Text (ConvertFrom-Escaped $Texto) | Should -Be $Lang
+    }
+}
+
 Describe 'Get-SpeechWords' {
     It 'lo que un idioma no trae sale del ingles' {
         $p = Get-SpeechWords -Lang 'xx'
@@ -242,7 +279,7 @@ Describe 'Get-VoiceMeasureTexts por idioma' {
     }
 
     It 'un idioma sin las suyas usa las del ingles' {
-        (Get-VoiceMeasureTexts -Lang 'de').Short | Should -BeExactly (Get-VoiceMeasureTexts -Lang 'en').Short
+        (Get-VoiceMeasureTexts -Lang 'xx').Short | Should -BeExactly (Get-VoiceMeasureTexts -Lang 'en').Short
     }
 
     It 'es y en siguen siendo las de siempre' {

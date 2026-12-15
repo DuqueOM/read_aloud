@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- German, Portuguese and Italian, as demo languages (not reviewed by native
+  speakers): reading with Piper voices (German also has a lighter one),
+  translation, dictionary, language detection, and units, amounts and
+  abbreviations read as words.
+
 - **Language packs, with French as the first one (demo).** Add it on the new
   Languages page of the installer (new installations only) or in Settings >
   "Idiomas y voces" > "+ Agregar idioma" (`setup.ps1 -AddLanguage fr` and

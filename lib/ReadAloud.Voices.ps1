@@ -30,6 +30,7 @@ $script:RA_SlowVoiceFactor = 1.0
 $script:RA_FasterVoices = @{
     'en_US-lessac-high' = 'en_US-lessac-medium'
     'es_MX-claude-high' = 'es_MX-ald-medium'
+    'de_DE-thorsten-high' = 'de_DE-thorsten-medium'
 }
 
 function Set-FasterVoices {
