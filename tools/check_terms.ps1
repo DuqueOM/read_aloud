@@ -39,7 +39,10 @@ if (-not $Lista) {
     if (-not (Test-Path -LiteralPath $Lista)) {
         # Una carpeta de trabajo nueva no trae la lista, porque no se versiona:
         # vale la de la copia principal (la que tiene la carpeta .git).
+        # En la 5.1, con Stop, lo que git escribe por stderr cortaria el script.
+        $antes = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
         $comun = & git -C $Repo rev-parse --path-format=absolute --git-common-dir 2>$null
+        $ErrorActionPreference = $antes
         if ($LASTEXITCODE -eq 0 -and $comun) {
             $otra = Join-Path (Split-Path -Parent ([string]$comun)) 'tools\terminos.local.txt'
             if (Test-Path -LiteralPath $otra) { $Lista = $otra }

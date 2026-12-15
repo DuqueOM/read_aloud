@@ -10,7 +10,9 @@ BeforeAll {
 
     function Invoke-Git {
         param([string]$En, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Resto)
-        $salida = & git -C $En -c user.name=prueba -c user.email=prueba@example.com -c commit.gpgsign=false -c core.hooksPath=NUL -c init.defaultBranch=main @Resto 2>&1
+        # En la 5.1, con Stop, un aviso de git por stderr corta la prueba.
+        $ErrorActionPreference = 'Continue'
+        $salida = & git -C $En -c core.autocrlf=false -c user.name=prueba -c user.email=prueba@example.com -c commit.gpgsign=false -c core.hooksPath=NUL -c init.defaultBranch=main @Resto 2>&1
         if ($LASTEXITCODE -ne 0) { throw "git $($Resto -join ' '): $salida" }
     }
 
@@ -23,6 +25,7 @@ BeforeAll {
 
     function Invoke-Control {
         param([string]$En, [string[]]$Mas = @())
+        $ErrorActionPreference = 'Continue'
         $salida = & $script:exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $En 'tools\check_terms.ps1') @Mas
         return @{ Codigo = $LASTEXITCODE; Texto = ($salida -join "`n") }
     }
