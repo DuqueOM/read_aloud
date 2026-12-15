@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   length). It uses the basic translator (Bergamot); with a large model
   (Hy-MT2) the match is carried over by comparing words. Without Bergamot for
   that pair of languages, it works as before.
+- Dictionary: a word that is missing for a pair of languages (for example
+  Portuguese to Spanish) is now looked up through English, and each meaning
+  says which English word it went through.
 - German, Portuguese and Italian, as demo languages (not reviewed by native
   speakers): reading with Piper voices (German also has a lighter one),
   translation, dictionary, language detection, and units, amounts and

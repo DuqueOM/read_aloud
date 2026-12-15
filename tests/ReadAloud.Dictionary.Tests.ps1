@@ -593,6 +593,25 @@ Describe 'Find-DictionaryEntry' {
         Find-DictionaryEntry -Word 'zzzz' -From 'en' -To 'es' -Sources $script:Fuentes | Should -BeNullOrEmpty
         Find-DictionaryEntry -Word 'Haus' -From 'de' -To 'es' -Sources $script:Fuentes | Should -BeNullOrEmpty
     }
+
+    It 'sin entrada en el par, pasa por el ingles y dice por que palabra' {
+        $dir = Join-Path $TestDrive 'wikdict-pt-en'
+        New-TestStarDict -Dir $dir -Entries @(
+            @{ Word = 'margem'; Html = (New-WikDictHtml -Pos 'noun' -Senses '<li>beira do rio<div>bank</div></li>') }
+        )
+        $fuentes = @{
+            Definitions = @{ en = $script:Wn }
+            Bilingual   = @{ 'pt-en' = (Open-StarDict -Dir $dir); 'en-es' = $script:EnEs }
+        }
+        $r = Find-DictionaryEntry -Word 'margem' -From 'pt' -To 'es' -Sources $fuentes -TranslatedSentence 'La orilla del rio.'
+        $r.Lookup | Should -Be 'margem'
+        $r.InSentence.Translation | Should -Be 'orilla'
+        $r.Groups[0].Senses[0].Glosses | Should -Contain 'EN: bank'
+        # Hacia el ingles o desde el no hay rodeo, ni sin el bilingue de salida.
+        Find-PivotEntry -Word 'margem' -From 'pt' -To 'en' -Sources $fuentes | Should -BeNullOrEmpty
+        Find-PivotEntry -Word 'margem' -From 'pt' -To 'fr' -Sources $fuentes | Should -BeNullOrEmpty
+        Find-PivotEntry -Word 'zzzz' -From 'pt' -To 'es' -Sources $fuentes | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'La ventana del panel' {

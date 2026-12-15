@@ -1177,6 +1177,65 @@ function Add-AnkiCard {
 # Todo junto: lo que muestra la ventana.
 # --------------------------------------------------------------------------
 
+function Find-PivotEntry {
+    # La palabra no esta en el bilingue From-To (WikDict trae poco de
+    # portugues o italiano a espanol): su traduccion al ingles y la de esa al
+    # idioma pedido. Cada acepcion dice por que palabra inglesa paso ('EN:
+    # house'), para que se vea que no es una entrada directa. Devuelve lo mismo
+    # que Find-BilingualEntry (Lookup, Ipa, Groups, PosHint) o $null.
+    param(
+        [string]$Word,
+        [string]$From,
+        [string]$To,
+        [hashtable]$Sources,
+        [int]$MaxEnglish = 3,
+        [int]$MaxEach = 6
+    )
+
+    if ($From -eq 'en' -or $To -eq 'en' -or -not $Sources.Bilingual -or -not $Sources.Bilingual.ContainsKey("en-$To")) { return $null }
+    $ingles = $null
+    if ($Sources.Bilingual.ContainsKey("$From-en")) { $ingles = Find-BilingualEntry -Dict $Sources.Bilingual["$From-en"] -Word $Word -Lang $From }
+    if ($null -eq $ingles -and $Sources.Reverse -and $Sources.Reverse.ContainsKey("$From-en")) {
+        foreach ($f in (Get-DictionaryLookupForms -Word $Word -Lang $From)) {
+            $otras = @(Find-ReverseTranslations -Path $Sources.Reverse["$From-en"] -Word $f)
+            if ($otras.Count) {
+                $ingles = @{ Lookup = $f; Ipa = @(); PosHint = @(); Groups = @(@{ Lemma = $f; Pos = ''; Senses = @(@{ Glosses = @(); Translations = $otras }) }) }
+                break
+            }
+        }
+    }
+    if ($null -eq $ingles) { return $null }
+
+    $grupos = New-Object System.Collections.Generic.List[object]
+    $vistas = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
+    foreach ($g in @($ingles.Groups)) {
+        $palabras = @(foreach ($s in @($g.Senses)) {
+                foreach ($t in @($s.Translations)) { Get-TranslationAlternatives -Translation $t }
+            }) | Where-Object { $_ } | Select-Object -Unique -First $MaxEnglish
+        $sentidos = New-Object System.Collections.Generic.List[object]
+        foreach ($en in @($palabras)) {
+            $final = Find-BilingualEntry -Dict $Sources.Bilingual["en-$To"] -Word $en -Lang 'en'
+            if ($null -eq $final) { continue }
+            # De la misma categoria que la palabra, si la hay.
+            $mismos = @($final.Groups | Where-Object { $g.Pos -and [string]$_.Pos -eq [string]$g.Pos })
+            if (-not $mismos.Count) { $mismos = @($final.Groups) }
+            # Dos por acepcion: con solo las primeras de la palabra se perdian
+            # sentidos ("bank" -> "orilla" va despues de "banco" y "banca").
+            $traducciones = @(foreach ($m in $mismos) {
+                    foreach ($s in @($m.Senses)) {
+                        @(foreach ($t in @($s.Translations)) { Get-TranslationAlternatives -Translation $t }) | Select-Object -First 2
+                    }
+                }) | Where-Object { $_ -and -not $vistas.Contains($_) } | Select-Object -Unique -First $MaxEach
+            if (-not @($traducciones).Count) { continue }
+            foreach ($x in @($traducciones)) { [void]$vistas.Add([string]$x) }
+            [void]$sentidos.Add(@{ Glosses = @("EN: $en"); Translations = [string[]]@($traducciones) })
+        }
+        if ($sentidos.Count) { [void]$grupos.Add(@{ Lemma = $g.Lemma; Pos = $g.Pos; Senses = $sentidos.ToArray() }) }
+    }
+    if (-not $grupos.Count) { return $null }
+    return @{ Lookup = $ingles.Lookup; Ipa = $ingles.Ipa; Groups = $grupos.ToArray(); PosHint = $ingles.PosHint }
+}
+
 function Find-DictionaryEntry {
     # Lo que muestra la ventana del diccionario para una palabra de una frase.
     #   From, To      idiomas de la palabra y de la traduccion ('en', 'es')
@@ -1223,6 +1282,12 @@ function Find-DictionaryEntry {
                 break
             }
         }
+    }
+
+    # Tampoco por el indice inverso: por el ingles (pt -> es: pt-en y en-es).
+    if (-not $grupos.Count) {
+        $rodeo = Find-PivotEntry -Word $Word -From $From -To $To -Sources $Sources
+        if ($null -ne $rodeo) { $grupos = $rodeo.Groups; $ipa = $rodeo.Ipa; $lookup = $rodeo.Lookup; $pista = $rodeo.PosHint }
     }
 
     $elegida = $null

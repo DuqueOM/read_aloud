@@ -276,6 +276,11 @@ traducciones que fallan son casi siempre las de Bergamot (`turned down`
 que WikDict no trae (`fill in` sin «rellenar»); con el 7B abierto, la pregunta
 directa lo arregla.
 
+Desde la 1.6.0, una palabra que no está en el par pedido se busca pasando por
+el inglés (WikDict trae pocas palabras de portugués o italiano a español, y
+muchas más hacia el inglés): cada acepción dice por qué palabra inglesa pasó
+(«EN: house»), y la frase traducida sigue eligiendo cuál va arriba.
+
 El diccionario se abre en segundo plano al arrancar (1.6 s). El proceso
 residente de prueba ocupó 301 MB, frente a 239 MB del de la 1.4.1 (una
 comparación aproximada, no una medida aislada). La primera búsqueda tarda 0.6 a 0.8 s
