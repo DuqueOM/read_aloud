@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-15
+
+### Fixed
+
+- Translation from English to Spanish: "play" about audio or video is now
+  translated as *reproducir*. The basic translator (Bergamot) often wrote
+  *jugar* or *tocar* ("The audio is playing" came out as "El audio está
+  jugando"). In a test of 69 sentences about audio, 27 were wrong before and
+  none after. Sentences about games, sports, instruments and theatre keep
+  their verb.
+- In Settings and in the text panel, a click on the scroll bar above or below
+  the thumb moves one page. It did nothing before.
+- The help at the top of `read_aloud.ps1` listed `-Settings`; the parameter is
+  `-ShowSettings`.
+
+### Changed
+
+- For contributors: before a push, `tools/check_terms.ps1 -Historial` checks
+  only the commits that are not on origin yet (`-Completo` checks them all),
+  uses the list of the main checkout from a git worktree, and warns clearly
+  when there is no list.
+
 ## [1.6.0] - 2026-12-15
 
 ### Added
@@ -922,7 +944,8 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.6.1
 [1.6.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.6.0
 [1.5.10]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.10
 [1.5.9]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.9

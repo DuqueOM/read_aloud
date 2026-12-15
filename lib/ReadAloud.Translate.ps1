@@ -384,6 +384,101 @@ function Get-BergamotRoute {
 }
 
 # --------------------------------------------------------------------------
+# "play" de un audio (1.6.1).
+#
+# Bergamot traduce frase por frase y sin contexto: en "The first sentence
+# plays right away" decia "se juega" y en "He played the message", "toco".
+# Medido el 15 dic con 41 frases de audio: 12 asi. Solo se cambia cuando lo
+# que se reproduce se nombra junto al verbo (Get-PlaybackMatchCount) y en todos
+# los "play" del texto; ante la duda, la traduccion queda como llego. Hy-MT2
+# no dijo "jugar" ni "tocar" en ninguna de las 16 que se le pasaron.
+# --------------------------------------------------------------------------
+
+$script:RA_PlayVerb = 'play(?:s|ed|ing)?'
+$script:RA_PlaySpoken = 'audios?|sounds?|sentences?|phrases?|paragraphs?|words?|texts?|messages?|recordings?|podcasts?|episodes?|audiobooks?|chapters?|videos?|clips?|files?|playlists?|voices?|voicemails?'
+$script:RA_PlayMusic = 'songs?|tracks?|music|tunes?|melod(?:y|ies)|albums?'
+# Lo que puede ir despues sin que cambie lo que se reproduce ("plays a word
+# game" y "plays a voice teacher" no pasan).
+$script:RA_PlayAfter = '(?=\s*(?:[^\w\s]|$)|\s+(?:to|for|in|on|at|from|of|by|with|without|when|while|until|before|after|during|again|back|right|immediately|automatically|normally|correctly|slowly|separately|aloud|twice|once|one|two|three|four|five|several|many|every|each|now|next|first|too|and|or|but|as|if|that|which|is|are|was|were|takes?|you|we|they|i|it|over|through|not)\b)'
+
+function Get-PlaybackMatchCount {
+    # Cuantos "play" de un texto en ingles reproducen una de las cosas de
+    # Things: la cosa es el sujeto ("the audio plays") o el objeto ("play the
+    # next sentence"). Con SubjectOnly, solo los del sujeto.
+    param([string]$Text, [string]$Things, [switch]$SubjectOnly)
+
+    $cosa = '(?:(?:' + $Things + ')\s+){0,2}(?:' + $Things + ')'
+    # "The kids in the video play": el video no es quien se reproduce.
+    $sujeto = '(?<!\b(?:in|on|of|from|with|at|by|near|inside|during|about)\s+(?:(?:the|a|an|this|that|these|those|my|your|his|her|its|our|their)\s+)?(?:\w+\s+)?)\b' + $cosa +
+        '\s+(?:(?:that|which|is|are|was|were|will|would|can|could|should|may|might|must|to|has|have|had|been|be|does|do|did|not|then|also|now|still|always|never|only|just|automatically|starts?|started|begins?|began|keeps?|kept|stops?|stopped)\s+){0,4}' +
+        $script:RA_PlayVerb + '\b' + $script:RA_PlayAfter
+    $objeto = '\b' + $script:RA_PlayVerb + '\s+(?:back\s+)?(?:(?:the|a|an|this|that|these|those|each|every|all|any|some|no|my|your|his|her|its|our|their|next|previous|first|second|last|whole|same|current|new|short|long|selected|saved|entire|full|only)\s+){0,4}' +
+        $cosa + '\b' + $script:RA_PlayAfter
+    # "Select a word and the app plays it": la cosa se nombro antes.
+    $pronombre = '(?<=\b(?:' + $Things + ')\b[^.!?]*)\b' + $script:RA_PlayVerb + '\s+(?:it|them)\b' + $script:RA_PlayAfter
+    # Un mismo "play" puede cumplir varias formas: se cuenta por su sitio.
+    $sitios = New-Object System.Collections.Generic.HashSet[int]
+    foreach ($patron in $(if ($SubjectOnly) { , $sujeto } else { $sujeto, $objeto, $pronombre })) {
+        foreach ($m in [regex]::Matches($Text, $patron, 'IgnoreCase')) {
+            $v = [regex]::Matches($m.Value, '\b' + $script:RA_PlayVerb + '\b', 'IgnoreCase')
+            if ($v.Count -gt 0) { [void]$sitios.Add($m.Index + $v[0].Index) }
+        }
+    }
+    return $sitios.Count
+}
+
+function Repair-PlaySense {
+    # La traduccion al espanol de un texto en ingles, con "reproducir" donde
+    # el traductor basico puso "jugar" (o "tocar", si no es musica) y lo que
+    # se reproduce es un audio. Vale tambien para un texto con etiquetas.
+    param([string]$Source, [string]$Translation)
+
+    if ($Source -notmatch ('(?i)\b' + $script:RA_PlayVerb + '\b')) { return $Translation }
+    $fuente = ($Source -replace '<[^>]+>', ' ') -replace '\s+', ' '
+    $veces = [regex]::Matches($fuente, '\b' + $script:RA_PlayVerb + '\b', 'IgnoreCase').Count
+    if ((Get-PlaybackMatchCount -Text $fuente -Things ($script:RA_PlaySpoken + '|' + $script:RA_PlayMusic)) -ne $veces) { return $Translation }
+    $hablado = ((Get-PlaybackMatchCount -Text $fuente -Things $script:RA_PlaySpoken) -eq $veces)
+
+    $a = [string][char]0x00E1; $e = [string][char]0x00E9; $i = [string][char]0x00ED; $o = [string][char]0x00F3
+    # Las terminaciones de jugar y tocar, y la forma de reproducir.
+    $formas = @{
+        'ar' = 'reproducir'; 'arse' = 'reproducirse'; 'arlo' = 'reproducirlo'; 'arla' = 'reproducirla'; 'arlos' = 'reproducirlos'; 'arlas' = 'reproducirlas'
+        'ando' = 'reproduciendo'; ($a + 'ndose') = ('reproduci' + $e + 'ndose'); 'ado' = 'reproducido'; 'ada' = 'reproducida'; 'ados' = 'reproducidos'; 'adas' = 'reproducidas'
+        'a' = 'reproduce'; 'as' = 'reproduces'; 'an' = 'reproducen'; 'amos' = 'reproducimos'
+        $o = 'reprodujo'; 'aron' = 'reprodujeron'; 'aba' = ('reproduc' + $i + 'a'); 'aban' = ('reproduc' + $i + 'an')
+        ('ar' + $a) = ('reproducir' + $a); ('ar' + $a + 'n') = ('reproducir' + $a + 'n'); ('ar' + $i + 'a') = ('reproducir' + $i + 'a'); ('ar' + $i + 'an') = ('reproducir' + $i + 'an')
+        ('u' + $e) = 'reproduje'; 'ue' = 'reproduzca'; 'uen' = 'reproduzcan'; 'ues' = 'reproduzcas'
+    }
+    $raices = $(if ($hablado) { 'jue?g|toc|toq' } else { 'jue?g' })
+    $cambiar = {
+        param($m)
+        $fin = $m.Groups[2].Value.ToLowerInvariant()
+        $nueva = $formas[$fin]
+        if (-not $nueva) { return $m.Value }
+        if ([char]::IsUpper($m.Value[0])) { $nueva = $nueva.Substring(0, 1).ToUpperInvariant() + $nueva.Substring(1) }
+        return $nueva
+    }
+    $patron = '\b(' + $raices + ')(\p{L}+)\b'
+    $malas = @([regex]::Matches($Translation, $patron, 'IgnoreCase') | Where-Object { $formas.ContainsKey($_.Groups[2].Value.ToLowerInvariant()) })
+    if ($malas.Count -eq 0) { return $Translation }
+    # Un verbo en espanol por cada "play": si sobran, alguno no viene de ahi
+    # ("Touch the screen and the audio plays": toca la pantalla).
+    $buenas = [regex]::Matches($Translation, '\b(?:reprodu[cjz]|son[ao]|suen)\p{L}*', 'IgnoreCase').Count
+    if ($malas.Count + $buenas -gt $veces) { return $Translation }
+    # Con un juego o un instrumento cerca, "play" puede ser jugar o tocar.
+    if ($fuente -match '(?i)\b(?:touch|tap|knock|ring|games?|gam(?:e|bl)|piano|guitar|violin|drum|flute|trumpet|cello|keyboard|instrument|band|orchestra)') { return $Translation }
+
+    $texto = [regex]::Replace($Translation, $patron, $cambiar, 'IgnoreCase')
+    # "The message is playing": el mensaje no reproduce, se reproduce.
+    if ((Get-PlaybackMatchCount -Text $fuente -Things ($script:RA_PlaySpoken + '|' + $script:RA_PlayMusic) -SubjectOnly) -eq $veces -and
+        $Translation -notmatch '(?i)\bse\s+(?:<[^>]*>\s*)*(?:\p{L}+\s+){0,3}(?:jue?g|toc|toq)') {
+        $texto = [regex]::Replace($texto, '\b((?:est|sigu|segu|contin)\p{L}+\s+reproduciendo|reproduc(?:e|en|' + $i + 'a|' + $i + 'an|ir' + $a + '|ir' + $a + 'n)|reprodujo|reprodujeron)\b', 'se $1', 'IgnoreCase')
+        $texto = [regex]::Replace($texto, '\breproducir\b', 'reproducirse', 'IgnoreCase')
+    }
+    return $texto
+}
+
+# --------------------------------------------------------------------------
 # Traductores instalados.
 #
 # Todo vive en read_aloud_piper\traduccion, fuera del repositorio:
