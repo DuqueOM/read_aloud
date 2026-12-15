@@ -656,6 +656,8 @@ traducción de la frase (Bergamot) y uno porque WikDict no trae «prohibir» par
   ajuste global: sale de la voz elegida.
 - **La voz de alta calidad** es Qwen3-TTS base sin entrenar: se le da el
   vector de timbre (x-vector) de una muestra que genera la voz de Piper del
-  idioma, así que no hace falta grabar a nadie ni bajar nada. Qwen3-TTS
-  CustomVoice (voces ya hechas, otra descarga de 4,5 GB) queda sin usar por
-  ahora.
+  idioma, así que no hace falta grabar a nadie ni bajar nada.
+- **CustomVoice, opcional.** Si está bajado Qwen3-TTS CustomVoice (voces ya
+  hechas, 4,5 GB; la app no lo baja), la muestra la dicen sus voces Serena y
+  Ryan y cada idioma tiene dos voces de alta calidad. Solo se usa para grabar
+  la muestra: se lee con el modelo base, porque en la tarjeta cabe uno.

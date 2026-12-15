@@ -1274,16 +1274,17 @@ function Start-CambioDeIdioma {
 
 function Start-VozAlta {
     # setup.ps1 -AddQwenVoice en segundo plano: la voz de alta calidad de un
-    # idioma, sin descargas. Usa la tarjeta grafica alrededor de un minuto.
+    # idioma, sin descargas. Usa la tarjeta grafica unos minutos (cada voz ya
+    # hecha de CustomVoice son unos dos).
     param([string]$Lang)
 
     if ($null -ne $script:idiomaEnMarcha) { return }
     $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $Lang
-    $pregunta = (T '¿Preparar la voz de alta calidad en {0}? No se descarga nada: usa la tarjeta gráfica alrededor de un minuto y, mientras, se lee con Piper.') -f $nombre
+    $pregunta = (T '¿Preparar la voz de alta calidad en {0}? No se descarga nada: usa la tarjeta gráfica unos minutos y, mientras, se lee con Piper.') -f $nombre
     $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $pregunta, 'Read Aloud', 'YesNo', 'Question') }
     if ($respuesta -ne 'Yes') { return }
     Start-SetupDeVoz -Arguments @('-AddQwenVoice', $Lang) -Lang $Lang `
-        -Nota ((T 'Preparando la voz de alta calidad en {0}: alrededor de un minuto.') -f $nombre) `
+        -Nota ((T 'Preparando la voz de alta calidad en {0}: unos minutos.') -f $nombre) `
         -Listo ((T 'Lista la voz de alta calidad en {0}: elígela abajo.') -f $nombre)
 }
 
@@ -1372,7 +1373,10 @@ $script:idiomaTimer.Add_Tick({
             ((T '{0} se lee, pero falta su traducción o su diccionario. El detalle queda en read_aloud_piper\runtime\setup.log.') -f $m.Nombre), 'Read Aloud', 'OK', 'Warning') })
     } elseif ($codigo -ne 0) {
         foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $true }
-        Set-IdiomasNota (T 'No se pudo: el detalle queda en read_aloud_piper\runtime\setup.log.')
+        # Lo que mas falla al crear una voz es la grabacion (muy corta o en otro formato).
+        Set-IdiomasNota $(if ($m.Opcion -eq '-NewVoice') {
+                T 'No se pudo crear la voz: usa una grabación de 10 a 30 segundos en WAV, FLAC, MP3 u OGG. El detalle queda en read_aloud_piper\runtime\setup.log.'
+            } else { T 'No se pudo: el detalle queda en read_aloud_piper\runtime\setup.log.' })
         Update-IdiomasVoces
         return
     }

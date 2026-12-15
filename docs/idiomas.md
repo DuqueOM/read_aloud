@@ -35,12 +35,17 @@ tres grupos:
 | Grupo | Qué es | Qué pide |
 |---|---|---|
 | **Básica** | Una voz de Piper | Cualquier equipo |
-| **Alta calidad** | Qwen3-TTS sin entrenar, con un timbre parecido al de la voz de Piper del idioma | Tarjeta NVIDIA de 8 GB y Qwen3-TTS instalado ([voz-personalizada.md](voz-personalizada.md)) |
+| **Alta calidad** | Qwen3-TTS sin entrenar: con un timbre parecido al de la voz de Piper del idioma o, si está bajado CustomVoice, con sus voces Serena y Ryan | Tarjeta NVIDIA de 8 GB y Qwen3-TTS instalado ([voz-personalizada.md](voz-personalizada.md)) |
 | **Tus voces** | Las que entrenas en «Crea tu propia voz» | Lo mismo |
 
 La voz de alta calidad se prepara una vez por idioma, con el botón **Preparar
 la voz de alta calidad** o con `.\setup.ps1 -AddQwenVoice fr`: no descarga nada
-y usa la tarjeta alrededor de un minuto.
+y usa la tarjeta unos minutos.
+
+Qwen3-TTS CustomVoice es opcional y la app no lo baja: es el modelo de las
+voces ya hechas (4,5 GB, Apache-2.0). Si está en la caché de modelos de la
+voz, cada idioma tiene dos voces de alta calidad, Serena y Ryan. Ninguna es
+hablante nativa de español ni de francés.
 
 Se lee con la voz marcada. **Cambiar el nombre de la voz elegida** le pone el
 nombre que quieras; si lo dejas vacío, vuelve el de fábrica. Si falta la
