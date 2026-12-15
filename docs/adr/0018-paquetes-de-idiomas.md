@@ -692,3 +692,33 @@ traducción de la frase (Bergamot) y uno porque WikDict no trae «prohibir» par
   hechas, 4,5 GB; la app no lo baja), la muestra la dicen sus voces Serena y
   Ryan y cada idioma tiene dos voces de alta calidad. Solo se usa para grabar
   la muestra: se lee con el modelo base, porque en la tarjeta cabe uno.
+
+## Alemán, portugués e italiano (demo, 15 de diciembre de 2026)
+
+Se agregaron igual que el francés, como demo: nadie que hable esos idiomas los
+ha revisado. Medido con 100 frases de FLEURS (Bergamot, 1.8B y 7B) y 30 frases
+con la voz, transcritas con Whisper large-v3.
+
+- **Traducción (chrF).** Hacia el inglés, los tres idiomas quedan al nivel de
+  español a inglés (59.6 a 62.2 con los tres motores): alemán 68.0 a 71.6,
+  portugués 70.2 a 73.0, italiano 62.3 a 64.6. Hacia el español quedan 3 a 4
+  puntos bajo inglés a español (56.1 a 57.1): alemán 52.4 a 53.7, portugués
+  53.3 a 54.3, italiano 51.5 a 52.1. El 7B es el mejor, o está empatado, en
+  casi todos los pares.
+- **Voz, tasa de error de palabras frente a la persona** (límite 1.75):
+  alemán, Piper alta 1.17 y media 0.96; Qwen3-TTS 0.58 y 0.71. Portugués, Piper
+  0.85; Qwen3-TTS 0.54 y 0.69. Italiano, Piper (`it_IT-paola-medium`) **2.47, no
+  pasa**; Qwen3-TTS 0.40 y 0.47. Los fallos de Piper en italiano son palabras
+  difíciles y nombres propios (Las Cañitas, bhajan), pero también palabras
+  comunes («molteplici» sonó «molte attrici»). Con 30 frases la diferencia no
+  es pequeña, pero sí poca muestra. No hay otra voz de Piper en italiano que
+  no sea de calidad baja.
+- **Velocidad de Piper, en el equipo de desarrollo:** factor 0.067 a 0.070 en
+  las voces medias; alemán alta 0.266. Falta el equipo lento.
+- **Diccionario.** Las palabras que no están en el par se buscan pasando por
+  el inglés. Cobertura del texto: alemán a español 87.3 %, portugués a español
+  82.8 % (antes 44.4 %), italiano a español 84.4 % (antes 45.8 %); español a
+  alemán, portugués e italiano, 73.7 a 76.6 %.
+- **Marca exacta de frases.** En 100 frases, cada frase con varias cláusulas
+  recibe marca con los tres motores; quedan representadas todas las cláusulas
+  en el 97 a 100 % (Bergamot), 82 a 94 % (1.8B) y 85 a 94 % (7B).
