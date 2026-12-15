@@ -155,3 +155,35 @@ Describe 'La seccion de idiomas de Ajustes' {
         foreach ($x in 'piper:', 'qwen:', 'Start-VozAlta', 'Show-NombreDeVoz', 'Tus voces') { $f | Should -Match ([regex]::Escape($x)) -Because $x }
     }
 }
+
+Describe 'Lo que dice setup.ps1 al crear una voz de Qwen3-TTS' {
+    BeforeAll {
+        $ruta = Join-Path (Split-Path -Parent $PSScriptRoot) 'setup.ps1'
+        $ast = [Management.Automation.Language.Parser]::ParseFile($ruta, [ref]$null, [ref]$null)
+        $f = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-SetupQwenVoiceScript' }, $true)
+        . ([scriptblock]::Create($f.Extent.Text))
+        $script:paths = @{ LibDir = [string]$TestDrive }
+        # Un Python de mentira: avisos por la salida de error (uno vacio) y la linea del guion.
+        foreach ($codigo in 0, 1) {
+            $lineas = '@echo off', 'echo SoX could not be found! 1>&2', 'echo. 1>&2', 'echo Voz creada en alta-fr', "exit /b $codigo"
+            [IO.File]::WriteAllLines((Join-Path $TestDrive "python_$codigo.cmd"), [string[]]$lineas)
+        }
+    }
+
+    It 'si sale bien, solo dice que voz creo: ni avisos de librerias ni RemoteException' {
+        $qwen = @{ Python = (Join-Path $TestDrive 'python_0.cmd'); HfHome = 'x'; BusyFile = '' }
+        $dicho = (Invoke-SetupQwenVoiceScript -Qwen $qwen -Arguments @('--salida', 'y') 6>&1 | Out-String)
+        $dicho | Should -Match 'Voz creada en alta-fr'
+        $dicho | Should -Not -Match 'SoX'
+        $dicho | Should -Not -Match 'RemoteException'
+    }
+
+    It 'si falla, se ven los avisos para saber por que, sin lineas vacias' {
+        $qwen = @{ Python = (Join-Path $TestDrive 'python_1.cmd'); HfHome = 'x'; BusyFile = '' }
+        $dicho = New-Object Collections.Generic.List[string]
+        { Invoke-SetupQwenVoiceScript -Qwen $qwen -Arguments @('--salida', 'y') 6>&1 | ForEach-Object { $dicho.Add([string]$_) } } |
+            Should -Throw '*No se pudo crear la voz (codigo 1)*'
+        ($dicho -join "`n") | Should -Match 'SoX could not be found'
+        ($dicho -join "`n") | Should -Not -Match 'RemoteException'
+    }
+}

@@ -755,14 +755,20 @@ function Invoke-SetupQwenVoiceScript {
 
     $argumentos = @((Join-Path $paths.LibDir 'crear_voz_qwen.py'), '--hf-home', $Qwen.HfHome) + $Arguments
     if ($Qwen.BusyFile) { $argumentos += @('--marca', $Qwen.BusyFile) }
-    Write-Host '    calculando la voz con la tarjeta grafica (alrededor de un minuto)' -ForegroundColor Gray
-    # Los avisos de las librerias van por la salida de error: que no corten.
+    Write-Host '    calculando la voz con la tarjeta grafica (unos minutos)' -ForegroundColor Gray
+    # Los avisos de las librerias (SoX, flash-attn) van por la salida de error:
+    # que no corten, y se ven solo si algo falla.
     $antes = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    try { & $Qwen.Python @argumentos 2>&1 | ForEach-Object { Write-Host ('    ' + $_) -ForegroundColor DarkGray } }
-    finally { $ErrorActionPreference = $antes }
+    try {
+        $lineas = @(& $Qwen.Python @argumentos 2>&1 | ForEach-Object {
+                $(if ($_ -is [Management.Automation.ErrorRecord]) { $_.Exception.Message } else { [string]$_ })
+            } | Where-Object { $_.Trim() })
+    } finally { $ErrorActionPreference = $antes }
     $codigo = $LASTEXITCODE
-    if ($codigo -ne 0) { throw ("No se pudo crear la voz de alta calidad (codigo {0})." -f $codigo) }
+    $ver = $(if ($codigo -ne 0) { @($lineas | Select-Object -Last 20) } else { @($lineas | Where-Object { $_ -like 'Voz creada*' }) })
+    foreach ($l in $ver) { Write-Host ('    ' + $l) -ForegroundColor DarkGray }
+    if ($codigo -ne 0) { throw ("No se pudo crear la voz (codigo {0})." -f $codigo) }
 }
 
 function Get-LanguageStepTitle {
