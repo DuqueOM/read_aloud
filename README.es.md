@@ -5,12 +5,12 @@
 [English](README.md) · Español
 
 <p align="center">
-  <img src="docs/media/demo.gif" width="800" alt="Se selecciona el texto de demostración, aparece la barra flotante y su panel resalta cada frase mientras se lee">
+  <img src="docs/media/demo.gif" width="800" alt="Se selecciona el texto de demostración y se lee, con cada frase y cada palabra resaltadas en el panel; después se traduce un texto en inglés y se lee en español, con el original debajo">
 </p>
 
-La misma demostración en un video de 34 segundos con sonido: los términos
-técnicos en español y el cambio a la voz en inglés y de vuelta
-([descárgalo](docs/media/demo.mp4)).
+Con sonido: los términos técnicos en español y el cambio a la voz en inglés y
+de vuelta ([descarga el video completo, de 55 segundos](docs/media/demo.mp4),
+con la traducción).
 
 https://github.com/user-attachments/assets/59986ab1-2789-42c1-a016-11651bd9fa13
 
@@ -82,9 +82,9 @@ cómo se dice en cada idioma y con cada voz, y probarla. Ver
 [docs/configuracion.md](docs/configuracion.md#panel-de-ajustes).
 
 <p align="center">
-  <img src="docs/media/ajustes.png" width="31%" alt="El panel de ajustes: apariencia y voz">
-  <img src="docs/media/ajustes_pronunciacion.png" width="31%" alt="El panel de ajustes: lectura y pronunciación">
-  <img src="docs/media/ajustes_atajos.png" width="31%" alt="El panel de ajustes: diccionario, atajos de teclado y Acerca de">
+  <img src="docs/media/ajustes.png" width="31%" alt="Los ajustes: idioma, tema, color, tamaño y panel de texto">
+  <img src="docs/media/ajustes_idiomas.png" width="31%" alt="Los ajustes: idiomas y voces">
+  <img src="docs/media/ajustes_traduccion.png" width="31%" alt="Los ajustes: traducción y diccionario">
 </p>
 
 ## Qué tiene por dentro

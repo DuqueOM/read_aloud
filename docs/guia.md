@@ -143,6 +143,8 @@ up»») abre una ventana pequeña con:
   `Documentos\Read Aloud\palabras_anki.csv`; se cambia en Ajustes,
   Traducción).
 
+![La ventana del diccionario con la palabra «sentence»: su traducción en la frase y la definición con su traducción](media/diccionario.png)
+
 Funciona sin conexión con palabras en inglés, en español y en los idiomas que
 agregues. Las definiciones son siempre las de la palabra en inglés.
 
@@ -171,9 +173,14 @@ modelo del traductor, dónde corre y «Medir este equipo». Sin ellas, Read
 Aloud elige solo lo mejor para tu equipo.
 
 <p align="center">
-  <img src="media/ajustes.png" width="31%" alt="El panel de ajustes: apariencia y voz">
-  <img src="media/ajustes_pronunciacion.png" width="31%" alt="El panel de ajustes: lectura y pronunciación">
-  <img src="media/ajustes_atajos.png" width="31%" alt="El panel de ajustes: diccionario, atajos de teclado y Acerca de">
+  <img src="media/ajustes.png" width="31%" alt="Los ajustes: apariencia">
+  <img src="media/ajustes_idiomas.png" width="31%" alt="Los ajustes: idiomas y voces">
+  <img src="media/ajustes_traduccion.png" width="31%" alt="Los ajustes: traducción y diccionario">
+</p>
+
+<p align="center">
+  <img src="media/ajustes_pronunciacion.png" width="31%" alt="Los ajustes: pronunciación">
+  <img src="media/ajustes_atajos.png" width="31%" alt="Los ajustes: atajos de teclado y Acerca de">
 </p>
 
 ## 8. El icono de la bandeja

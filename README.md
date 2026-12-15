@@ -5,12 +5,12 @@
 English · [Español](README.es.md)
 
 <p align="center">
-  <img src="docs/media/demo.gif" width="800" alt="The demo text is selected, the floating bar appears and its text panel highlights each sentence as it is read">
+  <img src="docs/media/demo.gif" width="800" alt="The demo text is selected and read aloud, with each sentence and word highlighted in the text panel; then an English text is translated and read in Spanish, with the original below">
 </p>
 
-The same demo as a 34-second video with sound: the technical terms in
-Spanish and the switch to the English voice and back
-([download it](docs/media/demo.mp4)).
+With sound: the technical terms in Spanish and the switch to the English voice
+and back ([download the full 55-second video](docs/media/demo.mp4), with the
+translation).
 
 https://github.com/user-attachments/assets/59986ab1-2789-42c1-a016-11651bd9fa13
 
@@ -85,9 +85,9 @@ test it. See [docs/configuracion.md](docs/configuracion.md#panel-de-ajustes) (in
 Spanish).
 
 <p align="center">
-  <img src="docs/media/ajustes.png" width="31%" alt="The settings panel: appearance and voice">
-  <img src="docs/media/ajustes_pronunciacion.png" width="31%" alt="The settings panel: reading and pronunciation">
-  <img src="docs/media/ajustes_atajos.png" width="31%" alt="The settings panel: dictionary, keyboard shortcuts and About">
+  <img src="docs/media/ajustes.png" width="31%" alt="The settings panel: language, theme, color, size and text panel">
+  <img src="docs/media/ajustes_idiomas.png" width="31%" alt="The settings panel: languages and voices">
+  <img src="docs/media/ajustes_traduccion.png" width="31%" alt="The settings panel: translation and dictionary">
 </p>
 
 
