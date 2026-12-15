@@ -8,10 +8,13 @@
 #
 #   .\tools\check_terms.ps1 archivo1 archivo2   Esos archivos (asi lo llama pre-commit)
 #   .\tools\check_terms.ps1 -Arbol              Todo lo versionado
-#   .\tools\check_terms.ps1 -Historial          Parches, mensajes y nombres de todos los commits
+#   .\tools\check_terms.ps1 -Historial          Parches, mensajes y nombres de los commits que
+#                                               aun no estan en origin (asi lo llama pre-push)
+#   .\tools\check_terms.ps1 -Historial -Completo   Los de todos los commits
 #
-# Sale con 1 si encuentra algo. Sin lista, avisa y sale con 0: en un equipo que
-# no la tiene no hay nada que buscar.
+# Sale con 1 si encuentra algo. En una carpeta de trabajo (git worktree) usa la
+# lista de la copia principal. Sin lista, avisa y sale con 0: en un equipo que no
+# la tiene no hay nada que buscar.
 
 # Sin posiciones: todo lo que llega sin nombre son archivos, como los pasa
 # pre-commit.
@@ -21,6 +24,7 @@ param(
     [string[]]$Archivos = @(),
     [switch]$Arbol,
     [switch]$Historial,
+    [switch]$Completo,
     [string]$Lista = '',
     [string]$Repo = ''
 )
@@ -29,11 +33,24 @@ $ErrorActionPreference = 'Stop'
 
 # En Windows PowerShell 5.1, $PSScriptRoot no existe todavia en los valores
 # por defecto de param: se completan aqui.
-if (-not $Lista) { $Lista = Join-Path $PSScriptRoot 'terminos.local.txt' }
 if (-not $Repo) { $Repo = Split-Path -Parent $PSScriptRoot }
+if (-not $Lista) {
+    $Lista = Join-Path $PSScriptRoot 'terminos.local.txt'
+    if (-not (Test-Path -LiteralPath $Lista)) {
+        # Una carpeta de trabajo nueva no trae la lista, porque no se versiona:
+        # vale la de la copia principal (la que tiene la carpeta .git).
+        $comun = & git -C $Repo rev-parse --path-format=absolute --git-common-dir 2>$null
+        if ($LASTEXITCODE -eq 0 -and $comun) {
+            $otra = Join-Path (Split-Path -Parent ([string]$comun)) 'tools\terminos.local.txt'
+            if (Test-Path -LiteralPath $otra) { $Lista = $otra }
+        }
+    }
+}
 
 if (-not (Test-Path -LiteralPath $Lista)) {
-    Write-Host "check_terms: no hay lista de terminos ($Lista); no se revisa nada."
+    Write-Host ''
+    Write-Host "AVISO check_terms: falta la lista de terminos ($Lista). NO SE REVISO NADA."
+    Write-Host ''
     exit 0
 }
 
@@ -101,18 +118,25 @@ foreach ($archivo in $Archivos) {
 }
 
 if ($Historial) {
+    # Lo que ya esta en origin es publico y no cambia por subir otra cosa: se
+    # miran los commits que faltan por subir. Sin origin, o con -Completo, todos.
+    $cuales = @('--all')
+    $pendientes = (-not $Completo -and @(Get-Git @('for-each-ref', '--format=%(refname)', 'refs/remotes/origin')).Count -gt 0)
+    if ($pendientes) { $cuales += @('--not', '--remotes=origin') }
     # Solo las lineas que cada commit agrega o quita, con su commit y archivo.
+    # En los pendientes, solo las que agrega: quitar una ya publica es corregirla,
+    # y si no es publica sale en el commit que la agrego.
     $commit = ''; $archivo = ''
-    foreach ($linea in (Get-Git @('log', '--all', '-p', '--no-color', '--format=COMMIT %h'))) {
+    foreach ($linea in (Get-Git (@('log', '-p', '--no-color', '--format=COMMIT %h') + $cuales))) {
         if ($linea.StartsWith('COMMIT ')) { $commit = $linea.Substring(7); continue }
         if ($linea.StartsWith('+++ b/')) { $archivo = $linea.Substring(6); continue }
         if ($linea.StartsWith('+++') -or $linea.StartsWith('---')) { continue }
-        if ($linea.StartsWith('+') -or $linea.StartsWith('-')) {
+        if ($linea.StartsWith('+') -or ($linea.StartsWith('-') -and -not $pendientes)) {
             Test-Lineas -Lineas @($linea.Substring(1)) -Donde "$commit $archivo"
         }
     }
-    Test-Lineas -Lineas (Get-Git @('log', '--all', '--format=%h %B')) -Donde 'mensajes'
-    Test-Lineas -Lineas (Get-Git @('log', '--all', '--name-only', '--format=') | Sort-Object -Unique) -Donde 'nombres de archivo'
+    Test-Lineas -Lineas (Get-Git (@('log', '--format=%h %B') + $cuales)) -Donde 'mensajes'
+    Test-Lineas -Lineas (Get-Git (@('log', '--name-only', '--format=') + $cuales) | Sort-Object -Unique) -Donde 'nombres de archivo'
     Test-Lineas -Lineas (Get-Git @('for-each-ref', '--format=%(refname)')) -Donde 'ramas y etiquetas'
 }
 
