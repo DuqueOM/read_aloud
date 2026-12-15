@@ -50,44 +50,6 @@ $xamlAjustes = @'
       </Setter>
     </Style>
 
-    <!-- Cada opcion es una pastilla: se ve de un vistazo cual esta elegida, y
-         no hace falta abrir una lista como con un ComboBox, que ademas viene
-         claro y desentona sobre el fondo oscuro. -->
-    <Style TargetType="RadioButton">
-      <Setter Property="Foreground" Value="#D8D8DC"/>
-      <Setter Property="FontFamily" Value="Segoe UI"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Margin" Value="0,0,6,6"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Fondo" Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
-                    CornerRadius="6" Padding="10,4">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Fondo" Property="BorderBrush" Value="#9AE6B4"/>
-              </Trigger>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Fondo" Property="Background" Value="#26FFFFFF"/>
-              </Trigger>
-              <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Fondo" Property="Background" Value="#334ADE80"/>
-                <Setter TargetName="Fondo" Property="BorderBrush" Value="#8C4ADE80"/>
-                <Setter Property="Foreground" Value="#C6F6D5"/>
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.4"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
     <!-- Clic en la barra, por encima o por debajo del pulgar: una pagina. -->
     <Style x:Key="TramoBarra" TargetType="RepeatButton">
       <Setter Property="Focusable" Value="False"/>
@@ -130,15 +92,9 @@ $xamlAjustes = @'
     <Style x:Key="Seccion" TargetType="TextBlock">
       <Setter Property="Foreground" Value="#9AE6B4"/>
       <Setter Property="FontFamily" Value="Segoe UI"/>
-      <Setter Property="FontSize" Value="11"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Margin" Value="0,16,0,4"/>
-    </Style>
-    <Style x:Key="Etiqueta" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="#E6E6EA"/>
-      <Setter Property="FontFamily" Value="Segoe UI"/>
       <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Margin" Value="0,8,0,5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="0,18,0,2"/>
     </Style>
     <Style x:Key="Valor" TargetType="TextBlock">
       <Setter Property="Foreground" Value="#C8C8CC"/>
@@ -146,6 +102,7 @@ $xamlAjustes = @'
       <Setter Property="FontSize" Value="12"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="TextAlignment" Value="Right"/>
+      <Setter Property="Width" Value="52"/>
     </Style>
     <Style x:Key="Campo" TargetType="TextBox">
       <Setter Property="Background" Value="#14FFFFFF"/>
@@ -195,462 +152,803 @@ $xamlAjustes = @'
     <Style x:Key="Nota" TargetType="TextBlock">
       <Setter Property="Foreground" Value="#8A8A94"/>
       <Setter Property="FontFamily" Value="Segoe UI"/>
-      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontSize" Value="11.5"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="Margin" Value="0,0,0,2"/>
     </Style>
+    <!-- El boton que abre otra pagina: una flecha a la derecha de su fila. -->
+    <Style x:Key="Abre" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Content" Value="&#xE76C;"/>
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Foreground" Value="#C8C8CC"/>
+      <Setter Property="Padding" Value="9,7"/>
+    </Style>
+
+    <!-- El interruptor de un Si/No: un CheckBox con su grupo en Tag. -->
+    <Style x:Key="Interruptor" TargetType="CheckBox">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Border x:Name="Pista" Width="42" Height="22" CornerRadius="11" Background="#33FFFFFF"
+                    BorderBrush="Transparent" BorderThickness="1">
+              <Ellipse x:Name="Perilla" Width="14" Height="14" Margin="3,0" Fill="#E6E6EA" HorizontalAlignment="Left"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Pista" Property="Background" Value="#4DFFFFFF"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Pista" Property="Background" Value="#9AE6B4"/>
+                <Setter TargetName="Perilla" Property="Fill" Value="#F71B1B1F"/>
+                <Setter TargetName="Perilla" Property="HorizontalAlignment" Value="Right"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Pista" Property="BorderBrush" Value="#E6E6EA"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Pista" Property="Opacity" Value="0.4"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Las listas, con los colores del tema: la de WPF viene clara. -->
+    <Style TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="#E6E6EA"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBoxItem">
+            <Border x:Name="Fondo" Background="Transparent" CornerRadius="4" Padding="8,5">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Fondo" Property="Background" Value="#334ADE80"/>
+                <Setter Property="Foreground" Value="#C6F6D5"/>
+              </Trigger>
+              <Trigger Property="IsHighlighted" Value="True">
+                <Setter TargetName="Fondo" Property="Background" Value="#26FFFFFF"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Foreground" Value="#E6E6EA"/>
+      <Setter Property="BorderBrush" Value="#26FFFFFF"/>
+      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="MinWidth" Value="130"/>
+      <Setter Property="MaxWidth" Value="260"/>
+      <Setter Property="MaxDropDownHeight" Value="280"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid>
+              <ToggleButton Focusable="False" ClickMode="Press" BorderBrush="{TemplateBinding BorderBrush}"
+                            IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Fondo" Background="#14FFFFFF" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6">
+                      <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="9" Foreground="#C8C8CC"
+                                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Fondo" Property="Background" Value="#26FFFFFF"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                Margin="10,5,28,6" VerticalAlignment="Center" IsHitTestVisible="False"/>
+              <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" VerticalOffset="3"
+                     AllowsTransparency="True" Focusable="False" PopupAnimation="None">
+                <Border Background="#F81B1B1F" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="6" Padding="4"
+                        MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                  </ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter Property="BorderBrush" Value="#9AE6B4"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Una categoria del menu de la izquierda. -->
+    <Style x:Key="Categoria" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#E6E6EA"/>
+      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Fondo" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="10,7">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Fondo" Property="Background" Value="#14FFFFFF"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Fondo" Property="Background" Value="#334ADE80"/>
+                <Setter Property="Foreground" Value="#C6F6D5"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Fondo" Property="BorderBrush" Value="#9AE6B4"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Una fila de ajuste: el nombre (Header), su explicacion (HelpText, que
+         tambien leen los lectores de pantalla) y a la derecha el control. Con
+         Tag="oculta", el buscador la esconde sin tocar su Visibility, que es
+         de quien decide si el equipo puede usarla. -->
+    <Style x:Key="Fila" TargetType="HeaderedContentControl">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="HeaderedContentControl">
+            <Border x:Name="Raiz" Background="Transparent" BorderBrush="#26FFFFFF" BorderThickness="0,0,0,1" Padding="0,9,0,10">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
+                  <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" Foreground="#E6E6EA"
+                             FontFamily="Segoe UI" FontSize="13" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="Ayuda" Text="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource TemplatedParent}}"
+                             Foreground="#8A8A94" FontFamily="Segoe UI" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+                <ContentPresenter Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="AutomationProperties.HelpText" Value="">
+                <Setter TargetName="Ayuda" Property="Visibility" Value="Collapsed"/>
+              </Trigger>
+              <Trigger Property="Tag" Value="oculta">
+                <Setter TargetName="Raiz" Property="Visibility" Value="Collapsed"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Lo que no es un ajuste: explicaciones, listas y formularios. El
+         buscador tambien lo esconde con Tag="oculta". -->
+    <Style x:Key="Bloque" TargetType="ContentControl">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ContentControl">
+            <Border x:Name="Raiz" Padding="0,6,0,6"><ContentPresenter/></Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Tag" Value="oculta">
+                <Setter TargetName="Raiz" Property="Visibility" Value="Collapsed"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Buscador" TargetType="TextBox">
+      <Setter Property="Foreground" Value="#E6E6EA"/>
+      <Setter Property="CaretBrush" Value="#E6E6EA"/>
+      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border x:Name="Fondo" Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="6" Padding="6,6">
+              <Grid>
+                <TextBlock x:Name="Pista" Text="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
+                           Foreground="#8A8A94" Margin="2,0,0,0" Visibility="Collapsed" IsHitTestVisible="False"/>
+                <ScrollViewer x:Name="PART_ContentHost" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Text" Value="">
+                <Setter TargetName="Pista" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Fondo" Property="BorderBrush" Value="#9AE6B4"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Cuanto va de una descarga. -->
+    <Style TargetType="ProgressBar">
+      <Setter Property="Height" Value="4"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ProgressBar">
+            <Grid>
+              <Border x:Name="PART_Track" Background="#26FFFFFF" CornerRadius="2"/>
+              <Border x:Name="PART_Indicator" Background="#9AE6B4" CornerRadius="2" HorizontalAlignment="Left"/>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
   </Window.Resources>
 
-  <Border Background="#F71B1B1F" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="10"
-          Padding="16,10,8,14" Width="420" Margin="12">
+  <Border x:Name="Marco" Background="#F71B1B1F" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="10"
+          Width="800" Height="600" Margin="12">
     <Border.Effect>
       <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.5" Color="#000000"/>
     </Border.Effect>
-    <StackPanel>
-      <Grid x:Name="Titulo" Background="Transparent" Margin="0,0,8,0" Cursor="SizeAll">
-        <TextBlock Text="Ajustes" Foreground="#E6E6EA" FontFamily="Segoe UI" FontSize="15"
-                   FontWeight="SemiBold" VerticalAlignment="Center"/>
-        <Button x:Name="Cerrar" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"
-                Width="26" Height="26" HorizontalAlignment="Right" Foreground="#C8C8CC" ToolTip="Cerrar"/>
-      </Grid>
+    <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="208"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
-      <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="0,0,10,0">
-
-          <TextBlock Style="{StaticResource Seccion}" Text="APARIENCIA"/>
-
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Idioma de la aplicación"/>
-          <WrapPanel>
-            <RadioButton GroupName="IdiomaUI" Tag="auto" Content="Automático"/>
-            <RadioButton GroupName="IdiomaUI" Tag="es" Content="Español (ES)"/>
-            <RadioButton GroupName="IdiomaUI" Tag="en" Content="English (EN)"/>
-          </WrapPanel>
-          <TextBlock Style="{StaticResource Nota}" Text="El lector se reinicia para cambiar el idioma."/>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Tema"/>
-          <WrapPanel>
-            <RadioButton GroupName="Tema" Tag="system" Content="Como Windows"/>
-            <RadioButton GroupName="Tema" Tag="dark" Content="Oscuro"/>
-            <RadioButton GroupName="Tema" Tag="light" Content="Claro"/>
-          </WrapPanel>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Color de acento"/>
-          <WrapPanel>
-            <RadioButton GroupName="Acento" Tag="green" Content="Verde"/>
-            <RadioButton GroupName="Acento" Tag="blue" Content="Azul"/>
-            <RadioButton GroupName="Acento" Tag="purple" Content="Violeta"/>
-            <RadioButton GroupName="Acento" Tag="pink" Content="Rosa"/>
-            <RadioButton GroupName="Acento" Tag="orange" Content="Naranja"/>
-            <RadioButton GroupName="Acento" Tag="red" Content="Rojo"/>
-            <RadioButton GroupName="Acento" Tag="teal" Content="Turquesa"/>
-            <RadioButton GroupName="Acento" Tag="yellow" Content="Amarillo"/>
-          </WrapPanel>
-          <TextBlock Style="{StaticResource Nota}" Text="Se aplican al instante."/>
-
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="150"/><ColumnDefinition Width="*"/><ColumnDefinition Width="56"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Opacidad en reposo"/>
-            <Slider x:Name="Opacidad" AutomationProperties.Name="Opacidad en reposo" Grid.Column="1" Minimum="0.3" Maximum="1" TickFrequency="0.05"
-                    LargeChange="0.1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
-            <TextBlock x:Name="OpacidadValor" Grid.Column="2" Style="{StaticResource Valor}"/>
-          </Grid>
-          <TextBlock Style="{StaticResource Nota}"
-                     Text="Al hacer clic sobre el reproductor se vuelve opaco del todo."/>
-
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Tamaño del reproductor"/>
-          <WrapPanel>
-            <RadioButton GroupName="Escala" Tag="0.9" Content="90 %"/>
-            <RadioButton GroupName="Escala" Tag="1" Content="100 %"/>
-            <RadioButton GroupName="Escala" Tag="1.15" Content="115 %"/>
-            <RadioButton GroupName="Escala" Tag="1.3" Content="130 %"/>
-            <RadioButton GroupName="Escala" Tag="1.5" Content="150 %"/>
-          </WrapPanel>
-
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="150"/><ColumnDefinition Width="*"/><ColumnDefinition Width="56"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Letra del texto"/>
-            <Slider x:Name="Fuente" AutomationProperties.Name="Letra del texto" Grid.Column="1" Minimum="10" Maximum="22" TickFrequency="1"
-                    LargeChange="2" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
-            <TextBlock x:Name="FuenteValor" Grid.Column="2" Style="{StaticResource Valor}"/>
-          </Grid>
-
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Panel de texto al aparecer"/>
-          <WrapPanel>
-            <RadioButton GroupName="Panel" Tag="recordar" Content="Como lo dejé"/>
-            <RadioButton GroupName="Panel" Tag="abierto" Content="Abierto"/>
-            <RadioButton GroupName="Panel" Tag="cerrado" Content="Cerrado"/>
-          </WrapPanel>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Resaltar la palabra que se lee"/>
-          <WrapPanel>
-            <RadioButton GroupName="Palabra" Tag="True" Content="Sí"/>
-            <RadioButton GroupName="Palabra" Tag="False" Content="No"/>
-          </WrapPanel>
-          <TextBlock Style="{StaticResource Nota}" Text="Se calcula por lo que dura el audio: puede ir una palabra por delante o por detrás."/>
-
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="150"/><ColumnDefinition Width="*"/><ColumnDefinition Width="56"/>
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Alto del panel"/>
-            <Slider x:Name="PanelAlto" AutomationProperties.Name="Alto del panel" Grid.Column="1" Minimum="80" Maximum="700" TickFrequency="10"
-                    LargeChange="50" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
-            <TextBlock x:Name="PanelAltoValor" Grid.Column="2" Style="{StaticResource Valor}"/>
-            <TextBlock Grid.Row="1" Style="{StaticResource Etiqueta}" Text="Ancho del reproductor"/>
-            <Slider x:Name="PanelAncho" AutomationProperties.Name="Ancho del reproductor" Grid.Row="1" Grid.Column="1" Maximum="1400" TickFrequency="10"
-                    LargeChange="100" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
-            <TextBlock x:Name="PanelAnchoValor" Grid.Row="1" Grid.Column="2" Style="{StaticResource Valor}"/>
-          </Grid>
-          <TextBlock Style="{StaticResource Nota}" Text="También se cambia arrastrando los bordes del reproductor."/>
-
-          <!-- Las opciones tecnicas (1.5.2): la voz propia, la tarjeta grafica y
-               el modelo del traductor. Ocultas por defecto, para que el panel
-               sea facil de usar; Update-Avanzadas las muestra. -->
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Mostrar las opciones avanzadas"/>
-          <WrapPanel>
-            <RadioButton GroupName="Avanzadas" Tag="True" Content="Sí"/>
-            <RadioButton GroupName="Avanzadas" Tag="False" Content="No"/>
-          </WrapPanel>
-          <TextBlock Style="{StaticResource Nota}" Text="Las técnicas: el rendimiento de la voz de Qwen3-TTS, la tarjeta gráfica y el modelo del traductor. Sin ellas, Read Aloud elige solo lo mejor para este equipo."/>
-
-          <TextBlock Style="{StaticResource Seccion}" Text="IDIOMAS Y VOCES"/>
-          <TextBlock Style="{StaticResource Nota}" Text="Cada idioma lee con una voz. Básica (Piper): en cualquier equipo. Alta calidad (Qwen3-TTS sin entrenar): con tarjeta NVIDIA de 8 GB. Tus voces: las que entrenas en Crea tu propia voz."/>
-          <!-- Los idiomas (ADR 0018): "Agregar idioma" muestra los que faltan;
-               debajo, cada idioma instalado con sus voces por calidad
-               (Update-IdiomasVoces). -->
-          <Button x:Name="BtnAgregarIdioma" Content="+ Agregar idioma" Padding="12,5" Margin="0,8,0,0"
-                  HorizontalAlignment="Left" Background="#14FFFFFF"/>
-          <StackPanel x:Name="IdiomasNuevos" Visibility="Collapsed" Margin="0,4,0,0"/>
-          <TextBlock x:Name="IdiomasNota" Style="{StaticResource Nota}" Visibility="Collapsed"/>
-          <StackPanel x:Name="IdiomasFilas"/>
-          <!-- Voces de la persona: una que bajo (archivo) o una creada desde
-               una grabacion, con nuestro modelo o con otro Qwen3-TTS Base. -->
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Más voces, para cualquier idioma" FontWeight="Bold" Margin="0,16,0,4"/>
-          <WrapPanel>
-            <Button x:Name="BtnAgregarVoz" Content="Agregar una voz desde un archivo" Padding="12,5" Margin="0,0,6,6"
-                    Background="#14FFFFFF"/>
-            <Button x:Name="BtnCrearVoz" Content="Crear una voz desde una grabación" Padding="12,5" Margin="0,0,6,6"
-                    Background="#14FFFFFF"/>
-          </WrapPanel>
-          <TextBlock Style="{StaticResource Nota}" Text="Puedes agregar una voz de Piper (.onnx) o de Qwen3-TTS (ajuste.json) que hayas bajado. Solo se aceptan archivos de datos, que no ejecutan código."/>
-          <StackPanel x:Name="CrearVozForm" Visibility="Collapsed" Margin="0,8,0,0">
-            <TextBlock Style="{StaticResource Nota}" Text="Graba de 10 a 30 segundos de una sola persona, sin música ni ruido. La voz imita su timbre; no hay que entrenar nada."/>
-            <Button x:Name="BtnVozGrabacion" Content="Elegir la grabación" Padding="12,3" Margin="0,4,0,0"
-                    HorizontalAlignment="Left" Background="#14FFFFFF"/>
-            <TextBlock x:Name="VozGrabacionNombre" Style="{StaticResource Nota}" Visibility="Collapsed"/>
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Nombre de la voz"/>
-            <TextBox x:Name="VozNombre" Style="{StaticResource Campo}" MaxLength="40"
-                     AutomationProperties.Name="Nombre de la voz"/>
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Idioma de la grabación"/>
-            <WrapPanel x:Name="VozIdiomas"/>
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Modelo"/>
-            <WrapPanel>
-              <RadioButton x:Name="VozModeloNuestro" GroupName="VozModelo" Content="Qwen3-TTS de Read Aloud" IsChecked="True"/>
-              <RadioButton x:Name="VozModeloOtro" GroupName="VozModelo" Content="Otro que descargué"/>
-            </WrapPanel>
-            <StackPanel x:Name="VozModeloFila" Visibility="Collapsed">
-              <TextBlock Style="{StaticResource Nota}" Text="Sirve un Qwen3-TTS Base en formato .safetensors: elige el config.json de su carpeta. En la tarjeta cabe un modelo: las voces de otro se leen con Piper."/>
-              <Button x:Name="BtnVozModelo" Content="Elegir el config.json del modelo" Padding="12,3" Margin="0,4,0,0"
-                      HorizontalAlignment="Left" Background="#14FFFFFF"/>
-              <TextBlock x:Name="VozModeloNota" Style="{StaticResource Nota}" Visibility="Collapsed"/>
+      <!-- El menu: nueve categorias y el buscador. -->
+      <Border Background="#14FFFFFF" CornerRadius="9,0,0,9" Padding="10,12,10,10">
+        <DockPanel>
+          <Border x:Name="TituloMenu" DockPanel.Dock="Top" Background="Transparent" Cursor="SizeAll" Padding="10,2,0,10">
+            <TextBlock Text="Ajustes" Foreground="#E6E6EA" FontFamily="Segoe UI" FontSize="16" FontWeight="SemiBold"/>
+          </Border>
+          <TextBox x:Name="Busqueda" DockPanel.Dock="Top" Style="{StaticResource Buscador}" AutomationProperties.Name="Buscar un ajuste" Margin="0,0,0,10"/>
+          <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Nota}" Text="Los cambios se guardan solos." Margin="10,8,0,0"/>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <StackPanel x:Name="Menu">
+              <RadioButton Style="{StaticResource Categoria}" GroupName="Paginas" Tag="apariencia" Content="Apariencia"/>
+              <RadioButton Style="{StaticResource Categoria}" GroupName="Paginas" Tag="idiomas" Content="Idiomas y voces"/>
+              <RadioButton Style="{StaticResource Categoria}" GroupName="Paginas" Tag="lectura" Content="Lectura"/>
+              <RadioButton Style="{StaticResource Categoria}" GroupName="Paginas" Tag="traduccion" Content="Traducción"/>
+              <RadioButton Style="{StaticResource Categoria}" GroupName="Paginas" Tag="diccionario" Content="Diccionario y Anki"/>
+              <RadioButton Style="{StaticResource Categoria}" GroupName="Paginas" Tag="pronunciacion" Content="Pronunciación"/>
+              <RadioButton Style="{StaticResource Categoria}" GroupName="Paginas" Tag="atajos" Content="Atajos de teclado"/>
+              <RadioButton Style="{StaticResource Categoria}" GroupName="Paginas" Tag="equipo" Content="Modelos y equipo"/>
+              <RadioButton Style="{StaticResource Categoria}" GroupName="Paginas" Tag="acerca" Content="Acerca de"/>
             </StackPanel>
-            <CheckBox x:Name="VozPermiso" Content="Es mi voz, o tengo permiso para usarla" Foreground="#E6E6EA"
-                      Margin="0,8,0,0"/>
-            <Button x:Name="BtnVozCrear" Content="Crear la voz" Padding="12,5" Margin="0,8,0,0" IsEnabled="False"
-                    HorizontalAlignment="Left" Background="#14FFFFFF"/>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <DockPanel Grid.Column="1" Margin="24,12,8,12">
+        <Grid x:Name="Titulo" DockPanel.Dock="Top" Background="Transparent" Cursor="SizeAll" Margin="0,0,6,6">
+          <StackPanel HorizontalAlignment="Left" Margin="0,0,40,0">
+            <Button x:Name="BtnVolver" Foreground="#9AE6B4" HorizontalAlignment="Left" Padding="4,2" Margin="-5,0,0,0" Visibility="Collapsed"/>
+            <TextBlock x:Name="PaginaTitulo" Foreground="#E6E6EA" FontFamily="Segoe UI" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap"/>
           </StackPanel>
-          <TextBlock x:Name="MotorNota" Style="{StaticResource Nota}" Margin="0,8,0,0"/>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Idioma principal (traducción y diccionario)"/>
-          <WrapPanel x:Name="Principales">
-            <RadioButton GroupName="Principal" Tag="auto" Content="Como la aplicación"/>
-            <RadioButton GroupName="Principal" Tag="es" Content="Español (ES)"/>
-            <RadioButton GroupName="Principal" Tag="en" Content="English (EN)"/>
-          </WrapPanel>
-          <!-- Con solo espanol e ingles el segundo es el otro de los dos. -->
-          <StackPanel x:Name="SegundoFila" Visibility="Collapsed">
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Segundo idioma (si el texto ya está en el principal)"/>
-            <WrapPanel x:Name="Segundos">
-              <RadioButton GroupName="Segundo" Tag="auto" Content="Automático"/>
-              <RadioButton GroupName="Segundo" Tag="es" Content="Español (ES)"/>
-              <RadioButton GroupName="Segundo" Tag="en" Content="English (EN)"/>
-            </WrapPanel>
-          </StackPanel>
-          <!-- Crea tu propia voz (1.5.2): la guia para desarrolladores, de
-               entrenarla a dejarla leyendo aqui (docs\voz-personalizada.md). -->
-          <TextBlock Style="{StaticResource Nota}" Margin="0,6,0,0"
-                     Text="¿Quieres leer con tu propia voz? La guía explica cómo entrenarla con Qwen3-TTS y dejarla leyendo en Read Aloud. Aparece en Tus voces de cada idioma. Necesita una tarjeta NVIDIA de 8 GB y algo de práctica con la consola."/>
-          <Button x:Name="BtnVozPropia" Content="Crea tu propia voz" Padding="12,5" Margin="0,6,0,0"
-                  HorizontalAlignment="Left" Background="#14FFFFFF"
-                  ToolTip="Abre la guía para desarrolladores en GitHub"/>
-          <!-- Una voz que en este equipo tarda mas que su audio
-               (runtime\voces_equipo.json, de la instalacion o de Medir este
-               equipo): la lectura espera entre frases. -->
-          <StackPanel x:Name="VozLentaFila" Visibility="Collapsed" Margin="0,6,0,0">
-            <TextBlock x:Name="VozLentaNota" Style="{StaticResource Nota}" Foreground="#E6E6EA"/>
-            <Button x:Name="BtnVozRapida" Content="Usar la voz más rápida" Padding="12,5" Margin="0,6,0,0"
-                    HorizontalAlignment="Left" Background="#14FFFFFF"/>
-          </StackPanel>
+          <Button x:Name="Cerrar" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                  Width="26" Height="26" HorizontalAlignment="Right" VerticalAlignment="Top" Foreground="#C8C8CC" ToolTip="Cerrar"/>
+        </Grid>
 
-          <StackPanel x:Name="AvanzadoVoz">
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Rendimiento"/>
-            <WrapPanel>
-              <RadioButton GroupName="Rendimiento" Tag="rapido" Content="Rápido"/>
-              <RadioButton GroupName="Rendimiento" Tag="ahorro" Content="Ahorro de recursos"/>
-            </WrapPanel>
-            <TextBlock x:Name="RendimientoNota" Style="{StaticResource Nota}"/>
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Si la voz de Qwen3-TTS aún está cargando"/>
-            <WrapPanel>
-              <RadioButton GroupName="EsperaQwen" Tag="6" Content="Leer con Piper mientras tanto"/>
-              <RadioButton GroupName="EsperaQwen" Tag="120" Content="Esperar a esa voz"/>
-            </WrapPanel>
-            <TextBlock Style="{StaticResource Nota}" Text="Cargar la voz de Qwen3-TTS tarda de 15 a 50 s al abrir Read Aloud. Con Piper mientras tanto, la lectura empieza enseguida pero las primeras frases suenan con otra voz."/>
-            <StackPanel x:Name="MinutosFila">
-              <TextBlock Style="{StaticResource Etiqueta}" Text="Liberar la voz tras este tiempo sin leer"/>
-              <WrapPanel>
-                <RadioButton GroupName="Minutos" Tag="2" Content="2 min"/>
-                <RadioButton GroupName="Minutos" Tag="5" Content="5 min"/>
-                <RadioButton GroupName="Minutos" Tag="10" Content="10 min"/>
-                <RadioButton GroupName="Minutos" Tag="30" Content="30 min"/>
-              </WrapPanel>
-            </StackPanel>
-          </StackPanel>
+        <TextBlock x:Name="IdiomasNota" DockPanel.Dock="Top" Style="{StaticResource Nota}" Foreground="#E6E6EA" Margin="0,0,14,6" Visibility="Collapsed"/>
 
-          <TextBlock Style="{StaticResource Seccion}" Text="LECTURA"/>
+        <!-- Cada pagina es un panel que se muestra u oculta, sin sacarlo del
+             arbol: asi el buscador y Get-NodosAjuste las ven todas. -->
+        <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+          <StackPanel x:Name="Paginas" Margin="0,0,14,8">
+            <TextBlock x:Name="SinResultados" Style="{StaticResource Nota}" Text="No hay ningún ajuste con ese nombre." Visibility="Collapsed"/>
 
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Cerrar el reproductor al terminar una lectura"/>
-          <WrapPanel>
-            <RadioButton GroupName="Cerrar" Tag="True" Content="Sí"/>
-            <RadioButton GroupName="Cerrar" Tag="False" Content="No"/>
-          </WrapPanel>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Cerrar el reproductor al terminar una traducción"/>
-          <WrapPanel>
-            <RadioButton GroupName="CerrarTrad" Tag="True" Content="Sí"/>
-            <RadioButton GroupName="CerrarTrad" Tag="False" Content="No"/>
-          </WrapPanel>
-          <TextBlock Style="{StaticResource Nota}" Text="También se cambia con el alfiler del reproductor, para el modo que se está viendo: lectura o traducción."/>
+            <StackPanel x:Name="PagApariencia" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Seccion}" Text="La aplicación"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Idioma de la aplicación"
+                                      AutomationProperties.HelpText="El lector se reinicia para cambiar el idioma.">
+                <ComboBox Tag="IdiomaUI">
+                  <ComboBoxItem Tag="auto" Content="Automático"/>
+                  <ComboBoxItem Tag="es" Content="Español (ES)"/>
+                  <ComboBoxItem Tag="en" Content="English (EN)"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Tema">
+                <ComboBox Tag="Tema">
+                  <ComboBoxItem Tag="system" Content="Como Windows"/>
+                  <ComboBoxItem Tag="dark" Content="Oscuro"/>
+                  <ComboBoxItem Tag="light" Content="Claro"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Color de acento">
+                <ComboBox Tag="Acento">
+                  <ComboBoxItem Tag="green" Content="Verde"/>
+                  <ComboBoxItem Tag="blue" Content="Azul"/>
+                  <ComboBoxItem Tag="purple" Content="Violeta"/>
+                  <ComboBoxItem Tag="pink" Content="Rosa"/>
+                  <ComboBoxItem Tag="orange" Content="Naranja"/>
+                  <ComboBoxItem Tag="red" Content="Rojo"/>
+                  <ComboBoxItem Tag="teal" Content="Turquesa"/>
+                  <ComboBoxItem Tag="yellow" Content="Amarillo"/>
+                </ComboBox>
+              </HeaderedContentControl>
 
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Salto de los botones de retroceder y avanzar"/>
-          <WrapPanel>
-            <RadioButton GroupName="Salto" Tag="5" Content="5 s"/>
-            <RadioButton GroupName="Salto" Tag="10" Content="10 s"/>
-            <RadioButton GroupName="Salto" Tag="15" Content="15 s"/>
-            <RadioButton GroupName="Salto" Tag="30" Content="30 s"/>
-          </WrapPanel>
-
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Idioma si el texto es corto o ambiguo"/>
-          <WrapPanel>
-            <RadioButton GroupName="Idioma" Tag="es" Content="Español"/>
-            <RadioButton GroupName="Idioma" Tag="en" Content="Inglés"/>
-          </WrapPanel>
-
-          <Grid Margin="0,4,0,0">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="150"/><ColumnDefinition Width="*"/><ColumnDefinition Width="56"/>
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Pausa entre frases"/>
-            <Slider x:Name="PausaFrase" AutomationProperties.Name="Pausa entre frases" Grid.Column="1" Minimum="0" Maximum="1" TickFrequency="0.02"
-                    LargeChange="0.1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
-            <TextBlock x:Name="PausaFraseValor" Grid.Column="2" Style="{StaticResource Valor}"/>
-            <TextBlock Grid.Row="1" Style="{StaticResource Etiqueta}" Text="Pausa entre párrafos"/>
-            <Slider x:Name="PausaParrafo" AutomationProperties.Name="Pausa entre párrafos" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1.5"
-                    TickFrequency="0.05" LargeChange="0.15" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
-            <TextBlock x:Name="PausaParrafoValor" Grid.Row="1" Grid.Column="2" Style="{StaticResource Valor}"/>
-          </Grid>
-          <TextBlock Style="{StaticResource Nota}"
-                     Text="Los cambios de pausa se notan desde la próxima lectura."/>
-
-          <TextBlock Style="{StaticResource Seccion}" Text="TRADUCCIÓN"/>
-          <TextBlock x:Name="TraduccionNota" Style="{StaticResource Nota}"/>
-          <StackPanel x:Name="TraduccionOpciones">
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Traducción rápida"/>
-            <WrapPanel>
-              <RadioButton GroupName="Traducir" Tag="True" Content="Sí"/>
-              <RadioButton GroupName="Traducir" Tag="False" Content="No"/>
-            </WrapPanel>
-            <StackPanel x:Name="TraduccionDetalle">
-              <StackPanel x:Name="TradCalidadFila">
-                <TextBlock Style="{StaticResource Etiqueta}" Text="Calidad de la traducción"/>
-                <WrapPanel>
-                  <RadioButton GroupName="TradCalidad" Tag="auto" Content="Automática"
-                               ToolTip="La mejor que cabe en el equipo en ese momento"/>
-                  <RadioButton x:Name="TradBasica" GroupName="TradCalidad" Tag="basic" Content="Básica"/>
-                  <RadioButton x:Name="TradAlta" GroupName="TradCalidad" Tag="high" Content="Alta"/>
-                </WrapPanel>
-                <TextBlock Style="{StaticResource Nota}" Text="Básica traduce al instante y literal; Alta usa un modelo de lenguaje, más natural, que tarda uno o dos segundos más."/>
-              </StackPanel>
-              <StackPanel x:Name="AvanzadoTradTarjeta">
-              <StackPanel x:Name="TradPrioridadFila">
-                <TextBlock Style="{StaticResource Etiqueta}" Text="Prioridad de la tarjeta gráfica"/>
-                <WrapPanel>
-                  <RadioButton GroupName="TradPrioridad" Tag="auto" Content="Automática"/>
-                  <RadioButton GroupName="TradPrioridad" Tag="voice" Content="Voz propia"/>
-                  <RadioButton GroupName="TradPrioridad" Tag="translation" Content="Traductor"/>
-                </WrapPanel>
-                <TextBlock Style="{StaticResource Nota}" Text="La voz propia y el mejor traductor no caben juntos en la tarjeta. Con Voz propia se traduce con lo que quepa a su lado; con Traductor la voz propia cede la tarjeta y se lee con Piper; Automática elige lo más equilibrado."/>
-                <TextBlock Style="{StaticResource Etiqueta}" Text="Volver sola a la voz propia"/>
-                <WrapPanel>
-                  <RadioButton GroupName="TradVuelta" Tag="True" Content="Sí"/>
-                  <RadioButton GroupName="TradVuelta" Tag="False" Content="No"/>
-                </WrapPanel>
-                <StackPanel x:Name="TradMinutosFila">
-                  <TextBlock Style="{StaticResource Etiqueta}" Text="Tras este tiempo sin traducir"/>
-                  <WrapPanel>
-                    <RadioButton GroupName="TradMinutos" Tag="5" Content="5 min"/>
-                    <RadioButton GroupName="TradMinutos" Tag="10" Content="10 min"/>
-                    <RadioButton GroupName="TradMinutos" Tag="15" Content="15 min"/>
-                    <RadioButton GroupName="TradMinutos" Tag="30" Content="30 min"/>
-                  </WrapPanel>
+              <TextBlock Style="{StaticResource Seccion}" Text="El reproductor"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Tamaño del reproductor">
+                <ComboBox Tag="Escala">
+                  <ComboBoxItem Tag="0.9" Content="90 %"/>
+                  <ComboBoxItem Tag="1" Content="100 %"/>
+                  <ComboBoxItem Tag="1.15" Content="115 %"/>
+                  <ComboBoxItem Tag="1.3" Content="130 %"/>
+                  <ComboBoxItem Tag="1.5" Content="150 %"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Ancho del reproductor"
+                                      AutomationProperties.HelpText="También se cambia arrastrando los bordes del reproductor.">
+                <StackPanel Orientation="Horizontal">
+                  <Slider x:Name="PanelAncho" AutomationProperties.Name="Ancho del reproductor" Width="180" Maximum="1400" TickFrequency="10"
+                          LargeChange="100" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="PanelAnchoValor" Style="{StaticResource Valor}"/>
                 </StackPanel>
-                <TextBlock Style="{StaticResource Nota}" Text="Nunca vuelve a mitad de una lectura. También se vuelve a mano desde el reproductor o la bandeja."/>
-              </StackPanel>
-              </StackPanel>
-              <TextBlock Style="{StaticResource Etiqueta}" Text="Modo subtítulos"/>
-              <WrapPanel>
-                <RadioButton GroupName="TradPractica" Tag="True" Content="Sí"/>
-                <RadioButton GroupName="TradPractica" Tag="False" Content="No"/>
-              </WrapPanel>
-              <TextBlock Style="{StaticResource Nota}" Text="Lee el original con la voz de su idioma y pone la traducción debajo de cada frase. También se cambia con el botón de subtítulos del reproductor."/>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Opacidad en reposo"
+                                      AutomationProperties.HelpText="Al hacer clic sobre el reproductor se vuelve opaco del todo.">
+                <StackPanel Orientation="Horizontal">
+                  <Slider x:Name="Opacidad" AutomationProperties.Name="Opacidad en reposo" Width="180" Minimum="0.3" Maximum="1" TickFrequency="0.05"
+                          LargeChange="0.1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="OpacidadValor" Style="{StaticResource Valor}"/>
+                </StackPanel>
+              </HeaderedContentControl>
+
+              <TextBlock Style="{StaticResource Seccion}" Text="El panel de texto"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Panel de texto al aparecer">
+                <ComboBox Tag="Panel">
+                  <ComboBoxItem Tag="recordar" Content="Como lo dejé"/>
+                  <ComboBoxItem Tag="abierto" Content="Abierto"/>
+                  <ComboBoxItem Tag="cerrado" Content="Cerrado"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Alto del panel">
+                <StackPanel Orientation="Horizontal">
+                  <Slider x:Name="PanelAlto" AutomationProperties.Name="Alto del panel" Width="180" Minimum="80" Maximum="700" TickFrequency="10"
+                          LargeChange="50" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="PanelAltoValor" Style="{StaticResource Valor}"/>
+                </StackPanel>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Letra del texto">
+                <StackPanel Orientation="Horizontal">
+                  <Slider x:Name="Fuente" AutomationProperties.Name="Letra del texto" Width="180" Minimum="10" Maximum="22" TickFrequency="1"
+                          LargeChange="2" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="FuenteValor" Style="{StaticResource Valor}"/>
+                </StackPanel>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Resaltar la palabra que se lee"
+                                      AutomationProperties.HelpText="Se calcula por lo que dura el audio: puede ir una palabra por delante o por detrás.">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="Palabra"/>
+              </HeaderedContentControl>
+            </StackPanel>
+
+            <StackPanel x:Name="PagIdiomas" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Seccion}" Text="Tus idiomas"/>
+              <!-- Una fila por idioma instalado (Update-IdiomasVoces), que abre
+                   su pagina: la voz, su nombre y quitarlo. -->
+              <StackPanel x:Name="IdiomasFilas"/>
+              <HeaderedContentControl x:Name="AgregarIdiomaFila" Style="{StaticResource Fila}" Header="Agregar idioma"
+                                      AutomationProperties.HelpText="Baja su voz básica, su traducción y su diccionario.">
+                <Button x:Name="BtnAgregarIdioma" Content="Elegir..." Padding="12,5" Background="#14FFFFFF"/>
+              </HeaderedContentControl>
+              <ContentControl x:Name="IdiomasNuevosBloque" Style="{StaticResource Bloque}" Visibility="Collapsed">
+                <StackPanel x:Name="IdiomasNuevos"/>
+              </ContentControl>
+              <ContentControl Style="{StaticResource Bloque}">
+                <TextBlock x:Name="MotorNota" Style="{StaticResource Nota}"/>
+              </ContentControl>
+
+              <TextBlock Style="{StaticResource Seccion}" Text="Entre idiomas"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Idioma principal (traducción y diccionario)">
+                <ComboBox Tag="Principal">
+                  <ComboBoxItem Tag="auto" Content="Como la aplicación"/>
+                  <ComboBoxItem Tag="es" Content="Español (ES)"/>
+                  <ComboBoxItem Tag="en" Content="English (EN)"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <!-- Con solo espanol e ingles el segundo es el otro de los dos. -->
+              <HeaderedContentControl x:Name="SegundoFila" Style="{StaticResource Fila}" Header="Segundo idioma (si el texto ya está en el principal)" Visibility="Collapsed">
+                <ComboBox Tag="Segundo">
+                  <ComboBoxItem Tag="auto" Content="Automático"/>
+                  <ComboBoxItem Tag="es" Content="Español (ES)"/>
+                  <ComboBoxItem Tag="en" Content="English (EN)"/>
+                </ComboBox>
+              </HeaderedContentControl>
+
+              <TextBlock Style="{StaticResource Seccion}" Text="Más voces"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Agregar una voz desde un archivo"
+                                      AutomationProperties.HelpText="Puedes agregar una voz de Piper (.onnx) o de Qwen3-TTS (ajuste.json) que hayas bajado. Solo se aceptan archivos de datos, que no ejecutan código.">
+                <Button x:Name="BtnAgregarVoz" Content="Elegir..." Padding="12,5" Background="#14FFFFFF"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="CrearVozFila" Style="{StaticResource Fila}" Header="Crear una voz desde una grabación"
+                                      AutomationProperties.HelpText="De 10 a 30 segundos, sin entrenar nada. Necesita Qwen3-TTS.">
+                <Button x:Name="BtnCrearVoz" Style="{StaticResource Abre}"/>
+              </HeaderedContentControl>
+              <!-- Crea tu propia voz (1.5.2): la guia para desarrolladores, de
+                   entrenarla a dejarla leyendo aqui (docs\voz-personalizada.md). -->
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Crea tu propia voz"
+                                      AutomationProperties.HelpText="La que se entrena con tus grabaciones. Necesita una tarjeta NVIDIA de 8 GB y algo de práctica con la consola.">
+                <Button x:Name="BtnVozPropia" Content="Abrir la guía" Padding="12,5" Background="#14FFFFFF"
+                        ToolTip="Abre la guía para desarrolladores en GitHub"/>
+              </HeaderedContentControl>
+            </StackPanel>
+
+            <!-- La pagina de un idioma: la arma Update-PaginaIdioma. -->
+            <StackPanel x:Name="PagIdioma" Visibility="Collapsed"/>
+
+            <StackPanel x:Name="PagCrearVoz" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Nota}" Text="Graba de 10 a 30 segundos de una sola persona, sin música ni ruido. La voz imita su timbre; no hay que entrenar nada."/>
+              <HeaderedContentControl x:Name="VozGrabacionFila" Style="{StaticResource Fila}" Header="Grabación">
+                <Button x:Name="BtnVozGrabacion" Content="Elegir la grabación" Padding="12,5" Background="#14FFFFFF"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Nombre de la voz">
+                <TextBox x:Name="VozNombre" Style="{StaticResource Campo}" MaxLength="40" Width="220"
+                         AutomationProperties.Name="Nombre de la voz"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Idioma de la grabación">
+                <ComboBox x:Name="VozIdiomas"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Modelo">
+                <ComboBox x:Name="VozModelo" SelectedIndex="0">
+                  <ComboBoxItem Tag="nuestro" Content="Qwen3-TTS de Read Aloud"/>
+                  <ComboBoxItem Tag="otro" Content="Otro que descargué"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="VozModeloFila" Style="{StaticResource Fila}" Header="Carpeta del modelo" Visibility="Collapsed"
+                                      AutomationProperties.HelpText="Sirve un Qwen3-TTS Base en formato .safetensors: elige el config.json de su carpeta. En la tarjeta cabe un modelo: las voces de otro se leen con Piper.">
+                <StackPanel>
+                  <Button x:Name="BtnVozModelo" Content="Elegir el config.json del modelo" Padding="12,5" Background="#14FFFFFF"/>
+                  <TextBlock x:Name="VozModeloNota" Style="{StaticResource Nota}" MaxWidth="220" Visibility="Collapsed"/>
+                </StackPanel>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Es mi voz, o tengo permiso para usarla">
+                <CheckBox x:Name="VozPermiso" Style="{StaticResource Interruptor}"/>
+              </HeaderedContentControl>
+              <Button x:Name="BtnVozCrear" Content="Crear la voz" Padding="14,6" Margin="0,14,0,0" IsEnabled="False"
+                      HorizontalAlignment="Left" Background="#333B82F6"/>
+            </StackPanel>
+
+            <StackPanel x:Name="PagLectura" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Seccion}" Text="Ritmo"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Pausa entre frases"
+                                      AutomationProperties.HelpText="Los cambios de pausa se notan desde la próxima lectura.">
+                <StackPanel Orientation="Horizontal">
+                  <Slider x:Name="PausaFrase" AutomationProperties.Name="Pausa entre frases" Width="180" Minimum="0" Maximum="1" TickFrequency="0.02"
+                          LargeChange="0.1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="PausaFraseValor" Style="{StaticResource Valor}"/>
+                </StackPanel>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Pausa entre párrafos">
+                <StackPanel Orientation="Horizontal">
+                  <Slider x:Name="PausaParrafo" AutomationProperties.Name="Pausa entre párrafos" Width="180" Minimum="0" Maximum="1.5" TickFrequency="0.05"
+                          LargeChange="0.15" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="PausaParrafoValor" Style="{StaticResource Valor}"/>
+                </StackPanel>
+              </HeaderedContentControl>
+              <TextBlock Style="{StaticResource Seccion}" Text="Los botones"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Salto de los botones de retroceder y avanzar">
+                <ComboBox Tag="Salto">
+                  <ComboBoxItem Tag="5" Content="5 s"/>
+                  <ComboBoxItem Tag="10" Content="10 s"/>
+                  <ComboBoxItem Tag="15" Content="15 s"/>
+                  <ComboBoxItem Tag="30" Content="30 s"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Cerrar el reproductor al terminar una lectura"
+                                      AutomationProperties.HelpText="También se cambia con el alfiler del reproductor.">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="Cerrar"/>
+              </HeaderedContentControl>
+              <TextBlock Style="{StaticResource Seccion}" Text="El idioma"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Idioma si el texto es corto o ambiguo">
+                <ComboBox Tag="Idioma">
+                  <ComboBoxItem Tag="es" Content="Español"/>
+                  <ComboBoxItem Tag="en" Content="Inglés"/>
+                </ComboBox>
+              </HeaderedContentControl>
+            </StackPanel>
+
+            <StackPanel x:Name="PagTraduccion" Visibility="Collapsed">
+              <ContentControl Style="{StaticResource Bloque}">
+                <StackPanel>
+                  <TextBlock x:Name="TraduccionNota" Style="{StaticResource Nota}"/>
+                  <Button x:Name="BtnTradDescargas" Content="Descargas y reparación" Padding="12,5" Margin="0,8,0,0" Visibility="Collapsed"
+                          HorizontalAlignment="Left" Background="#333B82F6"/>
+                </StackPanel>
+              </ContentControl>
+              <TextBlock Style="{StaticResource Seccion}" Text="Traducir"/>
+              <HeaderedContentControl x:Name="TraducirFila" Style="{StaticResource Fila}" Header="Traducción rápida">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="Traducir"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="TradCalidadFila" Style="{StaticResource Fila}" Header="Calidad de la traducción"
+                                      AutomationProperties.HelpText="Básica traduce al instante y literal; Alta usa un modelo de lenguaje, más natural, que tarda uno o dos segundos más.">
+                <ComboBox Tag="TradCalidad">
+                  <ComboBoxItem Tag="auto" Content="Automática" ToolTip="La mejor que cabe en el equipo en ese momento"/>
+                  <ComboBoxItem x:Name="TradBasica" Tag="basic" Content="Básica"/>
+                  <ComboBoxItem x:Name="TradAlta" Tag="high" Content="Alta"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="AgregarAltaFila" Style="{StaticResource Fila}" Header="Agregar la calidad Alta" Visibility="Collapsed"
+                                      AutomationProperties.HelpText="Un modelo de lenguaje que traduce más natural y corre en este equipo.">
+                <Button x:Name="BtnAgregarAlta" Padding="12,5" Background="#333B82F6"/>
+              </HeaderedContentControl>
+              <TextBlock Style="{StaticResource Seccion}" Text="En el reproductor"/>
+              <HeaderedContentControl x:Name="TradSubtitulosFila" Style="{StaticResource Fila}" Header="Modo subtítulos"
+                                      AutomationProperties.HelpText="Lee el original con la voz de su idioma y pone la traducción debajo de cada frase. También se cambia con el botón de subtítulos del reproductor.">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="TradPractica"/>
+              </HeaderedContentControl>
               <!-- La marca del texto pequeno (1.5.3): TranslateMarkOther. -->
-              <TextBlock Style="{StaticResource Etiqueta}" Text="Marcar en la otra versión lo que se lee"/>
-              <WrapPanel>
-                <RadioButton GroupName="TradMarca" Tag="auto" Content="Automático"/>
-                <RadioButton GroupName="TradMarca" Tag="always" Content="Siempre"/>
-                <RadioButton GroupName="TradMarca" Tag="never" Content="Nunca"/>
-              </WrapPanel>
-              <TextBlock Style="{StaticResource Nota}" Text="El texto pequeño (el original, o la traducción en el modo subtítulos) se marca con el color de acento, y así se distingue cada idioma de un vistazo. Siempre: las frases cortas enteras y, en las largas, la parte que va sonando, más o menos. Automático: solo las frases largas y los trozos que no se pudieron separar."/>
-              <StackPanel x:Name="DicPanelFila" Visibility="Collapsed">
-                <TextBlock Style="{StaticResource Etiqueta}" Text="Diccionario en el panel"/>
-                <WrapPanel>
-                  <RadioButton GroupName="DicPanel" Tag="True" Content="Sí"/>
-                  <RadioButton GroupName="DicPanel" Tag="False" Content="No"/>
-                </WrapPanel>
-                <TextBlock Style="{StaticResource Nota}" Text="Ctrl+clic en una palabra del panel, o clic derecho y «Buscar» (también con 2 a 6 palabras seleccionadas, como «give up»). «Guardar» la agrega a un archivo CSV para importarla en Anki."/>
-                <TextBlock Style="{StaticResource Etiqueta}" Text="Archivo para Anki"/>
-                <TextBlock x:Name="AnkiRuta" Style="{StaticResource Nota}"/>
-                <WrapPanel Margin="0,4,0,0">
-                  <Button x:Name="BtnAnkiCambiar" Content="Cambiar..." Padding="12,5" Margin="0,0,6,6" Background="#14FFFFFF"/>
-                  <Button x:Name="BtnAnkiAbrir" Content="Abrir la carpeta" Padding="12,5" Margin="0,0,6,6" Background="#14FFFFFF"/>
-                </WrapPanel>
-              </StackPanel>
-              <StackPanel x:Name="AvanzadoTradModelo">
-              <StackPanel x:Name="TradModeloFila">
-                <TextBlock Style="{StaticResource Etiqueta}" Text="Avanzado: modelo"/>
-                <WrapPanel x:Name="TradModelos">
-                  <RadioButton GroupName="TradModelo" Tag="" Content="Automático"/>
-                </WrapPanel>
-              </StackPanel>
-              <StackPanel x:Name="TradDondeFila">
-                <TextBlock Style="{StaticResource Etiqueta}" Text="Avanzado: dónde corre el modelo"/>
-                <WrapPanel>
-                  <RadioButton GroupName="TradDonde" Tag="auto" Content="Automático"/>
-                  <RadioButton x:Name="TradDondeGpu" GroupName="TradDonde" Tag="gpu" Content="Tarjeta gráfica"/>
-                  <RadioButton GroupName="TradDonde" Tag="cpu" Content="Procesador"/>
-                </WrapPanel>
-              </StackPanel>
-              <TextBlock Style="{StaticResource Etiqueta}" Text="Medir este equipo"/>
-              <TextBlock Style="{StaticResource Nota}" Text="Prueba de uno o dos minutos que mide cuánto tardan las voces de Piper frente a lo que dura su audio, y cada traductor que cabe en este equipo, para que Automática elija mejor. Usa el procesador y la tarjeta mientras tanto."/>
-              <Button x:Name="BtnMedir" Content="Medir este equipo" Padding="12,5" Margin="0,6,0,0" HorizontalAlignment="Left" Background="#14FFFFFF"/>
-              <TextBlock x:Name="MedirNota" Style="{StaticResource Nota}"/>
-              </StackPanel>
+              <HeaderedContentControl x:Name="TradMarcaFila" Style="{StaticResource Fila}" Header="Marcar en la otra versión lo que se lee"
+                                      AutomationProperties.HelpText="Con el color de acento, en el texto pequeño. Siempre: las frases cortas enteras y, en las largas, la parte que va sonando. Automático: solo las frases largas.">
+                <ComboBox Tag="TradMarca">
+                  <ComboBoxItem Tag="auto" Content="Automático"/>
+                  <ComboBoxItem Tag="always" Content="Siempre"/>
+                  <ComboBoxItem Tag="never" Content="Nunca"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Cerrar el reproductor al terminar una traducción"
+                                      AutomationProperties.HelpText="También se cambia con el alfiler del reproductor.">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="CerrarTrad"/>
+              </HeaderedContentControl>
+            </StackPanel>
+
+            <StackPanel x:Name="PagDiccionario" Visibility="Collapsed">
+              <ContentControl x:Name="DicFaltaBloque" Style="{StaticResource Bloque}">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource Nota}" Text="El diccionario del panel no está instalado."/>
+                  <Button x:Name="BtnDicDescargas" Content="Descargas y reparación" Padding="12,5" Margin="0,8,0,0"
+                          HorizontalAlignment="Left" Background="#333B82F6"/>
+                </StackPanel>
+              </ContentControl>
+              <TextBlock Style="{StaticResource Seccion}" Text="El diccionario"/>
+              <HeaderedContentControl x:Name="DicPanelFila" Style="{StaticResource Fila}" Header="Diccionario en el panel" Visibility="Collapsed"
+                                      AutomationProperties.HelpText="Ctrl+clic en una palabra del panel, o clic derecho y «Buscar» (también con 2 a 6 palabras seleccionadas, como «give up»).">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="DicPanel"/>
+              </HeaderedContentControl>
+              <TextBlock Style="{StaticResource Seccion}" Text="Anki"/>
+              <HeaderedContentControl x:Name="AnkiFila" Style="{StaticResource Fila}" Header="Archivo para Anki" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                  <Button x:Name="BtnAnkiCambiar" Content="Cambiar..." Padding="12,5" Margin="0,0,6,0" Background="#14FFFFFF"/>
+                  <Button x:Name="BtnAnkiAbrir" Content="Abrir la carpeta" Padding="12,5" Background="#14FFFFFF"/>
+                </StackPanel>
+              </HeaderedContentControl>
+              <ContentControl x:Name="AnkiNotaBloque" Style="{StaticResource Bloque}" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource Nota}" Text="«Guardar», en la ventana del diccionario, agrega la palabra a ese archivo CSV para importarlo en Anki."/>
+              </ContentControl>
+            </StackPanel>
+
+            <StackPanel x:Name="PagPronunciacion" Visibility="Collapsed">
+              <ContentControl Style="{StaticResource Bloque}">
+                <TextBlock Style="{StaticResource Nota}"
+                           Text="Aquí está todo lo que cambia cómo suenan las palabras: el diccionario de fábrica y tus correcciones. Elige el idioma del texto y la voz que quieres afinar, busca la palabra (o escribe una nueva), cámbiala y pulsa Probar. Guardar la aplica a la lectura siguiente."/>
+              </ContentControl>
+              <TextBlock Style="{StaticResource Seccion}" Text="Buscar una palabra"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Idioma del texto">
+                <ComboBox Tag="DicIdioma">
+                  <ComboBoxItem Tag="es" Content="Español"/>
+                  <ComboBoxItem Tag="en" Content="Inglés"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="DicMotorFila" Style="{StaticResource Fila}" Header="Voz que se afina">
+                <ComboBox Tag="DicMotor">
+                  <ComboBoxItem Tag="piper" Content="Piper"/>
+                  <ComboBoxItem Tag="qwen" Content="Voz propia"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Buscar">
+                <TextBox x:Name="DicBuscar" AutomationProperties.Name="Buscar" Style="{StaticResource Campo}" Width="260"/>
+              </HeaderedContentControl>
+              <ContentControl Style="{StaticResource Bloque}">
+                <StackPanel>
+                  <ListBox x:Name="DicLista" AutomationProperties.Name="Palabras del diccionario" Style="{StaticResource Lista}"/>
+                  <TextBlock x:Name="DicConteo" Style="{StaticResource Nota}" Margin="0,4,0,0"/>
+                </StackPanel>
+              </ContentControl>
+              <TextBlock Style="{StaticResource Seccion}" Text="Cambiarla"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Palabra">
+                <TextBox x:Name="TerminoPalabra" AutomationProperties.Name="Palabra" Style="{StaticResource Campo}" Width="260"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="TerminoDiceFila" Style="{StaticResource Fila}" Header="Cómo se dice">
+                <TextBox x:Name="TerminoDice" AutomationProperties.Name="Cómo se dice" Style="{StaticResource Campo}" Width="260"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="TerminoFila" Style="{StaticResource Fila}" Header="Probar, guardar o quitar">
+                <StackPanel Orientation="Horizontal">
+                  <Button x:Name="BtnTerminoProbar" Content="Probar" Padding="12,5" Margin="0,0,6,0" Background="#14FFFFFF"/>
+                  <Button x:Name="BtnTerminoGuardar" Content="Guardar" Padding="12,5" Margin="0,0,6,0" Background="#333B82F6"/>
+                  <Button x:Name="BtnTerminoQuitar" Content="Quitar el mío" Padding="12,5" Background="#14FFFFFF"
+                          ToolTip="Quita tu corrección y vuelve a la del diccionario de fábrica; si la palabra era solo tuya, la borra"/>
+                </StackPanel>
+              </HeaderedContentControl>
+            </StackPanel>
+
+            <StackPanel x:Name="PagAtajos" Visibility="Collapsed">
+              <ContentControl Style="{StaticResource Bloque}">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource Nota}"
+                             Text="Haz clic en un atajo y pulsa la combinación nueva (Esc cancela, Supr lo desactiva). Se aplica al momento."/>
+                  <TextBlock x:Name="AtajosAviso" Style="{StaticResource Nota}" Foreground="#F6C177"
+                             Visibility="Collapsed" Margin="0,4,0,0"/>
+                </StackPanel>
+              </ContentControl>
+              <StackPanel x:Name="AtajosFilas"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Restablecer atajos" AutomationProperties.HelpText="Vuelve a los atajos de fábrica">
+                <Button x:Name="BtnAtajosRestablecer" Content="Restablecer" Padding="12,5" Background="#14FFFFFF"/>
+              </HeaderedContentControl>
+            </StackPanel>
+
+            <StackPanel x:Name="PagEquipo" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Seccion}" Text="Lo instalado"/>
+              <HeaderedContentControl x:Name="DescargasFila" Style="{StaticResource Fila}" Header="Descargas y reparación"
+                                      AutomationProperties.HelpText="Qué hay instalado, qué falta y cuánto ocupa.">
+                <Button x:Name="BtnDescargas" Style="{StaticResource Abre}"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="MedirFila" Style="{StaticResource Fila}" Header="Medir este equipo">
+                <Button x:Name="BtnMedir" Content="Medir" Padding="12,5" Background="#14FFFFFF"
+                        ToolTip="Prueba de uno o dos minutos que mide cuánto tardan las voces de Piper frente a lo que dura su audio, y cada traductor que cabe en este equipo, para que Automática elija mejor. Usa el procesador y la tarjeta mientras tanto."/>
+              </HeaderedContentControl>
+
+              <TextBlock Style="{StaticResource Seccion}" Text="Las voces"/>
+              <!-- Una voz que en este equipo tarda mas que su audio
+                   (runtime\voces_equipo.json, de la instalacion o de Medir este
+                   equipo): la lectura espera entre frases. -->
+              <HeaderedContentControl x:Name="VozLentaFila" Style="{StaticResource Fila}" Header="Usar la voz más rápida" Visibility="Collapsed">
+                <Button x:Name="BtnVozRapida" Content="Usar" Padding="12,5" Background="#333B82F6"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="RendimientoFila" Style="{StaticResource Fila}" Header="Rendimiento">
+                <ComboBox Tag="Rendimiento">
+                  <ComboBoxItem Tag="rapido" Content="Rápido"/>
+                  <ComboBoxItem Tag="ahorro" Content="Ahorro de recursos"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="MinutosFila" Style="{StaticResource Fila}" Header="Liberar la voz tras este tiempo sin leer">
+                <ComboBox Tag="Minutos">
+                  <ComboBoxItem Tag="2" Content="2 min"/>
+                  <ComboBoxItem Tag="5" Content="5 min"/>
+                  <ComboBoxItem Tag="10" Content="10 min"/>
+                  <ComboBoxItem Tag="30" Content="30 min"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Si la voz de Qwen3-TTS aún está cargando"
+                                      AutomationProperties.HelpText="Cargar la voz de Qwen3-TTS tarda de 15 a 50 s al abrir Read Aloud. Con Piper mientras tanto, la lectura empieza enseguida pero las primeras frases suenan con otra voz.">
+                <ComboBox Tag="EsperaQwen">
+                  <ComboBoxItem Tag="6" Content="Leer con Piper mientras tanto"/>
+                  <ComboBoxItem Tag="120" Content="Esperar a esa voz"/>
+                </ComboBox>
+              </HeaderedContentControl>
+
+              <TextBlock Style="{StaticResource Seccion}" Text="La tarjeta gráfica"/>
+              <HeaderedContentControl x:Name="TradPrioridadFila" Style="{StaticResource Fila}" Header="Prioridad de la tarjeta gráfica"
+                                      AutomationProperties.HelpText="La voz propia y el mejor traductor no caben juntos en la tarjeta. Con Voz propia se traduce con lo que quepa a su lado; con Traductor la voz propia cede la tarjeta y se lee con Piper; Automática elige lo más equilibrado.">
+                <ComboBox Tag="TradPrioridad">
+                  <ComboBoxItem Tag="auto" Content="Automática"/>
+                  <ComboBoxItem Tag="voice" Content="Voz propia"/>
+                  <ComboBoxItem Tag="translation" Content="Traductor"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="TradVueltaFila" Style="{StaticResource Fila}" Header="Volver sola a la voz propia"
+                                      AutomationProperties.HelpText="Nunca vuelve a mitad de una lectura. También se vuelve a mano desde el reproductor o la bandeja.">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="TradVuelta"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="TradMinutosFila" Style="{StaticResource Fila}" Header="Tras este tiempo sin traducir">
+                <ComboBox Tag="TradMinutos">
+                  <ComboBoxItem Tag="5" Content="5 min"/>
+                  <ComboBoxItem Tag="10" Content="10 min"/>
+                  <ComboBoxItem Tag="15" Content="15 min"/>
+                  <ComboBoxItem Tag="30" Content="30 min"/>
+                </ComboBox>
+              </HeaderedContentControl>
+
+              <TextBlock Style="{StaticResource Seccion}" Text="El traductor"/>
+              <HeaderedContentControl x:Name="TradModeloFila" Style="{StaticResource Fila}" Header="Modelo del traductor">
+                <ComboBox Tag="TradModelo">
+                  <ComboBoxItem Tag="" Content="Automático"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="TradDondeFila" Style="{StaticResource Fila}" Header="Dónde corre el modelo">
+                <ComboBox Tag="TradDonde">
+                  <ComboBoxItem Tag="auto" Content="Automático"/>
+                  <ComboBoxItem x:Name="TradDondeGpu" Tag="gpu" Content="Tarjeta gráfica"/>
+                  <ComboBoxItem Tag="cpu" Content="Procesador"/>
+                </ComboBox>
+              </HeaderedContentControl>
+            </StackPanel>
+
+            <StackPanel x:Name="PagDescargas" Visibility="Collapsed">
+              <ContentControl Style="{StaticResource Bloque}">
+                <TextBlock Style="{StaticResource Nota}" Text="Cada pieza se baja de su origen y se comprueba con su suma SHA-256 antes de usarla. Mientras baja puedes seguir leyendo."/>
+              </ContentControl>
+              <!-- El avance o el resultado de lo ultimo que se pidio. -->
+              <ContentControl x:Name="AvanceBloque" Style="{StaticResource Bloque}" Visibility="Collapsed">
+                <StackPanel>
+                  <TextBlock x:Name="AvanceTexto" Style="{StaticResource Nota}" Foreground="#E6E6EA" Margin="0,0,0,4"/>
+                  <DockPanel x:Name="AvanceFila">
+                    <Button x:Name="BtnAvanceCancelar" DockPanel.Dock="Right" Content="Cancelar" Padding="12,4" Margin="12,0,0,0" Background="#14FFFFFF"/>
+                    <ProgressBar x:Name="AvanceBarra" Maximum="100" VerticalAlignment="Center" AutomationProperties.Name="Avance"/>
+                  </DockPanel>
+                </StackPanel>
+              </ContentControl>
+              <!-- Una fila por pieza: la arma Update-Descargas. -->
+              <StackPanel x:Name="DescargasFilas"/>
+              <HeaderedContentControl x:Name="RepararFila" Style="{StaticResource Fila}" Header="Comprobar y reparar"
+                                      AutomationProperties.HelpText="Revisa lo instalado, archivo por archivo, y vuelve a bajar solo lo dañado.">
+                <Button x:Name="BtnReparar" Content="Comprobar" Padding="12,5" Background="#14FFFFFF"/>
+              </HeaderedContentControl>
+            </StackPanel>
+
+            <StackPanel x:Name="PagAcerca" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Seccion}" Text="Esta versión"/>
+              <HeaderedContentControl x:Name="VersionFila" Style="{StaticResource Fila}" Header="Read Aloud">
+                <Button x:Name="BtnActualizar" Content="Buscar actualizaciones" Padding="12,5" Background="#14FFFFFF"
+                        ToolTip="Consulta GitHub solo ahora; Read Aloud no consulta nada por su cuenta"/>
+              </HeaderedContentControl>
+              <ContentControl x:Name="ActualizarBloque" Style="{StaticResource Bloque}" Visibility="Collapsed">
+                <StackPanel>
+                  <TextBlock x:Name="ActualizarNota" Style="{StaticResource Nota}" Foreground="#E6E6EA"/>
+                  <Button x:Name="BtnInstalarUpdate" Content="Descargar e instalar" Padding="12,5" Margin="0,6,0,0"
+                          HorizontalAlignment="Left" Background="#333B82F6" Visibility="Collapsed"/>
+                </StackPanel>
+              </ContentControl>
+              <!-- Actualizar solo (1.5.4): UpdateAuto. Con No, el aviso de antes
+                   (UpdateCheck); Update-ActualizarFila lo muestra u oculta. -->
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Actualizar solo"
+                                      AutomationProperties.HelpText="Al abrir Read Aloud (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Read Aloud se cierra y vuelve a abrirse solo. Tus ajustes se conservan y no se envía ningún dato tuyo.">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="ActualizarSolo"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="AvisoUpdateFila" Style="{StaticResource Fila}" Header="Avisarme cuando haya una versión nueva"
+                                      AutomationProperties.HelpText="Una consulta a GitHub al día; solo muestra un aviso, no instala nada sin que lo confirmes y no envía ningún dato tuyo.">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="AvisoUpdate"/>
+              </HeaderedContentControl>
+
+              <TextBlock Style="{StaticResource Seccion}" Text="Ayuda"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Guía de uso" AutomationProperties.HelpText="Cómo se usa Read Aloud, paso a paso (en GitHub)">
+                <Button x:Name="BtnGuia" Content="Abrir la guía" Padding="12,5" Background="#14FFFFFF"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Copiar diagnóstico"
+                                      AutomationProperties.HelpText="Copia un resumen (versión, motores, atajos y registro) para pegarlo en una incidencia">
+                <Button x:Name="BtnDiagnostico" Content="Copiar" Padding="12,5" Background="#14FFFFFF"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Abrir GitHub"
+                                      AutomationProperties.HelpText="Gratis y de código abierto. ¿Encontraste un error o tienes una idea? Abre una incidencia en GitHub o escribe a duqueortegamutis@gmail.com.">
+                <Button x:Name="BtnGitHub" Content="Abrir" Padding="12,5" Background="#14FFFFFF"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Reiniciar Read Aloud"
+                                      AutomationProperties.HelpText="Cierra y vuelve a abrir Read Aloud, con la versión instalada. Sirve si algo se traba.">
+                <Button x:Name="BtnReiniciar" Content="Reiniciar" Padding="12,5" Background="#14FFFFFF"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Restablecer todo"
+                                      AutomationProperties.HelpText="Vuelve a los valores de config\settings.psd1">
+                <Button x:Name="Restablecer" Content="Restablecer..." Padding="12,5" Background="#14FFFFFF"/>
+              </HeaderedContentControl>
+
+              <TextBlock Style="{StaticResource Seccion}" Text="Créditos"/>
+              <!-- Las fuentes de terceros que se instalan, con su licencia: las del
+                   diccionario salen del catalogo (config\idiomas.psd1). -->
+              <HeaderedContentControl x:Name="CreditosFila" Style="{StaticResource Fila}" Header="Hecho con">
+                <Button x:Name="BtnNotice" Content="Ver licencias" Padding="12,5" Background="#14FFFFFF"
+                        ToolTip="Ver todas las licencias (NOTICE)"/>
+              </HeaderedContentControl>
             </StackPanel>
           </StackPanel>
-
-          <TextBlock Style="{StaticResource Seccion}" Text="PRONUNCIACIÓN"/>
-          <TextBlock Style="{StaticResource Nota}"
-                     Text="Aquí está todo lo que cambia cómo suenan las palabras: el diccionario de fábrica y tus correcciones. Elige el idioma del texto y la voz que quieres afinar, busca la palabra (o escribe una nueva), cámbiala y pulsa Probar. Guardar la aplica a la lectura siguiente."/>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Idioma del texto"/>
-          <WrapPanel>
-            <RadioButton GroupName="DicIdioma" Tag="es" Content="Español"/>
-            <RadioButton GroupName="DicIdioma" Tag="en" Content="Inglés"/>
-          </WrapPanel>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Voz que se afina"/>
-          <WrapPanel>
-            <RadioButton GroupName="DicMotor" Tag="piper" Content="Piper"/>
-            <RadioButton GroupName="DicMotor" Tag="qwen" Content="Voz propia"/>
-          </WrapPanel>
-          <TextBlock x:Name="DicMotorNota" Style="{StaticResource Nota}"/>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Buscar"/>
-          <TextBox x:Name="DicBuscar" AutomationProperties.Name="Buscar" Style="{StaticResource Campo}"/>
-          <ListBox x:Name="DicLista" AutomationProperties.Name="Palabras del diccionario" Style="{StaticResource Lista}" Margin="0,4,0,0"/>
-          <TextBlock x:Name="DicConteo" Style="{StaticResource Nota}" Margin="0,2,0,0"/>
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Palabra"/>
-          <TextBox x:Name="TerminoPalabra" AutomationProperties.Name="Palabra" Style="{StaticResource Campo}"/>
-          <TextBlock x:Name="TerminoDiceEtiqueta" Style="{StaticResource Etiqueta}" Text="Cómo se dice"/>
-          <TextBox x:Name="TerminoDice" AutomationProperties.Name="Cómo se dice" Style="{StaticResource Campo}"/>
-          <WrapPanel Margin="0,8,0,0">
-            <Button x:Name="BtnTerminoProbar" Content="Probar" Padding="12,5" Margin="0,0,6,6" Background="#14FFFFFF"/>
-            <Button x:Name="BtnTerminoGuardar" Content="Guardar" Padding="12,5" Margin="0,0,6,6" Background="#333B82F6"/>
-            <Button x:Name="BtnTerminoQuitar" Content="Quitar el mío" Padding="12,5" Margin="0,0,6,6" Background="#14FFFFFF"
-                    ToolTip="Quita tu corrección y vuelve a la del diccionario de fábrica; si la palabra era solo tuya, la borra"/>
-          </WrapPanel>
-          <TextBlock x:Name="TerminoNota" Style="{StaticResource Nota}" Visibility="Collapsed"/>
-
-          <TextBlock Style="{StaticResource Seccion}" Text="ATAJOS DE TECLADO"/>
-          <StackPanel x:Name="AtajosFilas" Margin="0,2,0,4"/>
-          <TextBlock Style="{StaticResource Nota}"
-                     Text="Haz clic en un atajo y pulsa la combinación nueva (Esc cancela, Supr lo desactiva). Se aplica al momento."/>
-          <TextBlock x:Name="AtajosAviso" Style="{StaticResource Nota}" Foreground="#F6C177"
-                     Visibility="Collapsed" Margin="0,4,0,0"/>
-          <Button x:Name="BtnAtajosRestablecer" Content="Restablecer atajos" Padding="12,5" Margin="0,6,0,0"
-                  HorizontalAlignment="Left" Background="#14FFFFFF" ToolTip="Vuelve a los atajos de fábrica"/>
-
-          <TextBlock Style="{StaticResource Seccion}" Text="ACERCA DE"/>
-          <TextBlock x:Name="AcercaVersion" Style="{StaticResource Etiqueta}" Margin="0,2,0,4"/>
-          <TextBlock Style="{StaticResource Nota}"
-                     Text="Gratis y de código abierto. ¿Encontraste un error o tienes una idea? Abre una incidencia en GitHub o escribe a duqueortegamutis@gmail.com."/>
-          <!-- Las fuentes de terceros que se instalan, con su licencia: las del
-               diccionario salen del catalogo (config\idiomas.psd1). -->
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Hecho con"/>
-          <TextBlock x:Name="AcercaCreditos" Style="{StaticResource Nota}"/>
-          <Button x:Name="BtnNotice" Content="Ver todas las licencias (NOTICE)" Padding="12,5" Margin="0,4,0,0"
-                  HorizontalAlignment="Left" Background="#14FFFFFF"/>
-          <!-- Actualizar solo (1.5.4): UpdateAuto. Con No, el aviso de antes
-               (UpdateCheck); Update-ActualizarFila lo muestra u oculta. -->
-          <TextBlock Style="{StaticResource Etiqueta}" Text="Actualizar solo"/>
-          <WrapPanel>
-            <RadioButton GroupName="ActualizarSolo" Tag="True" Content="Sí"/>
-            <RadioButton GroupName="ActualizarSolo" Tag="False" Content="No"/>
-          </WrapPanel>
-          <TextBlock Style="{StaticResource Nota}" Text="Al abrir Read Aloud (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Read Aloud se cierra y vuelve a abrirse solo. Tus ajustes se conservan y no se envía ningún dato tuyo."/>
-          <StackPanel x:Name="AvisoUpdateFila">
-            <TextBlock Style="{StaticResource Etiqueta}" Text="Avisarme cuando haya una versión nueva"/>
-            <WrapPanel>
-              <RadioButton GroupName="AvisoUpdate" Tag="True" Content="Sí"/>
-              <RadioButton GroupName="AvisoUpdate" Tag="False" Content="No"/>
-            </WrapPanel>
-            <TextBlock Style="{StaticResource Nota}" Text="Una consulta a GitHub al día; solo muestra un aviso, no instala nada sin que lo confirmes y no envía ningún dato tuyo."/>
-          </StackPanel>
-          <WrapPanel Margin="0,8,0,0">
-            <Button x:Name="BtnDiagnostico" Content="Copiar diagnóstico" Padding="12,5" Margin="0,0,6,6"
-                    Background="#14FFFFFF"
-                    ToolTip="Copia un resumen (versión, motores, atajos y registro) para pegarlo en una incidencia"/>
-            <Button x:Name="BtnActualizar" Content="Buscar actualizaciones" Padding="12,5" Margin="0,0,6,6"
-                    Background="#14FFFFFF"
-                    ToolTip="Consulta GitHub solo ahora; Read Aloud no consulta nada por su cuenta"/>
-            <Button x:Name="BtnGitHub" Content="Abrir GitHub" Padding="12,5" Margin="0,0,6,6"
-                    Background="#14FFFFFF"/>
-            <Button x:Name="BtnGuia" Content="Guía de uso" Padding="12,5" Margin="0,0,6,6"
-                    Background="#14FFFFFF" ToolTip="Cómo se usa Read Aloud, paso a paso (en GitHub)"/>
-            <Button x:Name="BtnReiniciar" Content="Reiniciar Read Aloud" Padding="12,5" Margin="0,0,6,6"
-                    Background="#14FFFFFF"
-                    ToolTip="Cierra y vuelve a abrir Read Aloud, con la versión instalada. Sirve si algo se traba."/>
-          </WrapPanel>
-          <TextBlock x:Name="ActualizarNota" Style="{StaticResource Nota}" Visibility="Collapsed"/>
-          <Button x:Name="BtnInstalarUpdate" Content="Descargar e instalar" Padding="12,5" Margin="0,6,0,0"
-                  HorizontalAlignment="Left" Background="#333B82F6" Visibility="Collapsed"/>
-        </StackPanel>
-      </ScrollViewer>
-
-      <Grid Margin="0,14,8,0">
-        <Button x:Name="Restablecer" Content="Restablecer todo" Padding="12,5" HorizontalAlignment="Left"
-                Background="#14FFFFFF" ToolTip="Vuelve a los valores de config\settings.psd1"/>
-        <TextBlock Style="{StaticResource Nota}" Text="Los cambios se guardan solos." HorizontalAlignment="Right"
-                   VerticalAlignment="Center" Margin="0"/>
-      </Grid>
-    </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Grid>
   </Border>
 </Window>
 '@
@@ -658,24 +956,11 @@ $xamlAjustes = @'
 $xamlAjustes = ConvertTo-DynamicXaml -Xaml (Add-AutomationNames (Convert-XamlLanguage $xamlAjustes))
 $ajustesVentana = [Windows.Markup.XamlReader]::Load([Xml.XmlReader]::Create((New-Object IO.StringReader($xamlAjustes))))
 Set-ThemeResources -Resources $ajustesVentana.Resources -Palette $script:paleta
+# Todo lo que la ventana nombra (lo de dentro de las plantillas no sale aqui).
 $aj = @{}
-foreach ($nombre in @('Titulo', 'Cerrar', 'Scroll', 'Opacidad', 'OpacidadValor', 'Fuente', 'FuenteValor',
-                      'PanelAlto', 'PanelAltoValor', 'PanelAncho', 'PanelAnchoValor', 'MotorNota',
-                      'BtnAgregarIdioma', 'IdiomasNuevos', 'Principales', 'SegundoFila', 'Segundos', 'IdiomasFilas', 'IdiomasNota', 'RendimientoNota', 'MinutosFila', 'PausaFrase', 'PausaFraseValor',
-                      'PausaParrafo', 'PausaParrafoValor', 'Restablecer',
-                      'AtajosFilas', 'BtnAtajosRestablecer', 'AtajosAviso', 'AcercaVersion', 'BtnDiagnostico', 'BtnActualizar', 'BtnGitHub',
-                      'ActualizarNota', 'BtnInstalarUpdate',
-                      'TerminoPalabra', 'TerminoDice', 'TerminoDiceEtiqueta', 'BtnTerminoProbar', 'BtnTerminoGuardar',
-                      'BtnTerminoQuitar', 'TerminoNota', 'DicMotorNota', 'DicBuscar', 'DicLista', 'DicConteo',
-                      'TraduccionNota', 'TraduccionOpciones', 'TraduccionDetalle', 'TradCalidadFila', 'TradBasica', 'TradAlta',
-                      'TradPrioridadFila', 'TradMinutosFila', 'TradModeloFila', 'DicPanelFila', 'TradModelos', 'TradDondeFila', 'TradDondeGpu',
-                      'BtnMedir', 'MedirNota', 'VozLentaFila', 'VozLentaNota', 'BtnVozRapida',
-                      'AnkiRuta', 'BtnAnkiCambiar', 'BtnAnkiAbrir', 'AcercaCreditos', 'BtnNotice',
-                      'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo', 'BtnVozPropia', 'BtnGuia', 'BtnReiniciar',
-                      'AvisoUpdateFila', 'BtnAgregarVoz', 'BtnCrearVoz', 'CrearVozForm', 'BtnVozGrabacion', 'VozGrabacionNombre',
-                      'VozNombre', 'VozIdiomas', 'VozModeloNuestro', 'VozModeloOtro', 'VozModeloFila', 'BtnVozModelo', 'VozModeloNota',
-                      'VozPermiso', 'BtnVozCrear')) {
-    $aj[$nombre] = $ajustesVentana.FindName($nombre)
+foreach ($m in [regex]::Matches($xamlAjustes, '\sx:Name="(\w+)"')) {
+    $control = $ajustesVentana.FindName($m.Groups[1].Value)
+    if ($null -ne $control) { $aj[$m.Groups[1].Value] = $control }
 }
 
 $invariante = [Globalization.CultureInfo]::InvariantCulture
@@ -772,20 +1057,21 @@ function Update-MotorNota {
 function Update-RendimientoNota {
     $ahorroElegido = ([string]$settings.Performance) -eq 'ahorro'
     $aj.MinutosFila.Visibility = $(if ($ahorroElegido) { 'Visible' } else { 'Collapsed' })
-    if (-not ((Test-QwenRuntime -QwenVoice $qwenVoice) -and $vramGB -ge [double]$settings.QwenMinVramGB)) {
-        $aj.RendimientoNota.Text = (T 'Solo cambia algo con las voces de Qwen3-TTS: Piper apenas usa recursos.')
-    } elseif ($ahorroElegido) {
-        $aj.RendimientoNota.Text = (T 'La voz de Qwen3-TTS se carga al leer (la primera lectura espera unos 20 s) y se libera tras el tiempo de abajo sin leer. Sin lecturas no ocupa la tarjeta ni la memoria.')
-    } else {
-        $aj.RendimientoNota.Text = (T 'La voz de Qwen3-TTS queda cargada: cada lectura empieza en 1 o 2 s. Ocupa unos 5 GB de la tarjeta y 2,3 GB de RAM, y los cede si otro programa los necesita.')
-    }
+    Set-FilaAyuda $aj.RendimientoFila $(if (-not ((Test-QwenRuntime -QwenVoice $qwenVoice) -and $vramGB -ge [double]$settings.QwenMinVramGB)) {
+            T 'Solo cambia algo con las voces de Qwen3-TTS: Piper apenas usa recursos.'
+        } elseif ($ahorroElegido) {
+            T 'La voz de Qwen3-TTS se carga al leer (la primera lectura espera unos 20 s) y se libera tras el tiempo de abajo sin leer. Sin lecturas no ocupa la tarjeta ni la memoria.'
+        } else {
+            T 'La voz de Qwen3-TTS queda cargada: cada lectura empieza en 1 o 2 s. Ocupa unos 5 GB de la tarjeta y 2,3 GB de RAM, y los cede si otro programa los necesita.'
+        })
 }
 
 function Update-TraduccionPanel {
-    # Solo se ve lo que el equipo puede usar: sin traductor instalado, un aviso;
-    # Básica y Alta segun lo instalado; la prioridad de la tarjeta, si la voz
-    # propia y el mejor traductor no caben juntos (lo dice el hilo de
-    # traduccion); el modelo, con mas de uno; la tarjeta, con NVIDIA.
+    # Solo se ve lo que el equipo puede usar: sin traductor instalado, un aviso
+    # que lleva a las descargas; la calidad, con los dos traductores; la
+    # prioridad de la tarjeta, si la voz propia y el mejor traductor no caben
+    # juntos (lo dice el hilo de traduccion); el modelo, con mas de uno; donde
+    # corre, con alguno. Con la traduccion apagada, tampoco lo suyo.
     $s = $sync.TranslateStatus
     $instalados = [string[]]@()
     if ($null -ne $s -and $null -ne $s.Installed) { $instalados = [string[]]$s.Installed }
@@ -794,35 +1080,35 @@ function Update-TraduccionPanel {
     }
     $hayBasico = $instalados -contains 'bergamot'
     $modelos = @($instalados | Where-Object { $_ -ne 'bergamot' })
+    $hay = $instalados.Count -gt 0
+    $activa = $hay -and [bool]$settings.Translate
 
-    if ($instalados.Count -eq 0) {
-        $aj.TraduccionOpciones.Visibility = 'Collapsed'
-        $aj.TraduccionNota.Text = (T 'No hay ningún traductor instalado. «Instalar o reparar las voces», en el menú Inicio, también instala la traducción.')
-        return
-    }
-    $aj.TraduccionOpciones.Visibility = 'Visible'
     $atajo = [string](Get-ConfiguredHotkeys -Settings $settings).translate
-    if ($atajo) {
-        $aj.TraduccionNota.Text = (T 'Selecciona un texto en inglés o en español y pulsa {0}: se traduce al otro idioma y se lee. Funciona sin conexión.') -f $atajo
-    } else {
-        $aj.TraduccionNota.Text = (T 'El atajo de traducir está desactivado: ponle uno en Atajos de teclado.')
-    }
+    $aj.TraduccionNota.Text = $(if (-not $hay) { T 'No hay ningún traductor instalado: se baja en «Descargas y reparación».' }
+        elseif ($atajo) { (T 'Selecciona un texto en inglés o en español y pulsa {0}: se traduce al otro idioma y se lee. Funciona sin conexión.') -f $atajo }
+        else { T 'El atajo de traducir está desactivado: ponle uno en Atajos de teclado.' })
+    $aj.BtnTradDescargas.Visibility = Get-Visibilidad ($script:conDescargas -and -not $hay)
 
-    $aj.TraduccionDetalle.Visibility = $(if ([bool]$settings.Translate) { 'Visible' } else { 'Collapsed' })
-    $aj.TradBasica.Visibility = $(if ($hayBasico) { 'Visible' } else { 'Collapsed' })
-    $aj.TradAlta.Visibility = $(if ($modelos.Count -gt 0) { 'Visible' } else { 'Collapsed' })
-    $aj.TradCalidadFila.Visibility = $(if ($hayBasico -and $modelos.Count -gt 0) { 'Visible' } else { 'Collapsed' })
-    $aj.TradPrioridadFila.Visibility = $(if ($null -ne $s -and [bool]$s.PriorityNeeded) { 'Visible' } else { 'Collapsed' })
+    $aj.TraducirFila.Visibility = Get-Visibilidad $hay
+    $aj.TradBasica.Visibility = Get-Visibilidad $hayBasico
+    $aj.TradAlta.Visibility = Get-Visibilidad ($modelos.Count -gt 0)
+    $aj.TradCalidadFila.Visibility = Get-Visibilidad ($activa -and $hayBasico -and $modelos.Count -gt 0)
+    $aj.AgregarAltaFila.Visibility = Get-Visibilidad ($script:conDescargas -and $activa -and $modelos.Count -eq 0)
+    $aj.TradSubtitulosFila.Visibility = Get-Visibilidad $activa
+    $aj.TradMarcaFila.Visibility = Get-Visibilidad $activa
+    $prioridad = $activa -and $null -ne $s -and [bool]$s.PriorityNeeded
+    foreach ($n in 'TradPrioridadFila', 'TradVueltaFila', 'TradMinutosFila') { $aj[$n].Visibility = Get-Visibilidad $prioridad }
     # Los minutos solo se cambian con la vuelta activada.
     $aj.TradMinutosFila.IsEnabled = [bool]$settings.TranslateAutoReturn
     $aj.TradMinutosFila.Opacity = $(if ([bool]$settings.TranslateAutoReturn) { 1.0 } else { 0.45 })
-    foreach ($opcion in $aj.TradModelos.Children) {
-        if ([string]$opcion.Tag -ne '') { $opcion.Visibility = $(if ($instalados -contains [string]$opcion.Tag) { 'Visible' } else { 'Collapsed' }) }
+    foreach ($opcion in $script:controlesAjuste.TradModelo.Items) {
+        if ([string]$opcion.Tag -ne '') { $opcion.Visibility = Get-Visibilidad ($instalados -contains [string]$opcion.Tag) }
     }
-    $aj.TradModeloFila.Visibility = $(if ($modelos.Count -gt 1) { 'Visible' } else { 'Collapsed' })
-    $aj.TradDondeFila.Visibility = $(if ($modelos.Count -gt 0) { 'Visible' } else { 'Collapsed' })
-    $aj.TradDondeGpu.Visibility = $(if ($vramGB -gt 0) { 'Visible' } else { 'Collapsed' })
+    $aj.TradModeloFila.Visibility = Get-Visibilidad ($activa -and $modelos.Count -gt 1)
+    $aj.TradDondeFila.Visibility = Get-Visibilidad ($activa -and $modelos.Count -gt 0)
+    $aj.TradDondeGpu.Visibility = Get-Visibilidad ($vramGB -gt 0)
     Update-MedirNota
+    Update-Secciones
 }
 
 $script:midiendo = $false
@@ -843,11 +1129,11 @@ function Update-MedirNota {
     }
     $aj.BtnMedir.IsEnabled = -not $script:midiendo
     if ($script:midiendo) {
-        $aj.MedirNota.Text = (T 'Midiendo... puede tardar unos minutos.')
+        Set-FilaAyuda $aj.MedirFila (T 'Midiendo... puede tardar unos minutos.')
         return
     }
     if ($script:medirError) {
-        $aj.MedirNota.Text = (T 'No se pudo medir: {0}') -f $script:medirError
+        Set-FilaAyuda $aj.MedirFila ((T 'No se pudo medir: {0}') -f $script:medirError)
         $script:medirError = ''
         return
     }
@@ -856,12 +1142,9 @@ function Update-MedirNota {
     if ([IO.File]::Exists($archivo)) {
         try { $perfil = [IO.File]::ReadAllText($archivo) | ConvertFrom-Json } catch { $perfil = $null }
     }
-    if ($null -ne $perfil -and $perfil.fecha) {
-        $n = @($perfil.combinaciones.PSObject.Properties).Count
-        $aj.MedirNota.Text = (T 'Medido el {0}: {1} combinaciones.') -f $perfil.fecha, $n
-    } else {
-        $aj.MedirNota.Text = (T 'Sin medir: se usan las cifras de un equipo de referencia.')
-    }
+    Set-FilaAyuda $aj.MedirFila $(if ($null -ne $perfil -and $perfil.fecha) {
+            (T 'Medido el {0}: {1} combinaciones.') -f $perfil.fecha, @($perfil.combinaciones.PSObject.Properties).Count
+        } else { T 'Sin medir: se usan las cifras de un equipo de referencia.' })
 }
 
 function Get-VocesPiper {
@@ -906,7 +1189,8 @@ function Set-PanelSize {
 }
 
 # --------------------------------------------------------------------------
-# Opciones de pastilla: cada grupo es un ajuste. Tag es el valor de cada una.
+# Cada grupo es un ajuste: el Tag de su lista o de su interruptor es el nombre
+# del grupo, y el de cada opcion de la lista, su valor.
 # --------------------------------------------------------------------------
 $gruposAjustes = @{
     IdiomaUI    = @{ Clave = 'Language'; Aplicar = { param($v) Restart-Lector } }
@@ -916,8 +1200,6 @@ $gruposAjustes = @{
     Acento      = @{ Clave = 'Accent'; Aplicar = { param($v) Set-AppTheme } }
     Escala      = @{ Clave = 'PlayerScale'; Tipo = 'double'; Aplicar = { param($v) Set-PlayerScale $v; Update-PlayerLayout } }
     Panel       = @{ Clave = 'PanelOnShow' }
-    # Las opciones avanzadas (1.5.2): solo se muestran u ocultan.
-    Avanzadas   = @{ Clave = 'ShowAdvancedSettings'; Tipo = 'bool'; Aplicar = { param($v) Update-Avanzadas } }
     # La palabra que se lee (1.5.1): el reproductor lee el ajuste en cada
     # pulso, asi que se aplica al momento.
     Palabra     = @{ Clave = 'HighlightWord'; Tipo = 'bool'; Aplicar = { param($v) if (-not $v) { Clear-WordHighlight } } }
@@ -954,37 +1236,30 @@ $gruposAjustes = @{
 }
 
 function Update-DiccionarioAjuste {
-    # "Diccionario en el panel" solo se muestra si esta instalado.
-    $aj.DicPanelFila.Visibility = $(if ($script:dictAvailable) { 'Visible' } else { 'Collapsed' })
+    # Lo del diccionario del panel, solo si esta instalado; si no, el aviso que
+    # lleva a las descargas.
+    $hay = [bool]$script:dictAvailable
+    $aj.DicFaltaBloque.Visibility = Get-Visibilidad (-not $hay)
+    foreach ($n in 'DicPanelFila', 'AnkiFila', 'AnkiNotaBloque') { $aj[$n].Visibility = Get-Visibilidad $hay }
+    Update-Secciones
 }
 
 function Sync-OpcionesAjuste {
-    # Marca en el panel de ajustes la opcion de un grupo que corresponde al
-    # valor actual, cuando el ajuste cambio desde otro sitio (los botones del
-    # reproductor).
+    # Pone en el panel de ajustes el valor actual de un grupo, cuando el ajuste
+    # cambio desde otro sitio (los botones del reproductor).
     param([string]$Grupo)
 
     $g = $gruposAjustes[$Grupo]
     if ($null -eq $g -or -not $g.Clave) { return }
+    $antes = $script:cargandoAjustes
     $script:cargandoAjustes = $true
-    try {
-        foreach ($opcion in @(Get-OpcionesAjuste $ajustesVentana)) {
-            if ($opcion.GroupName -ne $Grupo) { continue }
-            $valor = ConvertTo-ValorAjuste ([string]$opcion.Tag) $g.Tipo
-            $opcion.IsChecked = (Test-MismoValor $settings[$g.Clave] $valor)
-        }
-    } finally {
-        $script:cargandoAjustes = $false
-    }
+    try { Set-ControlAjuste -Grupo $Grupo -Valor $settings[$g.Clave] } finally { $script:cargandoAjustes = $antes }
 }
 
 function ConvertTo-ValorAjuste {
     param([string]$Texto, [string]$Tipo)
-    switch ($Tipo) {
-        'double' { return [double]::Parse($Texto, $invariante) }
-        'bool'   { return $Texto -eq 'True' }
-        default  { return $Texto }
-    }
+    if ($Tipo -eq 'double') { return [double]::Parse($Texto, $invariante) }
+    return $Texto
 }
 
 function Test-MismoValor {
@@ -995,13 +1270,76 @@ function Test-MismoValor {
     return ([string]$Actual) -ieq ([string]$Valor)
 }
 
-function Get-OpcionesAjuste {
-    # Todas las pastillas del panel, tambien las que estan dentro de otras cajas.
+function Get-NodosAjuste {
+    # Los elementos del arbol logico de un nodo, tambien los que no se ven.
     param($Nodo)
     foreach ($hijo in [Windows.LogicalTreeHelper]::GetChildren($Nodo)) {
-        if ($hijo -is [Windows.Controls.RadioButton]) { $hijo }
-        if ($hijo -is [Windows.DependencyObject]) { Get-OpcionesAjuste $hijo }
+        if ($hijo -is [Windows.FrameworkElement]) {
+            $hijo
+            if ($hijo -isnot [Windows.Controls.ComboBox] -and $hijo -isnot [Windows.Controls.TextBlock]) { Get-NodosAjuste $hijo }
+        }
     }
+}
+
+$script:listaAbierta = $false
+function Add-ListaEventos {
+    # Una lista abierta puede salirse de la ventana: mientras, un clic fuera no
+    # la esconde. Y la rueda sobre una lista cerrada mueve la pagina: si no,
+    # cambiaba el ajuste al pasar por encima.
+    param($Lista)
+    $Lista.Add_DropDownOpened({ $script:listaAbierta = $true })
+    $Lista.Add_DropDownClosed({ $script:listaAbierta = $false })
+    $Lista.Add_PreviewMouseWheel({
+        param($x, $e)
+        if ($x.IsDropDownOpen) { return }
+        $aj.Scroll.ScrollToVerticalOffset($aj.Scroll.VerticalOffset - $e.Delta)
+        $e.Handled = $true
+    })
+}
+
+# Grupo -> la lista o el interruptor que lo cambia (su Tag es el grupo).
+$script:controlesAjuste = @{}
+foreach ($nodo in @(Get-NodosAjuste $aj.Paginas)) {
+    if (($nodo -is [Windows.Controls.ComboBox] -or $nodo -is [Windows.Controls.CheckBox]) -and $nodo.Tag -is [string] -and $gruposAjustes.ContainsKey($nodo.Tag)) {
+        $script:controlesAjuste[$nodo.Tag] = $nodo
+    }
+    if ($nodo -is [Windows.Controls.ComboBox]) { Add-ListaEventos $nodo }
+    # El control de una fila se llama como ella: el XAML no lo repite.
+    if ($nodo -is [Windows.Controls.HeaderedContentControl] -and $nodo.Content -is [Windows.Controls.Control]) {
+        $control = $nodo.Content
+        if ($control -isnot [Windows.Controls.Button] -or $control.Style -eq $ajustesVentana.FindResource('Abre')) {
+            if (-not [Windows.Automation.AutomationProperties]::GetName($control)) { [Windows.Automation.AutomationProperties]::SetName($control, [string]$nodo.Header) }
+        }
+        [Windows.Automation.AutomationProperties]::SetHelpText($control, [Windows.Automation.AutomationProperties]::GetHelpText($nodo))
+    }
+}
+
+function Get-Visibilidad {
+    param([bool]$Ver)
+    if ($Ver) { return 'Visible' }
+    return 'Collapsed'
+}
+
+function Set-FilaAyuda {
+    # La explicacion de una fila, que tambien lee el lector de pantalla al
+    # llegar a su control.
+    param($Fila, [string]$Texto)
+    [Windows.Automation.AutomationProperties]::SetHelpText($Fila, $Texto)
+    if ($Fila.Content -is [Windows.Controls.Control]) { [Windows.Automation.AutomationProperties]::SetHelpText($Fila.Content, $Texto) }
+}
+
+function Set-ControlAjuste {
+    # Pone un valor en el control de su grupo. Un valor que no esta entre las
+    # opciones (escrito a mano en el archivo) deja la lista sin elegir.
+    param([string]$Grupo, $Valor)
+
+    $control = $script:controlesAjuste[$Grupo]
+    if ($control -is [Windows.Controls.CheckBox]) { $control.IsChecked = [bool]$Valor; return }
+    $elegida = $null
+    foreach ($opcion in $control.Items) {
+        if (Test-MismoValor $Valor (ConvertTo-ValorAjuste ([string]$opcion.Tag) $gruposAjustes[$Grupo].Tipo)) { $elegida = $opcion; break }
+    }
+    $control.SelectedItem = $elegida
 }
 
 # Las voces de Piper que hay en voices\: "es_MX-claude-high" se muestra como
@@ -1011,8 +1349,7 @@ $idiomasActivos = @(@($settings.Languages) | ForEach-Object { ([string]$_).ToLow
 
 function Get-VozEtiqueta {
     # Como se muestra una voz: "claude · MX · alta"; un nombre que no tiene esa
-    # forma, tal cual. La usan las pastillas y el aviso de la voz lenta, que
-    # antes decia el nombre tecnico.
+    # forma, tal cual. La usan las listas de voces y el aviso de la voz lenta.
     param([string]$Nombre)
     if ($Nombre -match '^[a-z]{2}_([A-Z]{2})-(.+)-(x_low|low|medium|high)$') {
         return '{0} · {1} · {2}' -f $Matches[2], $Matches[1], $calidades[$Matches[3]]
@@ -1050,8 +1387,9 @@ function Save-MotorIdioma {
 $script:alElegirVoz = {
     param($sender, $e)
     if ($script:cargandoAjustes) { return }
-    $lang = [string]$sender.Tag.Lang
-    $key = [string]$sender.Tag.Key
+    if ($null -eq $sender.SelectedItem) { return }
+    $lang = [string]$sender.SelectedItem.Tag.Lang
+    $key = [string]$sender.SelectedItem.Tag.Key
     $motor = $key.Substring(0, $key.IndexOf(':'))
     $id = $key.Substring($motor.Length + 1)
     if ($motor -eq 'piper') {
@@ -1065,6 +1403,8 @@ $script:alElegirVoz = {
     Write-DaemonLog ('Voz de {0}: {1}.' -f $lang, $key)
     Request-SynthApply
     Update-VozAviso
+    # La pagina se rehace con la voz nueva, cuando la lista termine de cerrarse.
+    [void]$ajustesVentana.Dispatcher.BeginInvoke([Action]{ Update-IdiomasVoces }, [Windows.Threading.DispatcherPriority]::Background)
 }
 
 function New-AjusteTexto {
@@ -1076,169 +1416,180 @@ function New-AjusteTexto {
     return $b
 }
 
-function New-CalidadTexto {
-    # El rotulo de cada grupo de voces de un idioma.
-    param([string]$Texto)
-    $b = New-AjusteTexto -Texto $Texto
-    $b.Margin = New-Object Windows.Thickness(0, 6, 0, 3)
-    return $b
+function New-AjusteFila {
+    # Una fila hecha en codigo, igual que las del XAML. Claves: otras palabras
+    # con las que el buscador tambien la encuentra.
+    param([string]$Nombre, [string]$Ayuda = '', $Control = $null, [string]$Claves = '')
+
+    $fila = New-Object Windows.Controls.HeaderedContentControl
+    $fila.Style = $ajustesVentana.FindResource('Fila')
+    $fila.Header = $Nombre
+    $fila.Uid = $Claves
+    if ($null -ne $Control) {
+        $fila.Content = $Control
+        if ($Control -is [Windows.Controls.Control] -and -not [Windows.Automation.AutomationProperties]::GetName($Control)) {
+            [Windows.Automation.AutomationProperties]::SetName($Control, $(if ($Control -is [Windows.Controls.Button] -and $Control.Style -ne $ajustesVentana.FindResource('Abre')) { '{0}: {1}' -f $Nombre, $Control.Content } else { $Nombre }))
+        }
+    }
+    Set-FilaAyuda $fila $Ayuda
+    return $fila
 }
 
+
+
 function New-AjusteBoton {
-    param([string]$Texto, $Etiqueta, [scriptblock]$AlPulsar)
+    # Con Estilo "Abre", la flecha que lleva a otra pagina.
+    param([string]$Texto, $Etiqueta, [scriptblock]$AlPulsar, [string]$Estilo = '')
     $b = New-Object Windows.Controls.Button
-    $b.Content = $Texto
+    if ($Estilo) { $b.Style = $ajustesVentana.FindResource($Estilo) }
+    else {
+        $b.Content = $Texto
+        $b.Padding = New-Object Windows.Thickness(12, 5, 12, 5)
+        $b.SetResourceReference([Windows.Controls.Control]::BackgroundProperty, 'T_14FFFFFF')
+    }
     $b.Tag = $Etiqueta
-    $b.Padding = New-Object Windows.Thickness(12, 3, 12, 3)
-    $b.Margin = New-Object Windows.Thickness(0, 4, 0, 0)
-    $b.HorizontalAlignment = 'Left'
-    $b.SetResourceReference([Windows.Controls.Control]::BackgroundProperty, 'T_14FFFFFF')
     $b.Add_Click($AlPulsar)
     return $b
 }
 
-function Add-VozPastilla {
-    param($Caja, [string]$Lang, [string]$Key, [string]$Fabrica, [string]$Elegida, [bool]$Disponible = $true, [string]$Aviso = '')
-    $opcion = New-Object Windows.Controls.RadioButton
-    $opcion.GroupName = "Modelo_$Lang"
+function New-VozOpcion {
+    param([string]$Lang, [string]$Key, [string]$Fabrica, [string]$Grupo, [bool]$Disponible = $true, [string]$Aviso = '')
+    $opcion = New-Object Windows.Controls.ComboBoxItem
     $opcion.Tag = @{ Lang = $Lang; Key = $Key; Fabrica = $Fabrica }
-    $opcion.Content = Get-VoiceName -Settings $settings -Key $Key -Default $Fabrica
+    $opcion.Content = '{0} ({1})' -f (Get-VoiceName -Settings $settings -Key $Key -Default $Fabrica), $Grupo
     $opcion.ToolTip = $(if ($Aviso) { $Aviso } else { $Key.Substring($Key.IndexOf(':') + 1) })
     $opcion.IsEnabled = $Disponible
-    $opcion.IsChecked = ($Key -eq $Elegida)
-    $opcion.Add_Checked($script:alElegirVoz)
-    [void]$Caja.Children.Add($opcion)
+    return $opcion
 }
 
-function Update-IdiomasVoces {
-    # Un bloque por idioma instalado, con sus voces por calidad. Se rehace
-    # entero tras cada cambio: es barato y no hay estado que se desfase.
-    $aj.IdiomasFilas.Children.Clear()
+function Get-VocesDeIdioma {
+    # Lo que se puede elegir en un idioma y lo que esta elegido: lo usan su
+    # fila y su pagina.
+    param([string]$Lang)
+
     $voces = @(Get-QwenVoiceFolders -WorkDir ([string]$settings.QwenWorkDir) -RuntimeDir $paths.RuntimeDir)
     $conEntorno = Test-QwenRuntime -QwenVoice $qwenVoice
     $conTarjeta = $vramGB -ge [double]$settings.QwenMinVramGB
-    $avisoQwen = $(if (-not $conEntorno) { T 'Falta Qwen3-TTS: ver Crea tu propia voz.' } elseif (-not $conTarjeta) { T 'La tarjeta gráfica de este equipo no alcanza.' } else { '' })
-    $instaladas = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | Sort-Object Name |
-        Where-Object { Test-Path -LiteralPath ($_.FullName + '.json') } | ForEach-Object { $_.BaseName })
-    $agregadas = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.agregada' -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
-    $visibles = @(Select-VisibleVoice -Names $instaladas -Added $agregadas -Configured (@($settings.VoiceEs, $settings.VoiceEn) + @($(if ($settings.Voices) { $settings.Voices.Values }))))
+    $aviso = $(if (-not $conEntorno) { T 'Falta Qwen3-TTS: ver Crea tu propia voz.' } elseif (-not $conTarjeta) { T 'La tarjeta gráfica de este equipo no alcanza.' } else { '' })
+    $puede = $conEntorno -and $conTarjeta
+    $soloAlta = Test-LanguageHighOnly -Catalog $languageCatalog -Lang $Lang
 
-    foreach ($lang in @(Get-IdiomasDeAjustes)) {
-        $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $lang
-        if ((Get-LanguageStatus -Catalog $languageCatalog -Lang $lang) -eq 'demo') { $nombre = "$nombre (demo)" }
-
-        $fila = New-Object Windows.Controls.DockPanel
-        $fila.Margin = New-Object Windows.Thickness(0, 12, 0, 0)
-        if ($lang -ne 'es') {
-            $quitar = New-AjusteBoton -Texto (T 'Quitar') -Etiqueta $lang -AlPulsar { param($x, $e) Start-CambioDeIdioma -Lang $x.Tag -Agregar $false }
-            $quitar.IsEnabled = ($null -eq $script:idiomaEnMarcha)
-            [Windows.Controls.DockPanel]::SetDock($quitar, 'Right')
-            [void]$fila.Children.Add($quitar)
+    $opciones = New-Object System.Collections.Generic.List[object]
+    if (-not $soloAlta) {
+        $instaladas = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | Sort-Object Name |
+            Where-Object { Test-Path -LiteralPath ($_.FullName + '.json') } | ForEach-Object { $_.BaseName })
+        $agregadas = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.agregada' -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
+        $visibles = @(Select-VisibleVoice -Names $instaladas -Added $agregadas -Configured (@($settings.VoiceEs, $settings.VoiceEn) + @($(if ($settings.Voices) { $settings.Voices.Values }))))
+        foreach ($v in @($visibles | Where-Object { $_ -like "$($Lang)_*" })) {
+            $opciones.Add((New-VozOpcion -Lang $Lang -Key "piper:$v" -Fabrica (Get-VozEtiqueta -Nombre $v) -Grupo (T 'básica')))
         }
-        $titulo = New-AjusteTexto -Texto $nombre -Estilo 'Etiqueta'
-        $titulo.Margin = New-Object Windows.Thickness(0)
-        $titulo.FontWeight = 'Bold'
-        $titulo.VerticalAlignment = 'Center'
-        [void]$fila.Children.Add($titulo)
-        [void]$aj.IdiomasFilas.Children.Add($fila)
-
-        # La voz marcada: la que se pidio; con 'auto', la que se esta usando.
-        $pedido = Get-RequestedEngine -Settings $settings -Lang $lang
-        $piperElegida = Get-LanguageVoiceName -Settings $settings -Lang $lang -Default (Get-LanguageDefaultVoice -Catalog $languageCatalog -Lang $lang)
-        $r = Resolve-LanguageVoice -Settings $settings -Lang $lang -Voices $voces -Runtime $conEntorno -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
-        $elegida = $(if ($pedido -eq 'qwen') { 'qwen:' + (Get-ChosenQwenVoice -Settings $settings -Lang $lang) }
-            elseif ($r.Engine -eq 'qwen') { 'qwen:' + $r.VoiceId }
-            else { 'piper:' + $piperElegida })
-
-        if (Test-LanguageHighOnly -Catalog $languageCatalog -Lang $lang) {
-            # La voz de Piper de este idioma no paso las pruebas (SoloAlta).
-            [void]$aj.IdiomasFilas.Children.Add((New-AjusteTexto -Texto (T 'Este idioma se lee solo con la voz de alta calidad: la voz básica no pasó las pruebas.')))
-        } else {
-            [void]$aj.IdiomasFilas.Children.Add((New-CalidadTexto -Texto (T 'Básica · cualquier equipo')))
-            $caja = New-Object Windows.Controls.WrapPanel
-            foreach ($v in @($visibles | Where-Object { $_ -like "$($lang)_*" })) {
-                Add-VozPastilla -Caja $caja -Lang $lang -Key "piper:$v" -Fabrica (Get-VozEtiqueta -Nombre $v) -Elegida $elegida
-            }
-            [void]$aj.IdiomasFilas.Children.Add($caja)
-        }
-
-        [void]$aj.IdiomasFilas.Children.Add((New-CalidadTexto -Texto (T 'Alta calidad · tarjeta NVIDIA de 8 GB')))
-        $altas = @($voces | Where-Object { $_.Kind -eq 'alta' -and $_.Lang -eq $lang })
-        if ($altas.Count -gt 0) {
-            $caja = New-Object Windows.Controls.WrapPanel
-            foreach ($v in $altas) {
-                Add-VozPastilla -Caja $caja -Lang $lang -Key "qwen:$($v.Id)" -Fabrica (Get-VozDeFabrica -Voz $v) -Elegida $elegida -Disponible ($conEntorno -and $conTarjeta) -Aviso $avisoQwen
-            }
-            [void]$aj.IdiomasFilas.Children.Add($caja)
-        } elseif ($conEntorno -and $conTarjeta) {
-            $preparar = New-AjusteBoton -Texto (T 'Preparar la voz de alta calidad') -Etiqueta $lang -AlPulsar { param($x, $e) Start-VozAlta -Lang $x.Tag }
-            $preparar.IsEnabled = ($null -eq $script:idiomaEnMarcha)
-            [void]$aj.IdiomasFilas.Children.Add($preparar)
-        } else {
-            [void]$aj.IdiomasFilas.Children.Add((New-AjusteTexto -Texto $avisoQwen))
-        }
-
-        $propias = @($voces | Where-Object { $_.Kind -eq 'propia' })
-        if ($propias.Count -gt 0) {
-            [void]$aj.IdiomasFilas.Children.Add((New-CalidadTexto -Texto (T 'Tus voces')))
-            $caja = New-Object Windows.Controls.WrapPanel
-            foreach ($v in $propias) {
-                Add-VozPastilla -Caja $caja -Lang $lang -Key "qwen:$($v.Id)" -Fabrica (Get-VozDeFabrica -Voz $v) -Elegida $elegida -Disponible ($conEntorno -and $conTarjeta) -Aviso $avisoQwen
-            }
-            [void]$aj.IdiomasFilas.Children.Add($caja)
-        }
-
-        $renombrar = New-AjusteBoton -Texto (T 'Cambiar el nombre de la voz elegida') -Etiqueta $lang -AlPulsar { param($x, $e) Show-NombreDeVoz -Boton $x }
-        [void]$aj.IdiomasFilas.Children.Add($renombrar)
     }
+    $altas = @($voces | Where-Object { $_.Kind -eq 'alta' -and $_.Lang -eq $Lang })
+    foreach ($v in $altas) { $opciones.Add((New-VozOpcion -Lang $Lang -Key "qwen:$($v.Id)" -Fabrica (Get-VozDeFabrica -Voz $v) -Grupo (T 'alta calidad') -Disponible $puede -Aviso $aviso)) }
+    foreach ($v in @($voces | Where-Object { $_.Kind -eq 'propia' })) {
+        $opciones.Add((New-VozOpcion -Lang $Lang -Key "qwen:$($v.Id)" -Fabrica (Get-VozDeFabrica -Voz $v) -Grupo (T 'tuya') -Disponible $puede -Aviso $aviso))
+    }
+
+    # La voz elegida: la que se pidio; con 'auto', la que se esta usando.
+    $r = Resolve-LanguageVoice -Settings $settings -Lang $Lang -Voices $voces -Runtime $conEntorno -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
+    $elegida = $(if ((Get-RequestedEngine -Settings $settings -Lang $Lang) -eq 'qwen') { 'qwen:' + (Get-ChosenQwenVoice -Settings $settings -Lang $Lang) }
+        elseif ($r.Engine -eq 'qwen') { 'qwen:' + $r.VoiceId }
+        else { 'piper:' + (Get-LanguageVoiceName -Settings $settings -Lang $Lang -Default (Get-LanguageDefaultVoice -Catalog $languageCatalog -Lang $Lang)) })
+    return @{ Opciones = $opciones; Elegida = (@($opciones | Where-Object { $_.Tag.Key -eq $elegida }) | Select-Object -First 1)
+        SoloAlta = $soloAlta; PuedeAlta = $puede; FaltaAlta = ($altas.Count -eq 0); Aviso = $aviso }
 }
 
-function Get-VozElegidaDeIdioma {
-    # La pastilla marcada de un idioma, o $null.
+function Get-NombreDeIdioma {
     param([string]$Lang)
-    foreach ($hijo in @($aj.IdiomasFilas.Children)) {
-        if ($hijo -isnot [Windows.Controls.WrapPanel]) { continue }
-        foreach ($o in @($hijo.Children)) {
-            if ($o.GroupName -eq "Modelo_$Lang" -and $o.IsChecked) { return $o }
+    $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $Lang
+    if ((Get-LanguageStatus -Catalog $languageCatalog -Lang $Lang) -eq 'demo') { return "$nombre (demo)" }
+    return $nombre
+}
+
+function Update-IdiomasVoces {
+    # Una fila por idioma instalado, con la voz que usa, y la pagina del idioma
+    # que este abierta. Se rehacen enteras tras cada cambio: es barato y no hay
+    # estado que se desfase.
+    $aj.IdiomasFilas.Children.Clear()
+    foreach ($lang in @(Get-IdiomasDeAjustes)) {
+        $voz = (Get-VocesDeIdioma -Lang $lang).Elegida
+        $abrir = New-AjusteBoton -Estilo 'Abre' -Etiqueta $lang -AlPulsar { param($x, $e) Show-PaginaIdioma -Lang $x.Tag }
+        [void]$aj.IdiomasFilas.Children.Add((New-AjusteFila -Nombre (Get-NombreDeIdioma -Lang $lang) -Control $abrir `
+                    -Ayuda $(if ($null -ne $voz) { [string]$voz.Content } else { T 'no está la voz elegida' }) -Claves (T 'voz calidad nombre quitar idioma')))
+    }
+    if ($script:paginaActual -eq 'idioma') { Update-PaginaIdioma }
+}
+
+$script:idiomaDePagina = 'es'
+
+function Show-PaginaIdioma {
+    param([string]$Lang)
+    $script:idiomaDePagina = $Lang
+    $script:paginas.idioma.Titulo = Get-NombreDeIdioma -Lang $Lang
+    Show-Pagina 'idioma'
+}
+
+function Update-PaginaIdioma {
+    # La voz de un idioma, la de alta calidad, su nombre y quitarlo.
+    $lang = $script:idiomaDePagina
+    $v = Get-VocesDeIdioma -Lang $lang
+    $caja = $aj.PagIdioma.Children
+    while ($caja.Count -gt 1) { $caja.RemoveAt(1) }
+
+    $lista = New-Object Windows.Controls.ComboBox
+    $lista.MinWidth = 220
+    foreach ($opcion in $v.Opciones) { [void]$lista.Items.Add($opcion) }
+    $lista.SelectedItem = $v.Elegida
+    $lista.Add_SelectionChanged($script:alElegirVoz)
+    Add-ListaEventos $lista
+    [void]$caja.Add((New-AjusteFila -Nombre (T 'Voz de este idioma') -Control $lista -Ayuda $(if ($v.SoloAlta) {
+                    T 'Este idioma se lee solo con la voz de alta calidad: la voz básica no pasó las pruebas.'
+                } else { T 'Las básicas (Piper) van en cualquier equipo; las de alta calidad y las tuyas (Qwen3-TTS), con una tarjeta NVIDIA de 8 GB.' })))
+
+    if ($v.FaltaAlta -and $v.PuedeAlta) {
+        $preparar = New-AjusteBoton -Texto (T 'Preparar') -Etiqueta $lang -AlPulsar { param($x, $e) Start-VozAlta -Lang $x.Tag }
+        $preparar.IsEnabled = ($null -eq $script:idiomaEnMarcha)
+        [void]$caja.Add((New-AjusteFila -Nombre (T 'Voz de alta calidad') -Ayuda (T 'No se descarga nada: usa la tarjeta gráfica unos minutos.') -Control $preparar))
+    } elseif (-not $v.PuedeAlta) {
+        [void]$caja.Add((New-AjusteFila -Nombre (T 'Voz de alta calidad') -Ayuda $v.Aviso))
+    }
+
+    if ($null -ne $v.Elegida) {
+        # Vacia, vuelve el nombre de fabrica.
+        $texto = New-Object Windows.Controls.TextBox
+        $texto.Style = $ajustesVentana.FindResource('Campo')
+        $texto.Text = Get-VoiceName -Settings $settings -Key $v.Elegida.Tag.Key -Default $v.Elegida.Tag.Fabrica
+        $texto.MaxLength = 40
+        $texto.Width = 180
+        $texto.VerticalContentAlignment = 'Center'
+        [Windows.Automation.AutomationProperties]::SetName($texto, (T 'Nombre de la voz'))
+        $guardar = New-AjusteBoton -Texto (T 'Guardar') -Etiqueta @{ Key = $v.Elegida.Tag.Key; Fabrica = $v.Elegida.Tag.Fabrica; Texto = $texto } -AlPulsar {
+            param($x, $e)
+            $nuevo = ConvertTo-VoiceName -Text $x.Tag.Texto.Text
+            if ($nuevo -eq $x.Tag.Fabrica) { $nuevo = '' }
+            Save-Ajuste 'VoiceNames' (Get-VoiceNamesUpdate -Settings $settings -Key $x.Tag.Key -Name $nuevo)
+            Update-IdiomasVoces
         }
+        $guardar.Margin = New-Object Windows.Thickness(6, 0, 0, 0)
+        $par = New-Object Windows.Controls.StackPanel
+        $par.Orientation = 'Horizontal'
+        [void]$par.Children.Add($texto)
+        [void]$par.Children.Add($guardar)
+        [void]$caja.Add((New-AjusteFila -Nombre (T 'Nombre de la voz') -Ayuda (T 'Es el que se ve en Read Aloud. Vacío, vuelve el de fábrica.') -Control $par))
     }
-    return $null
+
+    if ($lang -ne 'es') {
+        $quitar = New-AjusteBoton -Texto (T 'Quitar') -Etiqueta $lang -AlPulsar { param($x, $e) Start-CambioDeIdioma -Lang $x.Tag -Agregar $false }
+        $quitar.IsEnabled = ($null -eq $script:idiomaEnMarcha)
+        [void]$caja.Add((New-AjusteFila -Nombre (T 'Quitar este idioma') -Control $quitar -Ayuda $(if ($lang -eq 'en') {
+                        T 'El texto en inglés se leerá con la voz en español.'
+                    } else { T 'Borra sus voces, su traducción y su diccionario.' })))
+    }
 }
 
-function Show-NombreDeVoz {
-    # La casilla para renombrar la voz marcada, debajo del boton. Vacia,
-    # vuelve el nombre de fabrica.
-    param($Boton)
 
-    $lang = [string]$Boton.Tag
-    $opcion = Get-VozElegidaDeIdioma -Lang $lang
-    if ($null -eq $opcion) { return }
-    $indice = $aj.IdiomasFilas.Children.IndexOf($Boton)
-    $caja = New-Object Windows.Controls.DockPanel
-    $caja.Margin = New-Object Windows.Thickness(0, 4, 0, 0)
-    $texto = New-Object Windows.Controls.TextBox
-    $texto.Style = $ajustesVentana.FindResource('Campo')
-    $texto.Text = [string]$opcion.Content
-    $texto.MaxLength = 40
-    $texto.MinWidth = 180
-    $texto.VerticalContentAlignment = 'Center'
-    [Windows.Automation.AutomationProperties]::SetName($texto, (T 'Nombre de la voz'))
-    $guardar = New-AjusteBoton -Texto (T 'Guardar') -Etiqueta @{ Key = $opcion.Tag.Key; Fabrica = $opcion.Tag.Fabrica; Texto = $texto } -AlPulsar {
-        param($x, $e)
-        $nuevo = ConvertTo-VoiceName -Text $x.Tag.Texto.Text
-        if ($nuevo -eq $x.Tag.Fabrica) { $nuevo = '' }
-        Save-Ajuste 'VoiceNames' (Get-VoiceNamesUpdate -Settings $settings -Key $x.Tag.Key -Name $nuevo)
-        Update-IdiomasVoces
-    }
-    $guardar.Margin = New-Object Windows.Thickness(6, 0, 0, 0)
-    [Windows.Controls.DockPanel]::SetDock($guardar, 'Right')
-    [void]$caja.Children.Add($guardar)
-    [void]$caja.Children.Add($texto)
-    $Boton.Visibility = 'Collapsed'
-    $aj.IdiomasFilas.Children.Insert($indice, $caja)
-    [void]$texto.Focus()
-    $texto.SelectAll()
-}
+
+
 
 # --------------------------------------------------------------------------
 # Agregar y quitar idiomas (ADR 0018) con setup.ps1 en segundo plano. Al terminar, el
@@ -1250,9 +1601,10 @@ $script:idiomaTimer = New-Object Windows.Threading.DispatcherTimer
 $script:idiomaTimer.Interval = [timespan]::FromSeconds(1)
 
 function Set-IdiomasNota {
+    # Como va lo ultimo que se pidio de idiomas y voces: se ve en sus paginas.
     param([string]$Texto)
     $aj.IdiomasNota.Text = $Texto
-    $aj.IdiomasNota.Visibility = 'Visible'
+    Update-AvisoPagina
 }
 
 function Get-TamanoDeIdioma {
@@ -1307,7 +1659,7 @@ function Start-VozAlta {
     if ($respuesta -ne 'Yes') { return }
     Start-SetupDeVoz -Arguments @('-AddQwenVoice', $Lang) -Lang $Lang `
         -Nota ((T 'Preparando la voz de alta calidad en {0}: unos minutos.') -f $nombre) `
-        -Listo ((T 'Lista la voz de alta calidad en {0}: elígela abajo.') -f $nombre)
+        -Listo ((T 'Lista la voz de alta calidad en {0}: elígela en su página.') -f $nombre)
 }
 
 function Start-SetupDeVoz {
@@ -1362,24 +1714,25 @@ function Get-NombreDeVozNueva {
 
 function Update-CrearVoz {
     # El boton de crear, solo con todo lo que hace falta.
-    $aj.VozModeloFila.Visibility = $(if ($aj.VozModeloOtro.IsChecked) { 'Visible' } else { 'Collapsed' })
+    $otro = $aj.VozModelo.SelectedIndex -eq 1
+    $aj.VozModeloFila.Visibility = Get-Visibilidad $otro
     $aj.BtnVozCrear.IsEnabled = ($null -eq $script:idiomaEnMarcha) -and [bool]$script:vozNueva.Grabacion -and
         [bool](Get-NombreDeVozNueva) -and [bool]$aj.VozPermiso.IsChecked -and
-        (-not $aj.VozModeloOtro.IsChecked -or [bool]$script:vozNueva.Modelo)
+        (-not $otro -or [bool]$script:vozNueva.Modelo)
     $aj.BtnVozCrear.Opacity = $(if ($aj.BtnVozCrear.IsEnabled) { 1.0 } else { 0.45 })
 }
 
 function Start-CrearVoz {
     if ($null -ne $script:idiomaEnMarcha) { return }
     $nombre = Get-NombreDeVozNueva
-    $idioma = @($aj.VozIdiomas.Children | Where-Object { $_.IsChecked } | ForEach-Object { [string]$_.Tag }) | Select-Object -First 1
+    $idioma = [string]$aj.VozIdiomas.SelectedItem.Tag
     if (-not $nombre -or -not $idioma -or -not $script:vozNueva.Grabacion) { return }
     $argumentos = @('-NewVoice', $idioma, '-Recording', ('"' + $script:vozNueva.Grabacion + '"'), '-VoiceTitle', ('"' + $nombre + '"'))
-    if ($aj.VozModeloOtro.IsChecked) { $argumentos += @('-BaseModel', ('"' + $script:vozNueva.Modelo + '"')) }
-    $aj.CrearVozForm.Visibility = 'Collapsed'
+    if ($aj.VozModelo.SelectedIndex -eq 1) { $argumentos += @('-BaseModel', ('"' + $script:vozNueva.Modelo + '"')) }
+    Show-Pagina 'idiomas'
     Start-SetupDeVoz -Arguments $argumentos -Lang $idioma `
         -Nota ((T 'Creando la voz {0}: alrededor de un minuto. Mientras, se lee con Piper.') -f $nombre) `
-        -Listo ((T 'Lista la voz {0}: elígela en Tus voces.') -f $nombre)
+        -Listo ((T 'Lista la voz {0}: elígela en la página de tu idioma.') -f $nombre)
 }
 
 $script:idiomaTimer.Add_Tick({
@@ -1414,12 +1767,11 @@ $script:idiomaTimer.Add_Tick({
 # Los idiomas nuevos instalados tambien pueden ser el principal o el segundo.
 foreach ($codigoIdioma in @($idiomasActivos | Where-Object { $_ -ne 'es' -and $_ -ne 'en' })) {
     if (@($languageCatalog.Codigos) -notcontains $codigoIdioma) { continue }
-    foreach ($par in @(@{ Caja = $aj.Principales; Grupo = 'Principal' }, @{ Caja = $aj.Segundos; Grupo = 'Segundo' })) {
-        $pastilla = New-Object Windows.Controls.RadioButton
-        $pastilla.GroupName = $par.Grupo
-        $pastilla.Tag = $codigoIdioma
-        $pastilla.Content = Get-LanguageName -Catalog $languageCatalog -Lang $codigoIdioma
-        [void]$par.Caja.Children.Add($pastilla)
+    foreach ($grupo in 'Principal', 'Segundo') {
+        $opcion = New-Object Windows.Controls.ComboBoxItem
+        $opcion.Tag = $codigoIdioma
+        $opcion.Content = Get-LanguageName -Catalog $languageCatalog -Lang $codigoIdioma
+        [void]$script:controlesAjuste[$grupo].Items.Add($opcion)
     }
     $aj.SegundoFila.Visibility = 'Visible'
 }
@@ -1427,47 +1779,34 @@ foreach ($codigoIdioma in @($idiomasActivos | Where-Object { $_ -ne 'es' -and $_
 # "Agregar idioma": los que faltan, con lo que se baja.
 $faltantes = @($languageCatalog.Codigos | Where-Object { $_ -and $_ -ne 'es' -and $idiomasActivos -notcontains $_ })
 foreach ($codigoIdioma in $faltantes) {
-    $nombreIdioma = Get-LanguageName -Catalog $languageCatalog -Lang $codigoIdioma
-    if ((Get-LanguageStatus -Catalog $languageCatalog -Lang $codigoIdioma) -eq 'demo') { $nombreIdioma = "$nombreIdioma (demo)" }
-    $fila = New-Object Windows.Controls.DockPanel
-    $fila.Margin = New-Object Windows.Thickness(0, 2, 0, 2)
     $boton = New-AjusteBoton -Texto (T 'Agregar') -Etiqueta $codigoIdioma -AlPulsar { param($x, $e) Start-CambioDeIdioma -Lang $x.Tag -Agregar $true }
-    $boton.Margin = New-Object Windows.Thickness(0)
-    [Windows.Controls.DockPanel]::SetDock($boton, 'Right')
     [void]$script:botonesDeIdioma.Add($boton)
-    $texto = New-AjusteTexto -Texto ((T '{0}: {1} MB (voz básica, traducción y diccionario)') -f $nombreIdioma, [int][Math]::Ceiling((Get-TamanoDeIdioma -Lang $codigoIdioma).Bytes / 1e6)) -Estilo 'Etiqueta'
-    $texto.Margin = New-Object Windows.Thickness(0, 0, 8, 0)
-    $texto.VerticalAlignment = 'Center'
-    [void]$fila.Children.Add($boton)
-    [void]$fila.Children.Add($texto)
-    [void]$aj.IdiomasNuevos.Children.Add($fila)
+    [void]$aj.IdiomasNuevos.Children.Add((New-AjusteFila -Nombre (Get-NombreDeIdioma -Lang $codigoIdioma) -Control $boton `
+                -Ayuda ((T '{0} MB: voz básica, traducción y diccionario') -f [int][Math]::Ceiling((Get-TamanoDeIdioma -Lang $codigoIdioma).Bytes / 1e6))))
 }
 [void]$aj.IdiomasNuevos.Children.Add((New-AjusteTexto -Texto $(if ($faltantes.Count -gt 0) { T 'La voz de alta calidad se prepara después, en su idioma. Las voces y los diccionarios son de otros proyectos.' } else { T 'No hay más idiomas por agregar en esta versión.' })))
-$aj.BtnAgregarIdioma.Add_Click({
-    $aj.IdiomasNuevos.Visibility = $(if ($aj.IdiomasNuevos.Visibility -eq 'Visible') { 'Collapsed' } else { 'Visible' })
-})
+# El buscador encuentra "Agregar idioma" por el nombre de los que faltan.
+$aj.AgregarIdiomaFila.Uid = (@($faltantes | ForEach-Object { Get-NombreDeIdioma -Lang $_ }) -join ' ')
+$aj.BtnAgregarIdioma.Add_Click({ $aj.IdiomasNuevosBloque.Visibility = Get-Visibilidad ($aj.IdiomasNuevosBloque.Visibility -ne 'Visible') })
 foreach ($codigoIdioma in @(Get-IdiomasDeAjustes)) {
-    $pastilla = New-Object Windows.Controls.RadioButton
-    $pastilla.GroupName = 'VozIdioma'
-    $pastilla.Tag = $codigoIdioma
-    $pastilla.Content = Get-LanguageName -Catalog $languageCatalog -Lang $codigoIdioma
-    $pastilla.IsChecked = ($codigoIdioma -eq 'es')
-    [void]$aj.VozIdiomas.Children.Add($pastilla)
+    $opcion = New-Object Windows.Controls.ComboBoxItem
+    $opcion.Tag = $codigoIdioma
+    $opcion.Content = Get-LanguageName -Catalog $languageCatalog -Lang $codigoIdioma
+    [void]$aj.VozIdiomas.Items.Add($opcion)
 }
+$aj.VozIdiomas.SelectedIndex = 0
 [void]$script:botonesDeIdioma.Add($aj.BtnAgregarVoz)
 [void]$script:botonesDeIdioma.Add($aj.BtnCrearVoz)
 $aj.BtnAgregarVoz.Add_Click({ Start-AgregarVoz })
 $aj.BtnCrearVoz.Add_Click({
     if (-not (Test-QwenRuntime -QwenVoice $qwenVoice)) { Set-IdiomasNota (T 'Falta Qwen3-TTS: ver Crea tu propia voz.'); return }
-    $aj.CrearVozForm.Visibility = $(if ($aj.CrearVozForm.Visibility -eq 'Visible') { 'Collapsed' } else { 'Visible' })
-    Update-CrearVoz
+    Show-Pagina 'crearvoz'
 })
 $aj.BtnVozGrabacion.Add_Click({
     $ruta = Show-ArchivoDeAjustes -Titulo (T 'Elegir la grabación') -Filtro ((T 'Audio') + '|*.wav;*.flac;*.mp3;*.ogg')
     if (-not $ruta) { return }
     $script:vozNueva.Grabacion = $ruta
-    $aj.VozGrabacionNombre.Text = Split-Path -Leaf $ruta
-    $aj.VozGrabacionNombre.Visibility = 'Visible'
+    Set-FilaAyuda $aj.VozGrabacionFila (Split-Path -Leaf $ruta)
     Update-CrearVoz
 })
 $aj.BtnVozModelo.Add_Click({
@@ -1481,23 +1820,24 @@ $aj.BtnVozModelo.Add_Click({
     Update-CrearVoz
 })
 $aj.VozNombre.Add_TextChanged({ Update-CrearVoz })
-$aj.VozPermiso.Add_Click({ Update-CrearVoz })
-$aj.VozModeloNuestro.Add_Checked({ Update-CrearVoz })
-$aj.VozModeloOtro.Add_Checked({ Update-CrearVoz })
+$aj.VozPermiso.Add_Checked({ Update-CrearVoz })
+$aj.VozPermiso.Add_Unchecked({ Update-CrearVoz })
+$aj.VozModelo.Add_SelectionChanged({ Update-CrearVoz })
 $aj.BtnVozCrear.Add_Click({ Start-CrearVoz })
 Update-IdiomasVoces
 
-# Al elegir una pastilla: guarda su ajuste y lo aplica. Tambien para las que
-# se agregan despues (la voz mas rapida, abajo).
+# Al elegir en una lista o mover un interruptor: guarda su ajuste y lo aplica.
 $script:alElegirOpcion = {
     param($sender, $e)
     if ($script:cargandoAjustes) { return }
-    $g = $gruposAjustes[$sender.GroupName]
-    $v = ConvertTo-ValorAjuste ([string]$sender.Tag) $g.Tipo
-    if ($g.Voz) { Save-VozIdioma $g.Voz $v }
-    elseif ($g.Clave -ne '') { Save-Ajuste $g.Clave $v }
+    $g = $gruposAjustes[[string]$sender.Tag]
+    if ($sender -is [Windows.Controls.CheckBox]) { $v = [bool]$sender.IsChecked }
+    elseif ($null -eq $sender.SelectedItem) { return }
+    else { $v = ConvertTo-ValorAjuste ([string]$sender.SelectedItem.Tag) $g.Tipo }
+    if ($g.Clave -ne '') { Save-Ajuste $g.Clave $v }
     if ($g.Tambien) { Save-Ajuste $g.Tambien $v }
     if ($g.Aplicar) { & $g.Aplicar $v }
+    Update-Secciones
 }
 
 # --------------------------------------------------------------------------
@@ -1515,20 +1855,17 @@ function Update-VozAviso {
     $voces = @{ es = [string]$settings.VoiceEs; en = [string]$settings.VoiceEn }
     $nombres = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
     $script:vozConsejos = @(Get-SlowVoiceAdvice -Voices $voces -Speeds (Read-VoiceSpeeds -Path $paths.VoiceSpeedFile) -Installed $nombres)
-    if ($script:vozConsejos.Count -eq 0) {
-        $aj.VozLentaFila.Visibility = 'Collapsed'
-        return
-    }
+    $aj.VozLentaFila.Visibility = Get-Visibilidad ($script:vozConsejos.Count -gt 0)
+    if ($script:vozConsejos.Count -eq 0) { return }
     $lineas = foreach ($c in $script:vozConsejos) {
         (T 'En este equipo, la voz {0} tarda {1:N1} veces lo que dura su audio: la lectura espera entre frases. La más rápida es {2}.') -f (Get-VozEtiqueta -Nombre $c.Voice), [double]$c.Factor, (Get-VozEtiqueta -Nombre $c.Faster)
     }
-    $aj.VozLentaNota.Text = ($lineas -join "`n")
+    Set-FilaAyuda $aj.VozLentaFila ($lineas -join "`n")
     $aj.BtnVozRapida.IsEnabled = $true
-    $aj.VozLentaFila.Visibility = 'Visible'
 }
 
 function Set-VozElegida {
-    # Pasa un idioma a otra voz (ya instalada): el ajuste, su pastilla y los
+    # Pasa un idioma a otra voz (ya instalada): el ajuste, su pagina y los
     # procesos de voz.
     param([string]$Lang, [string]$Nombre)
 
@@ -1554,12 +1891,12 @@ function Start-VozRapida {
             $proceso = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList @(
                 '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $setup + '"'), '-NoStartupPrompt', '-AddVoice', $c.Faster)
         } catch {
-            $aj.VozLentaNota.Text = (T 'No se pudo bajar la voz: {0}') -f $_.Exception.Message
+            Set-FilaAyuda $aj.VozLentaFila ((T 'No se pudo bajar la voz: {0}') -f $_.Exception.Message)
             return
         }
         $script:vozBajando = @{ Proceso = $proceso; Consejo = $c }
         $aj.BtnVozRapida.IsEnabled = $false
-        $aj.VozLentaNota.Text = $(if ($c.FasterInstalled) { (T 'Comprobando y midiendo la voz {0}...') -f (Get-VozEtiqueta -Nombre $c.Faster) } else { (T 'Bajando la voz {0} (unos 60 MB) y midiéndola...') -f (Get-VozEtiqueta -Nombre $c.Faster) })
+        Set-FilaAyuda $aj.VozLentaFila $(if ($c.FasterInstalled) { (T 'Comprobando y midiendo la voz {0}...') -f (Get-VozEtiqueta -Nombre $c.Faster) } else { (T 'Bajando la voz {0} (unos 60 MB) y midiéndola...') -f (Get-VozEtiqueta -Nombre $c.Faster) })
         Write-DaemonLog ('Voz mas rapida: se baja {0}.' -f $c.Faster)
         $script:vozBajandoTimer.Start()
         return
@@ -1582,7 +1919,7 @@ $script:vozBajandoTimer.Add_Tick({
         if ($script:vozConsejos.Count -gt 0) { Start-VozRapida }
     } else {
         Update-VozAviso
-        $aj.VozLentaNota.Text = (T 'No se pudo bajar la voz: el detalle queda en read_aloud_piper\runtime\setup.log.')
+        Set-FilaAyuda $aj.VozLentaFila (T 'No se pudo bajar la voz: el detalle queda en read_aloud_piper\runtime\setup.log.')
     }
 })
 
@@ -1592,27 +1929,25 @@ $aj.BtnVozRapida.Add_Click({ Start-VozRapida })
 # minuscula) en la tabla de textos, que no distingue mayusculas.
 if ((Get-UiLanguage) -eq 'en') { $aj.TradAlta.Content = 'High' }
 
-# Los modelos de lenguaje del catalogo, para la seccion avanzada de la
-# traduccion. Update-TraduccionPanel deja a la vista solo los instalados.
+# Los modelos de lenguaje del catalogo. Update-TraduccionPanel deja a la vista
+# solo los instalados.
 $nombresModelo = @{ 'hymt2-1.8b' = 'Hy-MT2 1.8B'; 'hymt2-7b' = 'Hy-MT2 7B'; 'translategemma-4b' = 'TranslateGemma 4B' }
 foreach ($modelo in @(Get-TranslatorCatalog | Where-Object { $_.Engine -eq 'llama' })) {
-    $opcion = New-Object Windows.Controls.RadioButton
-    $opcion.GroupName = 'TradModelo'
+    $opcion = New-Object Windows.Controls.ComboBoxItem
     $opcion.Tag = [string]$modelo.Id
     $opcion.Content = $(if ($nombresModelo.ContainsKey($modelo.Id)) { $nombresModelo[$modelo.Id] } else { [string]$modelo.Id })
     $opcion.Visibility = 'Collapsed'
-    [void]$aj.TradModelos.Children.Add($opcion)
+    [void]$script:controlesAjuste.TradModelo.Items.Add($opcion)
 }
 
-foreach ($opcion in @(Get-OpcionesAjuste $ajustesVentana)) {
-    $grupo = $gruposAjustes[$opcion.GroupName]
-    if ($null -eq $grupo) { continue }
-    $valor = ConvertTo-ValorAjuste ([string]$opcion.Tag) $grupo.Tipo
-    if ($grupo.Clave -eq '') {
-        if ([string]$opcion.Tag -eq $grupo.Defecto) { $opcion.IsChecked = $true }
-    } elseif (Test-MismoValor $settings[$grupo.Clave] $valor) { $opcion.IsChecked = $true }
-
-    $opcion.Add_Checked($script:alElegirOpcion)
+foreach ($grupo in @($script:controlesAjuste.Keys)) {
+    $g = $gruposAjustes[$grupo]
+    $control = $script:controlesAjuste[$grupo]
+    Set-ControlAjuste -Grupo $grupo -Valor $(if ($g.Clave -eq '') { $g.Defecto } else { $settings[$g.Clave] })
+    if ($control -is [Windows.Controls.CheckBox]) {
+        $control.Add_Checked($script:alElegirOpcion)
+        $control.Add_Unchecked($script:alElegirOpcion)
+    } else { $control.Add_SelectionChanged($script:alElegirOpcion) }
 }
 
 # --------------------------------------------------------------------------
@@ -1680,14 +2015,174 @@ $aj.PausaParrafo.Add_ValueChanged({
 })
 
 # --------------------------------------------------------------------------
+# Paginas: una por categoria del menu y tres mas que se abren desde una fila
+# (Padre). El buscador las apila y esconde las filas que no coinciden.
+# --------------------------------------------------------------------------
+$script:paginas = [ordered]@{}
+foreach ($p in @(
+        @{ Id = 'apariencia'; Panel = $aj.PagApariencia; Titulo = (T 'Apariencia') }
+        @{ Id = 'idiomas'; Panel = $aj.PagIdiomas; Titulo = (T 'Idiomas y voces') }
+        @{ Id = 'idioma'; Panel = $aj.PagIdioma; Titulo = ''; Padre = 'idiomas' }
+        @{ Id = 'crearvoz'; Panel = $aj.PagCrearVoz; Titulo = (T 'Crear una voz'); Padre = 'idiomas' }
+        @{ Id = 'lectura'; Panel = $aj.PagLectura; Titulo = (T 'Lectura') }
+        @{ Id = 'traduccion'; Panel = $aj.PagTraduccion; Titulo = (T 'Traducción') }
+        @{ Id = 'diccionario'; Panel = $aj.PagDiccionario; Titulo = (T 'Diccionario y Anki') }
+        @{ Id = 'pronunciacion'; Panel = $aj.PagPronunciacion; Titulo = (T 'Pronunciación') }
+        @{ Id = 'atajos'; Panel = $aj.PagAtajos; Titulo = (T 'Atajos de teclado') }
+        @{ Id = 'equipo'; Panel = $aj.PagEquipo; Titulo = (T 'Modelos y equipo') }
+        @{ Id = 'descargas'; Panel = $aj.PagDescargas; Titulo = (T 'Descargas y reparación'); Padre = 'equipo' }
+        @{ Id = 'acerca'; Panel = $aj.PagAcerca; Titulo = (T 'Acerca de') })) {
+    # Su nombre encima, solo entre los resultados del buscador.
+    $p.Encabezado = New-AjusteTexto -Texto $p.Titulo -Estilo 'Seccion'
+    $p.Encabezado.Visibility = 'Collapsed'
+    $p.Panel.Children.Insert(0, $p.Encabezado)
+    $script:paginas[$p.Id] = $p
+}
+$script:paginaActual = 'apariencia'
+
+# PENDIENTE de la 1.7.0: "Descargas y reparacion". La pagina ya esta en el XAML;
+# falta Update-Descargas (estado de cada pieza, bajar, quitar y reparar). Hasta
+# entonces, con $false no se ve nada que lleve a ella.
+$script:conDescargas = $false
+$aj.DescargasFila.Visibility = Get-Visibilidad $script:conDescargas
+$aj.BtnDicDescargas.Visibility = Get-Visibilidad $script:conDescargas
+function Update-Descargas { }
+
+$script:cambiandoPagina = $false
+
+function Show-Pagina {
+    param([string]$Id)
+
+    $script:paginaActual = $Id
+    # Borrar la busqueda vuelve a llamar aqui (TextChanged).
+    if ($aj.Busqueda.Text -ne '') { $aj.Busqueda.Text = ''; return }
+    $pagina = $script:paginas[$Id]
+    foreach ($p in $script:paginas.Values) {
+        $p.Panel.Visibility = Get-Visibilidad ($p.Id -eq $Id)
+        $p.Encabezado.Visibility = 'Collapsed'
+    }
+    $aj.SinResultados.Visibility = 'Collapsed'
+    $aj.PaginaTitulo.Text = $pagina.Titulo
+    $aj.BtnVolver.Visibility = Get-Visibilidad ([bool]$pagina.Padre)
+    if ($pagina.Padre) { $aj.BtnVolver.Content = [string][char]0x2039 + ' ' + $script:paginas[$pagina.Padre].Titulo }
+    $categoria = $(if ($pagina.Padre) { $pagina.Padre } else { $Id })
+    $script:cambiandoPagina = $true
+    try { foreach ($boton in $aj.Menu.Children) { $boton.IsChecked = ($boton.Tag -eq $categoria) } } finally { $script:cambiandoPagina = $false }
+
+    # Lo que tarda o cambia solo, al abrir su pagina.
+    switch ($Id) {
+        'idioma'        { Update-PaginaIdioma }
+        'crearvoz'      { Update-CrearVoz }
+        'pronunciacion' { Update-DicLista }
+        'descargas'     { Update-Descargas }
+    }
+    Update-Secciones
+    Update-AvisoPagina
+    $aj.Scroll.ScrollToTop()
+}
+
+function Get-FilasDePagina {
+    # Titulos, filas y bloques de una pagina, tambien los que se arman en codigo.
+    param($Panel)
+    foreach ($hijo in $Panel.Children) {
+        if ($hijo -is [Windows.Controls.StackPanel]) { Get-FilasDePagina $hijo } else { $hijo }
+    }
+}
+
+function Update-Secciones {
+    # Un titulo sin ninguna fila a la vista se esconde con ellas.
+    if ($aj.Busqueda.Text -ne '') { return }
+    $pagina = $script:paginas[$script:paginaActual]
+    $titulo = $null
+    $hay = $false
+    foreach ($nodo in @(Get-FilasDePagina $pagina.Panel)) {
+        if ($nodo -is [Windows.Controls.TextBlock]) {
+            if ([object]::ReferenceEquals($nodo, $pagina.Encabezado) -or $nodo.Style -ne $ajustesVentana.FindResource('Seccion')) { continue }
+            if ($null -ne $titulo) { $titulo.Visibility = Get-Visibilidad $hay }
+            $titulo = $nodo
+            $hay = $false
+        } elseif ($nodo.Visibility -eq 'Visible') { $hay = $true }
+    }
+    if ($null -ne $titulo) { $titulo.Visibility = Get-Visibilidad $hay }
+}
+
+function Update-AvisoPagina {
+    $aj.IdiomasNota.Visibility = Get-Visibilidad ($aj.Busqueda.Text -eq '' -and $aj.IdiomasNota.Text -ne '' -and $script:paginaActual -in 'idiomas', 'idioma', 'crearvoz')
+}
+
+function ConvertTo-TextoBusqueda {
+    # Sin tildes ni mayusculas: "traduccion" encuentra "Traducción".
+    param([string]$Texto)
+    return ([regex]::Replace($Texto.Normalize([Text.NormalizationForm]::FormD), '\p{Mn}', '')).ToLowerInvariant()
+}
+
+function Get-TextoDeFila {
+    # Por lo que se encuentra una fila: su nombre, su explicacion, sus opciones
+    # y las palabras de Uid.
+    param($Fila)
+    $partes = @([string]$Fila.Header, [Windows.Automation.AutomationProperties]::GetHelpText($Fila), [string]$Fila.Uid)
+    if ($Fila.Content -is [Windows.Controls.ComboBox]) { $partes += @($Fila.Content.Items | ForEach-Object { [string]$_.Content }) }
+    return (ConvertTo-TextoBusqueda ($partes -join ' '))
+}
+
+function Show-Busqueda {
+    # Las filas de todas las paginas que llevan todas las palabras escritas.
+    $palabras = @((ConvertTo-TextoBusqueda $aj.Busqueda.Text) -split '\s+' | Where-Object { $_ })
+    $alguna = $false
+    if ($palabras.Count -gt 0 -and $script:conDescargas -and $aj.DescargasFilas.Children.Count -eq 0) { Update-Descargas }
+    foreach ($pagina in $script:paginas.Values) {
+        if ($pagina.Id -in 'idioma', 'crearvoz' -or ($pagina.Id -eq 'descargas' -and -not $script:conDescargas)) { $pagina.Panel.Visibility = 'Collapsed'; continue }
+        $encontradas = $false
+        foreach ($nodo in @(Get-FilasDePagina $pagina.Panel)) {
+            if ($nodo -is [Windows.Controls.TextBlock]) {
+                if ($palabras.Count -gt 0) { $nodo.Visibility = 'Collapsed' }
+                continue
+            }
+            if ($palabras.Count -eq 0) { $nodo.Tag = $null; continue }
+            $coincide = $nodo -is [Windows.Controls.HeaderedContentControl] -and $nodo.Visibility -eq 'Visible'
+            if ($coincide) {
+                $texto = Get-TextoDeFila $nodo
+                foreach ($palabra in $palabras) { if ($texto.IndexOf($palabra, [StringComparison]::Ordinal) -lt 0) { $coincide = $false; break } }
+            }
+            $nodo.Tag = $(if ($coincide) { $null } else { 'oculta' })
+            $encontradas = $encontradas -or $coincide
+        }
+        if ($palabras.Count -gt 0) {
+            $pagina.Encabezado.Visibility = Get-Visibilidad $encontradas
+            $pagina.Panel.Visibility = Get-Visibilidad $encontradas
+            $alguna = $alguna -or $encontradas
+        }
+    }
+    if ($palabras.Count -eq 0) { Show-Pagina $script:paginaActual; return }
+    $aj.SinResultados.Visibility = Get-Visibilidad (-not $alguna)
+    $aj.PaginaTitulo.Text = T 'Resultados'
+    $aj.BtnVolver.Visibility = 'Collapsed'
+    $script:cambiandoPagina = $true
+    try { foreach ($boton in $aj.Menu.Children) { $boton.IsChecked = $false } } finally { $script:cambiandoPagina = $false }
+    Update-AvisoPagina
+    $aj.Scroll.ScrollToTop()
+}
+
+foreach ($boton in $aj.Menu.Children) {
+    $boton.Add_Checked({ param($x, $e) if (-not $script:cambiandoPagina) { Show-Pagina ([string]$x.Tag) } })
+    # Desde una subpagina, su categoria ya esta marcada: el clic vuelve a ella.
+    $boton.Add_Click({ param($x, $e) if ($script:paginaActual -ne [string]$x.Tag) { Show-Pagina ([string]$x.Tag) } })
+}
+$aj.BtnVolver.Add_Click({ Show-Pagina $script:paginas[$script:paginaActual].Padre })
+$aj.Busqueda.Add_TextChanged({ if ($aj.Busqueda.Text.Trim() -eq '' -and $aj.Busqueda.Text -ne '') { return }; Show-Busqueda })
+
+# --------------------------------------------------------------------------
 # Ventana.
 # --------------------------------------------------------------------------
 function Show-SettingsWindow {
     # Sin -Mostrar, la tuerca la abre y la cierra; con -Mostrar (acceso directo
-    # del escritorio, orden 'settings') solo la muestra y la trae al frente.
-    param([switch]$Mostrar)
+    # del escritorio, orden 'settings') solo la muestra y la trae al frente. Con
+    # -Pagina, en esa pagina; si no, en la ultima que se vio.
+    param([switch]$Mostrar, [string]$Pagina = '')
 
+    if ($Pagina -and -not $script:paginas.Contains($Pagina)) { $Pagina = '' }
     if ($ajustesVentana.IsVisible) {
+        if ($Pagina) { Show-Pagina $Pagina }
         if ($Mostrar) { [void]$ajustesVentana.Activate(); return }
         $ajustesVentana.Hide()
         return
@@ -1714,11 +2209,13 @@ function Show-SettingsWindow {
     Update-AnkiRuta
     Update-AcercaCreditos
     Update-AtajosLista
-    Update-DicLista
-    $aj.AcercaVersion.Text = 'Read Aloud ' + (Get-ReadAloudVersion -Root $paths.Root)
+    $aj.VersionFila.Header = 'Read Aloud ' + (Get-ReadAloudVersion -Root $paths.Root)
+    Show-Pagina $(if ($Pagina) { $Pagina } else { $script:paginaActual })
 
     $area = [Windows.SystemParameters]::WorkArea
-    $aj.Scroll.MaxHeight = [Math]::Max(240, $area.Height - 200)
+    # En una pantalla chica, o con Windows al 150 %, la ventana se encoge.
+    $aj.Marco.Width = [Math]::Min(800, $area.Width - 40)
+    $aj.Marco.Height = [Math]::Min(600, $area.Height - 40)
     $ajustesVentana.Show()
     $ajustesVentana.UpdateLayout()
 
@@ -1744,9 +2241,13 @@ function Show-SettingsWindow {
 
 $aj.Cerrar.Add_Click({ $ajustesVentana.Hide() })
 $ajustesVentana.Add_Closing({ param($sender, $e); $e.Cancel = $true; $ajustesVentana.Hide() })
-$ajustesVentana.Add_KeyDown({ param($sender, $e); if ($e.Key -eq 'Escape') { $ajustesVentana.Hide() } })
-$aj.Titulo.Add_MouseLeftButtonDown({ try { $ajustesVentana.DragMove() } catch { } })
-
+$ajustesVentana.Add_KeyDown({
+    # Escape: primero borra la busqueda; sin ella, cierra.
+    param($sender, $e)
+    if ($e.Key -ne 'Escape') { return }
+    if ($aj.Busqueda.Text -ne '') { $aj.Busqueda.Text = '' } else { $ajustesVentana.Hide() }
+})
+foreach ($barra in $aj.Titulo, $aj.TituloMenu) { $barra.Add_MouseLeftButtonDown({ try { $ajustesVentana.DragMove() } catch { } }) }
 
 # --------------------------------------------------------------------------
 # Atajos y "Acerca de". La red solo se toca al pulsar "Buscar actualizaciones"
@@ -1778,27 +2279,11 @@ function Update-AtajosLista {
     $conAltGr = New-Object System.Collections.Generic.List[string]
 
     foreach ($e in $script:hotkeyReport) {
-        $fila = New-Object Windows.Controls.Grid
-        $fila.Margin = '0,2,0,2'
-        $c1 = New-Object Windows.Controls.ColumnDefinition
-        $c2 = New-Object Windows.Controls.ColumnDefinition
-        $c2.Width = [Windows.GridLength]::new(160)
-        [void]$fila.ColumnDefinitions.Add($c1)
-        [void]$fila.ColumnDefinitions.Add($c2)
-
-        $etiqueta = New-Object Windows.Controls.TextBlock
-        $etiqueta.Text = (T $acciones[$e.Action].Label)
-        $etiqueta.VerticalAlignment = 'Center'
-        $etiqueta.FontFamily = 'Segoe UI'
-        $etiqueta.FontSize = 12
-        $etiqueta.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'T_E6E6EA')
-        [void]$fila.Children.Add($etiqueta)
-
+        $nombre = T $acciones[$e.Action].Label
         $boton = New-Object Windows.Controls.Button
-        [Windows.Controls.Grid]::SetColumn($boton, 1)
+        $boton.MinWidth = 170
         $boton.Tag = $e.Action
-        $boton.Padding = '8,4,8,4'
-        $boton.HorizontalContentAlignment = 'Left'
+        $boton.Padding = '10,5,10,5'
         $boton.FontFamily = 'Consolas'
         $boton.SetResourceReference([Windows.Controls.Control]::BackgroundProperty, 'T_14FFFFFF')
         if ($e.Active) {
@@ -1814,10 +2299,9 @@ function Update-AtajosLista {
             $boton.ToolTip = (T 'Otro programa usa ya este atajo')
             $fallidos.Add($e.Text)
         }
-        [Windows.Automation.AutomationProperties]::SetName($boton, ((T '{0}: {1}. Haz clic para cambiarlo.') -f $etiqueta.Text, $boton.Content))
+        [Windows.Automation.AutomationProperties]::SetName($boton, ((T '{0}: {1}. Haz clic para cambiarlo.') -f $nombre, $boton.Content))
         $boton.Add_Click({ param($sender, $e2) Start-HotkeyRecording $sender })
-        [void]$fila.Children.Add($boton)
-        [void]$aj.AtajosFilas.Children.Add($fila)
+        [void]$aj.AtajosFilas.Children.Add((New-AjusteFila -Nombre $nombre -Control $boton -Claves (T 'atajo tecla')))
     }
 
     $avisos = New-Object System.Collections.Generic.List[string]
@@ -1935,7 +2419,7 @@ $script:ajustesFueraTimer.Add_Tick({
     $frente = [ReadAloud.SettingsPointer]::GetForegroundWindow()
     $pulsado = (([ReadAloud.SettingsPointer]::GetAsyncKeyState(1) -bor
                  [ReadAloud.SettingsPointer]::GetAsyncKeyState(2)) -band 0x8000) -ne 0
-    if ($ajustesVentana.IsVisible -and -not $script:dialogoAjustesAbierto) {
+    if ($ajustesVentana.IsVisible -and -not $script:dialogoAjustesAbierto -and -not $script:listaAbierta) {
         $hwnd = (New-Object Windows.Interop.WindowInteropHelper($ajustesVentana)).Handle
         $cambio = $frente -ne $script:ajustesFrente -and $frente -ne $hwnd
         if ($cambio -or ($pulsado -and -not $script:ajustesRatonPulsado)) {
@@ -1988,7 +2472,7 @@ $aj.BtnAtajosRestablecer.Add_Click({
 function Set-ActualizarNota {
     param([string]$Texto)
     $aj.ActualizarNota.Text = $Texto
-    $aj.ActualizarNota.Visibility = $(if ($Texto) { 'Visible' } else { 'Collapsed' })
+    $aj.ActualizarBloque.Visibility = Get-Visibilidad ([bool]$Texto)
 }
 
 $script:actualizacion = $null
@@ -2003,8 +2487,7 @@ $script:dicCargando = $false
 
 function Set-TerminoNota {
     param([string]$Texto)
-    $aj.TerminoNota.Text = $Texto
-    $aj.TerminoNota.Visibility = $(if ($Texto) { 'Visible' } else { 'Collapsed' })
+    Set-FilaAyuda $aj.TerminoFila $Texto
 }
 
 function Get-DicRutas {
@@ -2020,7 +2503,6 @@ function Get-DicGrafia {
 }
 
 function Update-DicLista {
-    if ($null -eq $aj.DicLista) { return }
     $rutas = Get-DicRutas
     $todas = @(Get-SpeechTermEntries -BasePath $rutas.Base -UserPath $rutas.User)
     $filtro = $aj.DicBuscar.Text.Trim()
@@ -2047,16 +2529,14 @@ function Update-DicLista {
     }
 
     $voz = $(if ($script:dicMotor -eq 'qwen') { (T 'la voz propia') } else { 'Piper' })
-    $aj.TerminoDiceEtiqueta.Text = (T 'Cómo se dice con ') + $voz
+    $aj.TerminoDiceFila.Header = (T 'Cómo se dice con ') + $voz
     $idiomaClave = $script:dicIdioma
     $motorActual = $engines[$idiomaClave]
-    if ($script:dicMotor -eq 'qwen' -and $motorActual -ne 'qwen') {
-        $aj.DicMotorNota.Text = (T 'Ahora este idioma lee con Piper: lo de la voz propia se aplicará cuando la uses.')
-    } elseif ($script:dicMotor -eq 'piper' -and $motorActual -eq 'qwen') {
-        $aj.DicMotorNota.Text = (T 'Ahora este idioma lee con la voz propia: lo de Piper se aplicará cuando lo uses.')
-    } else {
-        $aj.DicMotorNota.Text = ''
-    }
+    Set-FilaAyuda $aj.DicMotorFila $(if ($script:dicMotor -eq 'qwen' -and $motorActual -ne 'qwen') {
+            T 'Ahora este idioma lee con Piper: lo de la voz propia se aplicará cuando la uses.'
+        } elseif ($script:dicMotor -eq 'piper' -and $motorActual -eq 'qwen') {
+            T 'Ahora este idioma lee con la voz propia: lo de Piper se aplicará cuando lo uses.'
+        } else { '' })
 }
 
 $aj.DicBuscar.Add_TextChanged({ Update-DicLista })
@@ -2134,23 +2614,12 @@ $aj.BtnGuia.Add_Click({ try { Start-Process (Get-DocUrl -Name 'guia.md') } catch
 $aj.BtnVozPropia.Add_Click({ try { Start-Process (Get-DocUrl -Name 'voz-personalizada.md') } catch { Write-DaemonLog ('No se pudo abrir la guia de la voz: {0}' -f $_.Exception.Message) } })
 $aj.BtnReiniciar.Add_Click({ Restart-Lector -Motivo 'el boton Reiniciar de los ajustes' })
 
-function Update-Avanzadas {
-    # Muestra u oculta las opciones tecnicas (ShowAdvancedSettings). Lo que
-    # cada fila ya muestra u oculta por su cuenta (la prioridad de la tarjeta
-    # sin tarjeta, los minutos en el modo rapido) sigue igual dentro.
-    $ver = $(if ([bool]$settings.ShowAdvancedSettings) { 'Visible' } else { 'Collapsed' })
-    foreach ($n in 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') {
-        if ($null -ne $aj[$n]) { $aj[$n].Visibility = $ver }
-    }
-}
-Update-Avanzadas
-
 # --------------------------------------------------------------------------
 # El archivo para Anki del diccionario del panel (DictionaryAnkiFile): donde
 # esta, cambiarlo y abrir su carpeta.
 # --------------------------------------------------------------------------
 function Update-AnkiRuta {
-    $aj.AnkiRuta.Text = Get-AnkiFilePath
+    Set-FilaAyuda $aj.AnkiFila (Get-AnkiFilePath)
 }
 
 $aj.BtnAnkiCambiar.Add_Click({
@@ -2193,7 +2662,7 @@ function Update-AcercaCreditos {
     $lineas.Add((T 'Voz: Piper (MIT, con espeak-ng, GPL-3.0) y sus voces, cada una con su licencia.'))
     $lineas.Add((T 'Traducción: translateLocally (MIT) con los modelos Bergamot de Mozilla (MPL 2.0), y llama.cpp (MIT) con Hy-MT2 de Tencent (Apache 2.0).'))
     foreach ($c in @($script:dictCredits)) { $lineas.Add(((T 'Diccionario: {0}.') -f $c)) }
-    $aj.AcercaCreditos.Text = ($lineas -join "`n")
+    Set-FilaAyuda $aj.CreditosFila ($lineas -join "`n")
 }
 
 $aj.BtnNotice.Add_Click({
@@ -2204,7 +2673,7 @@ $aj.BtnNotice.Add_Click({
 function Update-ActualizarFila {
     # "Avisarme cuando haya una version nueva" solo con "Actualizar solo" en
     # No: con Si ya se instala sola (1.5.4).
-    $aj.AvisoUpdateFila.Visibility = $(if ([bool]$settings.UpdateAuto) { 'Collapsed' } else { 'Visible' })
+    $aj.AvisoUpdateFila.Visibility = Get-Visibilidad (-not [bool]$settings.UpdateAuto)
 }
 Update-ActualizarFila
 
@@ -2285,6 +2754,10 @@ $aj.Restablecer.Add_Click({
     Remove-Item -LiteralPath $paths.UserSettingsFile -ErrorAction SilentlyContinue
     Restart-Lector
 })
+
+$aj.BtnTradDescargas.Add_Click({ Show-Pagina 'descargas' })
+$aj.BtnDicDescargas.Add_Click({ Show-Pagina 'descargas' })
+$aj.BtnDescargas.Add_Click({ Show-Pagina 'descargas' })
 
 $ui.BtnSettings.Add_Click({ Show-SettingsWindow })
 Update-SkipLabels

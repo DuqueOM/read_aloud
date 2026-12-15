@@ -177,11 +177,11 @@ Describe 'Actualizar solo en el proceso residente' {
 
 Describe 'Actualizar solo en el panel de ajustes' {
     It 'Si/No guardado en UpdateAuto; con Si se oculta el aviso de antes' {
-        $script:ajA | Should -Match 'GroupName="ActualizarSolo" Tag="True"'
+        $script:ajA | Should -Match '<CheckBox [^>]*Tag="ActualizarSolo"'
         $script:ajA | Should -Match "ActualizarSolo = @\{ Clave = 'UpdateAuto'; Tipo = 'bool'; Aplicar = \{ param\(\`$v\) Update-ActualizarFila \} \}"
-        $script:ajA | Should -Match '(?s)<StackPanel x:Name="AvisoUpdateFila">.*?GroupName="AvisoUpdate"'
+        $script:ajA | Should -Match '(?s)x:Name="AvisoUpdateFila".*?Tag="AvisoUpdate"'
         $f = [regex]::Match($script:ajA, '(?s)function Update-ActualizarFila \{.*?\n\}').Value
-        $f | Should -Match "if \(\[bool\]\`$settings\.UpdateAuto\) \{ 'Collapsed' \} else \{ 'Visible' \}"
+        $f | Should -Match "Get-Visibilidad \(-not \[bool\]\`$settings\.UpdateAuto\)"
     }
 
     It 'en una copia de git, Descargar e instalar no corre el instalador' {

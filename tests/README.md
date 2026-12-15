@@ -35,7 +35,8 @@ lectura a propósito y hay que actualizar la prueba.
 | `ReadAloud.Setup.Tests.ps1` | `lib\ReadAloud.Setup.ps1`: el archivo de avance, la descarga que cuenta lo bajado y la página del asistente que lo lee. |
 | `Instalador.Idiomas.Tests.ps1` | Los idiomas en el asistente y en Ajustes: las casillas, lo que baja agregar uno y las voces de un idioma sin voz alta. |
 | `SpeechPlan.Tests.ps1` | El plan completo de cada texto de `fixtures\textos` contra `fixtures\planes`, y una prueba de humo de `read_aloud.ps1 -ShowPlan`. |
-| `Ajustes.Tests.ps1` | El panel de ajustes, leído como XML sin abrir ventanas: qué va en las opciones avanzadas (y qué queda fuera), su valor por defecto, la guía de uso, «Crea tu propia voz» y «Reiniciar Read Aloud» (también en la bandeja), y que la guía de uso solo enlace a lo que existe. |
+| `Ajustes.Tests.ps1` | El panel de ajustes, leído como XML sin abrir ventanas: sus páginas, las guías, Reiniciar y la marca del texto pequeño |
+| `VentanaAjustes.Tests.ps1` | La ventana de Ajustes cargada de verdad, sin abrirla (`VentanaAjustes.ps1`): las opciones de la 1.6.1 guardan y aplican lo mismo, las páginas, el buscador y la página de un idioma |
 | `Barra.Tests.ps1` | La barra del reproductor angosta: el reparto de los controles y la ventana de verdad, dibujada sin mostrarla. |
 | `Actualizar.Tests.ps1` | «Actualizar solo»: cómo se actualiza cada copia (con el instalador o con git, en repositorios de verdad), cuándo se aplica y el ajuste en el panel. |
 | `CheckTerms.Tests.ps1` | Que `tools/check_terms.ps1 -Historial` mire solo lo que falta por subir, encuentre un término en un commit o en su mensaje, use la lista de la copia principal desde una carpeta de trabajo y avise si no hay lista. |

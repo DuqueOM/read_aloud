@@ -388,7 +388,7 @@ Describe 'Ajustes y Medir este equipo con las voces' {
 
     It 'Ajustes tiene el aviso y el boton Usar la voz mas rapida, y lo revisa al abrirse y al medir' {
         $script:ajV | Should -Match 'x:Name="VozLentaFila"'
-        $script:ajV | Should -Match 'x:Name="BtnVozRapida" Content="Usar la voz m'
+        $script:ajV | Should -Match 'x:Name="VozLentaFila"[^>]*Header="Usar la voz m'
         $script:ajV | Should -Match '(?s)function Show-SettingsWindow.*?Update-VozAviso'
         $script:ajV | Should -Match "(?s)function Update-MedirNota.*?Update-VozAviso"
         $script:ajV | Should -Match "'-AddVoice', \`$c\.Faster"

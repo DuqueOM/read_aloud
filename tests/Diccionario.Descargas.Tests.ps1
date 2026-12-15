@@ -650,7 +650,7 @@ Describe 'Rutas, repositorio y atribucion' {
 
     It 'Ajustes muestra el archivo para Anki, deja cambiarlo y abrir su carpeta, y Acerca de da las fuentes' {
         $aj = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\lib\ReadAloud.Settings.ps1'), [Text.Encoding]::UTF8)
-        $aj | Should -Match 'x:Name="AnkiRuta"'
+        $aj | Should -Match 'x:Name="AnkiFila"'
         $aj | Should -Match "(?s)BtnAnkiCambiar\.Add_Click\(\{.*?SaveFileDialog.*?OverwritePrompt = \`$false.*?Save-Ajuste 'DictionaryAnkiFile'"
         $aj | Should -Match 'BtnAnkiAbrir\.Add_Click'
         $f = [regex]::Match($aj, '(?s)function Update-AcercaCreditos \{.*?\n\}').Value

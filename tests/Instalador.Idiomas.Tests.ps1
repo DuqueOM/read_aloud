@@ -114,9 +114,10 @@ Describe 'Las voces de un idioma sin voz alta' {
 
 Describe 'La seccion de idiomas de Ajustes' {
     It 'tiene el principal, el segundo y las filas de los idiomas' {
-        foreach ($n in 'Principales', 'SegundoFila', 'Segundos', 'BtnAgregarIdioma', 'IdiomasNuevos', 'IdiomasFilas', 'IdiomasNota') {
+        foreach ($n in 'SegundoFila', 'BtnAgregarIdioma', 'IdiomasNuevos', 'IdiomasFilas', 'IdiomasNota') {
             $script:ajustes | Should -Match "x:Name=""$n""" -Because $n
         }
+        foreach ($n in 'Principal', 'Segundo') { $script:ajustes | Should -Match "<ComboBox Tag=""$n"">" -Because $n }
         $script:ajustes | Should -Match "Principal\s+= @\{ Clave = 'MainLanguage'"
         $script:ajustes | Should -Match "Segundo\s+= @\{ Clave = 'SecondLanguage'"
     }
@@ -151,8 +152,8 @@ Describe 'La seccion de idiomas de Ajustes' {
     }
 
     It 'cada idioma ofrece la voz basica, la de alta calidad y las propias, y se puede renombrar' {
-        $f = [regex]::Match($script:ajustes, '(?s)function Update-IdiomasVoces \{.*?\r?\n\}').Value
-        foreach ($x in 'piper:', 'qwen:', 'Start-VozAlta', 'Show-NombreDeVoz', 'Tus voces') { $f | Should -Match ([regex]::Escape($x)) -Because $x }
+        $f = (@('Get-VocesDeIdioma', 'Update-PaginaIdioma') | ForEach-Object { [regex]::Match($script:ajustes, "(?s)function $_ \{.*?\r?\n\}").Value }) -join ' '
+        foreach ($x in 'piper:', 'qwen:', 'Start-VozAlta', 'VoiceNames', "'propia'") { $f | Should -Match ([regex]::Escape($x)) -Because $x }
     }
 }
 
