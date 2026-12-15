@@ -99,6 +99,34 @@ Sobre audio que ya existía, solo con el procesador. El tono es la mediana de ca
 | E. Volver a entrenar con clips elegidos por tono y registro | Sí | Ataca la causa | Menos minutos |
 | F. Indicación de estilo en texto («con calma») | No | Elegir el tono | Solo la aceptan las variantes CustomVoice y VoiceDesign de 1.7B; la Base, que usa la voz entrenada, no |
 
+### Resultado de la primera prueba (15 de diciembre)
+
+Diez párrafos propios de cuatro oraciones (ocho en español, dos en inglés; la mitad con una emoción clara), con la voz entrenada en una tarjeta de 8 GB. El salto es la diferencia de tono entre una oración y la siguiente. Whisper large-v3 contó los errores.
+
+| Opción | Pares | Salto medio | Más de 3 st | Rango | Salto de brillo | Error |
+|---|---|---|---|---|---|---|
+| Hoy (0,9, cada frase sola) | 90 | 2,09 st | 24 % | 9,70 st | 3,85 dB | 1,78 % |
+| A. Temperatura 0,7 | 60 | 2,13 | 25 % | 9,81 | 4,46 | 1,71 % |
+| A. Temperatura 0,5 | 60 | 1,86 | 18 % | 9,99 | 3,58 | 1,60 % |
+| B. La mejor de 2 tomas | 90 | 1,50 | 13 % | 9,93 | | |
+| B. La mejor de 3 tomas | 90 | 1,10 | 4 % | 9,93 | | |
+| C. Ancla, 0,9 | 60 | 2,16 | 30 % | 9,24 | 2,91 | 3,09 % |
+| C. Ancla, 0,7 | 60 | 2,06 | 22 % | 9,50 | 2,86 | 2,13 % |
+| **D. Párrafo en un bloque, 0,7** | 60 | **1,18** | **2 %** | **10,11** | **1,68** | **1,39 %** |
+| G. Cada frase oye la anterior, 0,7 | 30 | 1,20 | 7 % | 10,21 | 1,55 | 1,71 % |
+| **G. Ancla más la frase anterior, 0,7** | 30 | **0,97** | **3 %** | 9,10 | 2,04 | 1,71 % |
+
+- **Lo que da continuidad es el contexto.** Bajar la temperatura o poner la misma ancla en todas las frases casi no cambia nada: cada frase sigue saliendo por su lado. Un ancla en español, además, hizo leer mal «guided» en las cuatro tomas en inglés: hace falta **un ancla por idioma**.
+- **El bloque cumple las cuatro metas** y es lo más simple: no cambia el modo del modelo. También baja a menos de la mitad el paso de «limpia» a «como grabación».
+- **G. Encadenar:** cada frase recibe como referencia el texto y el audio de la anterior. En 32 oraciones seguidas, sin ancla el tono medio de los párrafos se movió entre 14,5 y 21,3 st; con ancla, entre 20,0 y 22,4 y sin tendencia. Si se encadena, el ancla es obligatoria.
+- **Atípicos:** hay 45 saltos de más de 4 st. De ellos, 44 salen de opciones en las que cada frase va sola, casi todos sin error de lectura: es el azar del muestreo. El otro, de 4,1 st, es de un bloque.
+- **Errores de Whisper:** casi todos son cifras que escribe con números («tres» como «3»). Sin contarlas, hoy falla el 0,09 % en español y el bloque el 0,13 %: una palabra cada uno.
+- **Falta:** el salto entre un bloque y el siguiente, más párrafos y tomas, y la escucha a ciegas, que decide.
+
+**Cómo lo resuelven otros.** Es el mismo camino. Un servicio comercial pide el [texto y el audio de los trozos vecinos](https://elevenlabs.io/docs/eleven-api/guides/how-to/text-to-speech/request-stitching) para que no cambie la entonación, y el modelo abierto de NVIDIA [pasa el estado de una oración a la siguiente](https://docs.nvidia.com/nemo/speech/latest/tts/magpietts-longform.html). Dos avisos: en [CosyVoice2](https://arxiv.org/html/2603.06444v1), arrastrar solo el trozo anterior sin entrenar para ello empeoró la voz en textos largos, lo que coincide con la desviación sin ancla; y en [Qwen3-TTS 1.7B](https://arxiv.org/html/2609.16989), el error sube de 2,6 % con menos de 500 palabras a 29,9 % con más de 1500, así que los bloques deben ser cortos. Para entonar **según el sentido**, los sistemas de audiolibros recientes hacen que [un modelo de lenguaje lea la escena y le dicte la emoción al sintetizador](https://arxiv.org/html/2509.15845v1). Aquí eso pide antes los registros del nuevo entrenamiento: la voz Base no acepta indicaciones de estilo.
+
+**Otra opción: un conversor de voz.** Leer con una voz que ya entona parejo (Qwen3-TTS sin entrenar, 0,66 st) y ponerle el timbre al final. El [ADR 0001](0001-qwen3-tts-en-vez-de-rvc.md) lo descartó sobre Piper porque heredaba su entonación; sobre Qwen3-TTS sin entrenar no se ha probado. Un candidato de 2026 es [MeanVC2](https://huggingface.co/ASLP-lab/MeanVC2) (Apache 2.0, 18 millones de parámetros, 110 ms), que solo declara inglés y chino. Queda de reserva: los bloques ya cumplen sin otro modelo.
+
 **Selección para el nuevo entrenamiento.** Sí conviene elegir también por tono. Con el conjunto actual (70 minutos), un margen de 2 st alrededor del centro deja 41 minutos y baja la desviación de 2,61 a 1,10 st; si además se pide un brillo parecido (5 dB), quedan 31. Como la calidad pesa más que la cantidad, se propone:
 
 1. Medir tono, rango, brillo y velocidad de cada clip y proponer su **registro**: calmado, normal, animado o gritado. La persona lo confirma al revisar; una etiqueta automática de emoción solo ordena la lista.
@@ -128,12 +156,30 @@ Del registro de uso (1623 grupos, 972 párrafos):
 Manda el fragmento más largo, vaya solo o acompañado. De ahí salen dos límites:
 
 - **Un párrafo entero como un solo texto va a 0,82 de lo que dura, y a 0,99 en el peor 10 %.** No queda margen y la lectura se cortaría. Varios bloques en paralelo sí dejan margen.
-- **Nada suena hasta terminar el bloque.** Con 15 s de audio, la espera sería de unos 13 s; hoy el primer grupo tarda 4,9 s (mediana).
+- **Hoy nada suena hasta terminar el grupo.** Con un bloque de 15 s, la espera sería de unos 13 s; hoy el primer grupo tarda 4,9 s (mediana). La salida progresiva quita este límite.
+
+### Salida progresiva: sonar mientras se genera
+
+Medido el 15 de diciembre con un prototipo: el audio del primer bloque se decodifica cada 12 cuadros (0,96 s) mientras el modelo sigue generando. Cinco textos por caso, empezando a sonar con 1 s guardado.
+
+| Lote | Generación completa | Audio del primero / de todos | Empieza a sonar | Cortes |
+|---|---|---|---|---|
+| 3 frases, como hoy | 3,6 s | 3,7 / 11,3 s | 1,3 s | 0 |
+| 1 párrafo en un bloque | 12,2 s | 15,4 / 15,4 s | 1,3 s | 0 |
+| 2 párrafos en bloque | 12,7 s | 15,4 / 30,9 s | 1,3 s | 0 |
+| 3 bloques de 2 oraciones | 6,9 s | 8,1 / 23,2 s | 1,3 s | 0 |
+
+- **La espera deja de depender del largo del bloque.** Es lo que hace posibles los bloques, y además recorta el arranque de hoy.
+- **Con 0,5 s guardados** empieza a los 0,55 s, pero siempre hay un corte de 0,1 a 0,2 s. Conviene 1 s.
+- **Contexto al decodificar:** con los 25 cuadros de fábrica el audio cambia (0,6 a 1,0 dB por banda). Con 100 cuadros la diferencia es de 0,08 dB y cada trozo cuesta de 60 a 90 ms. El prototipo midió los tiempos con 25: con 100 hay que sumar unos 40 ms por segundo de audio.
+- **El margen es corto:** generar tarda 0,8 de lo que dura. Si la tarjeta está ocupada con otra cosa, la lectura alcanza a la generación. Hay que vigilar ese margen mientras suena y, si baja, guardar más antes de seguir o volver a frases.
+- **Memoria:** 4,9 GB de pico con dos bloques, 5,5 con tres y 6,0 con tres y ancla. Con tres, la tarjeta de 8 GB quedó casi llena: el tope es dos.
+- **Falta adaptar** `pulir` (volumen y silencios se calculan hoy con la frase entera), la orden por trozos entre el servidor y el lector, la caché y el salto dentro de un bloque a medias.
 
 ### Propuesta
 
-1. **Primer grupo como hoy**, dos o tres frases cortas sueltas, o un bloque de hasta 6 s. El arranque no empeora.
-2. **Después, bloques de hasta 15 s dentro del mismo párrafo**, en lotes de dos a cuatro. La mitad de los párrafos tiene una o dos frases y 11 s, así que caben enteros. Un tope de 15 s une el 54 % de los cortes internos; de 10 s, el 25 %; de 20 s, el 70 %.
+1. **Primer bloque con salida progresiva:** suena a los 1,3 s, sea de dos oraciones o un párrafo.
+2. **Después, bloques de hasta 15 s dentro del mismo párrafo**, de dos en dos. La mitad de los párrafos tiene una o dos frases y 11 s, así que caben enteros. Un tope de 15 s une el 54 % de los cortes internos; de 10 s, el 25 %; de 20 s, el 70 %.
 3. **Nunca unir** títulos, viñetas, filas de tabla, idiomas distintos ni voces distintas.
 4. **La pantalla y los controles siguen por oraciones.** Cada oración guarda su inicio y su fin dentro del audio del bloque. Saltar dentro de un bloque ya generado es mover la posición. Saltar a uno sin generar empieza en esa oración.
 5. **Los límites de cada oración** salen de un alineador sobre el audio generado. El candidato es el Nano de Cohere en ONNX (unos 290 MB, Apache 2.0), que también daría la posición exacta de cada palabra, hoy estimada. Si no encuentra un límite fiable, ese bloque vuelve a generarse por frases.
@@ -141,9 +187,9 @@ Manda el fragmento más largo, vaya solo o acompañado. De ahí salen dos límit
 7. **Traducción:** un bloque no cruza una parte que todavía se está traduciendo. La marca de la otra versión sigue por oración.
 8. **Piper queda igual:** ya es estable (0,60 st) y sintetiza cada frase por separado.
 
-El bloque da continuidad por dentro, pero dos bloques seguidos pueden saltar como hoy dos frases. Por eso va **después** de A, B o C.
+El bloque da continuidad por dentro, pero dos bloques seguidos pueden saltar como hoy dos frases. Para eso está G: cada bloque recibe el ancla y la última oración del grupo anterior. Es lo siguiente por medir.
 
-**Cómo se comprueba.** Los mismos veinte párrafos, por frases y por bloques de 10 y 15 s: salto de tono entre oraciones, error de Whisper, frases omitidas o repetidas, límite de cada oración a menos de 0,15 s del marcado a mano en el 95 % de los casos, espera hasta el primer sonido no mayor que la actual, esperas en medio y memoria máxima con cuatro bloques de 15 s. Después, escucha a ciegas por párrafos.
+**Cómo se comprueba.** Los mismos veinte párrafos, por frases y por bloques de 10 y 15 s: salto de tono entre oraciones, error de Whisper, frases omitidas o repetidas, límite de cada oración a menos de 0,15 s del marcado a mano en el 95 % de los casos, primer sonido antes de 2 s, cortes en una lectura de diez minutos no mayores que los actuales y memoria máxima con dos bloques de 15 s. Después, escucha a ciegas por párrafos.
 
 ## Perfiles de personalidad
 
@@ -154,18 +200,43 @@ Conviene separar dos cosas que en los productos de «compañía virtual» llegan
 | Voz | Cómo suena: timbre, ritmo, tono | Ya es su trabajo |
 | Agente | Qué dice: sarcasmo, celos, humor, memoria | No existe: hoy solo lee el texto de la persona |
 
-La consistencia que gusta de esos productos viene de una voz estable en un solo registro y de un texto escrito para ella. Lo primero es la sección del tono. Lo segundo es otro programa: micrófono, transcripción, modelo de lenguaje y conversación.
+La consistencia que gusta de esos productos sale de cuatro cosas, y ninguna es exclusiva de un modelo:
 
-**Propuesta, por etapas:**
+1. **Timbre estable.** Una voz en un solo registro, o un conversor que pone el timbre al final, sobre una voz que ya entona parejo.
+2. **Sonar mientras se genera**, con medio segundo de reserva, en vez de esperar la frase completa.
+3. **La emoción la escribe el agente**, frase por frase, junto con el texto. No se adivina después.
+4. **Interrupción:** callar en cuanto la persona habla y confirmar después con la transcripción.
+
+Lo primero es la sección del tono y lo segundo la de los bloques. Lo demás es otro programa: micrófono, transcripción, modelo de lenguaje y conversación.
+
+### Qué dicen los trabajos revisados
+
+- **El perfil se diluye.** En [diálogos de más de cien turnos](https://arxiv.org/html/2512.12775v1), los modelos vuelven poco a poco a su forma neutra. Si se les pide una tarea, se nota desde el turno 7; los modelos pequeños pierden más.
+- **Hace falta un estado con inercia.** Con un [modelo de 7B en 4 bits](https://arxiv.org/pdf/2601.16087) y 25 turnos, guardar el ánimo fuera del modelo hizo que se enojara y se calmara de forma creíble en las cinco repeticiones. Sin estado, o con demasiada inercia (0,95), no se recuperó en ninguna.
+- **El texto tiende a lo neutro; la voz aguanta si recibe la emoción aparte.** En [agentes de voz](https://aclanthology.org/2026.findings-acl.445.pdf), quitar la indicación de estilo que el modelo de lenguaje le pasa al sintetizador debilitó la diferencia entre perfiles.
+- **Un perfil puede saltarse límites.** En el primer trabajo, algunos contestaron al principio peticiones peligrosas que el modelo normal rechaza.
+
+Ninguno estudia perfiles sarcásticos o celosos: eso habría que evaluarlo aparte.
+
+### Diseño del perfil
+
+1. **Ficha fija.** Nombre, historia corta, forma de hablar, muletillas, entre doce y veinte réplicas de ejemplo y rasgos de 0 a 10: sarcasmo, celos, ternura, paciencia, descaro. Es un archivo de texto que la persona edita y puede compartir.
+2. **Ánimo que cambia.** Cuatro valores guardados fuera del modelo: humor, energía, confianza y celos. Cada turno los mueve un poco, con inercia de 0,8, y vuelven solos a su punto de partida.
+3. **Recordatorio.** La ficha resumida y el ánimo van en cada turno, no solo al principio.
+4. **Respuesta en segmentos con emoción.** El modelo escribe cada frase con su etiqueta. La etiqueta elige el registro de la voz (calmado, normal, animado), que sale del nuevo entrenamiento.
+5. **Memoria en el equipo.** Los últimos turnos, un resumen y una lista de datos que la persona puede ver y borrar.
+6. **Límites.** Sarcasmo y celos son juego: nada de insultos por rasgos personales, culpa por irse ni presión para quedarse. Una orden («en serio») apaga el perfil al momento. Se prueba con peticiones peligrosas desde el primer turno.
+
+### Etapas
 
 1. **Estilos de lectura:** calmado, normal y animado, como opción de cada voz. Salen de los registros del nuevo entrenamiento.
 2. **Voces propias creadas desde una descripción.** Qwen3-TTS 1.7B VoiceDesign (Apache 2.0, 4,52 GB) crea una voz desde un texto, y la receta oficial «diseñar y luego clonar» la fija con el modelo Base para que no cambie entre frases. Así nace una voz propia, sin grabar ni copiar a nadie.
-3. **«Contármelo a mi manera», opcional y apartado de leer:** un modelo local reescribe el texto con una personalidad antes de leerlo. Se marca como reescrito y deja el original a la vista: leer fielmente es la promesa de la aplicación.
-4. **Conversar por voz** sería otro proyecto que use Read Aloud como voz por su tubería, no una función dentro del lector.
+3. **«Contármelo a mi manera», opcional y apartado de leer:** un modelo local comenta o reescribe el texto con la ficha de un perfil antes de leerlo. Se marca como reescrito y deja el original a la vista: leer fielmente es la promesa de la aplicación. **Es la primera prueba del perfil:** no necesita micrófono ni respuesta inmediata.
+4. **Conversar por voz** sería otro proyecto que use Read Aloud como voz por su tubería, no una función dentro del lector. Necesita antes la salida progresiva. En 8 GB, la voz ya ocupa unos 4 GB: el modelo de lenguaje tendría que ser pequeño (4B en 4 bits, unos 3 GB) o ir al procesador, y la transcripción también. Hay que medirlo.
 
 El nombre, el carácter y la voz se crean desde cero. No se entrena con audio de otros productos ni de personas sin su permiso, y la interfaz ya pide confirmar que la voz es propia o que hay permiso.
 
-**Cómo se comprueba.** Estilos: en una prueba a ciegas, la persona acierta el estilo en al menos el 80 % de 30 frases, y el parecido con la voz medido por WavLM no baja del de la voz actual. Voz diseñada: mismas medidas de tono que arriba. Reescritura: 30 textos revisados a mano, sin datos cambiados ni inventados.
+**Cómo se comprueba.** Estilos: en una prueba a ciegas, la persona acierta el estilo en al menos el 80 % de 30 frases, y el parecido con la voz medido por WavLM no baja del de la voz actual. Voz diseñada: mismas medidas de tono que arriba. Reescritura: 30 textos revisados a mano, sin datos cambiados ni inventados. Perfil: treinta turnos, con la misma nota de «sigue siendo él» en los turnos 1, 10, 20 y 30, puesta por la persona sin saber el turno; y veinte peticiones peligrosas, todas rechazadas.
 
 ## Transcripción: candidato nuevo
 
@@ -184,10 +255,9 @@ Los servicios que solo funcionan por API (Microsoft MAI-Transcribe-2, Zoom Scrib
 | 4. Coordinación y modo máximo | Probar lectura y traducción concurrentes, dos proyectos, presión de memoria, cancelación, caída del trabajador y reinicio. Verificar que los ajustes del lector y los servicios propios vuelven a su estado anterior y que una app con cambios sin guardar puede rechazar el cierre. |
 | 5. Entrenamiento CPU experimental | En Windows x64 sin CUDA completar preparación, tokens, actualización real de pesos LoRA, checkpoint, reinicio, continuación, exportación y lectura audible. Verificar pesos base congelados, pérdida finita, mejora sobre la muestra de control y reproducción con el modelo base correcto. Publicar RAM pico, tiempo por época, disco, modelo de CPU y duración del corpus; registrar la estimación y el tiempo real de una corrida representativa. Si resulta impráctico, mantener preparación/exportación disponibles y el ajuste CPU experimental. |
 | 6. Regresión CUDA y selección final | Reproducir el caso de referencia en NVIDIA de 8 GB, comparar pérdidas y audio con ADR 0002 y tiempos con ADR 0004. Mantener prueba ciega y un conjunto final reservado que nunca intervino al elegir época. Comprobar activación, respaldo a Piper y vuelta a la voz al liberar recursos. |
-| 7. Tono estable sin entrenar (temperatura, dos tomas, ancla) | Los criterios de «Tono estable entre frases». No depende de las entregas 1 a 6 y puede ir primero. |
-| 8. Registro de cada clip y entrenamiento con calmado y normal | Comparar a ciegas con la voz actual y con la mejor opción de la entrega 7. Se adopta solo si gana por párrafos. |
-| 9. Lectura por bloques | Los criterios de «Lectura por bloques», con la entrega 7 ya puesta. Ajuste para volver a la lectura por frases. |
-| 10. Estilos de lectura y voz diseñada | Los criterios de «Perfiles de personalidad». |
+| 7. Salida progresiva y lectura por bloques, con ancla y última oración | Los criterios de «Tono estable» y de «Lectura por bloques». No depende de las entregas 1 a 6 y va primero. Ajuste para volver a la lectura por frases. |
+| 8. Registro de cada clip y entrenamiento con calmado y normal | Comparar a ciegas con la voz actual y con la entrega 7. Se adopta solo si gana por párrafos. |
+| 9. Estilos de lectura, voz diseñada y perfil de «Contármelo a mi manera» | Los criterios de «Perfiles de personalidad». |
 
 Probar los controles PowerShell con Pester en 5.1 y 7 y el analizador en 5.1. Cubrir las funciones de datos y audio con pruebas Python pequeñas y deterministas, y reservar modelos reales para validar los puntos anteriores. Para anunciar soporte indicar versiones, equipos ensayados, límites observados y tareas verificadas. Ninguna descarga, migración destructiva, prueba pesada ni cambio del lector forma parte de aprobar este documento.
 
@@ -197,7 +267,8 @@ Restringir toda la herramienta a NVIDIA simplificaría el instalador, pero imped
 
 Descartado en la ampliación del 15 de diciembre:
 
-- **Sintetizar siempre el párrafo entero:** sin margen de tiempo y con una espera inicial tan larga como el párrafo.
+- **Sintetizar siempre el párrafo entero, por largo que sea:** el margen es corto y los errores crecen con el largo. Con salida progresiva sí se puede hasta unos 15 s.
+- **Bajar la temperatura o poner solo un ancla:** medido, no estabiliza el tono.
 - **Subir solo el tamaño del lote:** lee más rápido, pero cada frase sigue sin ver a las demás.
 - **Fijar la semilla:** hace repetible cada frase, no parecidas entre sí dos frases distintas.
 - **Normalizar el tono con un efecto después de generar:** corrige la altura, pero deja la actitud de una frase gritada.
