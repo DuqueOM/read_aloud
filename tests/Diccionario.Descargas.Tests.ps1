@@ -464,9 +464,10 @@ Describe 'El indice inverso ya armado' {
         Test-Path -LiteralPath ($script:indArm.Path + '.part') | Should -BeFalse
     }
 
-    It 'el archivo que se subio al release es el del catalogo (si esta en la carpeta de pruebas)' -Skip:(-not (Test-Path -LiteralPath 'C:\WOM\Tools\pruebas_traduccion\descargas\diccionario\inverso_armado\es-en.tsv.gz')) {
+    # READ_ALOUD_INVERSO: ruta del es-en.tsv.gz que se subio al release, si se tiene.
+    It 'el archivo que se subio al release es el del catalogo (con READ_ALOUD_INVERSO)' -Skip:(-not ($env:READ_ALOUD_INVERSO -and (Test-Path -LiteralPath $env:READ_ALOUD_INVERSO))) {
         $a = (@(Get-DictionaryReverseIndexes -Catalog $script:catalogo -DictionaryDir 'C:\d') | Where-Object { $_.Pair -eq 'es-en' }).Prebuilt
-        $f = 'C:\WOM\Tools\pruebas_traduccion\descargas\diccionario\inverso_armado\es-en.tsv.gz'
+        $f = $env:READ_ALOUD_INVERSO
         (Get-Item -LiteralPath $f).Length | Should -Be ([long]$a.Bytes)
         (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant() | Should -Be $a.Sha256
     }

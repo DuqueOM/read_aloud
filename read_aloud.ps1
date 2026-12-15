@@ -17,7 +17,7 @@
 #   .\read_aloud.ps1 -Stop                 Detiene la lectura
 #   .\read_aloud.ps1 -Toggle               Pausa o continua
 #   .\read_aloud.ps1 -Quit                 Cierra Read Aloud del todo
-#   .\read_aloud.ps1 -Settings             Abre los ajustes (arranca el programa si hace falta)
+#   .\read_aloud.ps1 -ShowSettings         Abre los ajustes (arranca el programa si hace falta)
 #   .\read_aloud.ps1 -Language English     Fuerza el idioma (Spanish, English o el
 #                                          codigo de un idioma activo con su voz: fr)
 #   .\read_aloud.ps1 -ShowPlan             Muestra como se va a segmentar, sin leer
