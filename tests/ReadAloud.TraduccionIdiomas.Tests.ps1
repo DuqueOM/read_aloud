@@ -140,6 +140,17 @@ Describe 'La ruta de Bergamot' {
         $salida | Should -BeExactly 'bonjour [fr>en] [en>es]'
         Should -Invoke Invoke-BergamotTranslate -Times 2 -Exactly
     }
+
+    It 'Invoke-BergamotRoute corrige "play" al pasar del ingles al espanol, y solo ahi (1.6.1)' {
+        Mock Invoke-BergamotTranslate {
+            if ($Target -eq 'en') { return 'The first sentence plays right away.' }
+            return 'La primera frase se juega de inmediato.'
+        }
+        $fr = Get-BergamotRoute -Source 'fr' -Target 'es' -Pairs @('fr-en', 'en-es')
+        Invoke-BergamotRoute -Client @{} -Text 'La premiere phrase est lue.' -Route $fr | Should -BeExactly 'La primera frase se reproduce de inmediato.'
+        $pt = Get-BergamotRoute -Source 'en' -Target 'pt' -Pairs @('en-pt')
+        Invoke-BergamotRoute -Client @{} -Text 'The first sentence plays right away.' -Route $pt | Should -BeExactly 'La primera frase se juega de inmediato.'
+    }
 }
 
 Describe 'Los pares instalados (Get-BergamotPairs)' {

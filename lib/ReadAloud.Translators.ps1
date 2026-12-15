@@ -229,7 +229,10 @@ function Invoke-BergamotRoute {
 
     $texto = $Text
     foreach ($paso in @($Route)) {
+        $antes = $texto
         $texto = Invoke-BergamotTranslate -Client $Client -Text $texto -Source ([string]$paso.Source) -Target ([string]$paso.Target) -TimeoutMs $TimeoutMs -Html:$Html
+        # "The audio plays": se reproduce, no "se juega" (1.6.1).
+        if ([string]$paso.Source -eq 'en' -and [string]$paso.Target -eq 'es') { $texto = Repair-PlaySense -Source $antes -Translation $texto }
     }
     return $texto
 }
