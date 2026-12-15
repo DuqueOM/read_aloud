@@ -88,6 +88,17 @@ $xamlAjustes = @'
       </Setter>
     </Style>
 
+    <!-- Clic en la barra, por encima o por debajo del pulgar: una pagina. -->
+    <Style x:Key="TramoBarra" TargetType="RepeatButton">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RepeatButton">
+            <Border Background="Transparent"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="ScrollBar">
       <Setter Property="Width" Value="6"/>
       <Setter Property="MinWidth" Value="6"/>
@@ -95,6 +106,12 @@ $xamlAjustes = @'
         <Setter.Value>
           <ControlTemplate TargetType="ScrollBar">
             <Track x:Name="PART_Track" IsDirectionReversed="True">
+              <Track.DecreaseRepeatButton>
+                <RepeatButton Style="{StaticResource TramoBarra}" Command="ScrollBar.PageUpCommand"/>
+              </Track.DecreaseRepeatButton>
+              <Track.IncreaseRepeatButton>
+                <RepeatButton Style="{StaticResource TramoBarra}" Command="ScrollBar.PageDownCommand"/>
+              </Track.IncreaseRepeatButton>
               <Track.Thumb>
                 <Thumb>
                   <Thumb.Template>

@@ -16,9 +16,10 @@ lectura a propósito y hay que actualizar la prueba.
 | `ReadAloud.Voces.Tests.ps1` | Las voces de Piper: cuáles ofrece Ajustes, cuáles instala `setup.ps1` y cómo las comprueba, la voz más rápida para un equipo lento, lo medido de cada voz, y `setup.ps1 -RemoveLanguage` de verdad, en una carpeta aparte. |
 | `SpeechPlan.Tests.ps1` | El plan completo de cada texto de `fixtures\textos` contra `fixtures\planes`, y una prueba de humo de `read_aloud.ps1 -ShowPlan`. |
 | `Ajustes.Tests.ps1` | El panel de ajustes, leído como XML sin abrir ventanas: qué va en las opciones avanzadas (y qué queda fuera), su valor por defecto, la guía de uso, «Crea tu propia voz» y «Reiniciar Read Aloud» (también en la bandeja), y que la guía de uso solo enlace a lo que existe. |
+| `CheckTerms.Tests.ps1` | Que `tools/check_terms.ps1 -Historial` mire solo lo que falta por subir, encuentre un término en un commit o en su mensaje, use la lista de la copia principal desde una carpeta de trabajo y avise si no hay lista. |
 | `Codificacion.Tests.ps1` | Que cada archivo de PowerShell tenga BOM o sea ASCII: Windows PowerShell 5.1 lee como ANSI los que no tienen BOM, y una tilde escrita tal cual llega cambiada al código. |
 | `Salir.Tests.ps1` | Que el proceso residente termine al salir: el bucle de la tubería de `read_aloud_daemon.ps1`, en una tubería propia, sale al despertarlo con `Send-PipeWakeUp`; `Stop-BackgroundRunspace` no se queda esperando a un hilo bloqueado; y el cierre suelta el mutex, lo anota y solo corta el proceso si queda un hilo vivo. |
-| `Deslizadores.Tests.ps1` | Que cada deslizador del reproductor y del panel de ajustes lleve el valor al punto del clic, que su paso grande no pase de un cuarto del recorrido y que los del panel se puedan arrastrar desde la pista. |
+| `Deslizadores.Tests.ps1` | Que cada deslizador del reproductor y del panel de ajustes lleve el valor al punto del clic, que su paso grande no pase de un cuarto del recorrido y que los del panel se puedan arrastrar desde la pista. También que un clic en la barra de desplazamiento, fuera del pulgar, avance una página. |
 
 ## Correrlas
 
