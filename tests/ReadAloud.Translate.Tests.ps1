@@ -1,4 +1,4 @@
-#
+﻿#
 # ReadAloud.Translate.Tests.ps1
 # La logica de la traduccion rapida (lib\ReadAloud.Translate.ps1), sin
 # procesos: direccion, troceo, peticiones a los motores, eleccion del
@@ -1324,5 +1324,66 @@ Describe 'La marca exacta en el panel (1.6.0)' {
         Add-TranslationAlignment -Evento @{ Block = 0; SentenceFrom = 0; SentenceTo = 0; Pairs = @($null) }
         $par.PrimaryParts | Should -BeNullOrEmpty
         @($par.SecondRuns).Count | Should -Be 1
+    }
+}
+
+Describe '"play" de un audio no es jugar (Repair-PlaySense, 1.6.1)' {
+    # Las traducciones son las que dio Bergamot el 15 dic de 2026.
+    It '<En>' -ForEach @(
+        @{ En = 'The first sentence plays right away.'; Es = 'La primera frase se juega de inmediato.'; Bien = 'La primera frase se reproduce de inmediato.' }
+        @{ En = 'The reader plays each sentence in order.'; Es = 'El lector juega cada frase en orden.'; Bien = 'El lector reproduce cada frase en orden.' }
+        @{ En = 'The app is playing a podcast.'; Es = 'La aplicación está jugando un podcast.'; Bien = 'La aplicación está reproduciendo un podcast.' }
+        @{ En = 'He played the message twice.'; Es = 'Él tocó el mensaje dos veces.'; Bien = 'Él reprodujo el mensaje dos veces.' }
+        @{ En = 'Play the next sentence.'; Es = 'Juega la siguiente frase.'; Bien = 'Reproduce la siguiente frase.' }
+        @{ En = 'You can play each word separately.'; Es = 'Puedes jugar cada palabra por separado.'; Bien = 'Puedes reproducir cada palabra por separado.' }
+        @{ En = 'Click a sentence to play it.'; Es = 'Haga clic en una frase para jugarla.'; Bien = 'Haga clic en una frase para reproducirla.' }
+        @{ En = 'The recordings were played in court.'; Es = 'Las grabaciones se tocaban en la corte.'; Bien = 'Las grabaciones se reproducían en la corte.' }
+        @{ En = 'Select a word and the app plays it. The word plays twice.'; Es = 'Selecciona una palabra y la app la reproduce. La palabra se juega dos veces.'; Bien = 'Selecciona una palabra y la app la reproduce. La palabra se reproduce dos veces.' }
+    ) {
+        Repair-PlaySense -Source $En -Translation $Es | Should -BeExactly $Bien
+    }
+
+    It 'lo que suena se reproduce, no reproduce: <En>' -ForEach @(
+        @{ En = 'The message is playing now.'; Es = 'El mensaje está jugando ahora.'; Bien = 'El mensaje se está reproduciendo ahora.' }
+        @{ En = 'The sentence that is playing is highlighted.'; Es = 'La frase que está jugando se resalta.'; Bien = 'La frase que se está reproduciendo se resalta.' }
+        @{ En = 'The words play one by one.'; Es = 'Las palabras juegan uno por uno.'; Bien = 'Las palabras se reproducen uno por uno.' }
+    ) {
+        Repair-PlaySense -Source $En -Translation $Es | Should -BeExactly $Bien
+    }
+
+    It 'jugar y tocar de verdad quedan igual: <En>' -ForEach @(
+        @{ En = 'The children play in the park.'; Es = 'Los niños juegan en el parque.' }
+        @{ En = 'They play a word game in class.'; Es = 'Juegan un juego de palabras en clase.' }
+        @{ En = 'She played the violin in the recording.'; Es = 'Tocó el violín en la grabación.' }
+        @{ En = 'Sound plays a key part in the film.'; Es = 'El sonido juega un papel clave en la película.' }
+        @{ En = 'The children in the video play with a ball.'; Es = 'Los niños del video juegan con una pelota.' }
+        @{ En = 'The audio team plays cards at lunch.'; Es = 'El equipo de audio juega a las cartas en el almuerzo.' }
+        @{ En = 'The message says that the team plays on Monday.'; Es = 'El mensaje dice que el equipo juega el lunes.' }
+        @{ En = 'They play each sentence as a song on the piano.'; Es = 'Tocan cada frase como una canción en el piano.' }
+        @{ En = 'The orchestra plays the first track.'; Es = 'La orquesta toca la primera pista.' }
+        @{ En = 'The song played on the radio.'; Es = 'La canción se tocó en la radio.' }
+    ) {
+        Repair-PlaySense -Source $En -Translation $Es | Should -BeExactly $Es
+    }
+
+    It 'no toca otro verbo de la frase' {
+        $es = 'Toca la pantalla y el audio se reproduce.'
+        Repair-PlaySense -Source 'Touch the screen and the audio plays.' -Translation $es | Should -BeExactly $es
+        $es = 'Le toca leer cuando el audio se reproduce.'
+        Repair-PlaySense -Source 'She has to read when the audio plays.' -Translation $es | Should -BeExactly $es
+    }
+
+    It 'con un "play" de cada clase, la traduccion queda como llego' {
+        $es = 'Los niños juegan. El audio se juega.'
+        Repair-PlaySense -Source 'The children play. The audio plays.' -Translation $es | Should -BeExactly $es
+    }
+
+    It 'sin "play" no mira nada' {
+        Repair-PlaySense -Source 'Touch the text.' -Translation 'Toca el texto.' | Should -BeExactly 'Toca el texto.'
+    }
+
+    It 'vale con las etiquetas de la marca, y las deja en su sitio' {
+        $r = Repair-PlaySense -Source '<span id="0">The message is playing now,</span> <span id="1">so wait.</span>' -Translation '<span id="0">El mensaje está jugando ahora,</span> <span id="1">así que espera.</span>'
+        $r | Should -BeExactly '<span id="0">El mensaje se está reproduciendo ahora,</span> <span id="1">así que espera.</span>'
     }
 }
