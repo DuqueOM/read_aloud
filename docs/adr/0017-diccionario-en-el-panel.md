@@ -174,6 +174,12 @@ Abajo, **«Más significados»**, cerrado al abrir la ventana (como en DeepL):
   (0.01 s cada uno), y se marca como automática.
 - Al pie, en letra chica, las fuentes y sus licencias.
 
+Desde la 1.6.0, debajo de cada definición va también su traducción con
+Bergamot (unos 50 ms cada una, sin tarjeta gráfica). A las de verbo se les
+pone «to» delante antes de traducir y se quita el «para» o «pour» que sale:
+sin eso se leían como nombres u órdenes. Medida del 14 dic con 12 frases
+hechas: 39 de 44 definiciones correctas o entendibles en español.
+
 Ejemplo real para «mean» en «What does this word mean?», con los datos del
 prototipo, ordenado a mano (WikDict trae tres pronunciaciones; aquí va una):
 

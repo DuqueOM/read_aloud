@@ -1701,17 +1701,29 @@ $translateScript = {
             $(if ($preguntaMs -ge 0) { ', pregunta al 7B ' + $preguntaMs + ' ms' } else { '' }))
         Send-TranslateEvent $evento
 
-        # Despues, los ejemplos de "Mas significados" traducidos con Bergamot
-        # (y la memoria de traducciones), en un aviso aparte: la ventana no los
-        # espera. Al idioma de la palabra si las definiciones son de otro (una
-        # palabra en espanol muestra las de su traduccion inglesa); si no, al
-        # de la traduccion.
+        # Despues, las definiciones y los ejemplos de "Mas significados"
+        # traducidos con Bergamot (y la memoria de traducciones), en avisos
+        # aparte: la ventana no los espera. Al idioma de la palabra si las
+        # definiciones son de otro (una palabra en espanol muestra las de su
+        # traduccion inglesa); si no, al de la traduccion.
         $v = $evento.View
         if ($null -eq $v -or -not @($v.Definitions).Count) { return }
         $origenEj = [string]$v.DefinitionsLang
         $destinoEj = Get-ExampleTargetLang -WordLang $de -DefinitionsLang $origenEj -TranslationLang $a
         if (-not $destinoEj) { return }
         $r3 = [Diagnostics.Stopwatch]::StartNew()
+        $definiciones = @{}
+        foreach ($d in @(Get-DictionaryDefinitionTexts -View $v)) {
+            try {
+                $texto = Get-SentenceForDictionary -Text $d.Text -Source $origenEj -Target $destinoEj
+                if ($texto) { $definiciones[$d.Id] = Format-DefinitionTranslation -Text $texto -Definition $d.Definition -Pos $d.Pos -Target $destinoEj }
+            } catch { break }
+        }
+        if ($definiciones.Count) {
+            Send-TranslateEvent @{ Kind = 'dictionary-examples'; Id = [int]$Job.Id; Definitions = $definiciones }
+            Write-TranslateLog ('Diccionario {0}: {1} definiciones traducidas en {2} ms.' -f $Job.Id, $definiciones.Count, [int]$r3.Elapsed.TotalMilliseconds)
+            $r3.Restart()
+        }
         $traducidos = @{}
         foreach ($ej in @(Get-DictionaryExamples -View $v -Max 8)) {
             try { $traducidos[$ej] = Get-SentenceForDictionary -Text $ej -Source $origenEj -Target $destinoEj } catch { break }
@@ -4161,7 +4173,7 @@ function Request-PanelDictionary {
     $titulo = $(if ($frase) { $frase } else { [string]$Info.Word })
     $script:dictRequest = @{ Id = $script:dictCount; Word = [string]$Info.Word; Phrase = $frase; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang
                              View = $null; AltView = $null; AltKind = ''; Model = ''; Explain = $null; AskedAlt = $false; ShowAlt = $false
-                             Examples = $null; Error = ''; To = ''; TranslatedSentence = ''; SentenceSource = '' }
+                             Examples = $null; Definitions = $null; Error = ''; To = ''; TranslatedSentence = ''; SentenceSource = '' }
     $ui.DictBody.Children.Clear()
     [void]$ui.DictBody.Children.Add((New-DictText -Text $titulo -Color 'E6E6EA' -Size 15 -Bold))
     [void]$ui.DictBody.Children.Add((New-DictText -Text (T 'Buscando...') -Color '8A8A94' -Size 11 -Top 4))
@@ -4320,31 +4332,39 @@ function Show-DictionaryExplain {
 }
 
 $script:dictEjemplos = @{}
+$script:dictDefiniciones = @{}
 
-function Add-DictionaryExampleTranslations {
-    # Cada ejemplo de "Mas significados" (los de WordNet estan en ingles)
-    # traducido, debajo del ejemplo.
-    param([hashtable]$Examples)
+function Add-DictionaryTranslations {
+    # Cada definicion o ejemplo de "Mas significados" (los de WordNet estan
+    # en ingles) traducido, debajo. Blocks: texto en ingles (o su id) -> su
+    # TextBlock.
+    param([hashtable]$Blocks, [hashtable]$Translations, [string]$Color)
 
-    if ($null -eq $Examples) { return }
-    foreach ($k in @($Examples.Keys)) {
-        $tb = $script:dictEjemplos[[string]$k]
-        $traduccion = [string]$Examples[$k]
+    if ($null -eq $Translations) { return }
+    foreach ($k in @($Translations.Keys)) {
+        $tb = $Blocks[[string]$k]
+        $traduccion = [string]$Translations[$k]
         if ($null -eq $tb -or -not $traduccion) { continue }
-        [void]$tb.Inlines.Add((New-DictRun -Text ("`n   " + $traduccion) -Color '7C7C84'))
+        [void]$tb.Inlines.Add((New-DictRun -Text ("`n   " + $traduccion) -Color $Color))
     }
 }
 
 function Show-DictionaryExamples {
-    # Los ejemplos de "Mas significados" traducidos, cuando llegan del hilo de
-    # traduccion. Se guardan: si la ventana se vuelve a dibujar (la respuesta
-    # del modelo, la otra opcion) se ponen otra vez.
+    # Las definiciones y los ejemplos traducidos, cuando llegan del hilo de
+    # traduccion (un aviso cada uno). Se guardan: si la ventana se vuelve a
+    # dibujar (la respuesta del modelo, la otra opcion) se ponen otra vez.
     param([hashtable]$Evento)
 
     $r = $script:dictRequest
-    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id -or $null -eq $Evento.Examples) { return }
-    $r.Examples = $Evento.Examples
-    Add-DictionaryExampleTranslations -Examples $Evento.Examples
+    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id) { return }
+    if ($null -ne $Evento.Definitions) {
+        $r.Definitions = $Evento.Definitions
+        Add-DictionaryTranslations -Blocks $script:dictDefiniciones -Translations $Evento.Definitions -Color '8A8A94'
+    }
+    if ($null -ne $Evento.Examples) {
+        $r.Examples = $Evento.Examples
+        Add-DictionaryTranslations -Blocks $script:dictEjemplos -Translations $Evento.Examples -Color '7C7C84'
+    }
 }
 
 function Get-DictionarySourceText {
@@ -4379,6 +4399,7 @@ function Show-DictionaryResult {
     $r.Model = [string]$Evento.Model
     $r.Explain = $null
     $r.Examples = $null
+    $r.Definitions = $null
     $r.ShowAlt = $false
     $r.To = [string]$Evento.To
     $r.TranslatedSentence = [string]$Evento.TranslatedSentence
@@ -4398,6 +4419,7 @@ function Show-DictionaryView {
     if ($null -eq $r) { return }
     $v = Get-DictionaryShownView
     $script:dictEjemplos = @{}
+    $script:dictDefiniciones = @{}
 
     $cuerpo = $ui.DictBody
     $cuerpo.Children.Clear()
@@ -4558,10 +4580,12 @@ function Show-DictionaryView {
         foreach ($d in @($v.Definitions)) {
             [void]$mas.Children.Add((New-DictText -Text (T ([string]$d.Pos)) -Color '8A8A94' -Size 10 -Top 4))
             foreach ($it in @($d.Items)) {
-                [void]$mas.Children.Add((New-DictText -Text ([string][char]0x2022 + ' ' + $it.Definition) -Color 'D8D8DC' -Size 12))
+                $def = New-DictText -Text ([string][char]0x2022 + ' ' + $it.Definition) -Color 'D8D8DC' -Size 12
+                $script:dictDefiniciones[(Get-DefinitionId -Pos ([string]$d.Pos) -Definition ([string]$it.Definition))] = $def
+                [void]$mas.Children.Add($def)
                 if ($it.Example) {
                     $ej = New-DictText -Text ('   ' + $it.Example) -Color '8A8A94' -Size 11 -Italic
-                    # Su traduccion llega despues (Show-DictionaryExamples).
+                    # Las traducciones llegan despues (Show-DictionaryExamples).
                     $script:dictEjemplos[[string]$it.Example] = $ej
                     [void]$mas.Children.Add($ej)
                 }
@@ -4595,8 +4619,9 @@ function Show-DictionaryView {
         $script:dictFilaMarcada = $filaMarcada
         [void]$ui.DictScroll.Dispatcher.BeginInvoke([Action]{ try { $script:dictFilaMarcada.BringIntoView() } catch { } }, [Windows.Threading.DispatcherPriority]::Loaded)
     }
-    # Si los ejemplos traducidos ya habian llegado, se ponen otra vez.
-    if ($null -ne $r.Examples) { Add-DictionaryExampleTranslations -Examples $r.Examples }
+    # Si las traducciones ya habian llegado, se ponen otra vez.
+    Add-DictionaryTranslations -Blocks $script:dictDefiniciones -Translations $r.Definitions -Color '8A8A94'
+    Add-DictionaryTranslations -Blocks $script:dictEjemplos -Translations $r.Examples -Color '7C7C84'
 }
 
 function Get-PanelSelectionInfo {

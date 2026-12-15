@@ -801,6 +801,57 @@ Describe 'Los ejemplos de Mas significados, traducidos' {
     }
 }
 
+Describe 'Las definiciones de Mas significados, traducidas' {
+    BeforeAll {
+        $script:vista = @{ Definitions = @(
+            @{ Pos = 'sustantivo'; Items = @(@{ Definition = 'sloping land'; Example = '' }) }
+            @{ Pos = 'verbo'; Items = @(
+                @{ Definition = 'tip laterally'; Example = '' }
+                @{ Definition = '(sports) hit a ball'; Example = '' }
+                @{ Definition = 'to come to rest'; Example = '' }
+                @{ Definition = 'tip laterally'; Example = '' }
+            ) }
+        ) }
+    }
+
+    It 'a las de verbo les pone "to" delante, sin repetirlo ni repetir definiciones' {
+        $t = @(Get-DictionaryDefinitionTexts -View $script:vista)
+        $t.Count | Should -Be 4
+        @($t | ForEach-Object { $_.Text }) | Should -Be @('sloping land', 'to tip laterally', '(sports) to hit a ball', 'to come to rest')
+        $t[1].Id | Should -Be 'verbo|tip laterally'
+        @(Get-DictionaryDefinitionTexts -View $script:vista -Max 2).Count | Should -Be 2
+        @(Get-DictionaryDefinitionTexts -View $null).Count | Should -Be 0
+    }
+
+    It 'quita el "para" del espanol y empieza en minuscula, como la definicion' {
+        Format-DefinitionTranslation -Text 'Para dirigir el curso' -Definition 'direct the course' -Pos 'verbo' -Target 'es' | Should -BeExactly 'dirigir el curso'
+        Format-DefinitionTranslation -Text '(deportes) para golpear' -Definition '(sports) hit a ball' -Pos 'verbo' -Target 'es' | Should -BeExactly '(deportes) golpear'
+        Format-DefinitionTranslation -Text 'Dar a conocer' -Definition 'make known' -Pos 'verbo' -Target 'es' | Should -BeExactly 'dar a conocer'
+        Format-DefinitionTranslation -Text 'Una carrera a pie' -Definition 'a race run on foot' -Pos 'sustantivo' -Target 'es' | Should -BeExactly 'una carrera a pie'
+        Format-DefinitionTranslation -Text 'Para uso militar' -Definition 'for military use' -Pos 'adjetivo' -Target 'es' | Should -BeExactly 'para uso militar'
+    }
+
+    It 'en frances quita "pour", "de" y "a" delante del infinitivo' {
+        $apos = [string][char]0x2019
+        Format-DefinitionTranslation -Text 'pour diriger' -Definition 'direct' -Pos 'verbo' -Target 'fr' | Should -BeExactly 'diriger'
+        Format-DefinitionTranslation -Text 'de garder' -Definition 'keep' -Pos 'verbo' -Target 'fr' | Should -BeExactly 'garder'
+        Format-DefinitionTranslation -Text ('d' + $apos + 'accepter') -Definition 'accept' -Pos 'verbo' -Target 'fr' | Should -BeExactly 'accepter'
+        Format-DefinitionTranslation -Text ([string][char]0xE0 + ' mettre') -Definition 'put' -Pos 'verbo' -Target 'fr' | Should -BeExactly 'mettre'
+        Format-DefinitionTranslation -Text 'de poids faible' -Definition 'of little weight' -Pos 'adjetivo' -Target 'fr' | Should -BeExactly 'de poids faible'
+        Format-DefinitionTranslation -Text 'SNCF, la compagnie' -Definition 'the company' -Pos 'sustantivo' -Target 'fr' | Should -BeExactly 'SNCF, la compagnie'
+    }
+
+    It 'el hilo las manda antes que los ejemplos, y la ventana las pone debajo de cada definicion' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $j = [regex]::Match($d, '(?s)function Invoke-DictionaryJob \{.*?\n    \}').Value
+        $j.IndexOf('Definitions = $definiciones') | Should -BeGreaterThan $j.IndexOf('Send-TranslateEvent $evento')
+        $j.IndexOf('Definitions = $definiciones') | Should -BeLessThan $j.IndexOf('Examples = $traducidos')
+        $v = [regex]::Match($d, '(?s)function Show-DictionaryView \{.*?\n\}').Value
+        $v | Should -Match 'Get-DefinitionId'
+        $v | Should -Match 'Add-DictionaryTranslations -Blocks \$script:dictDefiniciones'
+    }
+}
+
 Describe 'La pronunciacion que se muestra (Select-DictionaryIpa)' {
     # WikDict trae todas las de Wiktionary en orden alfabetico: la primera
     # era a veces un dialecto o un pedazo (30 nov, en pantalla). Listas

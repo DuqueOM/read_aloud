@@ -2084,6 +2084,58 @@ function Get-ExampleTargetLang {
     return $destino
 }
 
+function Get-DefinitionId {
+    # Con que se guarda la traduccion de una definicion: la misma frase como
+    # verbo y como nombre se traduce distinto.
+    param([string]$Pos, [string]$Definition)
+
+    return $Pos + '|' + $Definition
+}
+
+function Get-DictionaryDefinitionTexts {
+    # Las definiciones de la vista (ConvertTo-DictionaryView) con el texto
+    # que se manda a traducir, como mucho Max. Las de verbo van con "to"
+    # delante (tras el parentesis inicial, si lo hay): sin el, Bergamot las
+    # lee muchas veces como nombres u ordenes (medida del 14 dic).
+    param([hashtable]$View, [int]$Max = 16)
+
+    $salida = New-Object System.Collections.Generic.List[object]
+    $vistas = @{}
+    if ($null -eq $View) { return $salida.ToArray() }
+    foreach ($d in @($View.Definitions)) {
+        foreach ($it in @($d.Items)) {
+            if ($salida.Count -ge $Max) { return $salida.ToArray() }
+            $def = [string]$it.Definition
+            $id = Get-DefinitionId -Pos ([string]$d.Pos) -Definition $def
+            if (-not $def.Trim() -or $vistas.ContainsKey($id)) { continue }
+            $vistas[$id] = $true
+            $texto = $def
+            if ([string]$d.Pos -eq 'verbo') { $texto = $def -replace '^(\([^)]*\)\s*)?(?!to )', '${1}to ' }
+            [void]$salida.Add(@{ Id = $id; Pos = [string]$d.Pos; Definition = $def; Text = $texto })
+        }
+    }
+    return $salida.ToArray()
+}
+
+function Format-DefinitionTranslation {
+    # La traduccion de una definicion, como se muestra: sin el "para" o el
+    # "pour" que salen del "to" puesto a los verbos, y en minuscula si la
+    # definicion en ingles empieza asi (las siglas se dejan).
+    param([string]$Text, [string]$Definition, [string]$Pos, [string]$Target)
+
+    $t = ([string]$Text).Trim()
+    if ($Pos -eq 'verbo') {
+        $antes = ''
+        if ($Target -eq 'es') { $antes = 'para ' }
+        if ($Target -eq 'fr') { $antes = 'pour |de |' + [char]0xE0 + ' |d[' + "'" + [char]0x2019 + ']' }
+        if ($antes) { $t = $t -replace ('^(\([^)]*\)\s*)?(?:' + $antes + ')'), '$1' }
+    }
+    if ($Definition -cmatch '^[\p{Ll}(]' -and $t -cmatch ('^\p{Lu}[\p{Ll} ' + "'" + [char]0x2019 + ']')) {
+        $t = $t.Substring(0, 1).ToLower() + $t.Substring(1)
+    }
+    return $t
+}
+
 function Test-WordExplainAvailable {
     # "Explicar en esta frase" solo con Hy-MT2 7B instalado y una tarjeta
     # NVIDIA (el instalador lo ofrece con 8 GB o mas): en la medida, el 7B
