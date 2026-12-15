@@ -344,8 +344,8 @@ function ConvertTo-BergamotMessage {
 }
 
 function Get-BergamotTranslateData {
-    param([string]$Text, [string]$Source, [string]$Target)
-    return [ordered]@{ src = $Source; trg = $Target; text = $Text; html = $false }
+    param([string]$Text, [string]$Source, [string]$Target, [switch]$Html)
+    return [ordered]@{ src = $Source; trg = $Target; text = $Text; html = [bool]$Html }
 }
 
 function Get-BergamotPairs {
@@ -1162,6 +1162,247 @@ function Get-MarkIndex {
         if ($objetivo -lt $acumulado) { return $k }
     }
     return $n - 1
+}
+
+# --------------------------------------------------------------------------
+# La marca exacta (1.6.0): que trozo de una frase corresponde a cual de su
+# traduccion. El traductor basico (Bergamot) traduce texto con etiquetas y las
+# pone donde va cada trozo, aunque cambie el orden de las palabras. Con un
+# modelo de lenguaje, que no dice la correspondencia, se toma la del basico y
+# se pasa a su traduccion comparando las palabras.
+# --------------------------------------------------------------------------
+
+function Get-AlignSegments {
+    # Los trozos de una frase que se marcan por separado: sus frases y lo que
+    # va entre signos de puntuacion. Uno de menos de MinChars letras se junta
+    # con el de al lado. Juntos, con un espacio, dan el texto.
+    param([string]$Text, [int]$MinChars = 12)
+
+    $t = (([string]$Text) -replace '\s+', ' ').Trim()
+    $salida = New-Object System.Collections.Generic.List[string]
+    if (-not $t) { return ,$salida.ToArray() }
+    foreach ($pieza in [regex]::Split($t, '(?<=[,;:.!?\)—…])\s+')) {
+        if (-not $pieza) { continue }
+        $ultimo = $salida.Count - 1
+        if ($ultimo -ge 0 -and ($pieza.Length -lt $MinChars -or $salida[$ultimo].Length -lt $MinChars)) {
+            $salida[$ultimo] = $salida[$ultimo] + ' ' + $pieza
+        } else {
+            [void]$salida.Add($pieza)
+        }
+    }
+    return ,$salida.ToArray()
+}
+
+function ConvertTo-AlignHtml {
+    # Los trozos, cada uno en su etiqueta, para traducirlos con html = true.
+    # Solo se escapan & < >: con las tildes como entidades el traductor
+    # devolvia el texto roto.
+    param([string[]]$Segments)
+
+    $i = 0
+    $partes = foreach ($s in @($Segments)) {
+        '<span id="{0}">{1}</span>' -f $i, $s.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;')
+        $i++
+    }
+    return (@($partes) -join ' ')
+}
+
+function ConvertFrom-AlignHtml {
+    # La traduccion con etiquetas, en pedazos @{ Text; Id } en su orden. Id es
+    # -1 en lo que queda fuera de una etiqueta.
+    param([string]$Html)
+
+    $pila = New-Object System.Collections.Generic.Stack[int]
+    $salida = New-Object System.Collections.Generic.List[object]
+    foreach ($m in [regex]::Matches([string]$Html, '<span id="([0-9]+)">|<span[^>]*>|</span>|<[^>]*>|[^<]+')) {
+        $v = $m.Value
+        if ($m.Groups[1].Success) { $pila.Push([int]$m.Groups[1].Value) }
+        elseif ($v.StartsWith('<span')) { $pila.Push(-1) }
+        elseif ($v -eq '</span>') { if ($pila.Count -gt 0) { [void]$pila.Pop() } }
+        elseif (-not $v.StartsWith('<')) {
+            $id = $(if ($pila.Count -gt 0) { $pila.Peek() } else { -1 })
+            [void]$salida.Add(@{ Text = [Net.WebUtility]::HtmlDecode($v); Id = $id })
+        }
+    }
+    return ,$salida.ToArray()
+}
+
+function Get-AlignKey {
+    # Una palabra para comparar: en minusculas, sin tildes ni signos.
+    param([string]$Word)
+    $n = ([string]$Word).ToLowerInvariant().Normalize([Text.NormalizationForm]::FormD)
+    return ($n -replace '[^\p{L}\p{Nd}]', '')
+}
+
+function Get-AlignedPieces {
+    # A que trozo del original corresponde cada palabra de Translation, segun
+    # Reference (la traduccion del basico, ya en pedazos @{ Text; Id }). Si
+    # las dos tienen las mismas palabras (la traduccion es del basico), las
+    # etiquetas pasan tal cual. Si no (un modelo de lenguaje), cada palabra
+    # toma la de la palabra igual, o con la misma raiz, mas cercana en su
+    # posicion, y las que no encuentran ninguna siguen a sus vecinas. Devuelve
+    # pedazos @{ Text; Id } que juntos, con un espacio, dan la traduccion; $null
+    # si se parecen demasiado poco para fiarse.
+    param([object[]]$Reference, [string]$Translation)
+
+    $palabras = @((([string]$Translation) -replace '\s+', ' ').Trim().Split(' ') | Where-Object { $_ })
+    if ($palabras.Count -eq 0) { return $null }
+
+    # Las palabras de la referencia con su trozo. Una palabra puede venir
+    # repartida en dos pedazos (la palabra en uno y su coma en otro).
+    $refTexto = New-Object System.Text.StringBuilder
+    $duenos = New-Object System.Collections.Generic.List[int]
+    foreach ($p in @($Reference)) {
+        foreach ($c in ([string]$p.Text).ToCharArray()) { [void]$refTexto.Append($c); [void]$duenos.Add([int]$p.Id) }
+    }
+    $refClaves = New-Object System.Collections.Generic.List[string]
+    $refIds = New-Object System.Collections.Generic.List[int]
+    foreach ($m in [regex]::Matches($refTexto.ToString(), '\S+')) {
+        $clave = Get-AlignKey -Word $m.Value
+        if (-not $clave) { continue }
+        $id = -1
+        for ($i = $m.Index; $i -lt $m.Index + $m.Length; $i++) {
+            if ($duenos[$i] -ge 0 -and [char]::IsLetterOrDigit($m.Value[$i - $m.Index])) { $id = $duenos[$i]; break }
+        }
+        [void]$refClaves.Add($clave)
+        [void]$refIds.Add($id)
+    }
+    if ($refClaves.Count -eq 0) { return $null }
+
+    $claves = [string[]]@($palabras | ForEach-Object { Get-AlignKey -Word $_ })
+    $ids = New-Object int[] $palabras.Count
+    for ($i = 0; $i -lt $ids.Length; $i++) { $ids[$i] = -1 }
+    $igual = (@($claves | Where-Object { $_ }) -join ' ') -ceq ($refClaves -join ' ')
+    if ($igual) {
+        $j = 0
+        for ($i = 0; $i -lt $palabras.Count; $i++) {
+            if ($claves[$i]) { $ids[$i] = $refIds[$j]; $j++ }
+        }
+    } else {
+        $conLetras = 0
+        $halladas = 0
+        for ($i = 0; $i -lt $palabras.Count; $i++) {
+            $k = $claves[$i]
+            # Las palabras cortas (articulos, preposiciones) salen en todas
+            # partes: no dicen de que trozo son.
+            if ($k.Length -lt 4 -and $k -notmatch '[0-9]') { continue }
+            $conLetras++
+            $donde = ($i + 0.5) / $palabras.Count
+            $mejor = -1; $puntos = 0; $cerca = 1.0
+            for ($j = 0; $j -lt $refClaves.Count; $j++) {
+                $r = $refClaves[$j]
+                $p = 0
+                if ($r -ceq $k) { $p = 2 }
+                elseif ($k.Length -ge 5 -and $r.Length -ge 5 -and $r.Substring(0, 5) -ceq $k.Substring(0, 5)) { $p = 1 }
+                if ($p -eq 0) { continue }
+                $d = [Math]::Abs($donde - ($j + 0.5) / $refClaves.Count)
+                # El orden de las palabras cambia poco entre dos traducciones.
+                if ($d -ge 0.45) { continue }
+                if ($p -gt $puntos -or ($p -eq $puntos -and $d -lt $cerca)) { $mejor = $j; $puntos = $p; $cerca = $d }
+            }
+            if ($mejor -ge 0) { $ids[$i] = $refIds[$mejor]; $halladas++ }
+        }
+        if ($halladas -eq 0 -or $halladas -lt 0.3 * $conLetras) { return $null }
+    }
+
+    # Las que quedan sin trozo: una palabra corta va con la que sigue (un
+    # articulo con su nombre), y las demas con la anterior. Despues de un signo
+    # de puntuacion, siempre con la que sigue.
+    $sigue = New-Object int[] $palabras.Count
+    $proximo = -1
+    for ($i = $palabras.Count - 1; $i -ge 0; $i--) {
+        if ($ids[$i] -ge 0) { $proximo = $ids[$i] }
+        $sigue[$i] = $proximo
+    }
+    $anterior = -1
+    for ($i = 0; $i -lt $palabras.Count; $i++) {
+        if ($ids[$i] -lt 0) {
+            $corta = $claves[$i].Length -le 3
+            $trasSigno = ($i -gt 0 -and $palabras[$i - 1] -match '[,;:.!?]$')
+            if ($sigue[$i] -ge 0 -and ($anterior -lt 0 -or $trasSigno -or $corta)) { $ids[$i] = $sigue[$i] }
+            else { $ids[$i] = $anterior }
+        }
+        $anterior = $ids[$i]
+    }
+
+    # Al pasar de una traduccion a otra por las palabras quedan dos fallos
+    # pequenos: una palabra suelta que salta de trozo, y un cambio de trozo
+    # unas palabras antes o despues del signo donde de verdad cambia.
+    if (-not $igual) { Repair-AlignIds -Ids $ids -Words ([string[]]$palabras) }
+
+    $salida = New-Object System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt $palabras.Count; $i++) {
+        $n = $salida.Count - 1
+        if ($n -ge 0 -and $salida[$n].Id -eq $ids[$i]) { $salida[$n].Text = $salida[$n].Text + ' ' + $palabras[$i] }
+        else { [void]$salida.Add(@{ Text = [string]$palabras[$i]; Id = [int]$ids[$i] }) }
+    }
+    return ,$salida.ToArray()
+}
+
+function Repair-AlignIds {
+    # Arregla en el sitio las etiquetas pasadas por palabras (Get-AlignedPieces):
+    # una sola palabra entre dos del mismo trozo vuelve a ese trozo, y un cambio
+    # de trozo a MaxWords palabras o menos de un signo de puntuacion se lleva al
+    # signo, sin dejar vacio ningun lado.
+    param([int[]]$Ids, [string[]]$Words, [int]$MaxWords = 4)
+
+    $n = $Ids.Length
+    for ($i = 1; $i -lt $n - 1; $i++) {
+        if ($Ids[$i] -ne $Ids[$i - 1] -and $Ids[$i - 1] -eq $Ids[$i + 1] -and $Words[$i] -notmatch '[,;:.!?]$') { $Ids[$i] = $Ids[$i - 1] }
+    }
+    for ($i = 1; $i -lt $n; $i++) {
+        if ($Ids[$i] -eq $Ids[$i - 1] -or $Words[$i - 1] -match '[,;:.!?]$') { continue }
+        $antes = $Ids[$i - 1]
+        $despues = $Ids[$i]
+        for ($d = 1; $d -le $MaxWords; $d++) {
+            # El signo esta despues: esas palabras eran del trozo de antes.
+            $p = $i + $d
+            if ($p -lt $n -and $Words[$p - 1] -match '[,;:.!?]$' -and $Ids[$p] -eq $despues -and
+                -not (@($Ids[$i..($p - 1)]) | Where-Object { $_ -ne $despues })) {
+                for ($k = $i; $k -lt $p; $k++) { $Ids[$k] = $antes }
+                break
+            }
+            # El signo esta antes: eran del trozo de despues.
+            $p = $i - $d
+            if ($p -gt 0 -and $Words[$p - 1] -match '[,;:.!?]$' -and $Ids[$p - 1] -eq $antes -and
+                -not (@($Ids[$p..($i - 1)]) | Where-Object { $_ -ne $antes })) {
+                for ($k = $p; $k -lt $i; $k++) { $Ids[$k] = $despues }
+                break
+            }
+        }
+    }
+}
+
+function Get-SentenceAlignment {
+    # La correspondencia de una frase con su traduccion: Source, los trozos del
+    # original (su Id es su posicion), y Target, pedazos @{ Text; Id } de la
+    # traduccion. Translate recibe el texto con etiquetas y devuelve la
+    # traduccion del basico. $null con un solo trozo (se marca la linea entera)
+    # o si la correspondencia no es fiable.
+    param([string]$Original, [string]$Translation, [scriptblock]$Translate)
+
+    $trozos = [string[]](Get-AlignSegments -Text $Original)
+    if ($trozos.Count -lt 2) { return $null }
+    $etiquetado = [string](& $Translate (ConvertTo-AlignHtml -Segments $trozos))
+    $pedazos = Get-AlignedPieces -Reference (ConvertFrom-AlignHtml -Html $etiquetado) -Translation $Translation
+    if ($null -eq $pedazos) { return $null }
+    $origen = New-Object System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt $trozos.Count; $i++) { [void]$origen.Add(@{ Text = $trozos[$i]; Id = $i }) }
+    return @{ Source = $origen.ToArray(); Target = @($pedazos) }
+}
+
+function Get-AlignedMark {
+    # El trozo que va sonando: la posicion dentro de la frase que se lee (los
+    # fragmentos ya leidos mas la parte del que suena) llevada a los pedazos de
+    # esa misma frase. Lengths, Current y Within como en Get-MarkIndex; Parts,
+    # los pedazos @{ Text; Id } de la frase que se lee. -1 si no hay.
+    param([int[]]$Lengths, [int]$Current, [double]$Within = 0.5, [object[]]$Parts)
+
+    if (@($Parts).Count -eq 0) { return -1 }
+    $largos = [int[]]@(@($Parts) | ForEach-Object { ([string]$_.Text).Length + 1 })
+    $k = Get-MarkIndex -Lengths $Lengths -Current $Current -Within $Within -Segments $largos
+    if ($k -lt 0) { return -1 }
+    return [int]@($Parts)[$k].Id
 }
 
 function Get-PairMarkMode {

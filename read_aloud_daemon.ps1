@@ -1430,6 +1430,50 @@ $translateScript = {
         return ,$lista
     }
 
+    function Send-PartAlignment {
+        # Que trozo de cada frase de la parte corresponde a cual de su
+        # traduccion, para marcar con exactitud el que suena (1.6.0). Con el
+        # traductor basico, despues de enviar la parte, para no atrasar la
+        # lectura. Sin el, o si falla, la ventana marca por proporcion.
+        param([int]$Number, $Part, $Block, [string]$Translation, [hashtable]$Direction, [object[]]$Translators)
+
+        $b = @($Translators | Where-Object { $_.Engine -eq 'bergamot' })
+        if ($b.Count -eq 0) { return }
+        $ruta = Get-BergamotRoute -Source $Direction.Source -Target $Direction.Target -Pairs ([string[]]@($b[0].Pairs))
+        if ($ruta.Count -eq 0) { return }
+        $frases = [string[]]@($Block.Sentences)
+        if ($frases.Count -eq 0) { $frases = [string[]]@([string]$Block.Source) }
+        $desde = [int]$Part.SentenceFrom
+        $hasta = [int]$Part.SentenceTo
+        if ($desde -lt 0 -or $hasta -lt $desde -or $hasta -ge $frases.Count) { return }
+        $originales = [string[]]@($frases[$desde..$hasta])
+        # Como en la ventana: si no salen las mismas frases, la parte va entera.
+        $traducidas = Get-PartSentences -Translation $Translation -Count $originales.Count
+        if ($null -eq $traducidas) {
+            $originales = [string[]]@($originales -join ' ')
+            $traducidas = [string[]]@($Translation)
+        }
+        try {
+            if (-not (Test-BergamotAlive)) { Open-Bergamot -Translator $b[0] }
+            $traducir = { param($etiquetado) Invoke-BergamotRoute -Client $t.Bergamot -Text $etiquetado -Route $ruta -Html }
+            $pares = New-Object object[] $originales.Count
+            $hay = $false
+            for ($k = 0; $k -lt $originales.Count; $k++) {
+                $pares[$k] = Get-SentenceAlignment -Original $originales[$k] -Translation ([string]$traducidas[$k]) -Translate $traducir
+                if ($null -ne $pares[$k]) { $hay = $true }
+            }
+            $t.BergamotLastUse = [DateTime]::Now
+        } catch {
+            Write-TranslateLog ('Traduccion {0}: sin la marca exacta en una parte ({1}).' -f $Number, $_.Exception.Message)
+            return
+        }
+        if ($hay) {
+            Send-TranslateEvent @{ Kind = 'align'; Id = $Number; Block = [int]$Part.Block; SentenceFrom = $desde; SentenceTo = $hasta; Pairs = $pares }
+        }
+        # Cuantas frases quedaron marcadas, para el registro.
+        return @($pares | Where-Object { $null -ne $_ }).Count
+    }
+
     function Invoke-TranslateJob {
         param([hashtable]$Job)
 
@@ -1514,6 +1558,7 @@ $translateScript = {
         $porBloque = @{}
         $primera = -1.0
         $deGuardado = 0
+        $marcadas = 0
         for ($i = 0; $i -lt $partes.Parts.Count; $i++) {
             # El reproductor paso a otra lectura: el resto ya no hace falta.
             # Las de prueba de la tuberia (LogText) se terminan siempre.
@@ -1549,6 +1594,9 @@ $translateScript = {
             if ($porBloque.ContainsKey($b)) { $porBloque[$b] = ($porBloque[$b] + ' ' + $traducida).Trim() } else { $porBloque[$b] = $traducida }
             Send-TranslateEvent @{ Kind = 'part'; Id = $n; Index = $i; Block = $b; Text = $traducida; First = [bool]$p.First; Cached = $esGuardada
                                    SentenceFrom = [int]$p.SentenceFrom; SentenceTo = [int]$p.SentenceTo; Closes = [bool]$p.Closes }
+            if ($Job.Mark -and [string]$Job.Mark -ne 'never') {
+                $marcadas += [int](Send-PartAlignment -Number $n -Part $p -Block $partes.Blocks[$b] -Translation $traducida -Direction $dir -Translators $instalados)
+            }
         }
 
         $final = Join-TranslatedBlocks -Blocks $partes.Blocks -Translations $porBloque
@@ -1556,6 +1604,7 @@ $translateScript = {
         $total = $reloj.Elapsed.TotalSeconds
         Write-TranslateLog ('Traduccion {0} lista con {1}: {2} parte(s), {3} guardada(s); la primera en {4:N2} s y todo en {5:N2} s.' -f
             $n, $combo.Id, $partes.Parts.Count, $deGuardado, $primera, $total)
+        if ($marcadas -gt 0) { Write-TranslateLog ('Traduccion {0}: marca exacta en {1} frase(s).' -f $n, $marcadas) }
         Send-TranslateEvent @{
             Kind = 'done'; Id = $n; Text = $final; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id
             Parts = $partes.Parts.Count; Cached = $deGuardado; FirstSeconds = $primera; Seconds = $total; LogText = [bool]$Job.LogText
@@ -5185,24 +5234,59 @@ function Set-PairSecondary {
     # El texto pequeno de una frase de una traduccion, en partes
     # (Get-MarkSegments): asi se puede marcar la parte que va sonando
     # (1.5.3). Guarda el texto entero en SecondText y vuelve a calcular la
-    # marca.
-    param([hashtable]$Par, [string]$Text)
+    # marca. Con Parts (@{ Text; Id }, la marca exacta) las partes son esas y
+    # cada una guarda a que trozo corresponde.
+    param([hashtable]$Par, [string]$Text, [object[]]$Parts = $null)
 
     $Par.Second.Inlines.Clear()
     $Par.SecondText = $Text
+    $Par.PrimaryParts = $null
     $runs = New-Object System.Collections.Generic.List[object]
-    # Sin @() alrededor: la funcion devuelve la lista con una coma, y @() la
-    # metia dentro de otra (un solo trozo con todo el texto).
-    $partes = Get-MarkSegments -Text $Text
+    if ($null -ne $Parts) {
+        $partes = @($Parts)
+    } else {
+        # Sin @() alrededor: la funcion devuelve la lista con una coma, y @()
+        # la metia dentro de otra (un solo trozo con todo el texto).
+        $segmentos = Get-MarkSegments -Text $Text
+        $partes = @(foreach ($s in $segmentos) { @{ Text = $s; Id = -1 } })
+    }
     foreach ($p in $partes) {
         if ($runs.Count -gt 0) { $Par.Second.Inlines.Add([Windows.Documents.Run]::new(' ')) }
-        $r = [Windows.Documents.Run]::new($p)
+        $r = [Windows.Documents.Run]::new([string]$p.Text)
         $r.Foreground = $colores.Leido
         $Par.Second.Inlines.Add($r)
-        [void]$runs.Add(@{ Run = $r; Len = $p.Length })
+        [void]$runs.Add(@{ Run = $r; Len = ([string]$p.Text).Length; Id = [int]$p.Id })
     }
     $Par.SecondRuns = $runs.ToArray()
     $Par.Mark = $null
+}
+
+function Add-TranslationAlignment {
+    # Llega que trozo de cada frase corresponde a cual de su traduccion
+    # (1.6.0): el texto pequeno se vuelve a armar con esos trozos, y la frase
+    # que se lee guarda los suyos para saber en cual va.
+    param([hashtable]$Evento)
+
+    $t = $state.Translation
+    $b = [int]$Evento.Block
+    if ($null -eq $t.Pairs -or $null -eq $t.FirstPair -or -not $t.FirstPair.ContainsKey($b)) { return }
+    $primero = [int]$t.FirstPair[$b] + [int]$Evento.SentenceFrom
+    $k = $primero
+    foreach ($a in $Evento.Pairs) {
+        $indice = $k
+        $k++
+        if ($null -eq $a -or $indice -ge $t.Pairs.Count) { continue }
+        $par = $t.Pairs[$indice]
+        if ($null -eq $par -or $null -eq $par.SecondRuns) { continue }
+        if ($t.ReadOriginal) {
+            Set-PairSecondary -Par $par -Text $par.SecondText -Parts $a.Target
+            $par.PrimaryParts = $a.Source
+        } else {
+            Set-PairSecondary -Par $par -Text $par.SecondText -Parts $a.Source
+            $par.PrimaryParts = $a.Target
+        }
+    }
+    Update-PairHighlight -Current $state.HighlightIndex
 }
 
 function Update-PairHighlight {
@@ -5237,13 +5321,18 @@ function Update-PairHighlight {
                     $n = @($script:runs[$Current].Words).Count
                     if ($n -gt 0) { $dentro = ($w.Word + 0.5) / $n }
                 }
-                $marca = [string](Get-MarkIndex -Lengths $largos -Current ($Current - $desde) -Within $dentro -Segments ([int[]]@($par.SecondRuns | ForEach-Object { [int]$_.Len })))
+                if ($null -ne $par.PrimaryParts) {
+                    # La marca exacta: el trozo que corresponde al que suena.
+                    $marca = 'id{0}' -f (Get-AlignedMark -Lengths $largos -Current ($Current - $desde) -Within $dentro -Parts $par.PrimaryParts)
+                } else {
+                    $marca = [string](Get-MarkIndex -Lengths $largos -Current ($Current - $desde) -Within $dentro -Segments ([int[]]@($par.SecondRuns | ForEach-Object { [int]$_.Len })))
+                }
             }
         }
         if ($marca -eq [string]$par.Mark) { continue }
         $par.Mark = $marca
         for ($k = 0; $k -lt @($par.SecondRuns).Count; $k++) {
-            $encendida = ($marca -eq 'all') -or ($marca -eq [string]$k)
+            $encendida = ($marca -eq 'all') -or ($marca -eq [string]$k) -or ($marca -eq ('id{0}' -f $par.SecondRuns[$k].Id))
             $par.SecondRuns[$k].Run.Foreground = $(if ($encendida) { $colores.Encendido } else { $colores.Leido })
         }
     }
@@ -5340,7 +5429,7 @@ function Start-TranslationRequest {
         Clock        = $reloj
     }
     $sync.TranslateWanted = $id
-    $sync.TranslateJobs.Enqueue(@{ Kind = 'translate'; Id = $id; Text = $Text; Options = @{}; LogText = $false; Subtitles = (Test-SubtitlesMode -Settings $settings) })
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'translate'; Id = $id; Text = $Text; Options = @{}; LogText = $false; Subtitles = (Test-SubtitlesMode -Settings $settings); Mark = [string]$settings.TranslateMarkOther })
     [void]$sync.TranslateSignal.Set()
     Start-AudioWait -Index 0 -Kind 'arranque' -Clock $reloj
 
@@ -5446,7 +5535,7 @@ function Start-TranslationPanel {
             $segundo = New-SecondaryParagraph -Kind ([string]$b.Kind) -Last $ultima
             $documento.Blocks.Add($segundo)
 
-            $par = @{ Main = $principal; Second = $segundo; SecondRuns = $null; SecondText = ''; Mark = $null; Placeholder = $null; ChunkFrom = -1; ChunkTo = -1; Block = $i }
+            $par = @{ Main = $principal; Second = $segundo; SecondRuns = $null; SecondText = ''; PrimaryParts = $null; Mark = $null; Placeholder = $null; ChunkFrom = -1; ChunkTo = -1; Block = $i }
             $frase = [string]$frases[$k]
             if ($t.ReadOriginal) {
                 Set-PairSecondary -Par $par -Text '...'
@@ -6227,6 +6316,7 @@ function Receive-TranslateEvent {
         switch ($tipo) {
             'start' { Start-TranslationPanel -Evento $Evento }
             'part'  { if ($t.Started) { Add-TranslationPart -Evento $Evento } }
+            'align' { if ($t.Started) { Add-TranslationAlignment -Evento $Evento } }
             'done'  { Complete-TranslationReading -Evento $Evento }
             'error' { Show-TranslationError -Evento $Evento }
         }

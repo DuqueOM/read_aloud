@@ -197,12 +197,13 @@ function Invoke-BergamotTranslate {
         [string]$Text,
         [string]$Source,
         [string]$Target,
-        [int]$TimeoutMs = 30000
+        [int]$TimeoutMs = 30000,
+        [switch]$Html
     )
 
     $id = [int]$Client.NextId
     $Client.NextId = $id + 1
-    $mensaje = ConvertTo-BergamotMessage -Id $id -Command 'Translate' -Data (Get-BergamotTranslateData -Text $Text -Source $Source -Target $Target)
+    $mensaje = ConvertTo-BergamotMessage -Id $id -Command 'Translate' -Data (Get-BergamotTranslateData -Text $Text -Source $Source -Target $Target -Html:$Html)
     $Client.In.Write($mensaje, 0, $mensaje.Length)
     $Client.In.Flush()
 
@@ -222,12 +223,13 @@ function Invoke-BergamotRoute {
         [hashtable]$Client,
         [string]$Text,
         [object[]]$Route,
-        [int]$TimeoutMs = 30000
+        [int]$TimeoutMs = 30000,
+        [switch]$Html
     )
 
     $texto = $Text
     foreach ($paso in @($Route)) {
-        $texto = Invoke-BergamotTranslate -Client $Client -Text $texto -Source ([string]$paso.Source) -Target ([string]$paso.Target) -TimeoutMs $TimeoutMs
+        $texto = Invoke-BergamotTranslate -Client $Client -Text $texto -Source ([string]$paso.Source) -Target ([string]$paso.Target) -TimeoutMs $TimeoutMs -Html:$Html
     }
     return $texto
 }
