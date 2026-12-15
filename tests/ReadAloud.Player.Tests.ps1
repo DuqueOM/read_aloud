@@ -268,6 +268,20 @@ Describe 'Test-BatchFits' {
     It 'con tope 0 solo cuenta el numero de fragmentos' {
         Test-BatchFits -Count 2 -Chars 9000 -NextChars 9000 -MaxCount 4 -Budget 0 | Should -BeTrue
     }
+
+    It 'el tercero del primer grupo entra solo si los dos primeros son cortos' {
+        Test-BatchFits -Count 2 -Chars 120 -NextChars 60 -MaxCount 3 -Budget 320 -SoftCount 2 -SoftChars 150 | Should -BeTrue
+        Test-BatchFits -Count 2 -Chars 150 -NextChars 60 -MaxCount 3 -Budget 320 -SoftCount 2 -SoftChars 150 | Should -BeFalse
+        Test-BatchFits -Count 2 -Chars 300 -NextChars 10 -MaxCount 3 -Budget 320 -SoftCount 2 -SoftChars 150 | Should -BeFalse
+    }
+
+    It 'el segundo fragmento no depende del largo del primero' {
+        Test-BatchFits -Count 1 -Chars 140 -NextChars 60 -MaxCount 3 -Budget 320 -SoftCount 2 -SoftChars 150 | Should -BeTrue
+    }
+
+    It 'sin SoftCount se comporta como antes' {
+        Test-BatchFits -Count 2 -Chars 200 -NextChars 60 -MaxCount 4 -Budget 450 | Should -BeTrue
+    }
 }
 
 Describe 'Get-NextStep' {

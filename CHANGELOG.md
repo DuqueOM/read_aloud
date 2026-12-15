@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   length). It uses the basic translator (Bergamot); with a large model
   (Hy-MT2) the match is carried over by comparing words. Without Bergamot for
   that pair of languages, it works as before.
+- Reading with the high-quality voice: the first group of a reading takes a
+  third sentence when the first two are short (under 150 characters
+  together). In a simulation over ten days of real use, the player waited for
+  audio 27 times instead of 81, at the cost of about one second before the
+  first sound.
 - Dictionary: a word that is missing for a pair of languages (for example
   Portuguese to Spanish) is now looked up through English, and each meaning
   says which English word it went through.

@@ -597,9 +597,13 @@ $synthScript = {
         # cuando la primera termina de sonar; juntas, la lectura empieza un
         # segundo despues pero sin cortes, y el grupo siguiente se genera
         # mientras suenan esas dos.
+        # Si los dos primeros son cortos (menos de 150 caracteres juntos), el
+        # tercero entra tambien al primer grupo (el tope es 3 y el corte lo
+        # hace Test-BatchFits): con el registro de uso de diez dias, 27 esperas
+        # en lugar de 81 a cambio de un segundo mas al empezar.
         param([int]$Index)
         if ($Index -lt 0) { return 1 }
-        if ($Index -eq 0) { return [Math]::Min(2, $cfg.Qwen.Batch) }
+        if ($Index -eq 0) { return [Math]::Min(3, $cfg.Qwen.Batch) }
         return $cfg.Qwen.Batch
     }
 
@@ -983,11 +987,13 @@ $synthScript = {
             $limit = Get-BatchLimit -Index $job.Index
             if ($esSalto) { $limit = [Math]::Min(2, $cfg.Qwen.Batch) }
             $info.Limit = $limit
+            # Solo el primer grupo de una lectura es de dos o, si son cortos, de tres.
+            $blando = $(if ($job.Index -eq 0 -and -not $esSalto) { 2 } else { 0 })
             $chars = $job.Text.Length
             $next = $null
             while ($sync.SynthJobs.TryPeek([ref]$next) -and $next.Generation -eq $job.Generation -and
                    (Get-SynthKey -Lang $next.Lang) -eq 'qwen' -and
-                   (Test-BatchFits -Count $batch.Count -Chars $chars -NextChars $next.Text.Length -MaxCount $limit -Budget $cfg.Qwen.BatchChars)) {
+                   (Test-BatchFits -Count $batch.Count -Chars $chars -NextChars $next.Text.Length -MaxCount $limit -Budget $cfg.Qwen.BatchChars -SoftCount $blando -SoftChars 150)) {
                 [void]$sync.SynthJobs.TryDequeue([ref]$next)
                 $batch.Add($next)
                 $chars += $next.Text.Length

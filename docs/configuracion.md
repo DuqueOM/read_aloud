@@ -124,7 +124,11 @@ está en el panel de ajustes: la pausa que se oye entre frases y entre
 párrafos se cambia ahí, con «Pausa entre frases» y «Pausa entre párrafos».
 
 Qwen genera las frases en grupos de hasta `QwenBatch`, y no hay audio de un
-grupo hasta que termina entero. `qwen.log` anota de cada grupo cuántas frases
+grupo hasta que termina entero. El primer grupo de una lectura es de dos
+frases y, si juntas suman menos de 150 caracteres, de tres: con el registro de
+uso de diez días, un tercer fragmento que no entraba en el primer grupo era
+donde el reproductor esperaba más (42 de 51 esperas largas). La lectura empieza
+cerca de un segundo más tarde y esas esperas bajan a cerca de la tercera parte. `qwen.log` anota de cada grupo cuántas frases
 tenía, cuánto tardó, los segundos de audio que salieron y el factor (tiempo
 de generación entre segundos de audio: por encima de 1, el grupo tarda más en
 generarse que en sonar). Cuando el reproductor tiene que esperar un audio que

@@ -163,12 +163,16 @@ function Get-JobOrder {
 function Test-BatchFits {
     # Si otro fragmento cabe en el grupo que se manda junto a la voz propia:
     # hasta $MaxCount fragmentos y hasta $Budget caracteres (0 = sin tope).
+    # Con $SoftCount, los fragmentos que pasan de esa cantidad solo entran si
+    # lo que ya hay en el grupo suma menos de $SoftChars: el primer grupo se
+    # arma de dos y, si son cortos, de tres (ver Get-BatchLimit en el daemon).
     # Generar en grupo es mas rapido por frase, pero cada grupo tarda lo que su
     # frase mas larga; el tope evita que un grupo de frases largas retrase a las
     # que esperan detras.
-    param([int]$Count, [int]$Chars, [int]$NextChars, [int]$MaxCount, [int]$Budget = 0)
+    param([int]$Count, [int]$Chars, [int]$NextChars, [int]$MaxCount, [int]$Budget = 0, [int]$SoftCount = 0, [int]$SoftChars = 0)
 
     if ($Count -ge $MaxCount) { return $false }
+    if ($SoftCount -gt 0 -and $Count -ge $SoftCount -and $Chars -ge $SoftChars) { return $false }
     if ($Budget -gt 0 -and ($Chars + $NextChars) -gt $Budget) { return $false }
     return $true
 }
