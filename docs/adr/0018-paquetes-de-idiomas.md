@@ -705,6 +705,21 @@ con la voz, transcritas con Whisper large-v3.
   puntos bajo inglés a español (56.1 a 57.1): alemán 52.4 a 53.7, portugués
   53.3 a 54.3, italiano 51.5 a 52.1. El 7B es el mejor, o está empatado, en
   casi todos los pares.
+- **Traducción, prueba 3 con dos jueces de IA (Claude), a ciegas y por
+  separado:** 60 frases de FLEURS (10 por sentido y por idioma), tres
+  candidatos por frase en orden al azar, notas de 1 a 5 en exactitud, fluidez,
+  formato y registro. Nadie que hable esos idiomas lo ha revisado. Medias
+  (mínimos: Bergamot 2.4, 1.8B 3.5, 7B 4.3): Bergamot 3.88, 1.8B 4.26, 7B
+  4.74; todos pasan, y también en cada sentido por separado (el más bajo de
+  cada motor: Bergamot 3.39 de español a alemán, 1.8B 3.94 de español a
+  alemán y de alemán a español, 7B 4.65 de portugués a español). Los dos
+  jueces difieren 0.17 puntos de media y eligen el mismo mejor en 53 de 60
+  frases. El 7B es el mejor en 84 de 120 votos, el 1.8B en 21 y Bergamot en
+  15; errores críticos que anotaron: Bergamot 54, 1.8B 42, 7B 12. Los
+  sentidos hacia el español son los más parejos (4.38 a 4.85); de español a
+  alemán, portugués e italiano, Bergamot es lo más flojo (3.39 a 3.84). Las
+  frases son de noticias y viajes, más fáciles que los textos técnicos del
+  francés, así que las medias no se comparan con las de esa prueba.
 - **Voz, tasa de error de palabras frente a la persona** (límite 1.75):
   alemán, Piper alta 1.17 y media 0.96; Qwen3-TTS 0.58 y 0.71. Portugués, Piper
   0.85; Qwen3-TTS 0.54 y 0.69. Italiano, Piper (`it_IT-paola-medium`) **2.47, no
