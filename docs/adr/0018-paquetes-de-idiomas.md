@@ -627,12 +627,42 @@ Se hizo como está arriba, con estas diferencias:
 | Prueba | Resultado | Mínimo | Estado |
 |---|---|---|---|
 | 1. Velocidad de la voz | factor 0.05 (como `es_MX-claude-high`) | 1.0 en el equipo lento | Falta el equipo lento |
-| 2. Si la voz se entiende | sin medir (necesita FLEURS y Whisper) | no más de 25 % peor | Pendiente |
-| 3. Traducción | sin medir (necesita dos jueces) | Bergamot 2.4; 1.8B 3.5; 7B 4.3 | Pendiente |
+| 2. Si la voz se entiende | relación con la persona: básica 1,07; alta calidad 0,34; entrenada 0,69; desde una grabación 0,48 | hasta 1,75 | Pasa |
+| 3. Traducción | Bergamot 2,83; 1.8B 3,61; 7B 4,50 | Bergamot 2.4; 1.8B 3.5; 7B 4.3 | Pasa |
 | 4. Diccionario, 30 frases | 27 de 30 (90 %) | 75 % | Pasa |
 | 4. Diccionario, cobertura | 85,6 % de las palabras distintas (89,6 % sin nombres propios; 92,2 % del texto) | 85 % | Pasa |
 | 5. Detección | 137 de 138 (99,3 %); 0 cambios de voz por frases cortas | 95 % | Pasa |
-| 6. Cifras, unidades y siglas | sin medir (necesita Whisper) | 90 % | Pendiente |
+| 6. Cifras, unidades y siglas | de 60: básica 55 (91,7 %); Qwen3-TTS 59 (98,3 %) | 90 % | Pasa |
+
+**Prueba 2.** 30 frases de FLEURS dev que están en francés, español e inglés,
+transcritas con Whisper large-v3. Tasa de error (palabras mal reconocidas) de
+la persona: es 2,0 %, en 3,8 %, fr 4,0 %; de las voces francesas: Piper
+(`fr_FR-siwis-medium`) 4,2 %, entrenada 2,7 %, alta calidad 1,4 %, creada
+desde una grabación 1,9 %. El límite, 1,75, es la peor voz ya aceptada
+(`es_MX-claude-high`, 1,40) más un 25 %. Las voces de Qwen3-TTS generan en una
+tarjeta de 8 GB con factor 0,24 a 0,28, sin repeticiones ni errores.
+
+**Prueba 3.** Los dos jueces son de IA (Claude), a ciegas y por separado; nadie
+que hable francés lo ha revisado. Medias de español a francés y de francés a
+español: Bergamot 2,51 y 3,16; 1.8B 3,22 y 4,00; 7B 4,43 y 4,58. Traducciones
+que invierten el sentido, de 30: Bergamot 1, 1.8B 1, 7B 0. El 1.8B pasa por el
+promedio, pero de español a francés no llegaría a 3,5.
+
+**Prueba 6.** Las frases pasan antes por la normalización, como al leer. La
+primera medida dejó la voz básica en 86,7 % y mostró errores que cambiaban el
+sentido, ya corregidos y vueltos a medir:
+
+- El signo menos no se decía en español ni en francés («-4 °C» sonaba «4
+  grados»).
+- «n° 24» y «M. Dupont» sonaban mal en francés con la voz básica.
+- Las voces de Qwen3-TTS leían «850,00 €» como «850 mil» en español, y a veces
+  el euro como «dólares».
+
+En francés quedan «1/3» (suena «un tres») y, con la voz básica, «miles», una
+sigla y un año. En las mismas 20 frases en español, la voz básica queda en 95 %
+y las de Qwen3-TTS entre 91,7 y 95 %; fallan «n.º» y «1/3» y, con Qwen3-TTS,
+«°C», «kg» y «3.er». Las 20 frases no traen rutas de archivo, que el plan
+nombraba.
 
 La cobertura se midió con las 137 frases de FLEURS fr_fr dev (3100 palabras,
 de Wikinews, Wikijunior y Wikivoyage), después de darle al diccionario las
