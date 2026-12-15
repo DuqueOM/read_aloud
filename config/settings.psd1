@@ -33,6 +33,13 @@
     MainLanguage = 'auto'
     SecondLanguage = 'auto'
 
+    # Por idioma, se cambian en Ajustes: el motor de los que no son es ni en
+    # ('piper' o 'qwen'), la voz de Qwen3-TTS elegida y el nombre puesto a
+    # cada voz.
+    Engines = @{}
+    QwenVoices = @{}
+    VoiceNames = @{}
+
     # Motor de cada idioma: 'auto', 'piper' o 'qwen'. Con 'auto' se lee con
     # la voz propia entrenada con Qwen3-TTS (docs\voz-personalizada.md) si
     # esta en QwenWorkDir y el equipo tiene una tarjeta NVIDIA de al menos

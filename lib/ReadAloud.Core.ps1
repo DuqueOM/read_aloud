@@ -86,6 +86,12 @@ function Get-ReadAloudSettings {
         Languages           = @('es', 'en')
         MainLanguage        = 'auto'
         SecondLanguage      = 'auto'
+        # Por idioma (lib\ReadAloud.VoiceModels.ps1): el motor de los que no son
+        # es ni en, la voz de Qwen elegida y el nombre puesto a cada voz. Sin
+        # estar aqui, lo guardado en ajustes.json no se vuelve a leer.
+        Engines             = @{}
+        QwenVoices          = @{}
+        VoiceNames          = @{}
         LengthScale         = 1.06
         SentenceSilence     = 0.36
         NoiseScale          = 0.667

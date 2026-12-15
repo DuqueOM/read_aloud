@@ -319,6 +319,26 @@ Describe 'Get-ReadAloudSettings: voces e idiomas (ADR 0018)' {
         @((Invoke-Settings -Paths $p).Ajustes.Languages) | Should -Be @('es', 'en', 'fr', 'de')
     }
 
+    It 'las voces elegidas en Ajustes para cada idioma y sus nombres siguen al volver a abrir' {
+        . (Join-Path $PSScriptRoot '..\lib\ReadAloud.VoiceModels.ps1')
+        Save-UserSetting -Paths $p -Name 'Engines' -Value @{ fr = 'qwen' }
+        Save-UserSetting -Paths $p -Name 'QwenVoices' -Value @{ es = 'alta-es-serena'; fr = 'mi_voz' }
+        Save-UserSetting -Paths $p -Name 'VoiceNames' -Value @{ 'qwen:mi_voz' = 'Narradora' }
+        $a = (Invoke-Settings -Paths $p).Ajustes
+        Get-RequestedEngine -Settings $a -Lang 'fr' | Should -BeExactly 'qwen'
+        Get-ChosenQwenVoice -Settings $a -Lang 'fr' | Should -BeExactly 'mi_voz'
+        Get-ChosenQwenVoice -Settings $a -Lang 'es' | Should -BeExactly 'alta-es-serena'
+        Get-VoiceName -Settings $a -Key 'qwen:mi_voz' -Default 'x' | Should -BeExactly 'Narradora'
+    }
+
+    It 'todo lo que la ventana de Ajustes guarda se vuelve a leer' {
+        $codigo = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\lib\ReadAloud.Settings.ps1'))
+        $claves = @([regex]::Matches($codigo, "Save-Ajuste '(\w+)'") | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+        $claves.Count | Should -BeGreaterThan 5
+        $conocidas = (Invoke-Settings -Paths $p).Ajustes
+        foreach ($c in $claves) { $conocidas.ContainsKey($c) | Should -BeTrue -Because "$c se guarda en ajustes.json" }
+    }
+
     It 'Languages de un solo idioma en ajustes.json sigue siendo una lista' {
         Set-Content -LiteralPath $p.UserSettingsFile -Value '{ "Languages": ["es"] }'
         $a = (Invoke-Settings -Paths $p).Ajustes
