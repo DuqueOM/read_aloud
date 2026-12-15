@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-15
+
 ### Added
 
 - The mark in the small text of a translation now follows the matching part of
@@ -920,7 +922,8 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.5.10...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.6.0
 [1.5.10]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.10
 [1.5.9]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.9
 [1.5.8]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.8
