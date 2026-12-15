@@ -108,6 +108,14 @@ function Get-LanguageStatus {
     return 'demo'
 }
 
+function Test-LanguageHighOnly {
+    # Si un idioma se lee solo con la voz de alta calidad (SoloAlta en el
+    # catalogo): su voz de Piper no paso las pruebas y no se ofrece para leer.
+    param([hashtable]$Catalog, [string]$Lang)
+    $fila = Get-LanguageEntry -Catalog $Catalog -Lang $Lang
+    return ($null -ne $fila -and $fila.SoloAlta -eq $true)
+}
+
 function Get-LanguageDefaultVoice {
     # La voz de Piper por defecto de un idioma (Voz del catalogo), o la mas
     # liviana con -Fast (VozRapida). '' si no hay.
@@ -351,6 +359,9 @@ function Get-ReaderLanguages {
     #              (sin su voz, o sin estar activo, con la espanola, como en
     #              la 1.5: -Language English lo pide aunque no se detecte)
     #   Missing    los idiomas nuevos activos sin su voz
+    #   OnlyHigh   los idiomas con su voz de Piper lista que se leen solo con
+    #              la de alta calidad (SoloAlta) y todavia no tienen una
+    #              elegida: no se detectan, para no leerlos con la que no paso
     # Con es y en activos, lo mismo que la 1.5.
     param([hashtable]$Paths, [hashtable]$Settings, [hashtable]$Catalog = $null)
 
@@ -366,10 +377,14 @@ function Get-ReaderLanguages {
     $detectar = New-Object System.Collections.Generic.List[string]
     $modelos = @{}
     $faltan = New-Object System.Collections.Generic.List[string]
+    $soloAlta = New-Object System.Collections.Generic.List[string]
+    $motores = ConvertTo-PlainHashtable -Value $Settings['Engines']
     $es = $voces['es']
     foreach ($lang in $activos) {
         $v = $voces[$lang]
-        if ($v.Ready) {
+        if ($v.Ready -and (Test-LanguageHighOnly -Catalog $Catalog -Lang $lang) -and ([string]$motores[$lang]).Trim().ToLowerInvariant() -ne 'qwen') {
+            $soloAlta.Add($lang)
+        } elseif ($v.Ready) {
             $detectar.Add($lang)
             $modelos[$lang] = $v.Model
         } elseif ($lang -eq 'es') {
@@ -391,6 +406,7 @@ function Get-ReaderLanguages {
         Detect    = $detectar.ToArray()
         Models    = $modelos
         Missing   = $faltan.ToArray()
+        OnlyHigh  = $soloAlta.ToArray()
     }
 }
 

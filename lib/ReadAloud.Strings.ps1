@@ -234,6 +234,7 @@ $script:RA_En = @{
     'Mi voz' = 'My voice'
     'Básica · cualquier equipo' = 'Basic · any computer'
     'Alta calidad · tarjeta NVIDIA de 8 GB' = 'High quality · 8 GB NVIDIA card'
+    'Este idioma se lee solo con la voz de alta calidad: la voz básica no pasó las pruebas.' = 'This language is read only with the high-quality voice: the basic voice did not pass the tests.'
     'Falta Qwen3-TTS: ver Crea tu propia voz.' = 'Qwen3-TTS is missing: see Create your own voice.'
     'La tarjeta gráfica de este equipo no alcanza.' = 'This computer''s graphics card is not enough.'
     'Preparar la voz de alta calidad' = 'Set up the high-quality voice'

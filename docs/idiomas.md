@@ -2,6 +2,13 @@
 
 ## Más idiomas (demo): francés
 
+> **Italiano:** se lee solo con la voz de alta calidad (hace falta una tarjeta
+> NVIDIA de 8 GB). La voz básica de Piper tuvo 2,47 veces los errores de una
+> persona en la prueba (el límite es 1,75), así que no se ofrece y el italiano
+> no se detecta hasta que elijas la de alta calidad en Ajustes. La voz de Piper
+> se instala igual, porque de ella sale la muestra con la que se prepara la de
+> alta calidad. Sin esa tarjeta, el italiano no se lee en voz alta.
+
 Read Aloud trae español e inglés. Desde la 1.6.0 se puede agregar el francés,
 como **demo**: ningún hablante ha revisado su calidad; solo pruebas
 automáticas y jueces de IA.

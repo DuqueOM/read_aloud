@@ -145,6 +145,11 @@
             Estado       = 'demo'
             Orden        = 6
             NombreIngles = 'Italian'
+            # La voz de Piper de Paola no pasa la prueba 2 (2,47 frente a un
+            # minimo de 1,75): no se ofrece para leer, solo la de alta calidad.
+            # Se instala igual: de ella sale la muestra con la que se prepara
+            # esa voz (ADR 0018, "Cambios tras revisarlo con el usuario").
+            SoloAlta     = $true
             Voz          = 'it_IT-paola-medium'
         }
     }

@@ -348,6 +348,33 @@ Describe 'Get-ReaderLanguages (con que idiomas y voces lee el lector)' {
         $r.Models.fr | Should -BeExactly (Join-Path $p.VoicesDir 'fr_FR-c-medium.onnx')
     }
 
+    It 'un idioma solo de alta calidad no se detecta mientras no tenga elegida la de Qwen' {
+        $cat = @{ Idiomas = @{ es = @{ Voz = 'es_MX-a-high' }; en = @{ Voz = 'en_US-b-high' }; it = @{ Voz = 'it_IT-p-medium'; SoloAlta = $true } } }
+        $p = New-ReaderDir -Voces 'es_MX-a-high', 'en_US-b-high', 'it_IT-p-medium'
+        $r = Get-ReaderLanguages -Paths $p -Settings @{ Languages = @('es', 'en', 'it') } -Catalog $cat
+        $r.Detect | Should -Be @('es', 'en')
+        $r.OnlyHigh | Should -Be @('it')
+        $r.Models.ContainsKey('it') | Should -BeFalse
+        $r = Get-ReaderLanguages -Paths $p -Settings @{ Languages = @('es', 'en', 'it'); Engines = @{ it = 'piper' } } -Catalog $cat
+        $r.Detect | Should -Be @('es', 'en')
+    }
+
+    It 'con la voz de Qwen elegida, el idioma solo de alta calidad se detecta' {
+        $cat = @{ Idiomas = @{ es = @{ Voz = 'es_MX-a-high' }; en = @{ Voz = 'en_US-b-high' }; it = @{ Voz = 'it_IT-p-medium'; SoloAlta = $true } } }
+        $p = New-ReaderDir -Voces 'es_MX-a-high', 'en_US-b-high', 'it_IT-p-medium'
+        $r = Get-ReaderLanguages -Paths $p -Settings @{ Languages = @('es', 'en', 'it'); Engines = @{ it = 'qwen' } } -Catalog $cat
+        $r.Detect | Should -Be @('es', 'en', 'it')
+        @($r.OnlyHigh).Count | Should -Be 0
+        $r.Models.it | Should -BeExactly (Join-Path $p.VoicesDir 'it_IT-p-medium.onnx')
+    }
+
+    It 'Test-LanguageHighOnly: solo los marcados en el catalogo' {
+        $cat = @{ Idiomas = @{ it = @{ SoloAlta = $true }; fr = @{ Voz = 'x' } } }
+        Test-LanguageHighOnly -Catalog $cat -Lang 'it' | Should -BeTrue
+        Test-LanguageHighOnly -Catalog $cat -Lang 'fr' | Should -BeFalse
+        Test-LanguageHighOnly -Catalog $null -Lang 'it' | Should -BeFalse
+    }
+
     It 'el frances sin su voz no se detecta: queda en Missing' {
         $p = New-ReaderDir -Voces 'es_MX-a-high', 'en_US-b-high'
         $r = Get-ReaderLanguages -Paths $p -Settings @{ Languages = @('es', 'en', 'fr') } -Catalog $script:catL

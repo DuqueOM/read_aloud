@@ -299,6 +299,9 @@ $lectorIdiomas = Get-ReaderLanguages -Paths $paths -Settings $settings -Catalog 
 foreach ($l in @($lectorIdiomas.Missing)) {
     Write-DaemonLog ("Falta la voz de '{0}' ({1}): no se detecta hasta instalarla (setup.ps1 -AddLanguage {0})." -f $l, $lectorIdiomas.Voices[$l].Name)
 }
+foreach ($l in @($lectorIdiomas.OnlyHigh)) {
+    Write-DaemonLog ("'{0}' se lee solo con la voz de alta calidad y no hay una elegida: no se detecta (Ajustes, Idiomas)." -f $l)
+}
 Set-LanguageEngines -Languages $lectorIdiomas.Detect
 Set-ReaderLanguages -Languages $lectorIdiomas.Detect
 Write-DaemonLog ('Idiomas que se detectan: {0}' -f (@($lectorIdiomas.Detect) -join ', '))

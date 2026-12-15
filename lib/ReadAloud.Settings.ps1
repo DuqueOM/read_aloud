@@ -1133,12 +1133,17 @@ function Update-IdiomasVoces {
             elseif ($r.Engine -eq 'qwen') { 'qwen:' + $r.VoiceId }
             else { 'piper:' + $piperElegida })
 
-        [void]$aj.IdiomasFilas.Children.Add((New-CalidadTexto -Texto (T 'Básica · cualquier equipo')))
-        $caja = New-Object Windows.Controls.WrapPanel
-        foreach ($v in @($visibles | Where-Object { $_ -like "$($lang)_*" })) {
-            Add-VozPastilla -Caja $caja -Lang $lang -Key "piper:$v" -Fabrica (Get-VozEtiqueta -Nombre $v) -Elegida $elegida
+        if (Test-LanguageHighOnly -Catalog $languageCatalog -Lang $lang) {
+            # La voz de Piper de este idioma no paso las pruebas (SoloAlta).
+            [void]$aj.IdiomasFilas.Children.Add((New-AjusteTexto -Texto (T 'Este idioma se lee solo con la voz de alta calidad: la voz básica no pasó las pruebas.')))
+        } else {
+            [void]$aj.IdiomasFilas.Children.Add((New-CalidadTexto -Texto (T 'Básica · cualquier equipo')))
+            $caja = New-Object Windows.Controls.WrapPanel
+            foreach ($v in @($visibles | Where-Object { $_ -like "$($lang)_*" })) {
+                Add-VozPastilla -Caja $caja -Lang $lang -Key "piper:$v" -Fabrica (Get-VozEtiqueta -Nombre $v) -Elegida $elegida
+            }
+            [void]$aj.IdiomasFilas.Children.Add($caja)
         }
-        [void]$aj.IdiomasFilas.Children.Add($caja)
 
         [void]$aj.IdiomasFilas.Children.Add((New-CalidadTexto -Texto (T 'Alta calidad · tarjeta NVIDIA de 8 GB')))
         $altas = @($voces | Where-Object { $_.Kind -eq 'alta' -and $_.Lang -eq $lang })
