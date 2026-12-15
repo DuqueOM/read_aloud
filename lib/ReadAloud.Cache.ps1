@@ -175,7 +175,8 @@ function Get-SynthAudioKey {
     # La clave del audio de un fragmento segun la configuracion de la sintesis
     # del proceso residente ($synthConfig, la misma tabla que lee el hilo de
     # voz). Piper suena distinto con su modelo, la velocidad, la variacion y
-    # el silencio final; la voz propia, con su carpeta y el silencio final.
+    # el silencio final; una voz de Qwen, con su carpeta (la del idioma, en
+    # Qwen.Dirs) y el silencio final.
     # Devuelve '' si no hay voz para ese idioma.
     param(
         [hashtable]$Config,
@@ -186,6 +187,7 @@ function Get-SynthAudioKey {
 
     if ($Engine -eq 'qwen') {
         $voz = [string]$Config.Qwen.VoiceDir
+        if ($null -ne $Config.Qwen.Dirs -and [string]$Config.Qwen.Dirs[$Lang]) { $voz = [string]$Config.Qwen.Dirs[$Lang] }
         $sonido = @{ SentenceSilence = [string]$Config.SentenceSilence }
     } else {
         $modelo = [string]$Config.Models[$Lang]

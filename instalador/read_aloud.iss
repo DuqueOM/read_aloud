@@ -46,7 +46,30 @@ CloseApplications=no
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+; La pagina de componentes del asistente es la de los idiomas (ADR 0018).
+es.WizardSelectComponents=Idiomas
+en.WizardSelectComponents=Languages
+es.SelectComponentsDesc=Elige los idiomas que Read Aloud lee, traduce y busca en el diccionario.
+en.SelectComponentsDesc=Choose the languages Read Aloud reads, translates and looks up.
+es.SelectComponentsLabel2=Puedes agregar o quitar idiomas después en Ajustes > Idiomas. El idioma principal es el de este asistente (se cambia en Ajustes).%n%nLa traducción y el diccionario de cada idioma se bajan solo si sus tareas están marcadas (página siguiente).
+en.SelectComponentsLabel2=You can add or remove languages later in Settings > Languages. The main language is the one of this wizard (you can change it in Settings).%n%nThe translation and the dictionary of each language are downloaded only if their tasks are checked (next page).
+
 [CustomMessages]
+; Los tamanos de las casillas de idiomas salen de config\idiomas.psd1; la
+; prueba tests\Instalador.Idiomas.Tests.ps1 falla si no coinciden.
+es.LangEs=Español (siempre): voz de 63 MB
+en.LangEs=Spanish (always): 63 MB voice
+es.LangEn=English: voz de 114 MB
+en.LangEn=English: 114 MB voice
+es.LangFr=Français (demo, sin revisar por hablantes): voz 63 MB, traducción 52 MB, diccionario 12 MB
+en.LangFr=Français (demo, not reviewed by speakers): voice 63 MB, translation 52 MB, dictionary 12 MB
+es.LangDe=Deutsch (demo, sin revisar por hablantes): voz 114 MB, traducción 51 MB, diccionario 24 MB
+en.LangDe=Deutsch (demo, not reviewed by speakers): voice 114 MB, translation 51 MB, dictionary 24 MB
+es.LangPt=Português (demo, sin revisar por hablantes): voz 63 MB, traducción 51 MB, diccionario 4 MB
+en.LangPt=Português (demo, not reviewed by speakers): voice 63 MB, translation 51 MB, dictionary 4 MB
+es.LangIt=Italiano (demo, sin revisar por hablantes): voz 64 MB, traducción 53 MB, diccionario 5 MB
+en.LangIt=Italiano (demo, not reviewed by speakers): voice 64 MB, translation 53 MB, dictionary 5 MB
 es.TaskAutostart=Iniciar Read Aloud al encender el equipo (recomendado)
 en.TaskAutostart=Start Read Aloud when I sign in (recommended)
 es.TaskDesktop=Crear un acceso directo en el escritorio que abre los ajustes
@@ -91,8 +114,8 @@ es.LockedLeft=Algunos archivos de Read Aloud estaban en uso y no se pudieron bor
 en.LockedLeft=Some Read Aloud files were in use and could not be deleted. Restart the computer and delete the installation folder by hand.
 es.RunNow=Iniciar Read Aloud ahora
 en.RunNow=Start Read Aloud now
-es.GroupTranslation=Traducción rápida entre inglés y español, sin conexión (Ctrl+Alt+T):
-en.GroupTranslation=Quick translation between English and Spanish, offline (Ctrl+Alt+T):
+es.GroupTranslation=Traducción rápida entre los idiomas elegidos, sin conexión (Ctrl+Alt+T):
+en.GroupTranslation=Quick translation between the chosen languages, offline (Ctrl+Alt+T):
 es.TaskTransBasic=Básica: Bergamot de Mozilla (licencia MPL 2.0), 112 MB
 en.TaskTransBasic=Basic: Bergamot by Mozilla (MPL 2.0 license), 112 MB
 es.TaskTransHigh=Mejor calidad: Hy-MT2 1.8B de Tencent (licencia Apache 2.0, huggingface.co/tencent/Hy-MT2-1.8B-GGUF), 1,17 GB
@@ -129,6 +152,16 @@ es.Step_voz_es=descargando la voz en español
 en.Step_voz_es=downloading the Spanish voice
 es.Step_voz_en=descargando la voz en inglés
 en.Step_voz_en=downloading the English voice
+es.Step_voz_fr=descargando la voz en francés (demo)
+en.Step_voz_fr=downloading the French voice (demo)
+es.Step_voz_de=descargando la voz en alemán (demo)
+en.Step_voz_de=downloading the German voice (demo)
+es.Step_voz_pt=descargando la voz en portugués (demo)
+en.Step_voz_pt=downloading the Portuguese voice (demo)
+es.Step_voz_it=descargando la voz en italiano (demo)
+en.Step_voz_it=downloading the Italian voice (demo)
+es.Step_quitar_idioma=quitando el idioma
+en.Step_quitar_idioma=removing the language
 es.Step_vcredist=comprobando Visual C++ (si falta, Windows pide permiso para instalarlo)
 en.Step_vcredist=checking Visual C++ (if it is missing, Windows asks for permission to install it)
 es.Step_prueba=probando las voces y midiendo su velocidad en este equipo
@@ -137,6 +170,8 @@ es.Step_motor_reparar=la prueba falló: instalando de nuevo el motor de voz
 en.Step_motor_reparar=the test failed: installing the voice engine again
 es.Step_voz_rapida=este equipo genera una voz más despacio de lo que dura su audio: descargando una más rápida
 en.Step_voz_rapida=this computer makes a voice slower than its audio plays: downloading a faster one
+es.Step_voz_alta=preparando una voz
+en.Step_voz_alta=setting up a voice
 es.Step_trad_basica=descargando y probando la traducción básica (Bergamot)
 en.Step_trad_basica=downloading and testing the basic translation (Bergamot)
 es.Step_trad_alta=descargando la traducción de mejor calidad (Hy-MT2 1.8B)
@@ -161,6 +196,19 @@ es.TimeMinutes=%1 min %2 s
 en.TimeMinutes=%1 min %2 s
 es.FailReason=Motivo: %1
 en.FailReason=Reason: %1
+
+[Types]
+Name: "custom"; Description: "Custom"; Flags: iscustom
+
+; Los idiomas (ADR 0018): el español fijo, el inglés marcado y los demo
+; desmarcados. Al actualizar no se preguntan (se cambian en Ajustes).
+[Components]
+Name: "lang_es"; Description: "{cm:LangEs}"; Types: custom; Flags: fixed; ExtraDiskSpaceRequired: 63122309
+Name: "lang_en"; Description: "{cm:LangEn}"; Types: custom; ExtraDiskSpaceRequired: 113895201
+Name: "lang_fr"; Description: "{cm:LangFr}"; ExtraDiskSpaceRequired: 126934586
+Name: "lang_de"; Description: "{cm:LangDe}"; ExtraDiskSpaceRequired: 188718384
+Name: "lang_pt"; Description: "{cm:LangPt}"; ExtraDiskSpaceRequired: 118776515
+Name: "lang_it"; Description: "{cm:LangIt}"; ExtraDiskSpaceRequired: 120880814
 
 [Tasks]
 Name: "autostart"; Description: "{cm:TaskAutostart}"
@@ -326,6 +374,38 @@ function ArgumentosDiccionario: String;
 begin
   Result := '';
   if not WizardIsTaskSelected('dictionary') then Result := ' -SkipDictionary';
+end;
+
+// Si en Carpeta no hay una instalacion con ajustes o voces.
+function InstalacionNueva(const Carpeta: String): Boolean;
+begin
+  Result := not FileExists(Carpeta + '\read_aloud_piper\runtime\ajustes.json') and
+    not DirExists(Carpeta + '\read_aloud_piper\voices');
+end;
+
+// Al actualizar, los idiomas ya se cambian en Ajustes: no se preguntan, para no
+// deshacer lo que se agrego o se quito alli.
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = wpSelectComponents) and not InstalacionNueva(WizardDirValue);
+end;
+
+// Solo en una instalacion nueva: los idiomas marcados (si no son el español y el
+// inglés de siempre) y el idioma del asistente.
+function ArgumentosIdiomas: String;
+var
+  Lista: String;
+begin
+  Result := '';
+  if not InstalacionNueva(ExpandConstant('{app}')) then Exit;
+  Lista := 'es';
+  if WizardIsComponentSelected('lang_en') then Lista := Lista + ',en';
+  if WizardIsComponentSelected('lang_fr') then Lista := Lista + ',fr';
+  if WizardIsComponentSelected('lang_de') then Lista := Lista + ',de';
+  if WizardIsComponentSelected('lang_pt') then Lista := Lista + ',pt';
+  if WizardIsComponentSelected('lang_it') then Lista := Lista + ',it';
+  if Lista <> 'es,en' then Result := ' -Languages ' + Lista;
+  Result := Result + ' -UiLanguage ' + ActiveLanguage;
 end;
 
 // Al actualizar, el proceso residente tiene los archivos en uso: se cierra antes.
@@ -574,10 +654,12 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   Codigo: Integer;
   Ok: Boolean;
-  Motivo, Runtime: String;
+  Motivo, Runtime, Idiomas: String;
 begin
   if CurStep = ssPostInstall then
   begin
+    // Antes de crear nada en la carpeta de datos: decide si es nueva.
+    Idiomas := ArgumentosIdiomas;
     // Lo elegido en el asistente queda guardado: setup.ps1 lo usa cuando lo
     // abren sin opciones ("Instalar o reparar las voces" o el aviso del
     // lector cuando faltan las voces), para no instalar lo que se desmarco ni
@@ -590,7 +672,7 @@ begin
     // Sin la pausa al fallar: sin consola no hay donde pulsar Enter. El motivo
     // de un fallo llega por el archivo de avance y se dice en el aviso.
     Ok := EjecutarConAvance('-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\setup.ps1') + '" -NoStartupPrompt' +
-      ' -ProgressFile "' + Runtime + '\progreso_instalacion.txt"' + ArgumentosTraduccion + ArgumentosDiccionario,
+      ' -ProgressFile "' + Runtime + '\progreso_instalacion.txt"' + ArgumentosTraduccion + ArgumentosDiccionario + Idiomas,
       Runtime + '\progreso_instalacion.txt', CustomMessage('ProgressStarting'), Codigo, Motivo);
     // 2: las voces estan, pero alguna parte de la traduccion o del diccionario no.
     if Ok and (Codigo = 2) then

@@ -7,6 +7,90 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The mark in the small text of a translation now follows the matching part of
+  the sentence exactly, even when the word order changes (it was estimated by
+  length). It uses the basic translator (Bergamot); with a large model
+  (Hy-MT2) the match is carried over by comparing words. Without Bergamot for
+  that pair of languages, it works as before.
+- Reading with the high-quality voice: the first group of a reading takes a
+  third sentence when the first two are short (under 150 characters
+  together). In a simulation over ten days of real use, the player waited for
+  audio 27 times instead of 81, at the cost of about one second before the
+  first sound.
+- Dictionary: a word that is missing for a pair of languages (for example
+  Portuguese to Spanish) is now looked up through English, and each meaning
+  says which English word it went through.
+- German, Portuguese and Italian, as demo languages (not reviewed by native
+  speakers): reading with Piper voices (German also has a lighter one),
+  translation, dictionary, language detection, and units, amounts and
+  abbreviations read as words. Italian is read only with the high-quality
+  voice: its Piper voice made 2.47 times the word errors of a person in the
+  tests (the limit is 1.75), so Settings does not offer it and the language is
+  not detected until a high-quality voice is chosen. The Piper voice is still
+  installed, because the high-quality voice is prepared from a sample of it.
+
+- **Language packs, with French as the first one (demo).** Add it on the new
+  Languages page of the installer (new installations only) or in Settings >
+  "Idiomas y voces" > "+ Agregar idioma" (`setup.ps1 -AddLanguage fr` and
+  `-RemoveLanguage fr` do the same). It brings a French Piper voice
+  (`fr_FR-siwis-medium`), detection of French sentences, translation, and
+  dictionary lookups with WikDict (definitions in English, from WordNet).
+  Demo: no French speaker has reviewed it; its quality is checked only with
+  automated tests and AI judges.
+- Settings > "Idiomas y voces" (Languages and voices): each language lists its
+  voices in three groups: basic (Piper, any computer), high quality (untrained
+  Qwen3-TTS, needs an 8 GB NVIDIA card) and your own voices. Any voice can be
+  renamed.
+- `setup.ps1 -AddQwenVoice <lang>` (or the button in Settings) sets up the
+  high-quality voice of a language from a sample of its Piper voice. Nothing
+  is downloaded; Qwen3-TTS must already be installed.
+- More than one own voice: folders in `modelos\voces\<name>` of the voice
+  work folder.
+- Bring your own voice (Settings > "Idiomas y voces" > "Más voces"): add a
+  Piper voice (`.onnx` + `.onnx.json`) or a Qwen3-TTS voice (`ajuste.json` +
+  `voz.safetensors`) you downloaded, or create one from a 10 to 30 second
+  recording without training, with Read Aloud's base model or another
+  Qwen3-TTS Base model you downloaded (`.safetensors` only). Also
+  `setup.ps1 -ImportVoice` and `-NewVoice`.
+- Settings: main language (for translation and the dictionary) and, with a
+  third language, second language.
+- `setup.ps1 -Languages`, `-AddLanguage`, `-RemoveLanguage` and `-UiLanguage`.
+  A new installation now uses the language of the installer as the language of
+  the app.
+- The panel dictionary shows a translation under each English definition (the
+  one at the top and those in "Más significados"), made with Bergamot. It is
+  automatic and some come out odd.
+
+### Changed
+
+- The global "voice engine" option is gone: each language reads with the voice
+  you pick for it. Saved settings keep working.
+- Translation goes between the main and the second language instead of always
+  between English and Spanish. With Bergamot, pairs without a direct model go
+  through English.
+- The dictionary also handles inflected forms and elisions of French, and
+  shows Spanish names for the parts of speech it did not translate before
+  (interjection, preposition, conjunction, pronoun and others).
+
+### Fixed
+
+- "250 ml" is read as millilitres instead of "250 machine learning", and
+  "km/h", "Gb/s" and "Mb/s" are read in full instead of saying "slash" (all
+  languages).
+- In Spanish (and French) the minus sign is now said, so "-4 °C" no longer
+  sounds like 4 degrees above zero.
+- In Spanish (and French) "850,00 €" is read as "850 euros"; some voices read
+  it as 850 thousand.
+- In Spanish, abbreviations the voices used to spell out or garble are now
+  read as words: "n.º" (número), "°C" and "°F", "kg", "km", "cm" and "mm",
+  "3.er", "1.ª" and "2.º", and fractions such as "1/3 del total" or
+  "1/2 taza" (dates and counters like "paso 1/3" are left alone).
+- In Spanish, "$ 320" is read as "320 dólares" instead of "dólar 320";
+  "US$", "COP" and "USD" amounts are read in the same order, and "$1" in code
+  is not touched.
+
 ## [1.5.10] - 2026-12-08
 
 ### Added

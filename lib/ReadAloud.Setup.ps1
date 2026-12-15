@@ -37,6 +37,76 @@
 # Texto.
 # --------------------------------------------------------------------------
 
+# --------------------------------------------------------------------------
+# Los modelos de Bergamot como modelos de translateLocally.
+# --------------------------------------------------------------------------
+
+# Opciones de marian para los modelos de Mozilla (las que usa Firefox). Con
+# un solo vocabulario va dos veces; {0} el modelo, {1} el de origen, {2} el
+# de destino y {3} la lista corta.
+$script:RA_BergamotConfig = @'
+models:
+  - {0}
+vocabs:
+  - {1}
+  - {2}
+shortlist:
+  - {3}
+  - false
+beam-size: 1
+normalize: 1.0
+word-penalty: 0
+max-length-break: 128
+mini-batch-words: 1024
+workspace: 128
+max-length-factor: 2.0
+skip-cost: true
+cpu-threads: 0
+quiet: true
+quiet-translation: true
+gemm-precision: int8shiftAlphaAll
+alignment: soft
+'@
+
+function Write-BergamotModel {
+    # translateLocally busca los modelos en una carpeta models junto al .exe;
+    # cada modelo es una carpeta con sus archivos, model_info.json y
+    # config.intgemm8bitalpha.yml, que se escriben aqui. Un modelo con dos
+    # vocabularios (srcvocab y trgvocab) usa los dos.
+    param(
+        [string]$Folder,
+        [string]$Source,
+        [string]$Target,
+        [string]$SourceName,
+        [string]$TargetName
+    )
+
+    $archivos = @(Get-ChildItem -LiteralPath $Folder -File)
+    $primero = { param($filtro) [string](@($archivos | Where-Object { $_.Name -like $filtro } | Sort-Object Name)[0]).Name }
+    $modelo = & $primero 'model.*'
+    $lex = & $primero 'lex.*'
+    $origen = & $primero 'srcvocab.*'
+    $destino = & $primero 'trgvocab.*'
+    if (-not $origen -or -not $destino) { $origen = & $primero 'vocab.*'; $destino = $origen }
+    if (-not $modelo -or -not $origen -or -not $lex) { throw "Faltan archivos del modelo $Source-$Target de Bergamot." }
+
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    [IO.File]::WriteAllText((Join-Path $Folder 'config.intgemm8bitalpha.yml'), ($script:RA_BergamotConfig -f $modelo, $origen, $destino, $lex), $utf8)
+    $corto = "$Source-$Target-base-memory"
+    $info = [ordered]@{
+        modelName = '{0}-{1} base-memory' -f $SourceName, $TargetName
+        shortName = $corto
+        type      = 'base-memory'
+        src       = $SourceName
+        trg       = $TargetName
+        srcTags   = @{ $Source = $SourceName }
+        trgTag    = $Target
+        version   = 1
+        API       = 1
+    }
+    [IO.File]::WriteAllText((Join-Path $Folder 'model_info.json'), (ConvertTo-Json -InputObject $info), $utf8)
+}
+
 function ConvertTo-AsciiText {
     # El texto sin tildes ni saltos de linea, para el archivo de avance: lo
     # que no tiene equivalente queda como '?'.
@@ -63,20 +133,26 @@ function Get-SetupStepPlan {
     # Los pasos que va a dar setup.ps1 con estas opciones, en orden. Sirven
     # para decir "paso 3 de 9"; si aparece uno que no estaba (la voz mas
     # rapida, la traduccion alta que ya estaba instalada), se agrega.
+    # Languages: la voz de cada idioma, en orden (voz_es, voz_en, voz_fr...;
+    # el espanol siempre); sin el, el espanol y el ingles si English.
     param(
         [bool]$Engine = $true,
         [bool]$English = $true,
         [bool]$Translation = $true,
         [bool]$TranslationHigh = $false,
         [bool]$Translation7B = $false,
-        [bool]$Dictionary = $true
+        [bool]$Dictionary = $true,
+        [string[]]$Languages = @()
     )
+
+    $idiomas = @($Languages | Where-Object { [string]$_ } | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    if ($idiomas.Count -eq 0) { $idiomas = $(if ($English) { @('es', 'en') } else { @('es') }) }
+    if ($idiomas -notcontains 'es') { $idiomas = @('es') + $idiomas }
 
     $pasos = New-Object System.Collections.Generic.List[string]
     if ($Engine) {
         $pasos.Add('motor')
-        $pasos.Add('voz_es')
-        if ($English) { $pasos.Add('voz_en') }
+        foreach ($l in $idiomas) { if (-not $pasos.Contains('voz_' + $l)) { $pasos.Add('voz_' + $l) } }
         $pasos.Add('vcredist')
         $pasos.Add('prueba')
     }

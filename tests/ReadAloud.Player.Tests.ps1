@@ -268,6 +268,20 @@ Describe 'Test-BatchFits' {
     It 'con tope 0 solo cuenta el numero de fragmentos' {
         Test-BatchFits -Count 2 -Chars 9000 -NextChars 9000 -MaxCount 4 -Budget 0 | Should -BeTrue
     }
+
+    It 'el tercero del primer grupo entra solo si los dos primeros son cortos' {
+        Test-BatchFits -Count 2 -Chars 120 -NextChars 60 -MaxCount 3 -Budget 320 -SoftCount 2 -SoftChars 150 | Should -BeTrue
+        Test-BatchFits -Count 2 -Chars 150 -NextChars 60 -MaxCount 3 -Budget 320 -SoftCount 2 -SoftChars 150 | Should -BeFalse
+        Test-BatchFits -Count 2 -Chars 300 -NextChars 10 -MaxCount 3 -Budget 320 -SoftCount 2 -SoftChars 150 | Should -BeFalse
+    }
+
+    It 'el segundo fragmento no depende del largo del primero' {
+        Test-BatchFits -Count 1 -Chars 140 -NextChars 60 -MaxCount 3 -Budget 320 -SoftCount 2 -SoftChars 150 | Should -BeTrue
+    }
+
+    It 'sin SoftCount se comporta como antes' {
+        Test-BatchFits -Count 2 -Chars 200 -NextChars 60 -MaxCount 4 -Budget 450 | Should -BeTrue
+    }
 }
 
 Describe 'Get-NextStep' {
@@ -340,6 +354,17 @@ Describe 'Get-SynthReloadPlan' {
     It 'pasar de Piper a Qwen la carga, y con un idioma aun en Qwen no se toca' {
         (Get-SynthReloadPlan -Before (New-Estado -MotorEs 'piper' -MotorEn 'piper') -After (New-Estado)).Qwen | Should -BeExactly 'start'
         (Get-SynthReloadPlan -Before (New-Estado) -After (New-Estado -MotorEn 'piper')).Qwen | Should -BeExactly 'none'
+    }
+
+    It 'un idioma que entra, sale o cambia de voz recarga Piper (ADR 0018)' {
+        $con = New-Estado; $con.Models.fr = 'fr.onnx'; $con.Engines.fr = 'piper'
+        (Get-SynthReloadPlan -Before (New-Estado) -After $con).Piper | Should -BeTrue
+        (Get-SynthReloadPlan -Before $con -After (New-Estado)).Piper | Should -BeTrue
+        $otra = New-Estado; $otra.Models.fr = 'fr2.onnx'; $otra.Engines.fr = 'piper'
+        (Get-SynthReloadPlan -Before $con -After $otra).Piper | Should -BeTrue
+        (Get-SynthReloadPlan -Before $con -After $con).Piper | Should -BeFalse
+        # Un idioma con Piper no carga ni cierra Qwen.
+        (Get-SynthReloadPlan -Before (New-Estado) -After $con).Qwen | Should -BeExactly 'none'
     }
 }
 
@@ -526,6 +551,7 @@ Describe 'El alfiler y la etiqueta del modo' {
         Get-ModeBadgeDetail -Translation $false -Requested 'English' -Languages @('es') | Should -Be 'EN'
         Get-VoiceLanguages -Voices @{ es = $true; en = $false } | Should -Be @('es')
         Get-VoiceLanguages -Voices @{ es = $true; en = $true } | Should -Be @('es', 'en')
+        Get-VoiceLanguages -Voices @{ fr = $true; es = $true; de = $false; en = $true } | Should -Be @('es', 'en', 'fr')
     }
 
     It 'la traduccion dice auto y el destino, porque el origen se detecta' {

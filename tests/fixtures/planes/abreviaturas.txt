@@ -6,7 +6,7 @@ idioma del texto: es
     voz:     Luego dijo: "no sé"... y se fue.
     muestra: Luego dijo: "no sé"... y se fue.
 [2] es, bloque 0 (parrafo), pausa 0.00 s
-    voz:     ¿En serio?! Sí. Mide 2,5 m y pesa 1.200 kg; según EE. UU. es mucho, p. ej. en Texas.
+    voz:     ¿En serio?! Sí. Mide 2,5 m y pesa 1.200 kilogramos; según EE. UU. es mucho, p. ej. en Texas.
     muestra: ¿En serio?! Sí. Mide 2,5 m y pesa 1.200 kg; según EE. UU. es mucho, p. ej. en Texas.
 [3] en, bloque 0 (parrafo), pausa 0.00 s
     voz:     The U.S. team met Mr. Smith at 5 p.m. on Jan. 3, e.g. before lunch...

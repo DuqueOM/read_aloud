@@ -21,11 +21,13 @@ param(
 $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Core.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Languages.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translate.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Player.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.VoiceModels.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Cache.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Events.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Hotkeys.ps1')
@@ -42,7 +44,8 @@ Add-Type -AssemblyName WindowsBase
 $paths = Get-ReadAloudPaths
 $atajosMigrados = New-Object System.Collections.Generic.List[string]
 $settings = Get-ReadAloudSettings -Paths $paths -Migrados $atajosMigrados
-Set-UiLanguage (Resolve-UiLanguage -Setting ([string]$settings.Language))
+$script:idiomaInterfaz = Resolve-UiLanguage -Setting ([string]$settings.Language)
+Set-UiLanguage $script:idiomaInterfaz
 
 # --------------------------------------------------------------------------
 # Una sola instancia. Sin esto, dos daemons pelean por la tuberia y el audio
@@ -157,8 +160,12 @@ $audioCacheBytes = [long]([double]$settings.AudioCacheMB * 1MB)
 $purgedCache = Clear-AudioCache -CacheDir $paths.AudioCacheDir -Minutes ([double]$settings.AudioCacheMinutes) -MaxBytes $audioCacheBytes
 Write-DaemonLog "Inicio. Temporales eliminados: $purged; audio guardado caducado: $purgedCache"
 
+# Los idiomas que se detectan al leer (ADR 0018): el espanol y el ingles hasta
+# saber que voces hay (Set-ReaderLanguages, mas abajo).
+$script:idiomasLectura = @('es', 'en')
+
 function Update-SpeechDictionary {
-    Initialize-SpeechTerms -Paths $paths
+    Initialize-SpeechTerms -Paths $paths -Languages $script:idiomasLectura
 }
 Update-SpeechDictionary
 
@@ -222,21 +229,83 @@ if (-not $voiceEn.Ready) {
     Write-DaemonLog "Falta la voz en ingles: $($voiceEn.Model). El texto en ingles se leera con la voz en espanol."
 }
 
-# Motor de cada idioma. Sin la voz propia o sin una tarjeta que la mueva, se
-# lee con Piper: el lector nunca debe quedarse mudo por la voz personalizada.
+# Motor de cada idioma y, con Qwen, la carpeta de su voz (lib\ReadAloud.
+# VoiceModels.ps1). Sin la voz pedida o sin una tarjeta que la mueva, se lee
+# con Piper: el lector nunca debe quedarse mudo por una voz de Qwen.
 $qwenVoice = Get-QwenVoice -Paths $paths -Settings $settings
 $vramGB = 0.0
-if ($qwenVoice.Ready) { $vramGB = Get-NvidiaVramGB }
 $engines = [hashtable]::Synchronized(@{})
-foreach ($par in @(@{ Lang = 'es'; Ajuste = 'EngineEs' }, @{ Lang = 'en'; Ajuste = 'EngineEn' })) {
-    $resolved = Resolve-VoiceEngine -Requested $settings[$par.Ajuste] -QwenVoice $qwenVoice `
-        -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
-    if ($resolved.Reason) {
-        Write-DaemonLog "Voz Qwen no disponible para '$($par.Lang)' ($($resolved.Reason)): se lee con Piper."
+$qwenDirs = [hashtable]::Synchronized(@{})
+# Con que voz arranca el servidor de Qwen y que modelo base carga: en la
+# tarjeta cabe uno solo, el de la voz del idioma principal.
+$qwenStart = [hashtable]::Synchronized(@{ Dir = ''; Base = '' })
+
+function Set-LanguageEngines {
+    # Las dos tablas se cambian en su lugar: las lee el hilo de voz. es y en
+    # estan siempre; los demas, solo si se leen.
+    param([string[]]$Languages, [switch]$Log)
+
+    $voces = @(Get-QwenVoiceFolders -WorkDir ([string]$settings.QwenWorkDir) -RuntimeDir $paths.RuntimeDir)
+    $conQwen = Test-QwenRuntime -QwenVoice $qwenVoice
+    if ($conQwen -and $script:vramGB -le 0) { $script:vramGB = Get-NvidiaVramGB }
+    $todos = @(@('es', 'en') + @($Languages) | Where-Object { $_ } | Select-Object -Unique)
+    foreach ($l in @($engines.Keys)) {
+        if ($todos -notcontains $l) { $engines.Remove($l); $qwenDirs.Remove($l) }
     }
-    $engines[$par.Lang] = $resolved.Engine
+    $principal = ([string]$settings.MainLanguage).ToLowerInvariant()
+    $orden = @(@($principal) + $todos | Where-Object { $todos -contains $_ } | Select-Object -Unique)
+    $base = ''
+    $inicio = ''
+    foreach ($l in $orden) {
+        $r = Resolve-LanguageVoice -Settings $settings -Lang $l -Voices $voces -Runtime $conQwen `
+            -VramGB $script:vramGB -MinVramGB ([double]$settings.QwenMinVramGB) -Base $base
+        if ($Log -and $r.Reason) { Write-DaemonLog "Voz Qwen no disponible para '$l' ($($r.Reason)): se lee con Piper." }
+        $engines[$l] = $r.Engine
+        if ($r.VoiceDir) { $qwenDirs[$l] = $r.VoiceDir } else { $qwenDirs.Remove($l) }
+        if ($r.Engine -eq 'qwen' -and -not $base) { $base = $r.Base; $inicio = $r.VoiceDir }
+    }
+    $qwenStart.Base = $base
+    $qwenStart.Dir = $inicio
 }
-Write-DaemonLog ('Motores: es={0}, en={1}' -f $engines['es'], $engines['en'])
+Set-LanguageEngines -Languages @() -Log
+
+# Los idiomas (ADR 0018): los activos (Languages) con su voz de Piper. Un
+# idioma nuevo se detecta solo si su voz esta instalada, y siempre va con
+# Piper (la voz propia existe solo en es y en). Con es y en, como en la 1.5.
+$languageCatalog = $null
+try {
+    $languageCatalog = Import-LanguageCatalog -Path (Join-Path $paths.ConfigDir 'idiomas.psd1')
+} catch {
+    Write-DaemonLog ('No pude leer config\idiomas.psd1 ({0}): se lee solo en espanol e ingles.' -f $_.Exception.Message)
+}
+
+function Set-ReaderLanguages {
+    # Los idiomas que se detectan al leer y sus diccionarios de pronunciacion.
+    param([string[]]$Languages)
+    $antes = @($script:idiomasLectura) -join ','
+    Set-DetectionLanguages -Languages $Languages
+    $script:idiomasLectura = @($Languages)
+    if ((@($Languages) -join ',') -ne $antes) { Update-SpeechDictionary }
+}
+
+function Get-EnginesForLog {
+    # Los motores para el registro: es y en primero, despues los demas.
+    $m = [ordered]@{ es = $engines['es']; en = $engines['en'] }
+    foreach ($k in @(@($engines.Keys) | Sort-Object)) { if (-not $m.Contains($k)) { $m[$k] = $engines[$k] } }
+    return $m
+}
+
+$lectorIdiomas = Get-ReaderLanguages -Paths $paths -Settings $settings -Catalog $languageCatalog
+foreach ($l in @($lectorIdiomas.Missing)) {
+    Write-DaemonLog ("Falta la voz de '{0}' ({1}): no se detecta hasta instalarla (setup.ps1 -AddLanguage {0})." -f $l, $lectorIdiomas.Voices[$l].Name)
+}
+foreach ($l in @($lectorIdiomas.OnlyHigh)) {
+    Write-DaemonLog ("'{0}' se lee solo con la voz de alta calidad y no hay una elegida: no se detecta (Ajustes, Idiomas)." -f $l)
+}
+Set-LanguageEngines -Languages $lectorIdiomas.Detect
+Set-ReaderLanguages -Languages $lectorIdiomas.Detect
+Write-DaemonLog ('Idiomas que se detectan: {0}' -f (@($lectorIdiomas.Detect) -join ', '))
+Write-DaemonLog ('Motores: {0}' -f (@((Get-EnginesForLog).GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ', '))
 
 # Rendimiento. 'rapido': la voz de Qwen se carga al arrancar y se queda
 # cargada, asi cada lectura empieza en 1 o 2 s, a cambio de unos 5 GB de la
@@ -249,7 +318,7 @@ if ($ahorro) { Write-DaemonLog "Rendimiento: ahorro de recursos ($($settings.Sav
 Write-Event 'inicio' ([ordered]@{
     version         = Get-ReadAloudVersion -Root $paths.Root
     powershell      = $PSVersionTable.PSVersion.ToString()
-    motores         = [ordered]@{ es = $engines['es']; en = $engines['en'] }
+    motores         = Get-EnginesForLog
     rendimiento     = [string]$settings.Performance
     qwen_lote       = [int]$settings.QwenBatch
     qwen_caracteres = [int]$settings.QwenBatchChars
@@ -411,9 +480,14 @@ $synthScript = {
         # El servidor crea este archivo cuando termina de cargar; uno de una
         # vida anterior no debe hacerlo pasar por listo.
         Remove-Item -LiteralPath $q.ReadyFile -Force -ErrorAction SilentlyContinue
+        # La voz con que arranca (su modelo base es el que se carga); las
+        # demas llegan en cada orden.
+        $voz = [string]$q.Start.Dir
+        if (-not $voz) { $voz = [string]$q.VoiceDir }
+        if (-not $voz -or -not (Test-Path -LiteralPath ([IO.Path]::Combine($voz, 'ajuste.json')))) { $voz = [string](@($q.Dirs.Values) | Select-Object -First 1) }
         $qwenArgs = @(
             ('"' + $q.Script + '"')
-            '--voz', ('"' + $q.VoiceDir + '"')
+            '--voz', ('"' + $voz + '"')
             '--hf-home', ('"' + $q.HfHome + '"')
             '--registro', ('"' + $q.Log + '"')
             '--silencio', $cfg.SentenceSilence
@@ -526,9 +600,13 @@ $synthScript = {
         # cuando la primera termina de sonar; juntas, la lectura empieza un
         # segundo despues pero sin cortes, y el grupo siguiente se genera
         # mientras suenan esas dos.
+        # Si los dos primeros son cortos (menos de 150 caracteres juntos), el
+        # tercero entra tambien al primer grupo (el tope es 3 y el corte lo
+        # hace Test-BatchFits): con el registro de uso de diez dias, 27 esperas
+        # en lugar de 81 a cambio de un segundo mas al empezar.
         param([int]$Index)
         if ($Index -lt 0) { return 1 }
-        if ($Index -eq 0) { return [Math]::Min(2, $cfg.Qwen.Batch) }
+        if ($Index -eq 0) { return [Math]::Min(3, $cfg.Qwen.Batch) }
         return $cfg.Qwen.Batch
     }
 
@@ -648,7 +726,7 @@ $synthScript = {
                 $engine = Get-PiperProcess -Lang $Batch[0].Lang -Key $Key
 
                 if ($Key -eq 'qwen') {
-                    $items = @(foreach ($b in $Batch) { @{ text = $b.Text; output_file = $b.Wav; lang = $b.Lang; grupo = $grupoId } })
+                    $items = @(foreach ($b in $Batch) { @{ text = $b.Text; output_file = $b.Wav; lang = $b.Lang; grupo = $grupoId; voz = [string]$cfg.Qwen.Dirs[$b.Lang] } })
                     $payload = ConvertTo-Json -InputObject $items -Compress
                 } else {
                     $payload = @{ text = $Batch[0].Text; output_file = $Batch[0].Wav } | ConvertTo-Json -Compress
@@ -912,11 +990,13 @@ $synthScript = {
             $limit = Get-BatchLimit -Index $job.Index
             if ($esSalto) { $limit = [Math]::Min(2, $cfg.Qwen.Batch) }
             $info.Limit = $limit
+            # Solo el primer grupo de una lectura es de dos o, si son cortos, de tres.
+            $blando = $(if ($job.Index -eq 0 -and -not $esSalto) { 2 } else { 0 })
             $chars = $job.Text.Length
             $next = $null
             while ($sync.SynthJobs.TryPeek([ref]$next) -and $next.Generation -eq $job.Generation -and
                    (Get-SynthKey -Lang $next.Lang) -eq 'qwen' -and
-                   (Test-BatchFits -Count $batch.Count -Chars $chars -NextChars $next.Text.Length -MaxCount $limit -Budget $cfg.Qwen.BatchChars)) {
+                   (Test-BatchFits -Count $batch.Count -Chars $chars -NextChars $next.Text.Length -MaxCount $limit -Budget $cfg.Qwen.BatchChars -SoftCount $blando -SoftChars 150)) {
                 [void]$sync.SynthJobs.TryDequeue([ref]$next)
                 $batch.Add($next)
                 $chars += $next.Text.Length
@@ -946,12 +1026,14 @@ $synthScript = {
     }
 }
 
+# La voz de cada idioma que se lee (Get-ReaderLanguages): el ingles sin voz
+# usa la espanola, como en la 1.5. El hilo de voz lee este mismo hashtable
+# ($synthConfig.Models): se cambia en su lugar, nunca se reemplaza.
 $models = @{}
-if ($voiceEs.Ready) { $models['es'] = $voiceEs.Model }
-if ($voiceEn.Ready) { $models['en'] = $voiceEn.Model } elseif ($voiceEs.Ready) { $models['en'] = $voiceEs.Model }
+foreach ($k in @($lectorIdiomas.Models.Keys)) { $models[$k] = $lectorIdiomas.Models[$k] }
 # Los idiomas con voz propia de Piper, para la etiqueta del modo (con uno
 # solo, la lectura no detecta: dice ese idioma).
-$script:idiomasConVoz = Get-VoiceLanguages -Voices @{ es = [bool]$voiceEs.Ready; en = [bool]$voiceEn.Ready }
+$script:idiomasConVoz = @($lectorIdiomas.WithVoice)
 
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 
@@ -981,6 +1063,10 @@ $synthConfig = @{
             Python      = $qwenVoice.Python
             Script      = $qwenVoice.Script
             VoiceDir    = $qwenVoice.VoiceDir
+            # La carpeta de la voz de cada idioma que se lee con Qwen: va en
+            # cada orden al servidor.
+            Dirs        = $qwenDirs
+            Start       = $qwenStart
             HfHome      = $qwenVoice.HfHome
             Log         = $qwenVoice.Log
             BusyFile    = $qwenVoice.BusyFile
@@ -1044,6 +1130,8 @@ $translateScript = {
         Dict            = $null
         DictTried       = $false
         HasNvidia       = $false
+        # Los idiomas puestos en este hilo (Set-TranslationContext).
+        Languages       = ''
     }
 
     function Update-TranslateCapabilities {
@@ -1301,8 +1389,10 @@ $translateScript = {
         # lo abre de nuevo en vez de usar un proceso roto.
         param([hashtable]$Combo, [string]$Text, [string]$Source, [string]$Target)
         if ($Combo.Translator.Engine -eq 'bergamot') {
+            $ruta = Get-BergamotRoute -Source $Source -Target $Target -Pairs ([string[]]@($Combo.Translator.Pairs))
+            if ($ruta.Count -eq 0) { throw ('Bergamot no tiene el modelo para traducir de {0} a {1}' -f $Source, $Target) }
             try {
-                $texto = Invoke-BergamotTranslate -Client $t.Bergamot -Text $Text -Source $Source -Target $Target
+                $texto = Invoke-BergamotRoute -Client $t.Bergamot -Text $Text -Route $ruta
             } catch {
                 Stop-Bergamot -Why ('fallo: {0}' -f $_.Exception.Message)
                 throw
@@ -1318,6 +1408,18 @@ $translateScript = {
         }
         $t.Server.LastUse = [DateTime]::Now
         return $r.Text
+    }
+
+    function Set-TranslationContext {
+        # Los idiomas entre los que se traduce (ADR 0018), antes de cada
+        # trabajo: pueden cambiar en Ajustes. La deteccion y los nombres para
+        # el modelo de lenguaje, solo cuando cambian.
+        $idiomas = [string[]]@($tcfg.Languages)
+        $clave = $idiomas -join ','
+        if ($t.Languages -eq $clave) { return }
+        $t.Languages = $clave
+        Set-DetectionLanguages -Languages $idiomas
+        Set-TranslationLanguageNames -Names $tcfg.LanguageNames
     }
 
     function Get-CachedParts {
@@ -1337,6 +1439,50 @@ $translateScript = {
         return ,$lista
     }
 
+    function Send-PartAlignment {
+        # Que trozo de cada frase de la parte corresponde a cual de su
+        # traduccion, para marcar con exactitud el que suena (1.6.0). Con el
+        # traductor basico, despues de enviar la parte, para no atrasar la
+        # lectura. Sin el, o si falla, la ventana marca por proporcion.
+        param([int]$Number, $Part, $Block, [string]$Translation, [hashtable]$Direction, [object[]]$Translators)
+
+        $b = @($Translators | Where-Object { $_.Engine -eq 'bergamot' })
+        if ($b.Count -eq 0) { return }
+        $ruta = Get-BergamotRoute -Source $Direction.Source -Target $Direction.Target -Pairs ([string[]]@($b[0].Pairs))
+        if ($ruta.Count -eq 0) { return }
+        $frases = [string[]]@($Block.Sentences)
+        if ($frases.Count -eq 0) { $frases = [string[]]@([string]$Block.Source) }
+        $desde = [int]$Part.SentenceFrom
+        $hasta = [int]$Part.SentenceTo
+        if ($desde -lt 0 -or $hasta -lt $desde -or $hasta -ge $frases.Count) { return }
+        $originales = [string[]]@($frases[$desde..$hasta])
+        # Como en la ventana: si no salen las mismas frases, la parte va entera.
+        $traducidas = Get-PartSentences -Translation $Translation -Count $originales.Count
+        if ($null -eq $traducidas) {
+            $originales = [string[]]@($originales -join ' ')
+            $traducidas = [string[]]@($Translation)
+        }
+        try {
+            if (-not (Test-BergamotAlive)) { Open-Bergamot -Translator $b[0] }
+            $traducir = { param($etiquetado) Invoke-BergamotRoute -Client $t.Bergamot -Text $etiquetado -Route $ruta -Html }
+            $pares = New-Object object[] $originales.Count
+            $hay = $false
+            for ($k = 0; $k -lt $originales.Count; $k++) {
+                $pares[$k] = Get-SentenceAlignment -Original $originales[$k] -Translation ([string]$traducidas[$k]) -Translate $traducir
+                if ($null -ne $pares[$k]) { $hay = $true }
+            }
+            $t.BergamotLastUse = [DateTime]::Now
+        } catch {
+            Write-TranslateLog ('Traduccion {0}: sin la marca exacta en una parte ({1}).' -f $Number, $_.Exception.Message)
+            return
+        }
+        if ($hay) {
+            Send-TranslateEvent @{ Kind = 'align'; Id = $Number; Block = [int]$Part.Block; SentenceFrom = $desde; SentenceTo = $hasta; Pairs = $pares }
+        }
+        # Cuantas frases quedaron marcadas, para el registro.
+        return @($pares | Where-Object { $null -ne $_ }).Count
+    }
+
     function Invoke-TranslateJob {
         param([hashtable]$Job)
 
@@ -1346,9 +1492,18 @@ $translateScript = {
         $texto = [string]$Job.Text
         if ([string]::IsNullOrWhiteSpace($texto)) { throw 'no hay texto que traducir' }
 
-        $dir = Get-TranslationDirection -Text $texto -Fallback ([string]$tcfg.Fallback)
+        $dir = Get-TranslationDirection -Text $texto -Fallback ([string]$tcfg.Fallback) -Main ([string]$tcfg.Main) -Second ([string]$tcfg.Second)
         $opciones = Get-TranslateOptions -Overrides $Job.Options
         $instalados = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir)
+        # Sin el modelo de Bergamot de esa direccion (un idioma sin su
+        # traduccion), solo valen los modelos de lenguaje, que traducen entre
+        # cualquier par.
+        foreach ($b in @($instalados | Where-Object { $_.Id -eq 'bergamot' })) {
+            if ((Get-BergamotRoute -Source $dir.Source -Target $dir.Target -Pairs ([string[]]@($b.Pairs))).Count -eq 0) {
+                Write-TranslateLog ('Traduccion {0}: Bergamot no tiene el modelo de {1} a {2} (setup.ps1 -AddLanguage lo instala).' -f $n, $dir.Source, $dir.Target)
+                $instalados = @($instalados | Where-Object { $_.Id -ne 'bergamot' })
+            }
+        }
         $eleccion = Select-Combo -Options $opciones -Translators $instalados
         $sel = $eleccion.Selection
         $d = $eleccion.Device
@@ -1412,6 +1567,7 @@ $translateScript = {
         $porBloque = @{}
         $primera = -1.0
         $deGuardado = 0
+        $marcadas = 0
         for ($i = 0; $i -lt $partes.Parts.Count; $i++) {
             # El reproductor paso a otra lectura: el resto ya no hace falta.
             # Las de prueba de la tuberia (LogText) se terminan siempre.
@@ -1447,6 +1603,9 @@ $translateScript = {
             if ($porBloque.ContainsKey($b)) { $porBloque[$b] = ($porBloque[$b] + ' ' + $traducida).Trim() } else { $porBloque[$b] = $traducida }
             Send-TranslateEvent @{ Kind = 'part'; Id = $n; Index = $i; Block = $b; Text = $traducida; First = [bool]$p.First; Cached = $esGuardada
                                    SentenceFrom = [int]$p.SentenceFrom; SentenceTo = [int]$p.SentenceTo; Closes = [bool]$p.Closes }
+            if ($Job.Mark -and [string]$Job.Mark -ne 'never') {
+                $marcadas += [int](Send-PartAlignment -Number $n -Part $p -Block $partes.Blocks[$b] -Translation $traducida -Direction $dir -Translators $instalados)
+            }
         }
 
         $final = Join-TranslatedBlocks -Blocks $partes.Blocks -Translations $porBloque
@@ -1454,6 +1613,7 @@ $translateScript = {
         $total = $reloj.Elapsed.TotalSeconds
         Write-TranslateLog ('Traduccion {0} lista con {1}: {2} parte(s), {3} guardada(s); la primera en {4:N2} s y todo en {5:N2} s.' -f
             $n, $combo.Id, $partes.Parts.Count, $deGuardado, $primera, $total)
+        if ($marcadas -gt 0) { Write-TranslateLog ('Traduccion {0}: marca exacta en {1} frase(s).' -f $n, $marcadas) }
         Send-TranslateEvent @{
             Kind = 'done'; Id = $n; Text = $final; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id
             Parts = $partes.Parts.Count; Cached = $deGuardado; FirstSeconds = $primera; Seconds = $total; LogText = [bool]$Job.LogText
@@ -1467,7 +1627,7 @@ $translateScript = {
         $t.DictTried = $true
         if (-not $tcfg.DictCatalog) { return $null }
         try {
-            $t.Dict = Open-DictionarySources -Catalog $tcfg.DictCatalog -DictionaryDir $tcfg.DictionaryDir
+            $t.Dict = Open-DictionarySources -Catalog $tcfg.DictCatalog -DictionaryDir $tcfg.DictionaryDir -FormsDir $tcfg.DictFormsDir
         } catch {
             Write-TranslateLog ('Diccionario del panel: no se pudo abrir ({0}).' -f $_.Exception.Message)
             $t.Dict = $null
@@ -1490,13 +1650,15 @@ $translateScript = {
         if (-not [bool]$tcfg.Enabled -or -not $Text.Trim()) { return '' }
         $b = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir | Where-Object { $_.Engine -eq 'bergamot' })
         if ($b.Count -eq 0) { return '' }
+        $ruta = Get-BergamotRoute -Source $Source -Target $Target -Pairs ([string[]]@($b[0].Pairs))
+        if ($ruta.Count -eq 0) { return '' }
         $minutos = [Math]::Max(1, [double]$tcfg.CacheMinutes)
         $clave = Get-TranslationCacheKey -Text $Text -Source $Source -Target $Target -Model $b[0].Id
         $guardada = Get-CachedTranslation -Memory $memoria -Key $clave -Minutes $minutos
         if ($null -ne $guardada) { return [string]$guardada }
         if (-not (Test-BergamotAlive)) { Open-Bergamot -Translator $b[0] }
         try {
-            $texto = Format-PartTranslation -Text (Invoke-BergamotTranslate -Client $t.Bergamot -Text $Text -Source $Source -Target $Target)
+            $texto = Format-PartTranslation -Text (Invoke-BergamotRoute -Client $t.Bergamot -Text $Text -Route $ruta)
         } catch {
             Stop-Bergamot -Why ('fallo: {0}' -f $_.Exception.Message)
             throw
@@ -1521,7 +1683,7 @@ $translateScript = {
             if (-not $Job.Peek) { $evento.Error = 'no instalado'; Send-TranslateEvent $evento }
             return
         }
-        $a = Get-DictionaryTargetLang -From $de -Installed $d.Installed
+        $a = Get-DictionaryTargetLang -From $de -Installed $d.Installed -Preferred @([string]$tcfg.Main, [string]$tcfg.Second)
         $evento.To = $a
         $traducirMs = 0
         if ($a) {
@@ -1597,24 +1759,43 @@ $translateScript = {
             $(if ($preguntaMs -ge 0) { ', pregunta al 7B ' + $preguntaMs + ' ms' } else { '' }))
         Send-TranslateEvent $evento
 
-        # Despues, los ejemplos de "Mas significados" traducidos con Bergamot
-        # (y la memoria de traducciones), en un aviso aparte: la ventana no los
-        # espera. Al idioma de la palabra si las definiciones son de otro (una
-        # palabra en espanol muestra las de su traduccion inglesa); si no, al
-        # de la traduccion.
-        $v = $evento.View
-        if ($null -eq $v -or -not @($v.Definitions).Count) { return }
-        $origenEj = [string]$v.DefinitionsLang
-        $destinoEj = Get-ExampleTargetLang -WordLang $de -DefinitionsLang $origenEj -TranslationLang $a
-        if (-not $destinoEj) { return }
-        $r3 = [Diagnostics.Stopwatch]::StartNew()
-        $traducidos = @{}
-        foreach ($ej in @(Get-DictionaryExamples -View $v -Max 8)) {
-            try { $traducidos[$ej] = Get-SentenceForDictionary -Text $ej -Source $origenEj -Target $destinoEj } catch { break }
-        }
-        if ($traducidos.Count) {
-            Send-TranslateEvent @{ Kind = 'dictionary-examples'; Id = [int]$Job.Id; Examples = $traducidos }
-            Write-TranslateLog ('Diccionario {0}: {1} ejemplos traducidos en {2} ms.' -f $Job.Id, $traducidos.Count, [int]$r3.Elapsed.TotalMilliseconds)
+        # Despues, las definiciones (la de arriba y las de "Mas significados")
+        # y los ejemplos traducidos con Bergamot (y la memoria de
+        # traducciones), en avisos aparte: la ventana no los espera. Al idioma
+        # de la palabra si las definiciones son de otro (una palabra en espanol
+        # muestra las de su traduccion inglesa); si no, al de la traduccion.
+        # Luego, los de la otra opcion (frase hecha o palabra suelta), que no
+        # esten ya.
+        $hechos = @{}
+        foreach ($v in @($evento.View, $evento.AltView)) {
+            if ($null -eq $v -or -not @($v.Definitions).Count) { continue }
+            $origenEj = [string]$v.DefinitionsLang
+            $destinoEj = Get-ExampleTargetLang -WordLang $de -DefinitionsLang $origenEj -TranslationLang $a
+            if (-not $destinoEj) { continue }
+            $r3 = [Diagnostics.Stopwatch]::StartNew()
+            $definiciones = @{}
+            foreach ($d in @(Get-DictionaryDefinitionTexts -View $v)) {
+                if ($hechos.ContainsKey($d.Id)) { continue }
+                try {
+                    $texto = Get-SentenceForDictionary -Text $d.Text -Source $origenEj -Target $destinoEj
+                    if ($texto) { $definiciones[$d.Id] = Format-DefinitionTranslation -Text $texto -Definition $d.Definition -Pos $d.Pos -Target $destinoEj }
+                    $hechos[$d.Id] = $true
+                } catch { break }
+            }
+            if ($definiciones.Count) {
+                Send-TranslateEvent @{ Kind = 'dictionary-examples'; Id = [int]$Job.Id; Definitions = $definiciones }
+                Write-TranslateLog ('Diccionario {0}: {1} definiciones traducidas en {2} ms.' -f $Job.Id, $definiciones.Count, [int]$r3.Elapsed.TotalMilliseconds)
+                $r3.Restart()
+            }
+            $traducidos = @{}
+            foreach ($ej in @(Get-DictionaryExamples -View $v -Max 8)) {
+                if ($hechos.ContainsKey($ej)) { continue }
+                try { $traducidos[$ej] = Get-SentenceForDictionary -Text $ej -Source $origenEj -Target $destinoEj; $hechos[$ej] = $true } catch { break }
+            }
+            if ($traducidos.Count) {
+                Send-TranslateEvent @{ Kind = 'dictionary-examples'; Id = [int]$Job.Id; Examples = $traducidos }
+                Write-TranslateLog ('Diccionario {0}: {1} ejemplos traducidos en {2} ms.' -f $Job.Id, $traducidos.Count, [int]$r3.Elapsed.TotalMilliseconds)
+            }
         }
     }
 
@@ -1856,6 +2037,7 @@ $translateScript = {
         $job = $null
         if ($sync.TranslateJobs.TryDequeue([ref]$job)) {
             try {
+                Set-TranslationContext
                 switch ([string]$job.Kind) {
                     'translate' { Invoke-TranslateJob -Job $job }
                     'explain' {
@@ -1937,6 +2119,7 @@ $translateConfig = [hashtable]::Synchronized(@{
     VoiceSpeedFile = $paths.VoiceSpeedFile
     DictionaryDir  = $paths.DictionaryDir
     DictCatalog    = $dictCatalog
+    DictFormsDir   = (Join-Path $paths.ConfigDir 'idiomas')
     DictEnabled    = [bool]$settings.DictionaryPanel
     TranslateDir   = $paths.TranslateDir
     LlamaLog       = $paths.LlamaLog
@@ -1944,7 +2127,7 @@ $translateConfig = [hashtable]::Synchronized(@{
     ProfileFile    = (Join-Path $paths.RuntimeDir 'perfil_equipo.json')
     ReserveFile    = $synthConfig.Qwen.ReserveFile
     QwenReadyFile  = $synthConfig.Qwen.ReadyFile
-    QwenReady      = [bool]$qwenVoice.Ready
+    QwenReady      = [bool](Test-QwenRuntime -QwenVoice $qwenVoice)
     BusyFile       = $qwenVoice.BusyFile
     Engines        = $engines
     # nvidia-smi, si esta: sin el no hay tarjeta NVIDIA para la regla de memoria.
@@ -1959,7 +2142,24 @@ $translateConfig = [hashtable]::Synchronized(@{
     ReturnMinutes  = [double]$settings.TranslateReturnMinutes
     IdleMinutes    = [double]$settings.TranslateIdleMinutes
     CacheMinutes   = [double]$settings.AudioCacheMinutes
+    # Los idiomas entre los que se traduce (ADR 0018): Update-TranslationLanguages.
+    Languages      = [string[]]@('es', 'en')
+    Main           = ''
+    Second         = ''
+    LanguageNames  = (Get-TranslationLanguageNames -Catalog $languageCatalog)
 })
+
+function Update-TranslationLanguages {
+    # A que idiomas se traduce segun los ajustes y las voces que hay
+    # (Get-TranslationChoice); lo lee el hilo de traduccion.
+    param([string[]]$Detect)
+    $eleccion = Get-TranslationChoice -Settings $settings -Detect $Detect -UiLanguage $script:idiomaInterfaz
+    $translateConfig.Languages = [string[]]$eleccion.Languages
+    $translateConfig.Main = [string]$eleccion.Main
+    $translateConfig.Second = [string]$eleccion.Second
+    Write-DaemonLog ('Traduccion: entre {0}; a {1} y, desde ese, a {2}.' -f (@($eleccion.Languages) -join ', '), $eleccion.Main, $eleccion.Second)
+}
+Update-TranslationLanguages -Detect $lectorIdiomas.Detect
 
 Start-BackgroundRunspace -Name 'traduccion' -Script $translateScript -Variables @{
     sync = $sync
@@ -1971,17 +2171,18 @@ function Update-SynthSettings {
     # Aplica en caliente la voz, el motor, las pausas y el rendimiento que se
     # acaban de cambiar en los ajustes ($settings ya tiene los valores nuevos).
     $antes = Get-SynthSnapshot
-    $vEs = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang 'es'
-    $vEn = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang 'en'
-    if ($vEs.Ready) { $models['es'] = $vEs.Model }
-    if ($vEn.Ready) { $models['en'] = $vEn.Model } elseif ($vEs.Ready) { $models['en'] = $vEs.Model }
-    $script:idiomasConVoz = Get-VoiceLanguages -Voices @{ es = [bool]$vEs.Ready; en = [bool]$vEn.Ready }
-
-    foreach ($par in @(@{ Lang = 'es'; Ajuste = 'EngineEs' }, @{ Lang = 'en'; Ajuste = 'EngineEn' })) {
-        $resolved = Resolve-VoiceEngine -Requested $settings[$par.Ajuste] -QwenVoice $qwenVoice `
-            -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
-        $engines[$par.Lang] = $resolved.Engine
+    # Las voces y los idiomas que se leen (ADR 0018). Una voz que falta no
+    # quita la que ya habia: el espanol y el ingles, como en la 1.5.
+    $lectura = Get-ReaderLanguages -Paths $paths -Settings $settings -Catalog $languageCatalog
+    foreach ($k in @($models.Keys)) {
+        if ($k -ne 'es' -and $k -ne 'en' -and -not $lectura.Models.ContainsKey($k)) { $models.Remove($k) }
     }
+    foreach ($k in @($lectura.Models.Keys)) { $models[$k] = $lectura.Models[$k] }
+    $script:idiomasConVoz = @($lectura.WithVoice)
+
+    Set-LanguageEngines -Languages $lectura.Detect
+    Set-ReaderLanguages -Languages $lectura.Detect
+    Update-TranslationLanguages -Detect $lectura.Detect
 
     $script:ahorro = ([string]$settings.Performance).ToLowerInvariant() -eq 'ahorro'
     $synthConfig.SentenceSilence = ([double]$settings.SentenceSilence).ToString($invariant)
@@ -1989,7 +2190,7 @@ function Update-SynthSettings {
     $synthConfig.Qwen.Reopen = (-not $script:ahorro) -and [bool]$settings.QwenReopen
 
     $plan = Get-SynthReloadPlan -Before $antes -After (Get-SynthSnapshot)
-    Write-DaemonLog ('Ajustes de voz aplicados: es={0}, en={1}, rendimiento {2}; Piper {3}, Qwen {4}' -f $engines['es'], $engines['en'], $settings.Performance, $(if ($plan.Piper) { 'se recarga' } else { 'sigue' }), $plan.Qwen)
+    Write-DaemonLog ('Ajustes de voz aplicados: {0}, rendimiento {1}; Piper {2}, Qwen {3}' -f (@((Get-EnginesForLog).GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ', '), $settings.Performance, $(if ($plan.Piper) { 'se recarga' } else { 'sigue' }), $plan.Qwen)
     if (-not $plan.Piper -and $plan.Qwen -eq 'none') { return }
     $sync.ReloadSynth = $plan
     [void]$sync.SynthSignal.Set()
@@ -1998,11 +2199,16 @@ function Update-SynthSettings {
 
 function Get-SynthSnapshot {
     # Lo que leen los procesos de voz al arrancar, para saber cuales recargar.
+    $modelos = @{ es = [string]$models['es']; en = [string]$models['en'] }
+    foreach ($k in @($models.Keys)) { $modelos[$k] = [string]$models[$k] }
+    $motores = @{ es = [string]$engines['es']; en = [string]$engines['en'] }
+    foreach ($k in @($engines.Keys)) { $motores[$k] = [string]$engines[$k] }
     return @{
-        Models   = @{ es = [string]$models['es']; en = [string]$models['en'] }
+        Models   = $modelos
         Silence  = [string]$synthConfig.SentenceSilence
         QwenIdle = [string]$synthConfig.Qwen.IdleMinutes
-        Engines  = @{ es = [string]$engines['es']; en = [string]$engines['en'] }
+        Engines  = $motores
+        QwenBase = [string]$qwenStart.Base
     }
 }
 
@@ -3363,9 +3569,8 @@ function Update-ModeBadge {
     if ($null -ne $t) {
         $origen = $(if ($t.Started) { [string]$t.Source } else { '' })
         $destino = $(if ($t.Started) { [string]$t.Target } else { '' })
-        # Hoy los traductores van entre ingles y espanol en los dos sentidos:
-        # el origen siempre se detecta.
-        $detalle = Get-ModeBadgeDetail -Translation $true -Source $origen -Target $destino -Languages @('en', 'es')
+        # El origen se detecta entre los idiomas que se traducen.
+        $detalle = Get-ModeBadgeDetail -Translation $true -Source $origen -Target $destino -Languages ([string[]]@($translateConfig.Languages))
         $ui.LangBadge.Text = (T ('Traducci' + [char]0xF3 + 'n ' + [char]0xB7 + ' {0}')) -f $detalle
     } else {
         # Con voz de un solo idioma (setup.ps1 -SkipEnglish), la lectura no
@@ -4033,7 +4238,7 @@ function Request-PanelDictionary {
     $titulo = $(if ($frase) { $frase } else { [string]$Info.Word })
     $script:dictRequest = @{ Id = $script:dictCount; Word = [string]$Info.Word; Phrase = $frase; Sentence = [string]$Info.Sentence; Lang = [string]$Info.Lang
                              View = $null; AltView = $null; AltKind = ''; Model = ''; Explain = $null; AskedAlt = $false; ShowAlt = $false
-                             Examples = $null; Error = ''; To = ''; TranslatedSentence = ''; SentenceSource = '' }
+                             Examples = $null; Definitions = $null; Error = ''; To = ''; TranslatedSentence = ''; SentenceSource = '' }
     $ui.DictBody.Children.Clear()
     [void]$ui.DictBody.Children.Add((New-DictText -Text $titulo -Color 'E6E6EA' -Size 15 -Bold))
     [void]$ui.DictBody.Children.Add((New-DictText -Text (T 'Buscando...') -Color '8A8A94' -Size 11 -Top 4))
@@ -4192,31 +4397,44 @@ function Show-DictionaryExplain {
 }
 
 $script:dictEjemplos = @{}
+$script:dictDefiniciones = @{}
+$script:dictArriba = @{}
 
-function Add-DictionaryExampleTranslations {
-    # Cada ejemplo de "Mas significados" (los de WordNet estan en ingles)
-    # traducido, debajo del ejemplo.
-    param([hashtable]$Examples)
+function Add-DictionaryTranslations {
+    # Cada definicion o ejemplo (los de WordNet estan en ingles) traducido,
+    # debajo. Blocks: texto en ingles (o su id) -> su TextBlock. Indent: la
+    # sangria de la linea (la definicion de arriba no lleva).
+    param([hashtable]$Blocks, [hashtable]$Translations, [string]$Color, [string]$Indent = '   ')
 
-    if ($null -eq $Examples) { return }
-    foreach ($k in @($Examples.Keys)) {
-        $tb = $script:dictEjemplos[[string]$k]
-        $traduccion = [string]$Examples[$k]
+    if ($null -eq $Translations) { return }
+    foreach ($k in @($Translations.Keys)) {
+        $tb = $Blocks[[string]$k]
+        $traduccion = [string]$Translations[$k]
         if ($null -eq $tb -or -not $traduccion) { continue }
-        [void]$tb.Inlines.Add((New-DictRun -Text ("`n   " + $traduccion) -Color '7C7C84'))
+        [void]$tb.Inlines.Add((New-DictRun -Text ("`n" + $Indent + $traduccion) -Color $Color))
     }
 }
 
 function Show-DictionaryExamples {
-    # Los ejemplos de "Mas significados" traducidos, cuando llegan del hilo de
-    # traduccion. Se guardan: si la ventana se vuelve a dibujar (la respuesta
-    # del modelo, la otra opcion) se ponen otra vez.
+    # Las definiciones y los ejemplos traducidos, cuando llegan del hilo de
+    # traduccion (un aviso cada uno). Se guardan: si la ventana se vuelve a
+    # dibujar (la respuesta del modelo, la otra opcion) se ponen otra vez.
     param([hashtable]$Evento)
 
     $r = $script:dictRequest
-    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id -or $null -eq $Evento.Examples) { return }
-    $r.Examples = $Evento.Examples
-    Add-DictionaryExampleTranslations -Examples $Evento.Examples
+    if ($null -eq $r -or [int]$Evento.Id -ne [int]$r.Id) { return }
+    # Los de la otra opcion llegan en avisos despues: se suman a los que hay.
+    if ($null -ne $Evento.Definitions) {
+        if ($null -eq $r.Definitions) { $r.Definitions = @{} }
+        foreach ($k in @($Evento.Definitions.Keys)) { $r.Definitions[$k] = $Evento.Definitions[$k] }
+        Add-DictionaryTranslations -Blocks $script:dictArriba -Translations $Evento.Definitions -Color '8A8A94' -Indent ''
+        Add-DictionaryTranslations -Blocks $script:dictDefiniciones -Translations $Evento.Definitions -Color '8A8A94'
+    }
+    if ($null -ne $Evento.Examples) {
+        if ($null -eq $r.Examples) { $r.Examples = @{} }
+        foreach ($k in @($Evento.Examples.Keys)) { $r.Examples[$k] = $Evento.Examples[$k] }
+        Add-DictionaryTranslations -Blocks $script:dictEjemplos -Translations $Evento.Examples -Color '7C7C84'
+    }
 }
 
 function Get-DictionarySourceText {
@@ -4251,6 +4469,7 @@ function Show-DictionaryResult {
     $r.Model = [string]$Evento.Model
     $r.Explain = $null
     $r.Examples = $null
+    $r.Definitions = $null
     $r.ShowAlt = $false
     $r.To = [string]$Evento.To
     $r.TranslatedSentence = [string]$Evento.TranslatedSentence
@@ -4270,6 +4489,8 @@ function Show-DictionaryView {
     if ($null -eq $r) { return }
     $v = Get-DictionaryShownView
     $script:dictEjemplos = @{}
+    $script:dictDefiniciones = @{}
+    $script:dictArriba = @{}
 
     $cuerpo = $ui.DictBody
     $cuerpo.Children.Clear()
@@ -4349,7 +4570,9 @@ function Show-DictionaryView {
         $etiqueta = T (Get-DictionaryDefinitionKey -View $v)
         if ($v.DefinitionsLang -and $v.DefinitionsLang -ne $r.Lang -and $v.InSentence) { $etiqueta = '{0} ({1})' -f $etiqueta, $v.InSentence }
         [void]$cuerpo.Children.Add((New-DictText -Text $etiqueta -Color '8A8A94' -Size 10 -Top 8))
-        [void]$cuerpo.Children.Add((New-DictText -Text ([string]$v.Definition) -Color 'D8D8DC' -Size 12))
+        $arriba = New-DictText -Text ([string]$v.Definition) -Color 'D8D8DC' -Size 12
+        $script:dictArriba[(Get-DefinitionId -Pos ([string]$v.DefinitionPos) -Definition ([string]$v.Definition))] = $arriba
+        [void]$cuerpo.Children.Add($arriba)
     }
 
     $botones = New-Object Windows.Controls.WrapPanel
@@ -4430,10 +4653,12 @@ function Show-DictionaryView {
         foreach ($d in @($v.Definitions)) {
             [void]$mas.Children.Add((New-DictText -Text (T ([string]$d.Pos)) -Color '8A8A94' -Size 10 -Top 4))
             foreach ($it in @($d.Items)) {
-                [void]$mas.Children.Add((New-DictText -Text ([string][char]0x2022 + ' ' + $it.Definition) -Color 'D8D8DC' -Size 12))
+                $def = New-DictText -Text ([string][char]0x2022 + ' ' + $it.Definition) -Color 'D8D8DC' -Size 12
+                $script:dictDefiniciones[(Get-DefinitionId -Pos ([string]$d.Pos) -Definition ([string]$it.Definition))] = $def
+                [void]$mas.Children.Add($def)
                 if ($it.Example) {
                     $ej = New-DictText -Text ('   ' + $it.Example) -Color '8A8A94' -Size 11 -Italic
-                    # Su traduccion llega despues (Show-DictionaryExamples).
+                    # Las traducciones llegan despues (Show-DictionaryExamples).
                     $script:dictEjemplos[[string]$it.Example] = $ej
                     [void]$mas.Children.Add($ej)
                 }
@@ -4467,8 +4692,10 @@ function Show-DictionaryView {
         $script:dictFilaMarcada = $filaMarcada
         [void]$ui.DictScroll.Dispatcher.BeginInvoke([Action]{ try { $script:dictFilaMarcada.BringIntoView() } catch { } }, [Windows.Threading.DispatcherPriority]::Loaded)
     }
-    # Si los ejemplos traducidos ya habian llegado, se ponen otra vez.
-    if ($null -ne $r.Examples) { Add-DictionaryExampleTranslations -Examples $r.Examples }
+    # Si las traducciones ya habian llegado, se ponen otra vez.
+    Add-DictionaryTranslations -Blocks $script:dictArriba -Translations $r.Definitions -Color '8A8A94' -Indent ''
+    Add-DictionaryTranslations -Blocks $script:dictDefiniciones -Translations $r.Definitions -Color '8A8A94'
+    Add-DictionaryTranslations -Blocks $script:dictEjemplos -Translations $r.Examples -Color '7C7C84'
 }
 
 function Get-PanelSelectionInfo {
@@ -4806,7 +5033,7 @@ function Start-Speaking {
     $plan = Build-SpeechPlan -Text $Text -Requested $Requested `
         -MinChunkChars $settings.MinChunkChars `
         -FirstChunkChars $settings.FirstChunkChars -MaxChunkChars $settings.MaxChunkChars `
-        -Fallback $settings.FallbackLanguage -Pauses (Get-ConfiguredPauses) -Engine $engines['es'] -EngineEn $engines['en']
+        -Fallback $settings.FallbackLanguage -Pauses (Get-ConfiguredPauses) -Engine $engines['es'] -EngineEn $engines['en'] -Engines $engines
     $planMs = Get-ReadingMs
 
     $pausas = 0.0
@@ -5016,24 +5243,59 @@ function Set-PairSecondary {
     # El texto pequeno de una frase de una traduccion, en partes
     # (Get-MarkSegments): asi se puede marcar la parte que va sonando
     # (1.5.3). Guarda el texto entero en SecondText y vuelve a calcular la
-    # marca.
-    param([hashtable]$Par, [string]$Text)
+    # marca. Con Parts (@{ Text; Id }, la marca exacta) las partes son esas y
+    # cada una guarda a que trozo corresponde.
+    param([hashtable]$Par, [string]$Text, [object[]]$Parts = $null)
 
     $Par.Second.Inlines.Clear()
     $Par.SecondText = $Text
+    $Par.PrimaryParts = $null
     $runs = New-Object System.Collections.Generic.List[object]
-    # Sin @() alrededor: la funcion devuelve la lista con una coma, y @() la
-    # metia dentro de otra (un solo trozo con todo el texto).
-    $partes = Get-MarkSegments -Text $Text
+    if ($null -ne $Parts) {
+        $partes = @($Parts)
+    } else {
+        # Sin @() alrededor: la funcion devuelve la lista con una coma, y @()
+        # la metia dentro de otra (un solo trozo con todo el texto).
+        $segmentos = Get-MarkSegments -Text $Text
+        $partes = @(foreach ($s in $segmentos) { @{ Text = $s; Id = -1 } })
+    }
     foreach ($p in $partes) {
         if ($runs.Count -gt 0) { $Par.Second.Inlines.Add([Windows.Documents.Run]::new(' ')) }
-        $r = [Windows.Documents.Run]::new($p)
+        $r = [Windows.Documents.Run]::new([string]$p.Text)
         $r.Foreground = $colores.Leido
         $Par.Second.Inlines.Add($r)
-        [void]$runs.Add(@{ Run = $r; Len = $p.Length })
+        [void]$runs.Add(@{ Run = $r; Len = ([string]$p.Text).Length; Id = [int]$p.Id })
     }
     $Par.SecondRuns = $runs.ToArray()
     $Par.Mark = $null
+}
+
+function Add-TranslationAlignment {
+    # Llega que trozo de cada frase corresponde a cual de su traduccion
+    # (1.6.0): el texto pequeno se vuelve a armar con esos trozos, y la frase
+    # que se lee guarda los suyos para saber en cual va.
+    param([hashtable]$Evento)
+
+    $t = $state.Translation
+    $b = [int]$Evento.Block
+    if ($null -eq $t.Pairs -or $null -eq $t.FirstPair -or -not $t.FirstPair.ContainsKey($b)) { return }
+    $primero = [int]$t.FirstPair[$b] + [int]$Evento.SentenceFrom
+    $k = $primero
+    foreach ($a in $Evento.Pairs) {
+        $indice = $k
+        $k++
+        if ($null -eq $a -or $indice -ge $t.Pairs.Count) { continue }
+        $par = $t.Pairs[$indice]
+        if ($null -eq $par -or $null -eq $par.SecondRuns) { continue }
+        if ($t.ReadOriginal) {
+            Set-PairSecondary -Par $par -Text $par.SecondText -Parts $a.Target
+            $par.PrimaryParts = $a.Source
+        } else {
+            Set-PairSecondary -Par $par -Text $par.SecondText -Parts $a.Source
+            $par.PrimaryParts = $a.Target
+        }
+    }
+    Update-PairHighlight -Current $state.HighlightIndex
 }
 
 function Update-PairHighlight {
@@ -5068,13 +5330,18 @@ function Update-PairHighlight {
                     $n = @($script:runs[$Current].Words).Count
                     if ($n -gt 0) { $dentro = ($w.Word + 0.5) / $n }
                 }
-                $marca = [string](Get-MarkIndex -Lengths $largos -Current ($Current - $desde) -Within $dentro -Segments ([int[]]@($par.SecondRuns | ForEach-Object { [int]$_.Len })))
+                if ($null -ne $par.PrimaryParts) {
+                    # La marca exacta: el trozo que corresponde al que suena.
+                    $marca = 'id{0}' -f (Get-AlignedMark -Lengths $largos -Current ($Current - $desde) -Within $dentro -Parts $par.PrimaryParts)
+                } else {
+                    $marca = [string](Get-MarkIndex -Lengths $largos -Current ($Current - $desde) -Within $dentro -Segments ([int[]]@($par.SecondRuns | ForEach-Object { [int]$_.Len })))
+                }
             }
         }
         if ($marca -eq [string]$par.Mark) { continue }
         $par.Mark = $marca
         for ($k = 0; $k -lt @($par.SecondRuns).Count; $k++) {
-            $encendida = ($marca -eq 'all') -or ($marca -eq [string]$k)
+            $encendida = ($marca -eq 'all') -or ($marca -eq [string]$k) -or ($marca -eq ('id{0}' -f $par.SecondRuns[$k].Id))
             $par.SecondRuns[$k].Run.Foreground = $(if ($encendida) { $colores.Encendido } else { $colores.Leido })
         }
     }
@@ -5089,7 +5356,7 @@ function Get-TranslationSpeechPlan {
         -FirstChunkChars ([int]$settings.FirstChunkChars) -MaxChunkChars ([int]$settings.MaxChunkChars)
     return Build-SpeechPlan -Text $Text -Requested $Requested `
         -MinChunkChars $settings.MinChunkChars -FirstChunkChars $primero -MaxChunkChars $settings.MaxChunkChars `
-        -Fallback $settings.FallbackLanguage -Pauses (Get-ConfiguredPauses) -Engine $engines['es'] -EngineEn $engines['en']
+        -Fallback $settings.FallbackLanguage -Pauses (Get-ConfiguredPauses) -Engine $engines['es'] -EngineEn $engines['en'] -Engines $engines
 }
 
 function Add-TranslationChunks {
@@ -5171,7 +5438,7 @@ function Start-TranslationRequest {
         Clock        = $reloj
     }
     $sync.TranslateWanted = $id
-    $sync.TranslateJobs.Enqueue(@{ Kind = 'translate'; Id = $id; Text = $Text; Options = @{}; LogText = $false; Subtitles = (Test-SubtitlesMode -Settings $settings) })
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'translate'; Id = $id; Text = $Text; Options = @{}; LogText = $false; Subtitles = (Test-SubtitlesMode -Settings $settings); Mark = [string]$settings.TranslateMarkOther })
     [void]$sync.TranslateSignal.Set()
     Start-AudioWait -Index 0 -Kind 'arranque' -Clock $reloj
 
@@ -5277,7 +5544,7 @@ function Start-TranslationPanel {
             $segundo = New-SecondaryParagraph -Kind ([string]$b.Kind) -Last $ultima
             $documento.Blocks.Add($segundo)
 
-            $par = @{ Main = $principal; Second = $segundo; SecondRuns = $null; SecondText = ''; Mark = $null; Placeholder = $null; ChunkFrom = -1; ChunkTo = -1; Block = $i }
+            $par = @{ Main = $principal; Second = $segundo; SecondRuns = $null; SecondText = ''; PrimaryParts = $null; Mark = $null; Placeholder = $null; ChunkFrom = -1; ChunkTo = -1; Block = $i }
             $frase = [string]$frases[$k]
             if ($t.ReadOriginal) {
                 Set-PairSecondary -Par $par -Text '...'
@@ -6058,6 +6325,7 @@ function Receive-TranslateEvent {
         switch ($tipo) {
             'start' { Start-TranslationPanel -Evento $Evento }
             'part'  { if ($t.Started) { Add-TranslationPart -Evento $Evento } }
+            'align' { if ($t.Started) { Add-TranslationAlignment -Evento $Evento } }
             'done'  { Complete-TranslationReading -Evento $Evento }
             'error' { Show-TranslationError -Evento $Evento }
         }

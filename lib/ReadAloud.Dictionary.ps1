@@ -61,6 +61,58 @@ function Get-WordAtIndex {
     return @{ Word = $Text.Substring($inicio, $fin - $inicio + 1); Start = $inicio; Length = $fin - $inicio + 1 }
 }
 
+# Las reglas de formas de cada idioma (la seccion "Formas" de
+# config\idiomas\<xx>.json): elisiones, terminaciones de los verbos y los
+# verbos irregulares. Set-DictionaryForms las carga; sin ellas, como antes.
+$script:RA_DictForms = @{}
+
+function Set-DictionaryForms {
+    # Lee la seccion Formas de cada <xx>.json de la carpeta. Irregulares va
+    # escrito por verbo ("aller": "vais vas va ...") y se invierte aqui.
+    param([string]$Dir)
+
+    if (-not $Dir -or -not (Test-Path -LiteralPath $Dir)) { return }
+    foreach ($f in (Get-ChildItem -LiteralPath $Dir -Filter '*.json' -ErrorAction SilentlyContinue)) {
+        $datos = [IO.File]::ReadAllText($f.FullName, $script:RA_DictUtf8) | ConvertFrom-Json
+        if ($null -eq $datos.Formas) { continue }
+        $irregulares = @{}
+        if ($null -ne $datos.Formas.Irregulares) {
+            foreach ($p in $datos.Formas.Irregulares.PSObject.Properties) {
+                foreach ($forma in ([string]$p.Value -split '\s+')) {
+                    if (-not $forma) { continue }
+                    if (-not $irregulares.ContainsKey($forma)) { $irregulares[$forma] = New-Object System.Collections.Generic.List[string] }
+                    $irregulares[$forma].Add($p.Name)
+                }
+            }
+        }
+        $script:RA_DictForms[$f.BaseName.ToLowerInvariant()] = @{
+            Elisions   = @($datos.Formas.Elisiones | Where-Object { $_ })
+            Suffixes   = @($datos.Formas.Sufijos | Where-Object { $_ })
+            Irregulars = $irregulares
+        }
+    }
+}
+
+function Get-DictionaryVerbCandidates {
+    # Los infinitivos que podrian dar esa forma, por las reglas del idioma:
+    # los irregulares y cambiar la terminacion ("finissons" -> "finir"). Son
+    # candidatos: solo cuentan los que estan en el diccionario.
+    param([string]$Word, [string]$Lang)
+
+    $reglas = $script:RA_DictForms[([string]$Lang).ToLowerInvariant()]
+    if ($null -eq $reglas) { return @() }
+    $w = ([string]$Word).ToLowerInvariant()
+    $salida = New-Object System.Collections.Generic.List[string]
+    if ($reglas.Irregulars.ContainsKey($w)) { foreach ($v in $reglas.Irregulars[$w]) { $salida.Add($v) } }
+    foreach ($r in $reglas.Suffixes) {
+        $fin = [string]$r[0]
+        if ($w.Length -le $fin.Length + 1 -or -not $w.EndsWith($fin)) { continue }
+        $inf = $w.Substring(0, $w.Length - $fin.Length) + [string]$r[1]
+        if ($inf -ne $w -and -not $salida.Contains($inf)) { $salida.Add($inf) }
+    }
+    return $salida.ToArray()
+}
+
 function Get-DictionaryLookupForms {
     # Las formas en que se busca una palabra, de la mas exacta a la menos:
     # en minusculas; sin el posesivo o la contraccion del ingles (city's,
@@ -73,7 +125,17 @@ function Get-DictionaryLookupForms {
     $formas = New-Object System.Collections.Generic.List[string]
     $w = $Word.Trim().Replace([char]0x2019, [char]39).ToLowerInvariant()
     if (-not $w) { return @() }
-    $formas.Add($w)
+    # La elision (l'eau, j'ai, qu'il) no es parte de la palabra: va primero
+    # sin ella, y despues entera.
+    $reglas = $script:RA_DictForms[([string]$Lang).ToLowerInvariant()]
+    if ($null -ne $reglas -and $reglas.Elisions.Count -and $w -match "^([a-z]+)'(.+)$" -and $reglas.Elisions -contains $Matches[1]) {
+        $resto = $Matches[2]
+        $formas.Add($w)
+        $formas.Insert(0, $resto)
+        $w = $resto
+    } else {
+        $formas.Add($w)
+    }
 
     if ($Lang -eq 'en') {
         $raiz = $null
@@ -453,7 +515,70 @@ function Open-StarDict {
         $entradas++
         $i = $fin + 9
     }
-    return @{ Dir = $Dir; Dict = (Join-Path $Dir "$Name.dict"); Index = $indice; Words = $indice.psbase.Count; Entries = $entradas; Info = $info }
+    $formas = Join-Path $Dir 'formas.tsv'
+    if (-not (Test-Path -LiteralPath $formas)) { $formas = '' }
+    return @{ Dir = $Dir; Dict = (Join-Path $Dir "$Name.dict"); Index = $indice; Words = $indice.psbase.Count; Entries = $entradas; Info = $info
+              Forms = $formas }
+}
+
+function Export-StarDictForms {
+    # Las formas del .syn (palabra, un byte 0 y el numero de su entrada en el
+    # .idx) a formas.tsv, ordenado como el indice inverso: "yeux<tab>oeil".
+    # Se arma al instalar: leer el .syn entero en cada arranque tardaria varios
+    # segundos en Windows PowerShell 5.1. Devuelve cuantas formas.
+    param([string]$Dir, [string]$Name = 'stardict')
+
+    $sinonimos = Join-Path $Dir "$Name.syn"
+    if (-not (Test-Path -LiteralPath $sinonimos)) { return 0 }
+    $enOrden = New-Object System.Collections.Generic.List[string]
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $Dir "$Name.idx"))
+    $i = 0
+    while ($i -lt $bytes.Length) {
+        $fin = [Array]::IndexOf($bytes, [byte]0, $i)
+        if ($fin -lt 0) { break }
+        $enOrden.Add($script:RA_DictUtf8.GetString($bytes, $i, $fin - $i))
+        $i = $fin + 9
+    }
+
+    $mapa = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
+    $bytes = [IO.File]::ReadAllBytes($sinonimos)
+    $i = 0
+    while ($i -lt $bytes.Length) {
+        $fin = [Array]::IndexOf($bytes, [byte]0, $i)
+        if ($fin -lt 0 -or $fin + 4 -ge $bytes.Length) { break }
+        $forma = $script:RA_DictUtf8.GetString($bytes, $i, $fin - $i).ToLowerInvariant()
+        $num = ([int]$bytes[$fin + 1] -shl 24) -bor ([int]$bytes[$fin + 2] -shl 16) -bor ([int]$bytes[$fin + 3] -shl 8) -bor [int]$bytes[$fin + 4]
+        $i = $fin + 5
+        if ($num -lt 0 -or $num -ge $enOrden.Count -or $forma.IndexOf([char]9) -ge 0) { continue }
+        $destino = $enOrden[$num]
+        $lista = $null
+        if (-not $mapa.TryGetValue($forma, [ref]$lista)) {
+            $lista = New-Object System.Collections.Generic.List[string]
+            $mapa[$forma] = $lista
+        }
+        if (-not $lista.Contains($destino)) { $lista.Add($destino) }
+    }
+
+    $claves = New-Object System.Collections.Generic.List[string]
+    foreach ($k in $mapa.psbase.Keys) { $claves.Add($k) }
+    $claves.Sort([StringComparer]::Ordinal)
+    $w = New-Object IO.StreamWriter((Join-Path $Dir 'formas.tsv'), $false, $script:RA_DictUtf8)
+    try {
+        $w.NewLine = "`n"
+        foreach ($k in $claves) { $w.WriteLine($k + [char]9 + ($mapa[$k].ToArray() -join '|')) }
+    } finally {
+        $w.Dispose()
+    }
+    return $claves.Count
+}
+
+function Find-StarDictSynonym {
+    # Las palabras del diccionario a las que manda una forma ("yeux" ->
+    # "oeil"), segun formas.tsv (Export-StarDictForms).
+    param([hashtable]$Dict, [string]$Word)
+
+    if ($null -eq $Dict -or -not $Dict.Forms) { return @() }
+    return @(Find-ReverseTranslations -Path $Dict.Forms -Word $Word)
 }
 
 function Get-StarDictPairs {
@@ -726,6 +851,20 @@ function Find-BilingualEntry {
     }
     foreach ($b in $bases) {
         if (-not $lemas.Contains($b) -and $Dict.Index.ContainsKey($b)) { $lemas.Add($b) }
+    }
+    # Sin WordNet en el idioma (frances): los plurales y femeninos del .syn y
+    # los infinitivos de las reglas, junto a la forma exacta ("porte" es la
+    # puerta y "porter"; la frase traducida decide).
+    if ($null -eq $WordNet) {
+        foreach ($f in $busqueda) {
+            foreach ($x in @(Find-StarDictSynonym -Dict $Dict -Word $f)) {
+                if (-not $lemas.Contains($x) -and $Dict.Index.ContainsKey($x)) { $lemas.Add($x) }
+            }
+            foreach ($x in @(Get-DictionaryVerbCandidates -Word $f -Lang $Lang)) {
+                if (-not $lemas.Contains($x) -and $Dict.Index.ContainsKey($x)) { $lemas.Add($x) }
+            }
+            if ($lemas.Count) { break }
+        }
     }
     if (-not $lemas.Count) { return $null }
 
@@ -1038,6 +1177,65 @@ function Add-AnkiCard {
 # Todo junto: lo que muestra la ventana.
 # --------------------------------------------------------------------------
 
+function Find-PivotEntry {
+    # La palabra no esta en el bilingue From-To (WikDict trae poco de
+    # portugues o italiano a espanol): su traduccion al ingles y la de esa al
+    # idioma pedido. Cada acepcion dice por que palabra inglesa paso ('EN:
+    # house'), para que se vea que no es una entrada directa. Devuelve lo mismo
+    # que Find-BilingualEntry (Lookup, Ipa, Groups, PosHint) o $null.
+    param(
+        [string]$Word,
+        [string]$From,
+        [string]$To,
+        [hashtable]$Sources,
+        [int]$MaxEnglish = 3,
+        [int]$MaxEach = 6
+    )
+
+    if ($From -eq 'en' -or $To -eq 'en' -or -not $Sources.Bilingual -or -not $Sources.Bilingual.ContainsKey("en-$To")) { return $null }
+    $ingles = $null
+    if ($Sources.Bilingual.ContainsKey("$From-en")) { $ingles = Find-BilingualEntry -Dict $Sources.Bilingual["$From-en"] -Word $Word -Lang $From }
+    if ($null -eq $ingles -and $Sources.Reverse -and $Sources.Reverse.ContainsKey("$From-en")) {
+        foreach ($f in (Get-DictionaryLookupForms -Word $Word -Lang $From)) {
+            $otras = @(Find-ReverseTranslations -Path $Sources.Reverse["$From-en"] -Word $f)
+            if ($otras.Count) {
+                $ingles = @{ Lookup = $f; Ipa = @(); PosHint = @(); Groups = @(@{ Lemma = $f; Pos = ''; Senses = @(@{ Glosses = @(); Translations = $otras }) }) }
+                break
+            }
+        }
+    }
+    if ($null -eq $ingles) { return $null }
+
+    $grupos = New-Object System.Collections.Generic.List[object]
+    $vistas = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
+    foreach ($g in @($ingles.Groups)) {
+        $palabras = @(foreach ($s in @($g.Senses)) {
+                foreach ($t in @($s.Translations)) { Get-TranslationAlternatives -Translation $t }
+            }) | Where-Object { $_ } | Select-Object -Unique -First $MaxEnglish
+        $sentidos = New-Object System.Collections.Generic.List[object]
+        foreach ($en in @($palabras)) {
+            $final = Find-BilingualEntry -Dict $Sources.Bilingual["en-$To"] -Word $en -Lang 'en'
+            if ($null -eq $final) { continue }
+            # De la misma categoria que la palabra, si la hay.
+            $mismos = @($final.Groups | Where-Object { $g.Pos -and [string]$_.Pos -eq [string]$g.Pos })
+            if (-not $mismos.Count) { $mismos = @($final.Groups) }
+            # Dos por acepcion: con solo las primeras de la palabra se perdian
+            # sentidos ("bank" -> "orilla" va despues de "banco" y "banca").
+            $traducciones = @(foreach ($m in $mismos) {
+                    foreach ($s in @($m.Senses)) {
+                        @(foreach ($t in @($s.Translations)) { Get-TranslationAlternatives -Translation $t }) | Select-Object -First 2
+                    }
+                }) | Where-Object { $_ -and -not $vistas.Contains($_) } | Select-Object -Unique -First $MaxEach
+            if (-not @($traducciones).Count) { continue }
+            foreach ($x in @($traducciones)) { [void]$vistas.Add([string]$x) }
+            [void]$sentidos.Add(@{ Glosses = @("EN: $en"); Translations = [string[]]@($traducciones) })
+        }
+        if ($sentidos.Count) { [void]$grupos.Add(@{ Lemma = $g.Lemma; Pos = $g.Pos; Senses = $sentidos.ToArray() }) }
+    }
+    if (-not $grupos.Count) { return $null }
+    return @{ Lookup = $ingles.Lookup; Ipa = $ingles.Ipa; Groups = $grupos.ToArray(); PosHint = $ingles.PosHint }
+}
+
 function Find-DictionaryEntry {
     # Lo que muestra la ventana del diccionario para una palabra de una frase.
     #   From, To      idiomas de la palabra y de la traduccion ('en', 'es')
@@ -1086,12 +1284,19 @@ function Find-DictionaryEntry {
         }
     }
 
+    # Tampoco por el indice inverso: por el ingles (pt -> es: pt-en y en-es).
+    if (-not $grupos.Count) {
+        $rodeo = Find-PivotEntry -Word $Word -From $From -To $To -Sources $Sources
+        if ($null -ne $rodeo) { $grupos = $rodeo.Groups; $ipa = $rodeo.Ipa; $lookup = $rodeo.Lookup; $pista = $rodeo.PosHint }
+    }
+
     $elegida = $null
     if ($grupos.Count) { $elegida = Select-InSentenceTranslation -Groups $grupos -TranslatedSentence $TranslatedSentence -PosHint $pista }
 
     $definiciones = @()
     $defLang = ''
     $irregulares = @()
+    $porElIngles = $false
     if ($null -ne $defOrigen) {
         $definiciones = @(Find-WordNetEntries -WordNet $defOrigen -Word $Word -MaxSenses $MaxSenses)
         if (-not $definiciones.Count) {
@@ -1111,6 +1316,21 @@ function Find-DictionaryEntry {
         $primeraAlt = @(Get-TranslationAlternatives -Translation $elegida.Translation)[0]
         $definiciones = @(Find-WordNetEntries -WordNet $Sources.Definitions[$To] -Word $primeraAlt -MaxSenses $MaxSenses)
         if ($definiciones.Count) { $defLang = $To }
+    } elseif ($From -ne 'en' -and $Sources.Definitions -and $Sources.Definitions.ContainsKey('en') -and $Sources.Bilingual -and $Sources.Bilingual.ContainsKey("$From-en")) {
+        # Ni en su idioma ni en el de la traduccion (fr -> es): las de su
+        # traduccion al ingles.
+        $ing = Find-BilingualEntry -Dict $Sources.Bilingual["$From-en"] -Word $Word -Lang $From
+        $primeraAlt = ''
+        if ($null -ne $ing -and $ing.Groups.Count) {
+            $sel = Select-InSentenceTranslation -Groups $ing.Groups -TranslatedSentence '' -PosHint $ing.PosHint
+            if ($null -ne $sel) { $primeraAlt = @(Get-TranslationAlternatives -Translation $sel.Translation)[0] }
+        } elseif ($Sources.Reverse -and $Sources.Reverse.ContainsKey("$From-en")) {
+            $primeraAlt = [string]@(Find-ReverseTranslations -Path $Sources.Reverse["$From-en"] -Word $Word)[0]
+        }
+        if ($primeraAlt) {
+            $definiciones = @(Find-WordNetEntries -WordNet $Sources.Definitions['en'] -Word $primeraAlt -MaxSenses $MaxSenses)
+            if ($definiciones.Count) { $defLang = 'en'; $porElIngles = $true }
+        }
     }
 
     if (-not $grupos.Count -and -not $definiciones.Count) { return $null }
@@ -1121,7 +1341,8 @@ function Find-DictionaryEntry {
     $definicionPos = ''
     if ($definiciones.Count) {
         $grupoDef = $definiciones[0]
-        if ($null -ne $elegida -and $defLang -eq $From) {
+        # La de la misma categoria: tambien por el ingles ("repondre" es verbo).
+        if ($null -ne $elegida -and ($defLang -eq $From -or $porElIngles)) {
             $p = ConvertTo-WordNetPos -Pos ([string]$elegida.Pos)
             $igual = @($definiciones | Where-Object { $_.Pos -eq $p })
             if ($igual.Count) { $grupoDef = $igual[0] }
@@ -1176,9 +1397,16 @@ function Get-DictionaryTargetLang {
     # El idioma al que se traducen las palabras de From: el del primer par
     # instalado que empieza por From ('en' -> 'es' con 'en-es'), mirando los
     # bilingues y despues los indices inversos. '' si no hay ninguno.
-    param([string]$From, [hashtable]$Installed)
+    param([string]$From, [hashtable]$Installed, [string[]]$Preferred = @())
 
     if ($null -eq $Installed -or -not $From) { return '' }
+    # Primero el principal y despues el segundo (ADR 0018), si hay par.
+    foreach ($a in @($Preferred)) {
+        if (-not $a -or $a -eq $From) { continue }
+        foreach ($tipo in @('Bilingual', 'Reverse')) {
+            if ($null -ne $Installed[$tipo] -and $Installed[$tipo].ContainsKey("$From-$a")) { return $a }
+        }
+    }
     foreach ($tipo in @('Bilingual', 'Reverse')) {
         $tabla = $Installed[$tipo]
         if ($null -eq $tabla) { continue }
@@ -1204,6 +1432,17 @@ function Get-DictionaryPosLabel {
         'v' { return 'verbo' }
         'a' { return 'adjetivo' }
         'r' { return 'adverbio' }
+    }
+    switch (([string]$Pos).Trim().ToLowerInvariant()) {
+        'interjection' { return 'interjeccion' }
+        'preposition' { return 'preposicion' }
+        'conjunction' { return 'conjuncion' }
+        'pronoun' { return 'pronombre' }
+        'determiner' { return 'determinante' }
+        'article' { return 'articulo' }
+        'numeral' { return 'numeral' }
+        'propernoun' { return 'nombre propio' }
+        'proper noun' { return 'nombre propio' }
     }
     return $p
 }
@@ -1910,6 +2149,64 @@ function Get-ExampleTargetLang {
     return $destino
 }
 
+function Get-DefinitionId {
+    # Con que se guarda la traduccion de una definicion: la misma frase como
+    # verbo y como nombre se traduce distinto.
+    param([string]$Pos, [string]$Definition)
+
+    return $Pos + '|' + $Definition
+}
+
+function Get-DictionaryDefinitionTexts {
+    # Las definiciones de la vista (ConvertTo-DictionaryView) con el texto
+    # que se manda a traducir, primero la de arriba, como mucho Max. Las de
+    # verbo van con "to" delante (tras el parentesis inicial, si lo hay): sin
+    # el, Bergamot las lee muchas veces como nombres u ordenes (medida del
+    # 14 dic).
+    param([hashtable]$View, [int]$Max = 16)
+
+    $salida = New-Object System.Collections.Generic.List[object]
+    $vistas = @{}
+    if ($null -eq $View) { return $salida.ToArray() }
+    $todas = @(@{ Pos = [string]$View.DefinitionPos; Definition = [string]$View.Definition })
+    foreach ($d in @($View.Definitions)) {
+        foreach ($it in @($d.Items)) { $todas += @{ Pos = [string]$d.Pos; Definition = [string]$it.Definition } }
+    }
+    foreach ($x in $todas) {
+        if ($salida.Count -ge $Max) { break }
+        $def = [string]$x.Definition
+        $id = Get-DefinitionId -Pos $x.Pos -Definition $def
+        if (-not $def.Trim() -or $vistas.ContainsKey($id)) { continue }
+        $vistas[$id] = $true
+        $texto = $def
+        if ($x.Pos -eq 'verbo') { $texto = $def -replace '^(\([^)]*\)\s*)?(?!to )', '${1}to ' }
+        [void]$salida.Add(@{ Id = $id; Pos = $x.Pos; Definition = $def; Text = $texto })
+    }
+    return $salida.ToArray()
+}
+
+function Format-DefinitionTranslation {
+    # La traduccion de una definicion, como se muestra: sin el "para" o el
+    # "pour" que salen del "to" puesto a los verbos, y en minuscula si la
+    # definicion en ingles empieza asi (las siglas se dejan; en aleman tambien,
+    # que los sustantivos van con mayuscula).
+    param([string]$Text, [string]$Definition, [string]$Pos, [string]$Target)
+
+    $t = ([string]$Text).Trim()
+    if ($Pos -eq 'verbo') {
+        $antes = ''
+        if ($Target -eq 'es' -or $Target -eq 'pt') { $antes = 'para ' }
+        if ($Target -eq 'it') { $antes = 'per |di ' }
+        if ($Target -eq 'de') { $antes = 'um zu |um |zu ' }
+        if ($Target -eq 'fr') { $antes = 'pour |de |' + [char]0xE0 + ' |d[' + "'" + [char]0x2019 + ']' }
+        if ($antes) { $t = $t -replace ('^(\([^)]*\)\s*)?(?:' + $antes + ')'), '$1' }
+    }
+    if ($Target -ne 'de' -and $Definition -cmatch '^[\p{Ll}(]' -and $t -cmatch ('^\p{Lu}[\p{Ll} ' + "'" + [char]0x2019 + ']')) {
+        $t = $t.Substring(0, 1).ToLower() + $t.Substring(1)
+    }
+    return $t
+}
+
 function Test-WordExplainAvailable {
     # "Explicar en esta frase" solo con Hy-MT2 7B instalado y una tarjeta
     # NVIDIA (el instalador lo ofrece con 8 GB o mas): en la medida, el 7B
@@ -1928,8 +2225,9 @@ function Open-DictionarySources {
     # Abre lo instalado (Get-InstalledDictionary) para Find-DictionaryEntry:
     # WordNet y StarDict segun su formato; los indices inversos ya son rutas.
     # Devuelve @{ Sources; Installed; Seconds } o $null si no hay nada.
-    param([hashtable]$Catalog, [string]$DictionaryDir)
+    param([hashtable]$Catalog, [string]$DictionaryDir, [string]$FormsDir = '')
 
+    Set-DictionaryForms -Dir $FormsDir
     $reloj = [Diagnostics.Stopwatch]::StartNew()
     $inst = Get-InstalledDictionary -Catalog $Catalog -DictionaryDir $DictionaryDir
     if (-not $inst.Definitions.Count -and -not $inst.Bilingual.Count) { return $null }
@@ -1989,8 +2287,9 @@ function Resolve-DictionaryUrl {
 function Get-DictionaryPieces {
     # Las piezas del catalogo, en orden fijo: las definiciones de cada idioma
     # y despues el diccionario bilingue de cada par. Cada una es una copia con
-    # la Url resuelta, Rol ('Definiciones' o 'Bilingue'), Lang y Pair.
-    param([hashtable]$Catalog)
+    # la Url resuelta, Rol ('Definiciones' o 'Bilingue'), Lang y Pair. Con
+    # Langs, solo las de esos idiomas (un par, con los dos).
+    param([hashtable]$Catalog, [string[]]$Langs = @())
 
     $salida = New-Object System.Collections.Generic.List[object]
     $listas = @(
@@ -2002,6 +2301,7 @@ function Get-DictionaryPieces {
         foreach ($clave in @($l.Tabla.Keys | Sort-Object)) {
             $pieza = $l.Tabla[$clave][$l.Rol]
             if ($null -eq $pieza) { continue }
+            if ($Langs.Count -and @(([string]$clave) -split '-' | Where-Object { $Langs -notcontains $_ }).Count) { continue }
             $copia = @{}
             foreach ($k in $pieza.Keys) { $copia[$k] = $pieza[$k] }
             $copia.Url = Resolve-DictionaryUrl -Url ([string]$pieza.Url) -Origins $Catalog.Origenes
@@ -2021,13 +2321,15 @@ function Get-DictionaryReverseIndexes {
     # es una copia de InversoArmado con la Url resuelta, o $null si no hay.
     param(
         [hashtable]$Catalog,
-        [string]$DictionaryDir
+        [string]$DictionaryDir,
+        [string[]]$Langs = @()
     )
     $salida = New-Object System.Collections.Generic.List[object]
     if ($null -eq $Catalog.Pares) { return $salida.ToArray() }
     foreach ($par in @($Catalog.Pares.Keys | Sort-Object)) {
         $desde = [string]$Catalog.Pares[$par].Inverso
         if (-not $desde) { continue }
+        if ($Langs.Count -and @(([string]$par) -split '-' | Where-Object { $Langs -notcontains $_ }).Count) { continue }
         $armado = $null
         $a = $Catalog.Pares[$par].InversoArmado
         if ($null -ne $a) {
@@ -2203,6 +2505,8 @@ function Install-DictionaryPiece {
         foreach ($a in @($Piece.Archivos)) {
             if (-not (Test-Path -LiteralPath (Join-Path $contenido $a))) { throw ('{0} no trae {1}. No se instala.' -f $nombre, $a) }
         }
+        # Con .syn (frances), sus formas quedan listas para buscar.
+        if ([string]$Piece.Formato -eq 'stardict') { [void](Export-StarDictForms -Dir $contenido) }
         $marca = [ordered]@{ Id = $Piece.Id; Sha256 = $hash; Url = $Piece.Url; Instalado = (Get-Date).ToString('yyyy-MM-dd HH:mm') }
         Write-DictionaryMarker -Path (Join-Path $contenido 'pieza.txt') -Values $marca
 

@@ -593,6 +593,25 @@ Describe 'Find-DictionaryEntry' {
         Find-DictionaryEntry -Word 'zzzz' -From 'en' -To 'es' -Sources $script:Fuentes | Should -BeNullOrEmpty
         Find-DictionaryEntry -Word 'Haus' -From 'de' -To 'es' -Sources $script:Fuentes | Should -BeNullOrEmpty
     }
+
+    It 'sin entrada en el par, pasa por el ingles y dice por que palabra' {
+        $dir = Join-Path $TestDrive 'wikdict-pt-en'
+        New-TestStarDict -Dir $dir -Entries @(
+            @{ Word = 'margem'; Html = (New-WikDictHtml -Pos 'noun' -Senses '<li>beira do rio<div>bank</div></li>') }
+        )
+        $fuentes = @{
+            Definitions = @{ en = $script:Wn }
+            Bilingual   = @{ 'pt-en' = (Open-StarDict -Dir $dir); 'en-es' = $script:EnEs }
+        }
+        $r = Find-DictionaryEntry -Word 'margem' -From 'pt' -To 'es' -Sources $fuentes -TranslatedSentence 'La orilla del rio.'
+        $r.Lookup | Should -Be 'margem'
+        $r.InSentence.Translation | Should -Be 'orilla'
+        $r.Groups[0].Senses[0].Glosses | Should -Contain 'EN: bank'
+        # Hacia el ingles o desde el no hay rodeo, ni sin el bilingue de salida.
+        Find-PivotEntry -Word 'margem' -From 'pt' -To 'en' -Sources $fuentes | Should -BeNullOrEmpty
+        Find-PivotEntry -Word 'margem' -From 'pt' -To 'fr' -Sources $fuentes | Should -BeNullOrEmpty
+        Find-PivotEntry -Word 'zzzz' -From 'pt' -To 'es' -Sources $fuentes | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'La ventana del panel' {
@@ -798,6 +817,74 @@ Describe 'Los ejemplos de Mas significados, traducidos' {
         $d | Should -Match "if \(\`$tipo -eq 'dictionary-examples'\) \{"
         $s = [regex]::Match($d, '(?s)function Show-DictionaryExamples \{.*?\n\}').Value
         $s | Should -Match '\[int\]\$Evento\.Id -ne \[int\]\$r\.Id'
+    }
+}
+
+Describe 'Las definiciones de Mas significados, traducidas' {
+    BeforeAll {
+        $script:vista = @{ Definitions = @(
+            @{ Pos = 'sustantivo'; Items = @(@{ Definition = 'sloping land'; Example = '' }) }
+            @{ Pos = 'verbo'; Items = @(
+                @{ Definition = 'tip laterally'; Example = '' }
+                @{ Definition = '(sports) hit a ball'; Example = '' }
+                @{ Definition = 'to come to rest'; Example = '' }
+                @{ Definition = 'tip laterally'; Example = '' }
+            ) }
+        ) }
+    }
+
+    It 'a las de verbo les pone "to" delante, sin repetirlo ni repetir definiciones' {
+        $t = @(Get-DictionaryDefinitionTexts -View $script:vista)
+        $t.Count | Should -Be 4
+        @($t | ForEach-Object { $_.Text }) | Should -Be @('sloping land', 'to tip laterally', '(sports) to hit a ball', 'to come to rest')
+        $t[1].Id | Should -Be 'verbo|tip laterally'
+        @(Get-DictionaryDefinitionTexts -View $script:vista -Max 2).Count | Should -Be 2
+        @(Get-DictionaryDefinitionTexts -View $null).Count | Should -Be 0
+    }
+
+    It 'la definicion de arriba va la primera y no se repite' {
+        $v = @{ Definition = 'hit a ball'; DefinitionPos = 'verbo'; Definitions = @(@{ Pos = 'verbo'; Items = @(
+            @{ Definition = 'tip laterally'; Example = '' }, @{ Definition = 'hit a ball'; Example = '' }) }) }
+        @(Get-DictionaryDefinitionTexts -View $v | ForEach-Object { $_.Text }) | Should -Be @('to hit a ball', 'to tip laterally')
+    }
+
+    It 'la ventana tambien traduce la definicion de arriba, y el hilo, las de la otra opcion' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $v = [regex]::Match($d, '(?s)function Show-DictionaryView \{.*?\n\}').Value
+        $v | Should -Match '\$script:dictArriba\[\(Get-DefinitionId'
+        $v | Should -Match "Add-DictionaryTranslations -Blocks \`$script:dictArriba .*-Indent ''"
+        $s = [regex]::Match($d, '(?s)function Show-DictionaryExamples \{.*?\n\}').Value
+        $s | Should -Match '\$script:dictArriba'
+        $j = [regex]::Match($d, '(?s)function Invoke-DictionaryJob \{.*?\n    \}').Value
+        $j | Should -Match 'foreach \(\$v in @\(\$evento\.View, \$evento\.AltView\)\)'
+    }
+
+    It 'quita el "para" del espanol y empieza en minuscula, como la definicion' {
+        Format-DefinitionTranslation -Text 'Para dirigir el curso' -Definition 'direct the course' -Pos 'verbo' -Target 'es' | Should -BeExactly 'dirigir el curso'
+        Format-DefinitionTranslation -Text '(deportes) para golpear' -Definition '(sports) hit a ball' -Pos 'verbo' -Target 'es' | Should -BeExactly '(deportes) golpear'
+        Format-DefinitionTranslation -Text 'Dar a conocer' -Definition 'make known' -Pos 'verbo' -Target 'es' | Should -BeExactly 'dar a conocer'
+        Format-DefinitionTranslation -Text 'Una carrera a pie' -Definition 'a race run on foot' -Pos 'sustantivo' -Target 'es' | Should -BeExactly 'una carrera a pie'
+        Format-DefinitionTranslation -Text 'Para uso militar' -Definition 'for military use' -Pos 'adjetivo' -Target 'es' | Should -BeExactly 'para uso militar'
+    }
+
+    It 'en frances quita "pour", "de" y "a" delante del infinitivo' {
+        $apos = [string][char]0x2019
+        Format-DefinitionTranslation -Text 'pour diriger' -Definition 'direct' -Pos 'verbo' -Target 'fr' | Should -BeExactly 'diriger'
+        Format-DefinitionTranslation -Text 'de garder' -Definition 'keep' -Pos 'verbo' -Target 'fr' | Should -BeExactly 'garder'
+        Format-DefinitionTranslation -Text ('d' + $apos + 'accepter') -Definition 'accept' -Pos 'verbo' -Target 'fr' | Should -BeExactly 'accepter'
+        Format-DefinitionTranslation -Text ([string][char]0xE0 + ' mettre') -Definition 'put' -Pos 'verbo' -Target 'fr' | Should -BeExactly 'mettre'
+        Format-DefinitionTranslation -Text 'de poids faible' -Definition 'of little weight' -Pos 'adjetivo' -Target 'fr' | Should -BeExactly 'de poids faible'
+        Format-DefinitionTranslation -Text 'SNCF, la compagnie' -Definition 'the company' -Pos 'sustantivo' -Target 'fr' | Should -BeExactly 'SNCF, la compagnie'
+    }
+
+    It 'el hilo las manda antes que los ejemplos, y la ventana las pone debajo de cada definicion' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $j = [regex]::Match($d, '(?s)function Invoke-DictionaryJob \{.*?\n    \}').Value
+        $j.IndexOf('Definitions = $definiciones') | Should -BeGreaterThan $j.IndexOf('Send-TranslateEvent $evento')
+        $j.IndexOf('Definitions = $definiciones') | Should -BeLessThan $j.IndexOf('Examples = $traducidos')
+        $v = [regex]::Match($d, '(?s)function Show-DictionaryView \{.*?\n\}').Value
+        $v | Should -Match 'Get-DefinitionId'
+        $v | Should -Match 'Add-DictionaryTranslations -Blocks \$script:dictDefiniciones'
     }
 }
 

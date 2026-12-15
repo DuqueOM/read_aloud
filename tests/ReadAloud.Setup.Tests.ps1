@@ -48,6 +48,12 @@ Describe 'Get-SetupStepPlan' {
     It 'solo el diccionario' {
         Get-SetupStepPlan -Engine $false -Translation $false | Should -Be @('diccionario', 'indice')
     }
+
+    It 'con -Languages, la voz de cada idioma en su orden, el espanol siempre (ADR 0018)' {
+        Get-SetupStepPlan -Languages @('es', 'en', 'fr') -Translation $false -Dictionary $false | Should -Be @('motor', 'voz_es', 'voz_en', 'voz_fr', 'vcredist', 'prueba')
+        Get-SetupStepPlan -Languages @('fr') -Translation $false -Dictionary $false | Should -Be @('motor', 'voz_es', 'voz_fr', 'vcredist', 'prueba')
+        Get-SetupStepPlan -Languages @('es', 'fr', 'fr') -Translation $false -Dictionary $false | Should -Be @('motor', 'voz_es', 'voz_fr', 'vcredist', 'prueba')
+    }
 }
 
 Describe 'El archivo de avance' {

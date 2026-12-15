@@ -6,7 +6,8 @@ ruta del WAV cuando termina. Una linea puede traer tambien una lista de
 ordenes; entonces se generan juntas, que en la tarjeta grafica cuesta casi lo
 mismo que una sola, y se escribe una ruta por orden, en el mismo orden.
 
-    {"text": "Hola.", "output_file": "C:\\...\\ra_1_0000.wav", "lang": "es", "grupo": "1-0"}
+    {"text": "Hola.", "output_file": "C:\\...\\ra_1_0000.wav", "lang": "es", "grupo": "1-0",
+     "voz": "C:\\...\\voz_app"}
 
 "grupo" es opcional: el nombre con que Read Aloud anota ese grupo en su
 registro de eventos. A la primera ruta de cada grupo se le agregan, tras un
@@ -14,9 +15,12 @@ tabulador, las medidas del grupo en JSON (cuanto tardo, el audio que salio, la
 carga del procesador y de la tarjeta). Piper no las da; Read Aloud acepta las
 dos formas.
 
-La voz es una carpeta con lo que deja el entrenamiento (ajuste.json,
-voz.safetensors y las capas LoRA de la epoca elegida, en lora.safetensors).
-El modelo base se toma de la cache de Hugging Face que se indique.
+Una voz es una carpeta con ajuste.json y voz.safetensors (su huella). La
+entrenada trae ademas las capas LoRA de la epoca elegida, en
+lora.safetensors; una voz sin entrenar (lib\\crear_voz_qwen.py) no. --voz es
+la voz con que arranca; cada orden puede pedir otra con "voz" (la carpeta),
+si usa el mismo modelo base. El modelo base se toma de la cache de Hugging
+Face que se indique.
 
 El modelo ocupa unos 5 GB de memoria de video. El proceso se queda abierto,
 para que ninguna lectura espere a que cargue, hasta que otro programa
@@ -46,7 +50,7 @@ from pathlib import Path
 protocolo = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8", buffering=1)
 
 argumentos = argparse.ArgumentParser()
-argumentos.add_argument("--voz", required=True, help="carpeta de la voz afinada")
+argumentos.add_argument("--voz", required=True, help="carpeta de la voz con que arranca")
 argumentos.add_argument("--hf-home", required=True, help="cache de Hugging Face con el modelo base")
 argumentos.add_argument("--registro", required=True)
 argumentos.add_argument("--silencio", type=float, default=0.36, help="segundos de silencio al final")
@@ -90,11 +94,11 @@ from safetensors.torch import load_file
 sys.path.insert(0, str(Path(__file__).parent))
 import qwen_rapido
 
-# El nombre es solo la etiqueta con que se pide la voz al generar: el modelo
-# no lo guarda, la voz es la huella de voz.safetensors en el hueco ID_VOZ.
-VOZ = "propia"
+# Cada voz ocupa un hueco de la tabla de voces del modelo, desde ID_VOZ (el de
+# la receta oficial); su nombre es solo la etiqueta con que se pide al generar.
 ID_VOZ = 3000
-IDIOMAS = {"es": "Spanish", "en": "English"}
+MAX_VOCES = 12
+IDIOMAS = {"es": "Spanish", "en": "English", "fr": "French", "de": "German", "it": "Italian", "pt": "Portuguese"}
 NIVEL_DB = -19.0  # el de las voces de Piper que usa Read Aloud
 PICO_DB = -1.0
 UMBRAL_SILENCIO_DB = -45.0
@@ -273,49 +277,146 @@ def log(mensaje: str) -> None:
     print(time.strftime("%Y-%m-%d %H:%M:%S"), mensaje, flush=True)
 
 
-def fundir(modulo: torch.nn.Module) -> None:
-    """Suma cada LoRA a su capa y deja la capa original en su lugar."""
+def sacar_capas_lora(modulo: torch.nn.Module) -> list:
+    """Quita las capas LoRA, deja la capa original en su lugar y devuelve
+    (capa, A, B, escala) de cada una, con A y B en el procesador."""
+    capas = []
     for nombre, hijo in list(modulo.named_children()):
         if isinstance(hijo, LoraLayer):
-            hijo.merge()
+            a = hijo.lora_A["default"].weight.detach().to("cpu")
+            b = hijo.lora_B["default"].weight.detach().to("cpu")
             setattr(modulo, nombre, hijo.base_layer)
+            capas.append((hijo.base_layer, a, b, float(hijo.scaling["default"])))
         else:
-            fundir(hijo)
+            capas += sacar_capas_lora(hijo)
+    return capas
 
 
-def cargar(carpeta: Path):
+def diferencia(capa, a, b, escala) -> torch.Tensor:
+    """Lo que la voz entrenada suma a los pesos de una capa."""
+    destino = capa.weight.device
+    return escala * (b.to(destino).float() @ a.to(destino).float())
+
+
+class Voces:
+    """Las voces cargadas en el modelo, cada una en su hueco.
+
+    Las capas LoRA de una voz entrenada se funden en los pesos, que hace cada
+    paso una multiplicacion en vez de tres. Redondea a bf16, pero la
+    prediccion casi no cambia: se midio una divergencia KL media de 0.002 en
+    la primera prediccion de 10 frases, con el mismo codigo mas probable en
+    todas. Para leer con una voz sin entrenar hay que quitarlas: la primera
+    vez se guarda una copia de los pesos originales en la memoria del equipo."""
+
+    def __init__(self, qwen, base: str) -> None:
+        self.qwen = qwen
+        self.modelo = qwen.model
+        self.base = base
+        self.por_carpeta: dict[str, tuple[str, str]] = {}  # carpeta -> (nombre, clave de su LoRA o "")
+        self.loras: dict[str, list] = {}
+        self.originales: dict[int, torch.Tensor] = {}
+        self.puesta = ""
+        self.modelo.config.tts_model_type = self.modelo.tts_model_type = "custom_voice"
+        self.modelo.config.talker_config.spk_id = {}
+        self.modelo.config.talker_config.spk_is_dialect = {}
+        self.defecto = ""
+
+    def agregar(self, carpeta: Path) -> str:
+        clave = os.path.normcase(str(carpeta))
+        if clave in self.por_carpeta:
+            return clave
+        if len(self.por_carpeta) >= MAX_VOCES:
+            raise ValueError("demasiadas voces cargadas a la vez")
+        ajuste = json.loads((carpeta / "ajuste.json").read_text(encoding="utf-8"))
+        if ajuste["modelo_base"] != self.base:
+            raise ValueError(f"la voz usa otro modelo base: {ajuste['modelo_base']}")
+        voz = load_file(carpeta / "voz.safetensors")["voz"]
+        lora = ""
+        if (carpeta / "lora.safetensors").exists():
+            self._cargar_lora(clave, ajuste, carpeta / "lora.safetensors")
+            lora = clave
+        n = len(self.por_carpeta)
+        nombre = f"voz{n}"
+        with torch.no_grad():
+            self.modelo.talker.model.codec_embedding.weight[ID_VOZ + n] = (
+                voz[0].to(self.modelo.dtype).to(self.modelo.device)
+            )
+        # Lo mismo que escribe la receta oficial de Qwen en un modelo afinado.
+        self.modelo.config.talker_config.spk_id[nombre] = ID_VOZ + n
+        self.modelo.config.talker_config.spk_is_dialect[nombre] = False
+        self.modelo.supported_speakers = self.modelo.config.talker_config.spk_id.keys()
+        self.por_carpeta[clave] = (nombre, lora)
+        return clave
+
+    def _cargar_lora(self, clave: str, ajuste: dict, archivo: Path) -> None:
+        inject_adapter_in_model(
+            LoraConfig(
+                r=ajuste["r"],
+                lora_alpha=ajuste["lora_alpha"],
+                lora_dropout=0.0,
+                target_modules=ajuste["target_modules"],
+            ),
+            self.modelo.talker,
+        )
+        estado = load_file(archivo)
+        set_peft_model_state_dict(self.modelo.talker, {k: v.to(self.modelo.device) for k, v in estado.items()})
+        self.modelo.talker.eval()
+        self.loras[clave] = sacar_capas_lora(self.modelo.talker)
+        # Sin esto, peft avisa al cargar la LoRA de la voz siguiente.
+        self.modelo.talker.__dict__.pop("peft_config", None)
+
+    def nombre(self, clave: str) -> str:
+        return self.por_carpeta[clave][0]
+
+    def lora(self, clave: str) -> str:
+        return self.por_carpeta[clave][1]
+
+    def de_la_orden(self, orden: dict) -> str:
+        """La voz que pide una orden; si no pide o no se puede cargar, la del
+        arranque: una lectura no se queda muda por una voz."""
+        carpeta = orden.get("voz")
+        if not carpeta:
+            return self.defecto
+        try:
+            return self.agregar(Path(carpeta))
+        except Exception as error:
+            log(f"no se pudo cargar la voz {Path(carpeta).name}: {error!r}")
+            return self.defecto
+
+    @torch.no_grad()
+    def poner(self, lora: str) -> None:
+        """Deja fundida la LoRA `lora` ("" es ninguna) en los pesos."""
+        if lora == self.puesta:
+            return
+        inicio = time.perf_counter()
+        # Primero, los pesos sin ninguna LoRA.
+        if self.puesta:
+            for capa, a, b, escala in self.loras[self.puesta]:
+                if id(capa) not in self.originales:
+                    self.originales[id(capa)] = (
+                        (capa.weight.float() - diferencia(capa, a, b, escala)).to(capa.weight.dtype).to("cpu")
+                    )
+                capa.weight.copy_(self.originales[id(capa)])
+        if lora:
+            for capa, a, b, escala in self.loras[lora]:
+                capa.weight.copy_((capa.weight.float() + diferencia(capa, a, b, escala)).to(capa.weight.dtype))
+        self.puesta = lora
+        log(f"voz entrenada {'puesta' if lora else 'quitada'} en {time.perf_counter() - inicio:.2f} s")
+
+
+def cargar(carpeta: Path) -> Voces:
     ajuste = json.loads((carpeta / "ajuste.json").read_text(encoding="utf-8"))
     # Desde la carpeta local de la cache: con el nombre del modelo, el
     # tokenizador consulta Hugging Face aunque ya tenga todo descargado.
-    base = snapshot_download(ajuste["modelo_base"], local_files_only=True)
+    modelo = ajuste["modelo_base"]
+    # Una voz creada con un modelo que la persona bajo trae aqui su carpeta.
+    base = modelo if Path(modelo).is_dir() else snapshot_download(modelo, local_files_only=True)
     qwen = Qwen3TTSModel.from_pretrained(base, device_map="cuda:0", dtype=torch.bfloat16, attn_implementation="sdpa")
-    modelo = qwen.model
-    inject_adapter_in_model(
-        LoraConfig(
-            r=ajuste["r"], lora_alpha=ajuste["lora_alpha"], lora_dropout=0.0, target_modules=ajuste["target_modules"]
-        ),
-        modelo.talker,
-    )
-    estado = load_file(carpeta / "lora.safetensors")
-    set_peft_model_state_dict(modelo.talker, {k: v.to(modelo.device) for k, v in estado.items()})
-    modelo.talker.eval()
-    # Fundir las capas LoRA en los pesos hace cada paso una multiplicacion en
-    # vez de tres. Redondea a bf16, pero la prediccion casi no cambia: se midio
-    # una divergencia KL media de 0.002 en la primera prediccion de 10 frases,
-    # con el mismo codigo mas probable en todas.
-    fundir(modelo.talker)
-
-    # Lo mismo que escribe la receta oficial de Qwen en un modelo afinado.
-    voz = load_file(carpeta / "voz.safetensors")["voz"]
-    with torch.no_grad():
-        modelo.talker.model.codec_embedding.weight[ID_VOZ] = voz[0].to(modelo.dtype).to(modelo.device)
-    modelo.config.tts_model_type = modelo.tts_model_type = "custom_voice"
-    modelo.config.talker_config.spk_id = {VOZ: ID_VOZ}
-    modelo.config.talker_config.spk_is_dialect = {VOZ: False}
-    modelo.supported_speakers = modelo.config.talker_config.spk_id.keys()
-
-    qwen_rapido.activar(modelo)
-    return qwen
+    voces = Voces(qwen, ajuste["modelo_base"])
+    voces.defecto = voces.agregar(carpeta)
+    voces.poner(voces.lora(voces.defecto))
+    qwen_rapido.activar(qwen.model)
+    return voces
 
 
 def acortar_pausas(audio: np.ndarray, niveles: np.ndarray, tasa: int, tope: float) -> np.ndarray:
@@ -381,43 +482,49 @@ def razonable(texto: str, segundos: float) -> bool:
     return 0.35 * esperado <= segundos <= 2.5 * esperado + 1.0
 
 
-def generar(qwen, ordenes: list[dict]) -> dict:
+def generar(voces: Voces, ordenes: list[dict]) -> dict:
     """Genera el grupo y escribe un WAV por orden. Devuelve los segundos de audio
     escritos (lo que dura al sonar, con la pausa final incluida), cuantas
     frases hubo que repetir y los segundos quitados de los silencios internos."""
     textos = [o["text"] for o in ordenes]
     idiomas = [IDIOMAS.get(o.get("lang", "es"), "Spanish") for o in ordenes]
+    claves = [voces.de_la_orden(o) for o in ordenes]
     tope = int(CODIGOS_POR_SEGUNDO * (2.5 * max(len(t) for t in textos) * SEGUNDOS_POR_LETRA + 3))
-    pendientes = list(range(len(ordenes)))
+    # Las voces con distinta LoRA no comparten pesos: se generan aparte.
+    por_lora: dict[str, list[int]] = {}
+    for i, clave in enumerate(claves):
+        por_lora.setdefault(voces.lora(clave), []).append(i)
     segundos = 0.0
     repetidas = 0
     recortado = 0.0
-    for intento in range(2):
-        wavs, tasa = qwen.generate_custom_voice(
-            text=[textos[i] for i in pendientes],
-            language=[idiomas[i] for i in pendientes],
-            speaker=[VOZ] * len(pendientes),
-            non_streaming_mode=True,
-            max_new_tokens=tope,
-        )
-        repetir = []
-        for i, wav in zip(pendientes, wavs):
-            if intento == 0 and not razonable(textos[i], len(wav) / tasa):
-                log(f"duracion rara ({len(wav) / tasa:.1f} s), se repite: {textos[i]!r}")
-                repetir.append(i)
-                continue
-            pulido, quitado = pulir(wav, tasa)
-            sf.write(ordenes[i]["output_file"], pulido, tasa, subtype="PCM_16")
-            segundos += len(pulido) / tasa
-            recortado += quitado
-        repetidas += len(repetir)
-        pendientes = repetir
-        if not pendientes:
-            break
+    for lora, pendientes in por_lora.items():
+        voces.poner(lora)
+        for intento in range(2):
+            wavs, tasa = voces.qwen.generate_custom_voice(
+                text=[textos[i] for i in pendientes],
+                language=[idiomas[i] for i in pendientes],
+                speaker=[voces.nombre(claves[i]) for i in pendientes],
+                non_streaming_mode=True,
+                max_new_tokens=tope,
+            )
+            repetir = []
+            for i, wav in zip(pendientes, wavs):
+                if intento == 0 and not razonable(textos[i], len(wav) / tasa):
+                    log(f"duracion rara ({len(wav) / tasa:.1f} s), se repite: {textos[i]!r}")
+                    repetir.append(i)
+                    continue
+                pulido, quitado = pulir(wav, tasa)
+                sf.write(ordenes[i]["output_file"], pulido, tasa, subtype="PCM_16")
+                segundos += len(pulido) / tasa
+                recortado += quitado
+            repetidas += len(repetir)
+            pendientes = repetir
+            if not pendientes:
+                break
     return {"audio": segundos, "repetidas": repetidas, "recortado": recortado}
 
 
-def medir_grupo(qwen, ordenes: list[dict]) -> dict:
+def medir_grupo(voces: Voces, ordenes: list[dict]) -> dict:
     """Genera el grupo, lo anota en el registro y devuelve sus medidas."""
     grupo = ordenes[0].get("grupo") if ordenes else None
     otros_antes = memoria_de_otros_gb()
@@ -425,7 +532,7 @@ def medir_grupo(qwen, ordenes: list[dict]) -> dict:
     muestra = MuestraTarjeta()
     inicio = time.perf_counter()
     try:
-        hecho = generar(qwen, ordenes)
+        hecho = generar(voces, ordenes)
     finally:
         gasto = time.perf_counter() - inicio
         tarjeta = muestra.terminar()
@@ -480,15 +587,15 @@ def marcar_listo() -> None:
 
 def main() -> int:
     inicio = time.perf_counter()
-    qwen = cargar(Path(opciones.voz))
+    voces = cargar(Path(opciones.voz))
     log(f"pesos listos en {time.perf_counter() - inicio:.1f} s")
     # El modelo chico se graba una vez por tamano de grupo; se hace aqui para
     # que ninguna lectura pague esa espera.
     for lote in sorted({1, min(2, opciones.lote), opciones.lote}):
-        qwen.generate_custom_voice(
+        voces.qwen.generate_custom_voice(
             text=["Hola."] * lote,
             language=["Spanish"] * lote,
-            speaker=[VOZ] * lote,
+            speaker=[voces.nombre(voces.defecto)] * lote,
             non_streaming_mode=True,
             max_new_tokens=40,
         )
@@ -530,7 +637,7 @@ def main() -> int:
             # puede anteponer una marca BOM a la primera linea.
             datos = json.loads(linea.lstrip("﻿"))
             ordenes = datos if isinstance(datos, list) else [datos]
-            medidas = medir_grupo(qwen, ordenes)
+            medidas = medir_grupo(voces, ordenes)
         except Exception as error:  # una orden mala no debe tumbar el proceso
             log(f"error: {error!r}")
             medidas["error"] = repr(error)

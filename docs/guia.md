@@ -96,8 +96,9 @@ El botón `≡` despliega el texto que se está leyendo.
 
 ## 5. Traducir
 
-Selecciona un texto en inglés o en español y pulsa **Ctrl+Alt+T** (o el botón
-Traducir del reproductor mientras lees). Read Aloud traduce al otro idioma,
+Selecciona un texto en inglés o en español (o en francés, si lo
+[agregaste](idiomas.md#más-idiomas-demo-francés)) y pulsa **Ctrl+Alt+T** (o el
+botón Traducir del reproductor mientras lees). Read Aloud traduce al otro idioma,
 sin conexión, y lee la traducción. En el panel, cada frase traducida va en
 grande con su original en pequeño justo debajo, así puedes seguirlos a la vez.
 El texto pequeño de la frase que suena va con el color de acento, y así se
@@ -207,5 +208,8 @@ diagnóstico».
 Read Aloud puede leer con una voz entrenada por ti con Qwen3-TTS, si tienes
 una tarjeta NVIDIA de 8 GB o más. Es un proceso para quien se maneja con la
 consola: [voz-personalizada.md](voz-personalizada.md) explica cómo preparar
-las grabaciones, entrenar la voz y dejarla leyendo aquí. En Ajustes, Voz,
-«Crea tu propia voz» abre esa guía.
+las grabaciones, entrenar la voz y dejarla leyendo aquí. En Ajustes, Idiomas y
+voces, «Crea tu propia voz» abre esa guía.
+
+Sin entrenar nada, cada idioma puede tener además una voz de **alta calidad**
+(la misma tarjeta): [idiomas.md](idiomas.md#las-voces-de-cada-idioma).

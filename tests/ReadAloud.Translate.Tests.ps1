@@ -926,6 +926,89 @@ Describe 'La lectura de una traduccion' {
         }
     }
 
+    Context 'La marca exacta (que trozo corresponde a cual, 1.6.0)' {
+        It 'los trozos de una frase son lo que va entre signos, y juntos dan el texto' {
+            $t = 'Este nuevo entorno tiene otros recursos, por lo que la nueva poblacion necesita otras cosas; y no las de antes.'
+            $r = Get-AlignSegments -Text $t
+            $r.Count | Should -Be 3
+            ($r -join ' ') | Should -BeExactly $t
+        }
+        It 'un trozo corto se junta con el de al lado' {
+            $r = Get-AlignSegments -Text 'Pronto, los policias entraron en el patio.'
+            $r.Count | Should -Be 1
+        }
+        It 'las etiquetas escapan solo los tres signos de HTML' {
+            ConvertTo-AlignHtml -Segments @('a < b & c', 'd > e') | Should -BeExactly '<span id="0">a &lt; b &amp; c</span> <span id="1">d &gt; e</span>'
+        }
+        It 'lee la traduccion con etiquetas, con el orden cambiado' {
+            $r = ConvertFrom-AlignHtml -Html '<span id="0">The UN</span> <span id="1">to</span> <span id="0">complete &amp; more</span>'
+            @($r | ForEach-Object { $_.Id }) | Should -Be @(0, -1, 1, -1, 0)
+            (@($r | ForEach-Object { $_.Text }) -join '') | Should -BeExactly 'The UN to complete & more'
+        }
+        It 'la traduccion del basico toma las etiquetas tal cual' {
+            $ref = ConvertFrom-AlignHtml -Html '<span id="0">Argentina es conocida</span> <span id="1">por su equipo de polo.</span>'
+            $r = Get-AlignedPieces -Reference $ref -Translation 'Argentina es conocida por su equipo de polo.'
+            $r.Count | Should -Be 2
+            $r[0].Text | Should -BeExactly 'Argentina es conocida'
+            $r[0].Id | Should -Be 0
+            $r[1].Text | Should -BeExactly 'por su equipo de polo.'
+            $r[1].Id | Should -Be 1
+        }
+        It 'una traduccion con otras palabras (un modelo de lenguaje) sigue a la del basico' {
+            $ref = ConvertFrom-AlignHtml -Html '<span id="0">Las Naciones Unidas esperan crear un fondo</span> <span id="1">para ayudar a los paises afectados por el calentamiento.</span>'
+            $t = 'Las Naciones Unidas confian en establecer un fondo que sirva para ayudar a los paises perjudicados por el calentamiento.'
+            $r = Get-AlignedPieces -Reference $ref -Translation $t
+            (@($r | ForEach-Object { $_.Text }) -join ' ') | Should -BeExactly $t
+            $r[0].Id | Should -Be 0
+            $r[0].Text | Should -Match 'establecer un fondo'
+            $r[-1].Id | Should -Be 1
+            $r[-1].Text | Should -Match 'paises perjudicados por el calentamiento'
+        }
+        It 'el cambio de trozo se lleva al signo que tiene al lado' {
+            $ids = [int[]]@(0, 0, 0, 1, 1, 1, 1, 1)
+            Repair-AlignIds -Ids $ids -Words @('fueron', 'los', 'primeros', 'que', 'aprendieron', 'a', 'volar.', 'Su')
+            ($ids -join ',') | Should -BeExactly '0,0,0,0,0,0,0,1'
+            $ids = [int[]]@(0, 0, 1, 1, 1, 1, 1)
+            Repair-AlignIds -Ids $ids -Words @('si', 'cuenta', 'o', 'no,', 'pero', 'la', 'mayoria')
+            ($ids -join ',') | Should -BeExactly '0,0,0,0,1,1,1'
+            $ids = [int[]]@(0, 0, 0, 0, 1, 1)
+            Repair-AlignIds -Ids $ids -Words @('son', 'comodos,', 'y', 'muy', 'resistentes', 'hoy')
+            ($ids -join ',') | Should -BeExactly '0,0,1,1,1,1'
+        }
+        It 'una palabra suelta vuelve al trozo que la rodea' {
+            $ids = [int[]]@(1, 1, 0, 1, 1)
+            Repair-AlignIds -Ids $ids -Words @('en', 'vigesimo', 'lugar', 'del', 'Super')
+            ($ids -join ',') | Should -BeExactly '1,1,1,1,1'
+        }
+        It 'si la traduccion no se parece en nada, no hay correspondencia' {
+            $ref = ConvertFrom-AlignHtml -Html '<span id="0">uno dos tres cuatro cinco</span>'
+            Get-AlignedPieces -Reference $ref -Translation 'completamente distinta frase inventada aparte' | Should -BeNullOrEmpty
+        }
+        It 'una frase de un solo trozo no se traduce otra vez' {
+            $llamadas = @{ n = 0 }
+            $a = Get-SentenceAlignment -Original 'Hola a todos.' -Translation 'Hello everyone.' -Translate { param($h) $llamadas.n++; $h }
+            $a | Should -BeNullOrEmpty
+            $llamadas.n | Should -Be 0
+        }
+        It 'da los trozos del original y los de la traduccion' {
+            $a = Get-SentenceAlignment -Original 'When the meeting ends, we will send the report.' -Translation 'Cuando termine la reunion, enviaremos el informe.' -Translate {
+                param($h) '<span id="0">Cuando termine la reunion,</span> <span id="1">enviaremos el informe.</span>' }
+            @($a.Source | ForEach-Object { $_.Id }) | Should -Be @(0, 1)
+            @($a.Target | ForEach-Object { $_.Id }) | Should -Be @(0, 1)
+            $a.Target[1].Text | Should -BeExactly 'enviaremos el informe.'
+        }
+        It 'marca el trozo que corresponde a lo que suena, aunque se lea en varios fragmentos' {
+            $trozos = @(@{ Text = 'Primer trozo de la frase,'; Id = 1 }, @{ Text = 'segundo trozo de la frase.'; Id = 0 })
+            Get-AlignedMark -Lengths @(26, 26) -Current 0 -Within 0.5 -Parts $trozos | Should -Be 1
+            Get-AlignedMark -Lengths @(26, 26) -Current 1 -Within 0.5 -Parts $trozos | Should -Be 0
+            Get-AlignedMark -Lengths @(52) -Current 0 -Within 0.9 -Parts $trozos | Should -Be 0
+            Get-AlignedMark -Lengths @(52) -Current 0 -Parts @() | Should -Be -1
+        }
+        It 'con etiquetas la orden pide html' {
+            (Get-BergamotTranslateData -Text '<span id="0">a</span>' -Source 'es' -Target 'en' -Html).html | Should -BeTrue
+        }
+    }
+
     Context 'Get-PairMarkMode (TranslateMarkOther)' {
         It '<Ajuste> con <Fragmentos> fragmento(s) y <Partes> parte(s): <Modo>' -ForEach @(
             @{ Ajuste = 'auto'; Fragmentos = 1; Partes = 1; Modo = 'none' }
@@ -1171,5 +1254,75 @@ Describe 'El modo subtitulos no espera al traductor' {
         $f | Should -Match "if \(-not \`$temprano\) \{\s+Send-TranslateEvent @\{ Kind = 'start'"
         $f | Should -Match 'Split-TranslationParts -Text \$texto -Sentences'
         $d | Should -Match "Kind = 'translate'; Id = \`$id; Text = \`$Text; Options = @\{\}; LogText = \`$false; Subtitles = \(Test-SubtitlesMode -Settings \`$settings\)"
+    }
+}
+
+Describe 'La marca exacta en el panel (1.6.0)' {
+    BeforeAll {
+        Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+        $ruta = Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'
+        $errores = $null
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path $ruta).Path, [ref]$null, [ref]$errores)
+        foreach ($nombre in 'Set-PairSecondary', 'Add-TranslationAlignment', 'Update-PairHighlight') {
+            $f = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nombre }, $true)
+            Invoke-Expression $f.Extent.Text
+        }
+        $script:colores = @{ Leido = [Windows.Media.Brushes]::Gray; Encendido = [Windows.Media.Brushes]::Orange }
+        $script:settings = @{ TranslateMarkOther = 'auto' }
+        $script:wordMark = @{ Chunk = -1; Word = -1 }
+        $script:runs = New-Object System.Collections.Generic.List[object]
+
+        function New-Escena {
+            # Una frase de una traduccion que se lee en dos fragmentos, con su
+            # texto pequeno debajo.
+            param([string]$Arriba1, [string]$Arriba2, [string]$Abajo, [bool]$Subtitulos = $false)
+            $par = @{ Second = (New-Object Windows.Documents.Paragraph); SecondRuns = $null; SecondText = ''; PrimaryParts = $null; Mark = $null; ChunkFrom = 0; ChunkTo = 1 }
+            Set-PairSecondary -Par $par -Text $Abajo
+            $pares = New-Object System.Collections.Generic.List[object]
+            [void]$pares.Add($par)
+            $script:state = @{ HighlightIndex = 0; Chunks = @(@{ Display = $Arriba1 }, @{ Display = $Arriba2 })
+                               Translation = @{ Pairs = $pares; FirstPair = @{ 0 = 0 }; ReadOriginal = $Subtitulos } }
+            return $par
+        }
+        function Get-Encendido {
+            param([hashtable]$Par)
+            return (@($Par.SecondRuns | Where-Object { $_.Run.Foreground -eq $colores.Encendido } | ForEach-Object { $_.Run.Text }) -join ' | ')
+        }
+        $script:alineado = @{
+            Source = @(@{ Text = 'When the meeting ends,'; Id = 0 }, @{ Text = 'we will send the report.'; Id = 1 })
+            # La traduccion dice primero lo segundo.
+            Target = @(@{ Text = 'Enviaremos el informe'; Id = 1 }, @{ Text = 'cuando termine la reunion.'; Id = 0 })
+        }
+    }
+
+    It 'al leer la traduccion, enciende el trozo del original que corresponde aunque cambie el orden' {
+        $par = New-Escena -Arriba1 'Enviaremos el informe' -Arriba2 'cuando termine la reunion.' -Abajo 'When the meeting ends, we will send the report.'
+        Add-TranslationAlignment -Evento @{ Block = 0; SentenceFrom = 0; SentenceTo = 0; Pairs = @($alineado) }
+        Get-Encendido -Par $par | Should -BeExactly 'we will send the report.'
+        Update-PairHighlight -Current 1
+        Get-Encendido -Par $par | Should -BeExactly 'When the meeting ends,'
+        $par.SecondText | Should -BeExactly 'When the meeting ends, we will send the report.'
+    }
+
+    It 'en el modo subtitulos, enciende la traduccion de lo que suena del original' {
+        $par = New-Escena -Arriba1 'When the meeting ends,' -Arriba2 'we will send the report.' -Abajo 'Enviaremos el informe cuando termine la reunion.' -Subtitulos $true
+        Add-TranslationAlignment -Evento @{ Block = 0; SentenceFrom = 0; SentenceTo = 0; Pairs = @($alineado) }
+        Get-Encendido -Par $par | Should -BeExactly 'cuando termine la reunion.'
+        Update-PairHighlight -Current 1
+        Get-Encendido -Par $par | Should -BeExactly 'Enviaremos el informe'
+    }
+
+    It 'sin correspondencia marca por proporcion, como antes' {
+        $par = New-Escena -Arriba1 'Primera mitad de la frase traducida,' -Arriba2 'segunda mitad de la frase traducida.' -Abajo 'First half of the original sentence, second half of the original sentence.'
+        Update-PairHighlight -Current 1
+        Get-Encendido -Par $par | Should -BeExactly 'second half of the original sentence.'
+        $par.PrimaryParts | Should -BeNullOrEmpty
+    }
+
+    It 'una frase sin correspondencia en la lista se deja como estaba' {
+        $par = New-Escena -Arriba1 'a' -Arriba2 'b' -Abajo 'uno dos tres.'
+        Add-TranslationAlignment -Evento @{ Block = 0; SentenceFrom = 0; SentenceTo = 0; Pairs = @($null) }
+        $par.PrimaryParts | Should -BeNullOrEmpty
+        @($par.SecondRuns).Count | Should -Be 1
     }
 }

@@ -14,7 +14,7 @@ BeforeAll {
 
     $script:utf8 = New-Object Text.UTF8Encoding($false)
     $script:catalogo = Read-PowerShellDataFile -Path (Join-Path $PSScriptRoot '..\config\idiomas.psd1')
-    $script:piezas = @(Get-DictionaryPieces -Catalog $script:catalogo)
+    $script:piezas = @(Get-DictionaryPieces -Catalog $script:catalogo -Langs @('es', 'en'))
 
     function New-TestZip {
         # Un zip con estas entradas: ruta dentro del zip -> texto. Una ruta
@@ -172,8 +172,8 @@ Describe 'config\idiomas.psd1' {
         [long]$p.Bytes | Should -Be $Bytes
     }
 
-    It 'es-en se completa con el indice inverso de en-es, que es un StarDict' {
-        $i = @(Get-DictionaryReverseIndexes -Catalog $script:catalogo -DictionaryDir 'C:\x\diccionario')
+    It 'es-en se completa con el indice inverso de en-es, que es un StarDict (sin el frances)' {
+        $i = @(Get-DictionaryReverseIndexes -Catalog $script:catalogo -DictionaryDir 'C:\x\diccionario' -Langs @('es', 'en'))
         $i.Count | Should -Be 1
         $i[0].Pair | Should -Be 'es-en'
         $i[0].From | Should -Be 'en-es'
@@ -552,7 +552,7 @@ Describe 'setup.ps1 y el diccionario' {
     }
 
     It 'instala el diccionario por defecto, salvo con -SkipDictionary o -OnlyTranslation' {
-        $script:setupD | Should -Match 'if \(-not \$SkipDictionary -and -not \$OnlyTranslation\) \{\s+if \(-not \(Install-Dictionary\)\)'
+        $script:setupD | Should -Match 'if \(-not \$SkipDictionary -and -not \$OnlyTranslation\) \{\s+if \(-not \(Install-Dictionary -Langs \$planIdiomas\.Active\)\)'
     }
 
     It 'con -OnlyDictionary no toca el motor, las voces ni la traduccion' {
@@ -582,7 +582,7 @@ Describe 'setup.ps1 y el diccionario' {
     }
 
     It 'si falla el diccionario sale con 2, como la traduccion' {
-        $f = [regex]::Match($script:setupD, '(?s)if \(-not \(Install-Dictionary\)\) \{.*?\n        \}').Value
+        $f = [regex]::Match($script:setupD, '(?s)if \(-not \(Install-Dictionary -Langs \$planIdiomas\.Active\)\) \{.*?\n        \}').Value
         $f | Should -Match '\$exitCode = 2'
     }
 }

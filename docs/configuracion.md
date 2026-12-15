@@ -40,11 +40,39 @@ que ya hay uno y se cierra.
 
 | Valor | Por defecto | Qué hace |
 |---|---|---|
-| `VoiceEs` | `es_MX-claude-high` | Modelo para el español, sin la extensión `.onnx` |
-| `VoiceEn` | `en_US-lessac-high` | Modelo para el inglés |
+| `Voices` | `@{ es = 'es_MX-claude-high'; en = 'en_US-lessac-high' }` | El modelo de cada idioma, sin la extensión `.onnx`. Un idioma activo que no está aquí usa la voz de `config/idiomas.psd1` |
 
 El archivo debe existir en `read_aloud_piper\voices`. Consulta las opciones en
 [idiomas.md](idiomas.md).
+
+Se siguen leyendo `VoiceEs` y `VoiceEn`, los nombres de la 1.5 (por ejemplo,
+en un `settings.local.psd1` viejo). Cada archivo manda sobre el anterior
+(`settings.psd1`, `settings.local.psd1`, `runtime\ajustes.json`), y dentro de
+un mismo archivo `Voices` manda sobre ellos. Ajustes guarda la voz en `Voices`
+y, para el español y el inglés, también en `VoiceEs` o `VoiceEn`, con el mismo
+valor.
+
+## Idiomas
+
+Ver [el ADR 0018](adr/0018-paquetes-de-idiomas.md).
+
+| Valor | Por defecto | Qué hace |
+|---|---|---|
+| `Languages` | `@('es', 'en')` | Los idiomas instalados y activos (códigos de dos letras): los que se detectan al leer, se traducen y se buscan en el diccionario. El español, siempre |
+| `MainLanguage` | `auto` | El idioma principal: al que se traduce y en el que el diccionario da la traducción. `auto` es el de la aplicación (`Language`); puede ser cualquier idioma activo |
+| `SecondLanguage` | `auto` | Al que se traduce un texto que ya está en el idioma principal. `auto` es el inglés, o el español si el principal es el inglés |
+
+`setup.ps1` también cambia `Languages` (en `runtime\ajustes.json`) e instala o
+borra lo de cada idioma:
+
+```powershell
+.\setup.ps1 -AddLanguage fr       # baja su voz, la mide y, si genera audio, lo agrega
+.\setup.ps1 -RemoveLanguage fr    # lo quita y borra sus voces (el español no se quita)
+.\setup.ps1 -Languages es,en,fr   # deja exactamente esos e instala la voz de cada uno
+.\setup.ps1 -UiLanguage en        # idioma de la interfaz, si no habías elegido otro
+```
+
+Sin opciones, `setup.ps1` instala o repara la voz de cada idioma activo.
 
 ### Voz propia con Qwen3-TTS
 
@@ -52,6 +80,9 @@ El archivo debe existir en `read_aloud_piper\voices`. Consulta las opciones en
 |---|---|---|
 | `EngineEs` | `auto` | Motor del español: `auto`, `piper` o `qwen` |
 | `EngineEn` | `auto` | Motor del inglés |
+| `Engines` | vacío | Motor de los demás idiomas, por ejemplo `@{ fr = 'qwen' }` |
+| `QwenVoices` | vacío | Voz de Qwen de cada idioma, por ejemplo `@{ fr = 'alta-fr' }`; sin ella, la tuya (`voz_app`) |
+| `VoiceNames` | vacío | Los nombres que pusiste a las voces |
 | `QwenWorkDir` | vacío | Carpeta de trabajo de la voz propia ([voz-personalizada.md](voz-personalizada.md)) |
 | `QwenMinVramGB` | `7` | Memoria mínima de la tarjeta NVIDIA para usar Qwen |
 | `QwenBatch` | `4` | Frases que se generan juntas |
@@ -67,8 +98,9 @@ Read Aloud lee con Piper en cualquier equipo. Si además tienes una voz propia
 entrenada con [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) y una tarjeta
 NVIDIA con al menos `QwenMinVramGB` de memoria, `auto` la usa; si falta
 cualquiera de las dos cosas, sigue con Piper sin que tengas que cambiar nada.
-`piper` fuerza Piper; `qwen` es igual que `auto`, pero deja en `daemon.log`
-por qué no se pudo usar Qwen. Si Qwen falla en medio de una lectura, la frase
+`piper` fuerza Piper; `qwen` usa la voz que diga `QwenVoices` y, si no se
+puede, deja en `daemon.log` por qué. Lo normal es elegir la voz en Ajustes,
+Idiomas y voces ([idiomas.md](idiomas.md#las-voces-de-cada-idioma)). Si Qwen falla en medio de una lectura, la frase
 se lee con Piper, y si el proceso no responde ni al reabrirlo, el resto de la
 sesión también.
 
@@ -79,8 +111,9 @@ entrenada, basta `voz_personalizada\instalar.ps1 -Trabajo D:\voces\mi_voz
 
 La voz la genera `lib\servidor_qwen.py`, un proceso de Python que habla el
 mismo protocolo que Piper y que usa, de la carpeta de trabajo, el entorno
-`.venv_qwen`, la cache del modelo base en `modelos\hf` y la voz elegida en
-`modelos\voz_app` (`ajuste.json`, `voz.safetensors` y `lora.safetensors`). Lo
+`.venv_qwen`, la cache del modelo base en `modelos\hf` y las voces elegidas
+(`modelos\voz_app` o `modelos\voces\<nombre>`, con `ajuste.json`,
+`voz.safetensors` y, si está entrenada, `lora.safetensors`). Lo
 que pasa dentro queda en `read_aloud_piper\runtime\qwen.log`.
 
 A veces Qwen calla casi un segundo a mitad de frase, más que la pausa entre
@@ -91,7 +124,11 @@ está en el panel de ajustes: la pausa que se oye entre frases y entre
 párrafos se cambia ahí, con «Pausa entre frases» y «Pausa entre párrafos».
 
 Qwen genera las frases en grupos de hasta `QwenBatch`, y no hay audio de un
-grupo hasta que termina entero. `qwen.log` anota de cada grupo cuántas frases
+grupo hasta que termina entero. El primer grupo de una lectura es de dos
+frases y, si juntas suman menos de 150 caracteres, de tres: con el registro de
+uso de diez días, un tercer fragmento que no entraba en el primer grupo era
+donde el reproductor esperaba más (42 de 51 esperas largas). La lectura empieza
+cerca de un segundo más tarde y esas esperas bajan a cerca de la tercera parte. `qwen.log` anota de cada grupo cuántas frases
 tenía, cuánto tardó, los segundos de audio que salieron y el factor (tiempo
 de generación entre segundos de audio: por encima de 1, el grupo tarda más en
 generarse que en sonar). Cuando el reproductor tiene que esperar un audio que
@@ -217,7 +254,7 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | `PlayerScale` | `1.0` | Tamaño de todo el reproductor, de `0.8` a `1.6` |
 | `TextFontSize` | `13` | Tamaño de la letra del panel de texto, de `10` a `22` |
 | `PanelOnShow` | `'recordar'` | Panel de texto al aparecer: `'recordar'` (como lo dejaste), `'abierto'` o `'cerrado'` |
-| `TranslateMarkOther` | `'always'` | Qué se marca, con el color de acento, en el texto pequeño de una traducción (el original, o la traducción en el modo subtítulos) mientras suena su frase, para distinguir los idiomas de un vistazo: `'always'` (de fábrica desde la 1.5.4) las frases cortas enteras y, en las largas, la parte que va sonando (por proporción: aproximada); `'auto'` solo las frases largas y los trozos que no se pudieron separar; `'never'` nada |
+| `TranslateMarkOther` | `'always'` | Qué se marca, con el color de acento, en el texto pequeño de una traducción (el original, o la traducción en el modo subtítulos) mientras suena su frase, para distinguir los idiomas de un vistazo: `'always'` (de fábrica desde la 1.5.4) las frases cortas enteras y, en las largas, la parte que corresponde a lo que suena (desde la 1.6.0, con la traducción básica instalada; sin ella, por proporción); `'auto'` solo las frases largas y los trozos que no se pudieron separar; `'never'` nada |
 | `ShowAdvancedSettings` | `$false` | El panel de ajustes muestra también las opciones técnicas: el motor y el rendimiento de la voz propia, la prioridad de la tarjeta gráfica, el modelo del traductor, dónde corre y «Medir este equipo». Sin ellas, Read Aloud elige solo |
 | `HighlightWord` | `$true` | Resalta en el panel, dentro de la frase que suena, la palabra que se está diciendo. Piper y la voz propia no dicen cuándo suena cada palabra: se estima por lo que dura el audio, así que puede ir una palabra por delante o por detrás |
 
@@ -305,7 +342,7 @@ cerrándola.
 | Sección | Ajuste | Cuándo se nota |
 |---|---|---|
 | Apariencia | Opacidad en reposo, tamaño y ancho del reproductor, letra del texto, panel de texto al aparecer y su alto | Al momento |
-| Voz | Motor (automático, voz propia o Piper), voz de Piper en español y en inglés | En unos segundos (se recargan las voces) |
+| Voz | Motor (automático, voz propia o Piper), voz de Piper de cada idioma | En unos segundos (se recargan las voces) |
 | Voz | Rendimiento: rápido o ahorro de recursos, y en ahorro, a los cuántos minutos sin leer se libera la voz | En unos segundos (se recargan las voces) |
 | Lectura | Cerrar al terminar, salto de los botones, idioma de los textos ambiguos, pausa entre párrafos | Al momento o en la próxima lectura |
 | Lectura | Pausa entre frases | En unos segundos (se recargan las voces) |

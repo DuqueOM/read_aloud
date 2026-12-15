@@ -4,44 +4,10 @@
 # Deteccion de idioma, segmentacion por idioma y normalizacion del texto.
 # Se carga con dot-sourcing desde read_aloud.ps1 y read_aloud_daemon.ps1.
 #
-# Todo el archivo es ASCII a proposito, salvo el diccionario de terminos que
-# vive en config\terms_es.tsv. Asi el script funciona igual sin importar la
-# codificacion con que lo abra Windows PowerShell.
-
-# --------------------------------------------------------------------------
-# Palabras funcionales. Solo se incluyen palabras claramente de un idioma.
-# Las ambiguas ("a", "no", "me", "son", "van") se omiten a proposito: en la
-# version anterior inflaban el puntaje del espanol en textos que eran ingles.
-# --------------------------------------------------------------------------
-
-$script:RA_SpanishStops = @(
-    'que','de','la','el','en','los','se','del','las','un','por','con','una','su','para','es','al','lo',
-    'como','mas','pero','sus','le','ya','este','esta','esto','estos','estas','tambien','cuando','muy',
-    'todo','todos','toda','todas','porque','hay','ser','fue','han','sin','sobre','quien','donde','desde',
-    'hasta','ni','nos','les','ellos','ella','aunque','entre','cada','mismo','tiene','tienen','hacer',
-    'puede','pueden','debe','deben','asi','entonces','ademas','sino','segun','ante','tras','durante',
-    'mientras','siempre','nunca','tanto','cual','cuales','otro','otra','otros','otras','algun','alguna',
-    'nuestro','nuestra','vamos','estan','estaba','habia','seria','sera','hacia','dentro','fuera','luego',
-    'ahora','antes','despues','aqui','alli','solamente','tal','vez','poco','mucho','bien','mejor'
-)
-
-$script:RA_EnglishStops = @(
-    'the','be','to','of','and','in','that','have','it','for','not','on','with','as','you','do','at',
-    'this','but','his','by','from','they','we','say','her','she','or','an','will','my','one','all',
-    'would','there','their','is','are','what','which','when','can','if','about','more','use','how',
-    'was','were','has','had','been','being','into','than','then','them','its','our','your','who','why',
-    'because','should','could','also','only','just','like','make','need','want','get','these','those',
-    'each','other','some','any','most','such','through','while','after','before','between','both',
-    'does','did','doing','here','where','very','much','many','few','first','next','last','new','same',
-    'over','under','again','still','even','well','back','down','out','off','own','said','made','does'
-)
-
-# Marcas ortograficas exclusivas del espanol, construidas por codigo.
-$script:RA_SpanishChars = @(
-    [char]0x00E1, [char]0x00E9, [char]0x00ED, [char]0x00F3, [char]0x00FA,
-    [char]0x00C1, [char]0x00C9, [char]0x00CD, [char]0x00D3, [char]0x00DA,
-    [char]0x00F1, [char]0x00D1, [char]0x00BF, [char]0x00A1
-)
+# Todo el archivo es ASCII a proposito: lo que tiene tildes vive en archivos
+# de datos en UTF-8 (config\terms_es.tsv, config\idiomas\<codigo>.json). Asi
+# el script funciona igual sin importar la codificacion con que lo abra
+# Windows PowerShell.
 
 # Un diccionario por idioma ('es' y 'en'): cada fragmento usa el de su idioma.
 $script:RA_TermState = @{}
@@ -63,57 +29,407 @@ function Remove-Diacritics {
     return $builder.ToString().Normalize([Text.NormalizationForm]::FormC)
 }
 
+# --------------------------------------------------------------------------
+# Perfiles de deteccion por idioma (docs\adr\0018-paquetes-de-idiomas.md). Las
+# listas de cada idioma estan en config\idiomas\<codigo>.json:
+#
+#   Funcionales    palabras funcionales, claramente de ese idioma. Las ambiguas
+#                  ("a", "no", "me", "son", "van") se omiten a proposito: en la
+#                  1.0 inflaban el puntaje del espanol en textos en ingles. Se
+#                  comparan sin tildes y en minusculas.
+#   Letras         letras y signos propios (la tilde, la ene, los signos de
+#                  apertura del espanol)
+#   Terminaciones  terminaciones de palabra tipicas, sobre el texto tal cual
+#   Patrones       otras expresiones regulares que cuentan como terminaciones
+#                  (el 's del ingles, el l' del frances)
+#   Alfabeto       una clase de expresion regular del alfabeto (\p{IsCyrillic})
+#                  si no es el latino
+#   Abreviaturas, AbreviaturasAntesDeNumero   ver Test-SentenceEnd
+#   PalabrasTrasOrdinal   si siguen a un numero con punto, el punto es de
+#                  ordinal y no cierra la frase ("am 3. Mai")
+#
+# Solo compiten los idiomas activos (Set-DetectionLanguages). Una palabra
+# funcional, una letra o una terminacion solo cuenta para un idioma si no es
+# tambien de otro idioma activo: asi quien no activa el portugues no tiene
+# confusiones entre el portugues y el espanol. Con es y en las listas no
+# comparten nada, y la deteccion es la misma de la 1.5.
+# --------------------------------------------------------------------------
+
+$script:RA_LangProfiles = @{}
+$script:RA_DetectionLanguages = @('es', 'en')
+$script:RA_DetectionTables = @{}
+$script:RA_Abbreviations = @()
+$script:RA_AbbreviationsBeforeNumber = @()
+$script:RA_OrdinalFollowers = @()
+$script:RA_PluralWordsRegex = $null
+
+function Get-DetectionField {
+    # Una lista de los datos de un idioma (hashtable u objeto de
+    # ConvertFrom-Json), como textos sin vacios.
+    param($Data, [string]$Name)
+
+    $v = $null
+    if ($Data -is [Collections.IDictionary]) { $v = $Data[$Name] }
+    elseif ($null -ne $Data -and $null -ne $Data.PSObject.Properties[$Name]) { $v = $Data.PSObject.Properties[$Name].Value }
+    $lista = New-Object System.Collections.Generic.List[string]
+    foreach ($x in @($v)) { if ($null -ne $x -and [string]$x -ne '') { $lista.Add([string]$x) } }
+    return , $lista.ToArray()
+}
+
+function ConvertTo-ComparableWords {
+    # Las palabras como se comparan: sin tildes y en minusculas. Solo las que
+    # no son ASCII pasan por Remove-Diacritics (la carga es asi diez veces mas
+    # rapida: las listas de es y en son ASCII).
+    param([string[]]$Words)
+
+    $salida = New-Object System.Collections.Generic.List[string]
+    foreach ($w in $Words) {
+        if ($w -match '[^\x00-\x7F]') { $w = Remove-Diacritics $w }
+        $salida.Add($w.ToLowerInvariant())
+    }
+    return , $salida.ToArray()
+}
+
+function ConvertTo-DetectionProfile {
+    # El perfil de deteccion de un idioma a partir de sus datos (los campos de
+    # su .json).
+    param([string]$Lang, $Data)
+
+    $palabras = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($w in (ConvertTo-ComparableWords (Get-DetectionField $Data 'Funcionales'))) { [void]$palabras.Add($w) }
+    $alfabeto = Get-DetectionField $Data 'Alfabeto'
+    return @{
+        Lang       = $Lang
+        Stops      = $palabras
+        Letters    = [string[]](Get-DetectionField $Data 'Letras')
+        Suffixes   = [string[]](Get-DetectionField $Data 'Terminaciones')
+        Patterns   = [string[]](Get-DetectionField $Data 'Patrones')
+        Script     = $(if ($alfabeto.Count -gt 0) { [string]$alfabeto[0] } else { '' })
+        Abbr       = [string[]](ConvertTo-ComparableWords (Get-DetectionField $Data 'Abreviaturas'))
+        AbbrNumber = [string[]](ConvertTo-ComparableWords (Get-DetectionField $Data 'AbreviaturasAntesDeNumero'))
+        AfterOrdinal = [string[]](ConvertTo-ComparableWords (Get-DetectionField $Data 'PalabrasTrasOrdinal'))
+        Speech     = ConvertTo-SpeechWords -Data $Data
+    }
+}
+
+function Get-DataValue {
+    # Un campo de un hashtable o de un objeto de ConvertFrom-Json; $null si no
+    # esta.
+    param($Data, [string]$Name)
+    if ($Data -is [Collections.IDictionary]) { return $Data[$Name] }
+    if ($null -ne $Data -and $null -ne $Data.PSObject.Properties[$Name]) { return $Data.PSObject.Properties[$Name].Value }
+    return $null
+}
+
+function ConvertTo-SpeechWords {
+    # Lo que la normalizacion dice en cada idioma (Normalize-ForSpeech y
+    # Expand-Units), de su .json:
+    #   Unidades          en orden: Patron (expresion regular), Palabra,
+    #                     Plural (si no, la palabra con s) y SoloConNumero
+    #   PalabrasDePlural  detras de estas, una unidad sin numero va en plural
+    #   Flechas           lo que se dice por => y por -> (y la flecha)
+    #   Barra             la barra entre letras de una ruta
+    #   SiglaML           ML dicho letra por letra
+    #   Reemplazos        lo que se escribe de una forma y se dice de otra sin
+    #                     ser una unidad (el signo menos): Patron y Palabra
+    # Lo que falta queda vacio: Get-SpeechWords usa el del ingles (los
+    # Reemplazos no: son solo del idioma).
+    param($Data)
+
+    $unidades = New-Object System.Collections.Generic.List[object]
+    foreach ($u in @(Get-DataValue $Data 'Unidades')) {
+        if ($null -eq $u) { continue }
+        $patron = [string](Get-DataValue $u 'Patron')
+        $palabra = [string](Get-DataValue $u 'Palabra')
+        if (-not $patron -or -not $palabra) { continue }
+        $plural = [string](Get-DataValue $u 'Plural')
+        if (-not $plural) { $plural = $palabra + 's' }
+        $unidades.Add(@{ Pattern = $patron; Word = $palabra; Plural = $plural; NumberOnly = [bool](Get-DataValue $u 'SoloConNumero') })
+    }
+    $flechas = @{}
+    $f = Get-DataValue $Data 'Flechas'
+    foreach ($k in @('=>', '->')) {
+        $v = [string](Get-DataValue $f $k)
+        if ($v) { $flechas[$k] = $v }
+    }
+    $reemplazos = New-Object System.Collections.Generic.List[object]
+    foreach ($r in @(Get-DataValue $Data 'Reemplazos')) {
+        if ($null -eq $r) { continue }
+        $patron = [string](Get-DataValue $r 'Patron')
+        if (-not $patron) { continue }
+        $reemplazos.Add(@{ Pattern = $patron; Word = [string](Get-DataValue $r 'Palabra') })
+    }
+    return @{
+        Units       = $unidades.ToArray()
+        Replacements = $reemplazos.ToArray()
+        PluralWords = [string[]](Get-DetectionField $Data 'PalabrasDePlural')
+        Arrows      = $flechas
+        Slash       = [string](Get-DataValue $Data 'Barra')
+        MlLetters   = [string](Get-DataValue $Data 'SiglaML')
+    }
+}
+
+function Get-SpeechWords {
+    # Las palabras de la normalizacion de un idioma. Lo que su .json no trae
+    # sale del ingles, como en la 1.5 con todo lo que no era espanol; sin el
+    # .json del ingles, las palabras inglesas escritas aqui.
+    param([string]$Lang)
+
+    $base = @{ Units = @(); Replacements = @(); PluralWords = @(); Arrows = @{ '=>' = 'produces'; '->' = 'to' }; Slash = 'slash'; MlLetters = 'M L' }
+    if ($script:RA_LangProfiles.ContainsKey('en')) {
+        $en = $script:RA_LangProfiles['en'].Speech
+        if ($en.Units.Count) { $base.Units = $en.Units }
+        foreach ($k in @($en.Arrows.Keys)) { $base.Arrows[$k] = $en.Arrows[$k] }
+        if ($en.Slash) { $base.Slash = $en.Slash }
+        if ($en.MlLetters) { $base.MlLetters = $en.MlLetters }
+    }
+    $lang = ([string]$Lang).ToLowerInvariant()
+    if (-not $script:RA_LangProfiles.ContainsKey($lang)) { return $base }
+    $p = $script:RA_LangProfiles[$lang].Speech
+    $flechas = @{}
+    foreach ($k in @($base.Arrows.Keys)) { $flechas[$k] = $base.Arrows[$k] }
+    foreach ($k in @($p.Arrows.Keys)) { $flechas[$k] = $p.Arrows[$k] }
+    return @{
+        Units       = $(if ($p.Units.Count) { $p.Units } else { $base.Units })
+        Replacements = $p.Replacements
+        PluralWords = $p.PluralWords
+        Arrows      = $flechas
+        Slash       = $(if ($p.Slash) { $p.Slash } else { $base.Slash })
+        MlLetters   = $(if ($p.MlLetters) { $p.MlLetters } else { $base.MlLetters })
+    }
+}
+
+function Register-LanguageProfile {
+    # Agrega (o reemplaza) el perfil de un idioma. Los idiomas activos no
+    # cambian, pero sus tablas se vuelven a armar.
+    param([string]$Lang, $Data)
+
+    $codigo = $Lang.ToLowerInvariant()
+    $script:RA_LangProfiles[$codigo] = ConvertTo-DetectionProfile -Lang $codigo -Data $Data
+    Set-DetectionLanguages -Languages $script:RA_DetectionLanguages
+}
+
+function Import-LanguageProfiles {
+    # Los perfiles de todos los .json de una carpeta (config\idiomas). Un
+    # archivo roto se salta con un aviso: los demas idiomas siguen.
+    param([string]$DataDir)
+
+    if (-not $DataDir -or -not [IO.Directory]::Exists($DataDir)) { return }
+    $archivos = [IO.Directory]::GetFiles($DataDir, '*.json')
+    [Array]::Sort($archivos)
+    foreach ($f in $archivos) {
+        $lang = [IO.Path]::GetFileNameWithoutExtension($f).ToLowerInvariant()
+        if ($lang -cnotmatch '^[a-z]{2}$') { continue }
+        try {
+            $datos = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json
+            $script:RA_LangProfiles[$lang] = ConvertTo-DetectionProfile -Lang $lang -Data $datos
+        } catch {
+            Write-Warning ("No pude leer {0}: {1}" -f $f, $_.Exception.Message)
+        }
+    }
+    Set-DetectionLanguages -Languages $script:RA_DetectionLanguages
+}
+
+function Get-DetectionLanguages {
+    # Los idiomas que compiten al detectar (los activos que tienen perfil).
+    return @($script:RA_DetectionLanguages)
+}
+
+function Set-DetectionLanguages {
+    # Que idiomas compiten al detectar: los activos (el ajuste Languages) que
+    # tienen perfil, en ese orden. Tambien decide que abreviaturas no cortan
+    # una frase: las de esos idiomas.
+    param([string[]]$Languages)
+
+    $lista = New-Object System.Collections.Generic.List[string]
+    foreach ($l in @($Languages)) {
+        $c = ([string]$l).Trim().ToLowerInvariant()
+        if ($c -and $script:RA_LangProfiles.ContainsKey($c) -and -not $lista.Contains($c)) { $lista.Add($c) }
+    }
+    # Sin perfiles cargados (todavia), se recuerda lo pedido.
+    if ($script:RA_LangProfiles.Count -eq 0) {
+        $script:RA_DetectionLanguages = @($Languages | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() } | Where-Object { $_ })
+    } else {
+        $script:RA_DetectionLanguages = $lista.ToArray()
+    }
+    $script:RA_DetectionTables = @{}
+
+    $abrev = New-Object System.Collections.Generic.List[string]
+    $antesDeNumero = New-Object System.Collections.Generic.List[string]
+    $trasOrdinal = New-Object System.Collections.Generic.List[string]
+    foreach ($c in $lista) {
+        foreach ($w in $script:RA_LangProfiles[$c].AfterOrdinal) { if (-not $trasOrdinal.Contains($w)) { $trasOrdinal.Add($w) } }
+        foreach ($a in $script:RA_LangProfiles[$c].Abbr) { if (-not $abrev.Contains($a)) { $abrev.Add($a) } }
+        foreach ($a in $script:RA_LangProfiles[$c].AbbrNumber) { if (-not $antesDeNumero.Contains($a)) { $antesDeNumero.Add($a) } }
+    }
+    $script:RA_Abbreviations = $abrev.ToArray()
+    $script:RA_AbbreviationsBeforeNumber = $antesDeNumero.ToArray()
+    $script:RA_OrdinalFollowers = $trasOrdinal.ToArray()
+
+    # Las palabras tras las que una unidad sin numero va en plural ("los MB",
+    # "many GB"): las de todos los idiomas activos, como en la 1.5, que
+    # miraba las del espanol y las del ingles en cualquier texto.
+    $plurales = New-Object System.Collections.Generic.List[string]
+    foreach ($c in $lista) {
+        foreach ($w in $script:RA_LangProfiles[$c].Speech.PluralWords) { if (-not $plurales.Contains($w)) { $plurales.Add($w) } }
+    }
+    $script:RA_PluralWordsRegex = $null
+    if ($plurales.Count -gt 0) {
+        $alternativas = @($plurales | Sort-Object Length -Descending | ForEach-Object { [regex]::Escape($_) })
+        $script:RA_PluralWordsRegex = New-Object regex(('(?i)\b(?:' + ($alternativas -join '|') + ')\s+$'))
+    }
+}
+
+function Get-DetectionTables {
+    # Lo que se compara al detectar con unos idiomas, armado una vez y
+    # guardado: de cada palabra funcional, el unico idioma activo que la tiene
+    # (las que tienen dos no estan); y por idioma, sus letras y terminaciones
+    # que no son de otro, y sus patrones y su alfabeto ya compilados.
+    param([string[]]$Languages)
+
+    $langs = New-Object System.Collections.Generic.List[string]
+    foreach ($l in @($Languages)) {
+        $c = ([string]$l).ToLowerInvariant()
+        if ($script:RA_LangProfiles.ContainsKey($c) -and -not $langs.Contains($c)) { $langs.Add($c) }
+    }
+    $clave = $langs.ToArray() -join ','
+    if ($script:RA_DetectionTables.ContainsKey($clave)) { return $script:RA_DetectionTables[$clave] }
+
+    $cuenta = @{}
+    foreach ($l in $langs) {
+        foreach ($w in $script:RA_LangProfiles[$l].Stops) { $cuenta[$w] = 1 + [int]$cuenta[$w] }
+    }
+    $duenos = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+    foreach ($l in $langs) {
+        foreach ($w in $script:RA_LangProfiles[$l].Stops) { if ($cuenta[$w] -eq 1) { $duenos[$w] = $l } }
+    }
+
+    $tablas = @{ Langs = $langs.ToArray(); Owners = $duenos; Letters = @{}; Morph = @{}; Patterns = @{}; Scripts = @{} }
+    $opciones = [Text.RegularExpressions.RegexOptions]::Compiled
+    foreach ($l in $langs) {
+        $p = $script:RA_LangProfiles[$l]
+        $otros = @($langs | Where-Object { $_ -ne $l })
+        $letrasOtros = @(foreach ($o in $otros) { $script:RA_LangProfiles[$o].Letters })
+        $sufijosOtros = @(foreach ($o in $otros) { $script:RA_LangProfiles[$o].Suffixes })
+        $tablas.Letters[$l] = [string[]]@($p.Letters | Where-Object { $letrasOtros -cnotcontains $_ })
+        $suf = @($p.Suffixes | Where-Object { $sufijosOtros -notcontains $_ })
+        $tablas.Morph[$l] = $null
+        if ($suf.Count -gt 0) {
+            $tablas.Morph[$l] = New-Object regex(('(?i)\b\p{L}+(' + (($suf | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\b'), $opciones)
+        }
+        $tablas.Patterns[$l] = @(foreach ($pat in $p.Patterns) { New-Object regex($pat, $opciones) })
+        $tablas.Scripts[$l] = $null
+        if ($p.Script) { $tablas.Scripts[$l] = New-Object regex($p.Script, $opciones) }
+    }
+    $script:RA_DetectionTables[$clave] = $tablas
+    return $tablas
+}
+
 function Get-LanguageProfile {
     # Devuelve puntajes normalizados por numero de palabras, no conteos brutos.
     # Normalizar es lo que permite comparar una frase corta contra un parrafo
     # largo, que es justo lo que hace falta para decidir idioma frase por frase.
-    param([string]$Text)
+    #
+    # Primero el alfabeto: si la mitad de las letras son de un alfabeto que no
+    # es el latino y solo un idioma activo lo usa, ese idioma decide solo.
+    # Despues, el puntaje de cada idioma: palabras funcionales, letras propias
+    # (1.5 cada una, hasta 4.5) y terminaciones (hasta 4), entre las palabras.
+    # Gana el primero si llega a 0.10 y saca 1.3 veces al segundo.
+    #
+    # Devuelve Lang ('unknown' si no se decide), Scores (por idioma), Tokens,
+    # y EsScore y EnScore, como en la 1.5. Languages: los que compiten (por
+    # defecto, los activos).
+    param([string]$Text, [string[]]$Languages = $null)
+
+    if ($null -eq $Languages) { $Languages = $script:RA_DetectionLanguages }
+    $tablas = Get-DetectionTables -Languages $Languages
+    $puntajes = @{}
+    foreach ($l in $tablas.Langs) { $puntajes[$l] = 0.0 }
+    $salida = @{ Lang = 'unknown'; Scores = $puntajes; EsScore = 0.0; EnScore = 0.0; Tokens = 0 }
 
     $tokens = @(
         ($Text -split '[^\p{L}\p{N}]+') |
             Where-Object { $_ -ne '' } |
             ForEach-Object { (Remove-Diacritics $_).ToLowerInvariant() }
     )
-
     $tokenCount = $tokens.Count
-    if ($tokenCount -eq 0) {
-        return @{ Lang = 'unknown'; EsScore = 0.0; EnScore = 0.0; Tokens = 0 }
+    $salida.Tokens = $tokenCount
+    if ($tokenCount -eq 0 -or $tablas.Langs.Count -eq 0) { return $salida }
+
+    # El alfabeto.
+    $candidatos = @($tablas.Langs)
+    $conAlfabeto = @($tablas.Langs | Where-Object { $null -ne $tablas.Scripts[$_] })
+    if ($conAlfabeto.Count -gt 0) {
+        $letras = ([regex]::Matches($Text, '\p{L}')).Count
+        $porAlfabeto = @(foreach ($l in $conAlfabeto) {
+            if ($letras -gt 0 -and ($tablas.Scripts[$l].Matches($Text).Count / $letras) -ge 0.5) { $l }
+        })
+        if ($porAlfabeto.Count -eq 1) {
+            $puntajes[$porAlfabeto[0]] = 1.0
+            $salida.Lang = $porAlfabeto[0]
+            return $salida
+        }
+        if ($porAlfabeto.Count -gt 1) { $candidatos = $porAlfabeto }
+        else { $candidatos = @($tablas.Langs | Where-Object { $null -eq $tablas.Scripts[$_] }) }
     }
+    if ($candidatos.Count -eq 0) { return $salida }
 
-    $esHits = 0.0
-    $enHits = 0.0
-
+    $aciertos = @{}
+    foreach ($l in $candidatos) { $aciertos[$l] = 0.0 }
     foreach ($t in $tokens) {
-        if ($script:RA_SpanishStops -contains $t) { $esHits += 1.0 }
-        if ($script:RA_EnglishStops -contains $t) { $enHits += 1.0 }
+        $dueno = $null
+        if ($tablas.Owners.TryGetValue($t, [ref]$dueno) -and $aciertos.ContainsKey($dueno)) { $aciertos[$dueno] += 1.0 }
     }
 
     # Senales ortograficas y morfologicas, con tope para que un texto largo no
     # quede decidido por un solo tipo de evidencia.
-    $esSignal = 0.0
-    foreach ($ch in $script:RA_SpanishChars) {
-        if ($Text.IndexOf($ch) -ge 0) { $esSignal += 1.5 }
-    }
-    if ($esSignal -gt 4.5) { $esSignal = 4.5 }
+    foreach ($l in $candidatos) {
+        $senal = 0.0
+        foreach ($ch in $tablas.Letters[$l]) {
+            if ($Text.IndexOf($ch, [StringComparison]::Ordinal) -ge 0) { $senal += 1.5 }
+        }
+        if ($senal -gt 4.5) { $senal = 4.5 }
 
-    $esMorph = ([regex]::Matches($Text, '(?i)\b\p{L}+(cion|ciones|dad|mente|ando|iendo|aron|aban)\b')).Count
-    if ($esMorph -gt 4) { $esMorph = 4 }
+        $morf = 0
+        if ($null -ne $tablas.Morph[$l]) { $morf += $tablas.Morph[$l].Matches($Text).Count }
+        foreach ($re in $tablas.Patterns[$l]) { $morf += $re.Matches($Text).Count }
+        if ($morf -gt 4) { $morf = 4 }
 
-    $enMorph = ([regex]::Matches($Text, "(?i)\b\p{L}+(ing|tion|ness|ment|ful|less)\b")).Count
-    $enMorph += ([regex]::Matches($Text, "\b\p{L}+'s\b")).Count
-    if ($enMorph -gt 4) { $enMorph = 4 }
-
-    $esScore = ($esHits + $esSignal + $esMorph) / $tokenCount
-    $enScore = ($enHits + $enMorph) / $tokenCount
-
-    $lang = 'unknown'
-    if (($esScore -ge 0.10) -and ($esScore -gt ($enScore * 1.3))) {
-        $lang = 'es'
-    } elseif (($enScore -ge 0.10) -and ($enScore -gt ($esScore * 1.3))) {
-        $lang = 'en'
+        $puntajes[$l] = ($aciertos[$l] + $senal + $morf) / $tokenCount
     }
 
-    return @{ Lang = $lang; EsScore = $esScore; EnScore = $enScore; Tokens = $tokenCount }
+    # El primero y el segundo (a igualdad, el que va antes en los activos).
+    $mejor = ''
+    $primero = -1.0
+    $segundo = 0.0
+    foreach ($l in $candidatos) {
+        $v = $puntajes[$l]
+        if ($v -gt $primero) {
+            if ($primero -ge 0) { $segundo = $primero }
+            $primero = $v
+            $mejor = $l
+        } elseif ($v -gt $segundo) {
+            $segundo = $v
+        }
+    }
+    if ($primero -ge 0.10 -and $primero -gt ($segundo * 1.3)) { $salida.Lang = $mejor }
+
+    if ($puntajes.ContainsKey('es')) { $salida.EsScore = $puntajes['es'] }
+    if ($puntajes.ContainsKey('en')) { $salida.EnScore = $puntajes['en'] }
+    return $salida
+}
+
+function ConvertTo-RequestedLanguage {
+    # El idioma forzado de una lectura como codigo: 'Spanish' y 'English' (los
+    # nombres de -Language de la 1.5) o el codigo de un idioma activo ('fr').
+    # 'auto', '' o lo que no es un idioma activo dan ''.
+    param([string]$Requested)
+
+    $r = ([string]$Requested).Trim().ToLowerInvariant()
+    if ($r -eq 'spanish') { return 'es' }
+    if ($r -eq 'english') { return 'en' }
+    if ($r -cmatch '^[a-z]{2}$' -and $script:RA_DetectionLanguages -contains $r) { return $r }
+    return ''
 }
 
 function Get-DocumentLanguage {
@@ -123,8 +439,8 @@ function Get-DocumentLanguage {
         [string]$Fallback = 'es'
     )
 
-    if ($Requested -eq 'Spanish') { return 'es' }
-    if ($Requested -eq 'English') { return 'en' }
+    $forzado = ConvertTo-RequestedLanguage -Requested $Requested
+    if ($forzado) { return $forzado }
 
     $profile = Get-LanguageProfile -Text $Text
     if ($profile.Lang -ne 'unknown') { return $profile.Lang }
@@ -132,27 +448,24 @@ function Get-DocumentLanguage {
     return $Fallback
 }
 
+# Los perfiles de config\idiomas, al cargar este archivo. Sin la carpeta (una
+# copia rota), ningun idioma se decide y se lee con el de respaldo.
+if ($PSScriptRoot) { Import-LanguageProfiles -DataDir (Join-Path (Split-Path -Parent $PSScriptRoot) 'config\idiomas') }
+
 # Abreviaturas tras las que no se corta la frase aunque siga una mayuscula:
 # titulos y formas que casi nunca cierran una frase ("Sr. Lopez", "Mr. Smith",
 # "e.g. Before"). Van en minusculas y sin tildes, que es como se compara la
 # palabra ("pag" vale por la forma con tilde). Las de dos partes se comparan
 # juntas y sin el espacio: "p. ej." es "p.ej" y "EE. UU." es "ee.uu".
+# Son las de los idiomas activos (Abreviaturas en su .json); las de
+# AbreviaturasAntesDeNumero solo cuentan cuando sigue una cifra: "No. 5",
+# "Jan. 3". Delante de una mayuscula son fin de frase ("Le dije que no.
+# Luego...", "...in Sept. We").
 #
 # Si una de estas cierra de verdad una frase, las dos frases quedan en un solo
 # fragmento y la voz lee el punto igual, con su pausa. Un corte de mas, en
 # cambio, es un audio aparte: silencio y entonacion de final en medio de la
 # frase. Por eso, ante la duda, no se corta.
-$script:RA_Abbreviations = @(
-    'sr', 'sra', 'srta', 'sres', 'sras', 'dr', 'dra', 'dres', 'lic', 'ing', 'prof', 'ud', 'uds',
-    'pag', 'num', 'aprox', 'p.ej', 'ee.uu', 'a.m', 'p.m',
-    'mr', 'mrs', 'ms', 'st', 'vs', 'e.g', 'i.e', 'u.s', 'u.k'
-)
-
-# Estas solo cuando sigue una cifra: "No. 5", "Jan. 3". Delante de una
-# mayuscula son fin de frase ("Le dije que no. Luego...", "...in Sept. We").
-$script:RA_AbbreviationsBeforeNumber = @(
-    'no', 'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec'
-)
 
 function Test-SentenceEnd {
     # Decide si un signo de fin seguido de espacio cierra la frase. Before es
@@ -169,6 +482,12 @@ function Test-SentenceEnd {
     if ($next -eq [char]0x00BF -or $next -eq [char]0x00A1) { return $true }
     # Puntos suspensivos, pregunta o exclamacion: fin de frase.
     if ($Punct -ne '.') { return $true }
+
+    # "am 3. Mai", "im 3. Stock": el punto es del ordinal.
+    if ($script:RA_OrdinalFollowers.Count -and $Before -match '(?<![\p{L}\p{N}.,:])\d{1,2}$') {
+        $sigue = [regex]::Match($After, '^\p{L}+').Value
+        if ($sigue -and $script:RA_OrdinalFollowers -contains (Remove-Diacritics $sigue).ToLowerInvariant()) { return $false }
+    }
 
     # Solo importa el final: la palabra pegada al punto y la anterior.
     if ($Before.Length -gt 40) { $Before = $Before.Substring($Before.Length - 40) }
@@ -213,7 +532,8 @@ function Split-IntoSentences {
             $punct = $m.Value.TrimEnd()
             $desde = [Math]::Max(0, $m.Index - 40)
             $before = $trimmed.Substring($desde, $m.Index - $desde)
-            $after = $trimmed.Substring($m.Index + $m.Length, 1)
+            $sigue = $m.Index + $m.Length
+            $after = $trimmed.Substring($sigue, [Math]::Min(20, $trimmed.Length - $sigue))
             if (-not (Test-SentenceEnd -Before $before -Punct $punct -After $after)) { continue }
 
             $p = $trimmed.Substring($start, $m.Index + $punct.Length - $start).Trim()
@@ -250,7 +570,7 @@ function Split-IntoLanguageSegments {
     }
 
     # Con idioma forzado no hay nada que segmentar: todo va a una sola voz.
-    if ($Requested -eq 'Spanish' -or $Requested -eq 'English') {
+    if (ConvertTo-RequestedLanguage -Requested $Requested) {
         [void]$segments.Add(@{ Lang = $DocumentLang; Text = ($sentences -join ' '); Sentences = $sentences.ToArray() })
         return ,$segments
     }
@@ -292,7 +612,7 @@ function Import-SpeechTerms {
 
     $map = New-Object System.Collections.Specialized.OrderedDictionary
 
-    if (-not (Test-Path -LiteralPath $Path)) {
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) {
         return $map
     }
 
@@ -469,15 +789,36 @@ function Set-SpeechTerms {
         ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Compiled))
 }
 
-function Initialize-SpeechTerms {
-    # Carga los dos diccionarios (espanol e ingles), cada uno con el de fabrica
-    # y el del usuario, y para Piper y para la voz propia.
-    param([hashtable]$Paths)
+function Get-SpeechTermsPaths {
+    # El diccionario de pronunciacion de un idioma: el de fabrica
+    # (config\terms_<codigo>.tsv) y el del usuario
+    # (runtime\terminos_usuario_<codigo>.tsv). Para es y en, las rutas de
+    # siempre (TermsFile, TermsFileEn...). @{ Base; User }, vacias si Paths
+    # no dice donde.
+    param([hashtable]$Paths, [string]$Lang)
 
-    Set-SpeechTerms (Import-AllSpeechTerms -BasePath $Paths.TermsFile -UserPath $Paths.UserTermsFileEs) `
-        (Import-AllSpeechTerms -BasePath $Paths.TermsFile -UserPath $Paths.UserTermsFileEs -Engine 'qwen') -Lang 'es'
-    Set-SpeechTerms (Import-AllSpeechTerms -BasePath $Paths.TermsFileEn -UserPath $Paths.UserTermsFileEn) `
-        (Import-AllSpeechTerms -BasePath $Paths.TermsFileEn -UserPath $Paths.UserTermsFileEn -Engine 'qwen') -Lang 'en'
+    $lang = ([string]$Lang).ToLowerInvariant()
+    if ($lang -eq 'es') { return @{ Base = [string]$Paths.TermsFile; User = [string]$Paths.UserTermsFileEs } }
+    if ($lang -eq 'en') { return @{ Base = [string]$Paths.TermsFileEn; User = [string]$Paths.UserTermsFileEn } }
+    $r = @{ Base = ''; User = '' }
+    if ($lang -cmatch '^[a-z]{2}$') {
+        if ($Paths.ConfigDir) { $r.Base = Join-Path $Paths.ConfigDir "terms_$lang.tsv" }
+        if ($Paths.RuntimeDir) { $r.User = Join-Path $Paths.RuntimeDir "terminos_usuario_$lang.tsv" }
+    }
+    return $r
+}
+
+function Initialize-SpeechTerms {
+    # Carga el diccionario de cada idioma (por defecto, espanol e ingles), con
+    # el de fabrica y el del usuario, y para Piper y para la voz propia. Un
+    # idioma sin terms_<codigo>.tsv queda sin diccionario: se lee igual.
+    param([hashtable]$Paths, [string[]]$Languages = @('es', 'en'))
+
+    foreach ($lang in $Languages) {
+        $r = Get-SpeechTermsPaths -Paths $Paths -Lang $lang
+        Set-SpeechTerms (Import-AllSpeechTerms -BasePath $r.Base -UserPath $r.User) `
+            (Import-AllSpeechTerms -BasePath $r.Base -UserPath $r.User -Engine 'qwen') -Lang ([string]$lang).ToLowerInvariant()
+    }
 }
 
 function Get-SpeechTerms {
@@ -518,44 +859,37 @@ function Expand-Units {
     # Las de tiempo solo cuentan pegadas a un numero: una "s" o una "h" sueltas
     # pueden ser cualquier cosa. Las de tamano siempre, porque "MB" o "GB" no
     # significan otra cosa. Con 1 va en singular.
+    #
+    # Las unidades y sus palabras son las del idioma (Unidades en su .json,
+    # Get-SpeechWords): en espanol tambien las de tiempo; en ingles, solo las
+    # de tamano, como en la 1.5.
     param([string]$Text, [string]$Lang)
 
-    $units = @(
-        @{ Pattern = 'TB';  Es = 'terabyte';  En = 'terabyte' }
-        @{ Pattern = 'GB';  Es = 'gigabyte';  En = 'gigabyte' }
-        @{ Pattern = 'MB';  Es = 'megabyte';  En = 'megabyte' }
-        @{ Pattern = '[kK]B'; Es = 'kilobyte'; En = 'kilobyte' }
-    )
-    if ($Lang -eq 'es') {
-        $units += @(
-            @{ Pattern = 'ms';  Es = 'milisegundo'; NumberOnly = $true }
-            @{ Pattern = 's';   Es = 'segundo';     NumberOnly = $true }
-            @{ Pattern = 'min'; Es = 'minuto';      NumberOnly = $true }
-            @{ Pattern = 'h';   Es = 'hora';        NumberOnly = $true }
-        )
-    }
+    $palabras = Get-SpeechWords -Lang $Lang
+    $plurales = $script:RA_PluralWordsRegex
 
     $t = $Text
-    foreach ($unit in $units) {
-        $word = if ($Lang -eq 'es') { $unit.Es } else { $unit.En }
+    foreach ($unit in $palabras.Units) {
+        $word = $unit.Word
+        $wordPlural = $unit.Plural
 
         # Con numero delante: singular solo si el numero es exactamente 1.
         $t = [regex]::Replace($t, "(?<![\p{L}\p{N}.,])(\d+(?:[.,]\d+)?)\s?$($unit.Pattern)(?![\p{L}\p{N}])", {
             param($m)
             $number = $m.Groups[1].Value
-            $plural = if ($number -eq '1') { '' } else { 's' }
-            return "$number $word$plural"
+            if ($number -eq '1') { return "$number $word" }
+            return "$number $wordPlural"
         }.GetNewClosure())
 
         # Sin numero: en singular ("el MB"), salvo detras de una palabra que
-        # pide plural ("los MB", "many GB").
+        # pide plural ("los MB", "many GB": PalabrasDePlural de los idiomas
+        # activos).
         if (-not $unit.NumberOnly) {
             $t = [regex]::Replace($t, "(?<![\p{L}\p{N}])$($unit.Pattern)(?![\p{L}\p{N}])", {
                 param($m)
                 $before = $t.Substring(0, $m.Index)
-                # La tilde va como \u00e1: el archivo es ASCII (ver arriba).
-                $plural = $before -match '(?i)\b(los|unos|varios|muchos|pocos|cu[a\u00e1]ntos|the|many|few|several|some)\s+$'
-                return $word + $(if ($plural) { 's' } else { '' })
+                if ($null -ne $plurales -and $plurales.IsMatch($before)) { return $wordPlural }
+                return $word
             }.GetNewClosure())
         }
     }
@@ -573,6 +907,8 @@ function Normalize-ForSpeech {
     )
 
     $t = $Text
+    # Lo que se dice en este idioma (las flechas, la barra, ML), de su .json.
+    $palabras = Get-SpeechWords -Lang $Lang
 
     $t = $t -replace ([string][char]0x201C), '"'
     $t = $t -replace ([string][char]0x201D), '"'
@@ -581,6 +917,11 @@ function Normalize-ForSpeech {
     $t = $t -replace ([string][char]0x2013), ' - '
     $t = $t -replace ([string][char]0x2014), ' - '
     $t = $t -replace ([string][char]0x2026), '...'
+
+    # Lo propio de cada idioma (Reemplazos en su .json): el signo menos, que las
+    # voces en espanol y en frances no dicen ("-4" sonaba "cuatro"), o las
+    # abreviaturas francesas de "numero" y "Monsieur".
+    foreach ($r in $palabras.Replacements) { $t = [regex]::Replace($t, $r.Pattern, $r.Word) }
 
     # Lo que la voz leeria como ruido o con rarezas: los trazos de un arbol de
     # carpetas, las comillas de codigo y el enfasis de Markdown. Las barras de
@@ -595,12 +936,13 @@ function Normalize-ForSpeech {
         $t = [regex]::Replace($t, '\s*[\|\t]+\s*', ', ')
     }
 
+    # "ml" suelto es machine learning; tras un numero ("250 ml"), mililitros,
+    # y lo dice Expand-Units.
+    $siglaMl = '(?<![\p{L}\p{N}])(?!(?<=\d\s*)(?-i:m[lL])(?![\p{L}\p{N}]))ml(?![\p{L}\p{N}])'
     if ($MlMode -eq 'MachineLearning') {
-        $t = [regex]::Replace($t, '(?<![\p{L}\p{N}])ml(?![\p{L}\p{N}])', 'machine learning', 'IgnoreCase')
+        $t = [regex]::Replace($t, $siglaMl, 'machine learning', 'IgnoreCase')
     } elseif ($MlMode -eq 'Letters') {
-        $replacement = 'M L'
-        if ($Lang -eq 'es') { $replacement = 'eme ele' }
-        $t = [regex]::Replace($t, '(?<![\p{L}\p{N}])ml(?![\p{L}\p{N}])', $replacement, 'IgnoreCase')
+        $t = [regex]::Replace($t, $siglaMl, $palabras.MlLetters, 'IgnoreCase')
     }
 
     $t = Expand-Units -Text $t -Lang $Lang
@@ -609,15 +951,9 @@ function Normalize-ForSpeech {
         $t = Expand-EnglishTerms -Text $t -Engine $Engine -Lang $Lang
     }
 
-    if ($Lang -eq 'es') {
-        $t = $t -replace '=>', ' produce '
-        $t = $t -replace '->', ' hacia '
-        $t = $t.Replace([string][char]0x2192, ' hacia ')
-    } else {
-        $t = $t -replace '=>', ' produces '
-        $t = $t -replace '->', ' to '
-        $t = $t.Replace([string][char]0x2192, ' to ')
-    }
+    $t = $t.Replace('=>', ' ' + $palabras.Arrows['=>'] + ' ')
+    $t = $t.Replace('->', ' ' + $palabras.Arrows['->'] + ' ')
+    $t = $t.Replace([string][char]0x2192, ' ' + $palabras.Arrows['->'] + ' ')
 
     # La flecha que apunta al texto que sigue introduce un comentario
     # ("carpeta  <- nota"): se dice como una pausa. Sin espacio antes de la coma.
@@ -627,9 +963,7 @@ function Normalize-ForSpeech {
 
     # Las barras de rutas se leen mejor dichas. Se limita a barras entre letras
     # para no romper fechas ni fracciones numericas.
-    $spokenSlash = ' slash '
-    if ($Lang -eq 'es') { $spokenSlash = ' barra ' }
-    $t = [regex]::Replace($t, '(?<=\p{L})/(?=\p{L})', $spokenSlash)
+    $t = [regex]::Replace($t, '(?<=\p{L})/(?=\p{L})', ' ' + $palabras.Slash + ' ')
 
     return $t
 }
@@ -971,7 +1305,11 @@ function Build-SpeechPlan {
         [int]$FirstChunkChars = 70,
         [int]$MaxChunkChars = 180,
         [string]$Engine = 'piper',
-        [string]$EngineEn = ''
+        [string]$EngineEn = '',
+        # El motor de cada idioma (@{ es = 'qwen'; en = 'piper'; fr = 'piper' }).
+        # Sin el, Engine es el del espanol y EngineEn el del ingles; los demas
+        # idiomas van con Piper: la voz propia solo existe en es y en.
+        [hashtable]$Engines = $null
     )
 
     if ($EngineEn -eq '') { $EngineEn = $Engine }
@@ -1006,7 +1344,11 @@ function Build-SpeechPlan {
                 )
 
                 foreach ($pieza in @(Split-LongText -Text $unidad -Limits $limites)) {
-                    $normalized = Normalize-ForSpeech -Text $pieza -Lang $segment.Lang -MlMode $MlMode -Engine $(if ($segment.Lang -eq 'en') { $EngineEn } else { $Engine })
+                    $motor = 'piper'
+                    if ($null -ne $Engines -and $Engines.ContainsKey([string]$segment.Lang)) { $motor = [string]$Engines[[string]$segment.Lang] }
+                    elseif ($segment.Lang -eq 'en') { $motor = $EngineEn }
+                    elseif ($segment.Lang -eq 'es') { $motor = $Engine }
+                    $normalized = Normalize-ForSpeech -Text $pieza -Lang $segment.Lang -MlMode $MlMode -Engine $motor
                     $prepared = (Prepare-TextForPiper -Text $normalized).Trim()
                     if ($prepared -eq '') { continue }
 

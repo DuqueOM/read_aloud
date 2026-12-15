@@ -24,10 +24,22 @@ $script:RA_SlowVoiceFactor = 1.0
 
 # La voz mas liviana de cada voz alta que se instala por defecto. La inglesa
 # es la misma persona en calidad media; la espanola alta no tiene media, asi
-# que es otra voz mexicana.
+# que es otra voz mexicana. Es lo que dice el catalogo (Voz y VozRapida de
+# config\idiomas.psd1; una prueba lo comprueba): setup.ps1 la cambia por la
+# del catalogo con Set-FasterVoices, y quien no lee el catalogo usa esta.
 $script:RA_FasterVoices = @{
     'en_US-lessac-high' = 'en_US-lessac-medium'
     'es_MX-claude-high' = 'es_MX-ald-medium'
+    'de_DE-thorsten-high' = 'de_DE-thorsten-medium'
+}
+
+function Set-FasterVoices {
+    # La voz mas liviana de cada voz, del catalogo (Get-FasterVoiceMap de
+    # lib\ReadAloud.Languages.ps1).
+    param([hashtable]$Map)
+    $copia = @{}
+    if ($null -ne $Map) { foreach ($k in @($Map.Keys)) { if ([string]$Map[$k]) { $copia[[string]$k] = [string]$Map[$k] } } }
+    $script:RA_FasterVoices = $copia
 }
 
 function Get-FasterVoice {
@@ -52,8 +64,21 @@ function Get-VoiceLang {
 function Get-VoiceMeasureTexts {
     # Una frase corta, del tamano del primer fragmento de una lectura, y una
     # larga, del tamano de los demas. Sin tildes: no se oyen y asi el archivo
-    # sigue en ASCII.
-    param([string]$Lang)
+    # sigue en ASCII. Los demas idiomas (ADR 0018) las traen en su .json
+    # (TextosDeMedida: Corta y Larga, en config\idiomas); sin ellas, las del
+    # ingles.
+    param([string]$Lang, [string]$DataDir = '')
+    if ($Lang -ne 'en' -and $Lang -ne 'es') {
+        if (-not $DataDir -and $PSScriptRoot) { $DataDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'config\idiomas' }
+        $archivo = $(if ($DataDir -and $Lang -cmatch '^[a-z]{2}$') { Join-Path $DataDir ($Lang + '.json') } else { '' })
+        if ($archivo -and (Test-Path -LiteralPath $archivo)) {
+            try {
+                $t = ([IO.File]::ReadAllText($archivo, [Text.Encoding]::UTF8) | ConvertFrom-Json).TextosDeMedida
+                if ($null -ne $t -and [string]$t.Corta -and [string]$t.Larga) { return @{ Short = [string]$t.Corta; Long = [string]$t.Larga } }
+            } catch { Write-Verbose ("TextosDeMedida de {0}: {1}" -f $Lang, $_.Exception.Message) }
+        }
+        $Lang = 'en'
+    }
     if ($Lang -eq 'en') {
         return @{
             Short = 'This is a short test to see how fast this voice speaks.'
@@ -269,6 +294,46 @@ function Measure-PiperVoice {
         foreach ($w in $wavs.Values) { Remove-Item -LiteralPath $w -Force -ErrorAction SilentlyContinue }
     }
     return $r
+}
+
+function Save-PiperSample {
+    # Un WAV con Text dicho por una voz de Piper: la referencia de una voz de
+    # Qwen sin entrenar (lib\crear_voz_qwen.py). Lanza si no sale audio.
+    param(
+        [string]$PiperExe,
+        [string]$EspeakData,
+        [string]$Model,
+        [string]$Text,
+        [string]$OutFile,
+        [int]$TimeoutSeconds = 180
+    )
+
+    $carpetaPiper = Split-Path -Parent $PiperExe
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $PiperExe
+    $psi.Arguments = @(
+        '--model', ('"' + (Get-PiperArgPath -Path $Model -From $carpetaPiper) + '"')
+        '--espeak_data', ('"' + (Get-PiperArgPath -Path $EspeakData -From $carpetaPiper) + '"')
+        '--json-input', '--quiet'
+    ) -join ' '
+    $psi.WorkingDirectory = $carpetaPiper
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.CreateNoWindow = $true
+    $proceso = [Diagnostics.Process]::Start($psi)
+    try {
+        $escritor = New-Object IO.StreamWriter($proceso.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
+        $escritor.WriteLine((@{ text = $Text; output_file = $OutFile } | ConvertTo-Json -Compress))
+        $escritor.Close()
+        $leer = $proceso.StandardOutput.ReadLineAsync()
+        if (-not $leer.Wait($TimeoutSeconds * 1000)) { throw ('Piper no termino en {0} s' -f $TimeoutSeconds) }
+        [void]$proceso.WaitForExit(10000)
+    } finally {
+        try { if (-not $proceso.HasExited) { $proceso.Kill() } } catch { }
+        $proceso.Dispose()
+    }
+    if ((Get-WavSeconds -Path $OutFile) -le 0) { throw 'La voz de Piper no genero el audio de referencia.' }
 }
 
 # --------------------------------------------------------------------------

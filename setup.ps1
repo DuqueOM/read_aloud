@@ -3,9 +3,29 @@
 # Instala todo lo que Read Aloud necesita y que no cabe en el repositorio:
 # el motor Piper y los modelos de voz.
 #
-#   .\setup.ps1                  Instala el motor y las voces en espanol e ingles
-#   .\setup.ps1 -SkipEnglish     Solo la voz en espanol
+#   .\setup.ps1                  Instala el motor y la voz de cada idioma activo
+#                                (el ajuste Languages: espanol e ingles si no
+#                                se eligio otra cosa)
+#   .\setup.ps1 -SkipEnglish     Sin la voz en ingles (no cambia Languages)
+#   .\setup.ps1 -UiLanguage en   El idioma de la aplicacion, si no hay otro puesto
+#                               (lo pasa el instalador al instalar de cero)
 #   .\setup.ps1 -Force           Vuelve a descargar aunque ya este todo
+#
+# Idiomas (docs\adr\0018-paquetes-de-idiomas.md), los de config\idiomas.psd1:
+#   .\setup.ps1 -Languages es,en,fr  Estos idiomas: los guarda en Languages
+#                                (runtime\ajustes.json) e instala la voz de
+#                                cada uno; el espanol va siempre
+#   .\setup.ps1 -AddLanguage fr  Solo lo de ese idioma: su voz (la mide y, si
+#                                funciona, lo agrega a Languages) y, si la
+#                                traduccion basica esta instalada, sus modelos
+#                                de Bergamot con el ingles (unos 52 MB)
+#   .\setup.ps1 -RemoveLanguage fr  Lo quita de Languages y borra sus voces y
+#                                sus modelos (el espanol no se quita)
+#   .\setup.ps1 -ImportVoice <.onnx o ajuste.json>  Agrega una voz propia o bajada.
+#   .\setup.ps1 -AddQwenVoice fr  La voz de alta calidad (sin entrenar) de un
+#                                idioma, a partir de su voz de Piper. Necesita
+#                                la voz de Qwen3-TTS (docs\voz-personalizada.md)
+#                                y una tarjeta NVIDIA
 #   .\setup.ps1 -PauseOnError    Si algo falla, espera una tecla antes de cerrar
 #                                (lo usan el instalador y el aviso del programa,
 #                                que abren esta ventana y no queremos que el
@@ -62,6 +82,26 @@ param(
     # Solo esta voz del catalogo, y la mide (el boton "Usar la voz mas
     # rapida" de Ajustes, si no esta instalada).
     [string]$AddVoice = '',
+    # Los idiomas (ADR 0018): la lista entera, uno que se agrega o uno que se
+    # quita (la seccion Idiomas de Ajustes y la pagina del instalador).
+    [string[]]$Languages = @(),
+    [string]$AddLanguage = '',
+    [string]$RemoveLanguage = '',
+    # La voz de alta calidad (Qwen3-TTS sin entrenar) de un idioma.
+    [string]$AddQwenVoice = '',
+    # Una voz que trae la persona: el .onnx de una voz de Piper o el
+    # ajuste.json de una voz de Qwen3-TTS.
+    [string]$ImportVoice = '',
+    # Una voz de Qwen3-TTS a partir de una grabacion (sin entrenar):
+    # -NewVoice <idioma> -Recording <audio> [-VoiceTitle <nombre>]
+    # [-BaseModel <carpeta de un Qwen3-TTS Base que se haya bajado>].
+    [string]$NewVoice = '',
+    [string]$Recording = '',
+    [string]$VoiceTitle = '',
+    [string]$BaseModel = '',
+    # El idioma elegido al empezar el instalador (es o en): pasa a ser el de
+    # la aplicacion si la persona no habia puesto otro.
+    [string]$UiLanguage = '',
     # Para probar la instalacion en otra carpeta.
     [string]$PiperBaseDir = ''
 )
@@ -69,12 +109,14 @@ param(
 $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Core.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Languages.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translate.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translators.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Setup.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.VoiceModels.ps1')
 
 # En Windows PowerShell 5.1, sin las carpetas de modulos de PowerShell 7 (si
 # se abrio desde alli, su Expand-Archive falla aqui): Get-DesktopPSModulePath.
@@ -83,12 +125,29 @@ if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = Get-DesktopPSMod
 $paths = Get-ReadAloudPaths -PiperBaseDir $PiperBaseDir
 $settings = Get-ReadAloudSettings -Paths $paths
 
+# Los idiomas y sus voces de Piper (config\idiomas.psd1, ADR 0018).
+$languageCatalog = Import-LanguageCatalog -Path (Join-Path $paths.ConfigDir 'idiomas.psd1')
+$voiceCatalog = Get-PiperVoiceCatalog -Catalog $languageCatalog
+Set-FasterVoices -Map (Get-FasterVoiceMap -Catalog $languageCatalog)
+
+# Que idiomas se instalan, se agregan o se quitan. Un pedido que no sirve
+# (un idioma que no esta en el catalogo, quitar el espanol) se dice dentro
+# del try de abajo, para que quede en el registro y en el avance.
+$errorDeIdiomas = ''
+try {
+    $planIdiomas = Get-SetupLanguagePlan -Catalog $languageCatalog -Current (Get-ActiveLanguages -Settings $settings -Catalog $languageCatalog) `
+        -Languages $Languages -Add $AddLanguage -Remove $RemoveLanguage -SkipEnglish:$SkipEnglish
+} catch {
+    $errorDeIdiomas = $_.Exception.Message
+    $planIdiomas = @{ Mode = 'error'; Install = @(); Active = @(); Save = $false; Remove = '' }
+}
+
 # Sin ninguna opcion de traduccion ni de diccionario (el acceso "Instalar o
 # reparar las voces", o el aviso del lector cuando faltan las voces): lo que
 # se eligio en el asistente, que el instalador guarda en
 # runtime\opciones_instalacion.txt. Solo se aceptan estas cuatro opciones.
 $opcionesElegibles = @('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipDictionary')
-$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
+$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice', 'Languages', 'AddLanguage', 'RemoveLanguage', 'AddQwenVoice', 'ImportVoice', 'NewVoice') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
 $archivoOpciones = Join-Path $paths.RuntimeDir 'opciones_instalacion.txt'
 if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
     $guardadas = @(([IO.File]::ReadAllText($archivoOpciones)).Split(@(' ', "`t", "`r", "`n"), [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.TrimStart('-') })
@@ -102,10 +161,39 @@ if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
 # nada. El plan sirve para decir "paso 3 de 9".
 $planDePasos = Get-SetupStepPlan -Engine (-not $OnlyTranslation -and -not $OnlyDictionary) -English (-not $SkipEnglish) `
     -Translation (-not $SkipTranslation -and -not $OnlyDictionary) -TranslationHigh ([bool]$TranslationHigh) `
-    -Translation7B ([bool]$Translation7B) -Dictionary (-not $SkipDictionary -and -not $OnlyTranslation)
+    -Translation7B ([bool]$Translation7B) -Dictionary (-not $SkipDictionary -and -not $OnlyTranslation) -Languages $planIdiomas.Install
 # -AddVoice instala solo esa voz: ni la traduccion ni el diccionario.
 if ($AddVoice) {
     $planDePasos = @('voz_rapida')
+    $SkipTranslation = [switch]$true
+    $SkipDictionary = [switch]$true
+}
+if ($AddQwenVoice -or $ImportVoice -or $NewVoice) {
+    $planDePasos = @('voz_alta')
+    $SkipTranslation = [switch]$true
+    $SkipDictionary = [switch]$true
+}
+# -AddLanguage y -RemoveLanguage, solo lo del idioma: su voz y, si la
+# traduccion basica o el diccionario estan instalados, los del idioma.
+$conTraduccionDeIdioma = $false
+$conDiccionarioDeIdioma = $false
+$script:idiomaSinTraduccion = $false
+$script:idiomaSinDiccionario = $false
+if ($planIdiomas.Mode -ne 'normal') {
+    $conTraduccionDeIdioma = $planIdiomas.Mode -eq 'add' -and -not $SkipTranslation -and
+        (Test-Path -LiteralPath (Join-Path $paths.TranslateDir 'translateLocally\translateLocally.exe')) -and
+        @(Get-TranslationPairNames -Catalog $languageCatalog -Lang $planIdiomas.Install[0]).Count -gt 0
+    $conDiccionarioDeIdioma = $planIdiomas.Mode -eq 'add' -and -not $SkipDictionary -and
+        (Test-Path -LiteralPath (Join-Path $paths.DictionaryDir 'wikdict-en-es'))
+    $planDePasos = switch ($planIdiomas.Mode) {
+        'remove' { @('quitar_idioma') }
+        'add' {
+            @('voz_' + $planIdiomas.Install[0])
+            if ($conTraduccionDeIdioma) { 'trad_basica' }
+            if ($conDiccionarioDeIdioma) { 'diccionario'; 'indice' }
+        }
+        default { @('idiomas') }
+    }
     $SkipTranslation = [switch]$true
     $SkipDictionary = [switch]$true
 }
@@ -124,29 +212,10 @@ $piperRelease = '2023.11.14-2'
 $piperUrl = "https://github.com/rhasspy/piper/releases/download/$piperRelease/piper_windows_amd64.zip"
 $vcRedistUrl = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'
 
-# Las voces se bajan de una version fija del repositorio oficial de voces de
-# Piper, el commit del 2 nov 2026, y se comprueba el sha256 de los dos
-# archivos. Desde el 9 nov ese repositorio reentreno muchas voces medias con
-# fonemas de dos letras en phoneme_id_map, y piper.exe 2023.11.14-2 no las
-# carga ("Phonemes must be one codepoint"): entre ellas es_MX-ald-medium, la
-# mas rapida en espanol. Las de esta version son piper_version 1.0.0, como las
-# que ya funcionan. Bytes y Sha256 son los del .onnx (los da la API de Hugging
-# Face sin bajarlo); JsonSha256, el del .onnx.json.
-$voicesCommit = 'e7229f7d33a10e145e109b886d661984201ac3c4'
-$voiceCatalog = @{
-    'es_MX-claude-high'   = @{ Ruta = 'es/es_MX/claude/high/es_MX-claude-high'; Bytes = 63122309; Sha256 = '3ef40a71ea63852cd8ab7e6fa7d2ecdcfa67a0b47c9c48e3f10e02ee02083ea0'; JsonSha256 = '1afc81f703c0e4cb3b4d7c0dca096b8b54a98806807f0170cf5eb5557723c12d' }
-    # La mas rapida de la espanola alta (lib\ReadAloud.Voices.ps1).
-    'es_MX-ald-medium'    = @{ Ruta = 'es/es_MX/ald/medium/es_MX-ald-medium'; Bytes = 63201294; Sha256 = '019b3803293c93e34a206dd2e53a3889209a514e786fd7144f7b70196c579b63'; JsonSha256 = '5a71498158e04afc8099bfd019c7e87c68eb9d042505a2b1a87e5c1ac2b1a61d' }
-    'es_ES-davefx-medium' = @{ Ruta = 'es/es_ES/davefx/medium/es_ES-davefx-medium'; Bytes = 63201294; Sha256 = '6658b03b1a6c316ee4c265a9896abc1393353c2d9e1bca7d66c2c442e222a917'; JsonSha256 = '0e0dda87c732f6f38771ff274a6380d9252f327dca77aa2963d5fbdf9ec54842' }
-    'en_US-lessac-high'   = @{ Ruta = 'en/en_US/lessac/high/en_US-lessac-high'; Bytes = 113895201; Sha256 = '4cabf7c3a638017137f34a1516522032d4fe3f38228a843cc9b764ddcbcd9e09'; JsonSha256 = 'db42b97d9859f257bc1561b8ed980e7fb2398402050a74ddd6cbec931a92412f' }
-    # La mas rapida de la inglesa: se instala si en este equipo la alta tarda
-    # mas que su audio.
-    'en_US-lessac-medium' = @{ Ruta = 'en/en_US/lessac/medium/en_US-lessac-medium'; Bytes = 63201294; Sha256 = '5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f'; JsonSha256 = 'efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0' }
-    'en_US-amy-medium'    = @{ Ruta = 'en/en_US/amy/medium/en_US-amy-medium'; Bytes = 63201294; Sha256 = 'b3a6e47b57b8c7fbe6a0ce2518161a50f59a9cdd8a50835c02cb02bdd6206c18'; JsonSha256 = '95a23eb4d42909d38df73bb9ac7f45f597dbfcde2d1bf9526fdeaf5466977d77' }
-    'en_GB-alba-medium'   = @{ Ruta = 'en/en_GB/alba/medium/en_GB-alba-medium'; Bytes = 63201294; Sha256 = '401369c4a81d09fdd86c32c5c864440811dbdcc66466cde2d64f7133a66ad03b'; JsonSha256 = 'aa965a2f02ecced632c2694e1fc72bbff6d65f265fab567ca945918c73dd89f4' }
-}
-
-$voicesBaseUrl = "https://huggingface.co/rhasspy/piper-voices/resolve/$voicesCommit"
+# Las voces de Piper estan en config\idiomas.psd1 ($voiceCatalog, arriba):
+# se bajan de una version fija del repositorio oficial de voces de Piper
+# (Origenes.VocesPiper) y se comprueba el sha256 de los dos archivos de
+# cada una.
 
 function Write-Step {
     # Un paso, en la consola y en el archivo de avance (Code es el codigo
@@ -336,8 +405,8 @@ function Install-Voice {
     try {
         $nuevoModelo = Join-Path $trabajo ($Name + '.onnx')
         $nuevaConfig = $nuevoModelo + '.json'
-        Get-RemoteFile -Url "$voicesBaseUrl/$($v.Ruta).onnx" -Destination $nuevoModelo
-        Get-RemoteFile -Url "$voicesBaseUrl/$($v.Ruta).onnx.json" -Destination $nuevaConfig
+        Get-RemoteFile -Url $v.ModelUrl -Destination $nuevoModelo
+        Get-RemoteFile -Url $v.ConfigUrl -Destination $nuevaConfig
         Write-Host '    comprobando el sha256' -ForegroundColor Gray
         foreach ($par in @(@($nuevoModelo, $v.Sha256), @($nuevaConfig, $v.JsonSha256))) {
             $hash = Get-FileSha256 -Path $par[0]
@@ -415,13 +484,12 @@ function Test-Installation {
         New-Item -ItemType Directory -Path $paths.TmpDir -Force | Out-Null
     }
 
-    $idiomas = @('es')
-    if (-not $SkipEnglish) { $idiomas += 'en' }
+    $idiomas = @($planIdiomas.Install)
     $script:pruebaEs = $null
     $script:falloPrueba = @{}
     $lentas = New-Object System.Collections.Generic.List[object]
     foreach ($lang in $idiomas) {
-        $voice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $lang
+        $voice = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang $lang -Default (Get-LanguageDefaultVoice -Catalog $languageCatalog -Lang $lang)
         if (-not $voice.Ready) {
             if ($lang -eq 'es') {
                 Write-Host '    no puedo probar: falta la voz en espanol' -ForegroundColor Yellow
@@ -527,8 +595,7 @@ function Use-FasterVoice {
 
     $rapida = Get-FasterVoice -Name $Slow.Voice
     if (-not $rapida) { return }
-    $clave = $(if ($Lang -eq 'en') { 'VoiceEn' } else { 'VoiceEs' })
-    if ((Get-UserSettings -Paths $paths).ContainsKey($clave)) {
+    if (Test-UserVoiceChoice -UserSettings (Get-UserSettings -Paths $paths) -Lang $Lang) {
         Write-Host ("    esa voz se eligio en Ajustes: no la cambio (Ajustes ofrece {0})" -f $rapida) -ForegroundColor Gray
         return
     }
@@ -537,8 +604,7 @@ function Use-FasterVoice {
         Install-Voice -Name $rapida
         $r = Test-VoiceSpeed -Name $rapida -Model (Join-Path $paths.VoicesDir ($rapida + '.onnx')) -Lang $Lang
         if ($r.Ok -and $r.Factor -lt $Slow.Factor) {
-            Save-UserSetting -Paths $paths -Name $clave -Value $rapida
-            $settings[$clave] = $rapida
+            Save-UserVoice -Paths $paths -Lang $Lang -Voice $rapida -Settings $settings
             Write-Host ("    desde ahora lee con {0}; {1} sigue instalada (Ajustes, Voz)" -f $rapida, $Slow.Voice) -ForegroundColor Green
         } else {
             Write-Host ("    {0} no resulto mas rapida: sigue {1}" -f $rapida, $Slow.Voice) -ForegroundColor Yellow
@@ -549,36 +615,251 @@ function Use-FasterVoice {
 }
 
 # --------------------------------------------------------------------------
+# Los idiomas (docs\adr\0018-paquetes-de-idiomas.md).
+# --------------------------------------------------------------------------
+
+function Get-SetupVoiceName {
+    # La voz de Piper de un idioma: la de los ajustes o la del catalogo.
+    param([string]$Lang)
+    return Get-LanguageVoiceName -Settings $settings -Lang $Lang -Default (Get-LanguageDefaultVoice -Catalog $languageCatalog -Lang $Lang)
+}
+
+function Add-SetupImportedVoice {
+    # La voz que la persona eligio: se comprueba (Get-VoiceImport), se copia y,
+    # si es de Piper, dice una frase; si no suena, se borra.
+    param([string]$Path)
+
+    Write-Step 'Agregar una voz desde un archivo' 'voz_alta'
+    $idiomas = @(@('es') + @($settings.Languages) | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() } | Select-Object -Unique)
+    $qwen = Get-QwenVoice -Paths $paths -Settings $settings
+    $carpetaVoces = ''
+    $tomados = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
+    if ($Path -like '*.json') {
+        if (-not $qwen.HfHome -or -not (Test-QwenRuntime -QwenVoice $qwen)) { throw 'Falta la voz de Qwen3-TTS: una voz de ese tipo no se puede usar en este equipo.' }
+        $carpetaVoces = [IO.Path]::Combine([string]$settings.QwenWorkDir, 'modelos\voces')
+        $tomados = @('voz_app') + @(Get-ChildItem -LiteralPath $carpetaVoces -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    }
+    $voz = Get-VoiceImport -Path $Path -Languages $idiomas -Taken $tomados
+    if ($voz.Error) { throw $voz.Error }
+
+    if ($voz.Kind -eq 'qwen') {
+        $destino = Join-Path $carpetaVoces $voz.Id
+        New-Item -ItemType Directory -Path $destino -Force | Out-Null
+        # ajuste.json al final: sin el, la carpeta no cuenta como voz.
+        foreach ($a in @($voz.Files | Sort-Object { $_.To -eq 'ajuste.json' })) { Copy-Item -LiteralPath $a.From -Destination (Join-Path $destino $a.To) -Force }
+        Write-Host ('    agregada la voz {0}' -f $voz.Id) -ForegroundColor Gray
+        return
+    }
+
+    if (-not (Test-Path -LiteralPath $paths.PiperExe)) { throw 'Falta Piper: instala primero Read Aloud.' }
+    foreach ($d in @($paths.VoicesDir, $paths.TmpDir)) { if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null } }
+    foreach ($a in $voz.Files) { Copy-Item -LiteralPath $a.From -Destination (Join-Path $paths.VoicesDir $a.To) -Force }
+    $modelo = Join-Path $paths.VoicesDir ($voz.Id + '.onnx')
+    $prueba = Join-Path $paths.TmpDir 'prueba_voz.wav'
+    try {
+        $texto = [string]$languageCatalog.Idiomas[$voz.Lang].Datos.Referencia
+        if (-not $texto) { $texto = '1, 2, 3.' }
+        Save-PiperSample -PiperExe $paths.PiperExe -EspeakData $paths.EspeakData -Model $modelo -Text (($texto -split '(?<=\.)\s')[0]) -OutFile $prueba -TimeoutSeconds 90
+    } catch {
+        Remove-Item -LiteralPath $modelo, "$modelo.json" -Force -ErrorAction SilentlyContinue
+        throw ('Esa voz no genero audio y no se agrego: {0}' -f $_.Exception.Message)
+    } finally {
+        Remove-Item -LiteralPath $prueba -Force -ErrorAction SilentlyContinue
+    }
+    # La marca de una voz agregada: se muestra siempre en Ajustes.
+    [IO.File]::WriteAllText((Join-Path $paths.VoicesDir ($voz.Id + '.agregada')), '')
+    Write-Host ('    agregada la voz {0}' -f $voz.Id) -ForegroundColor Gray
+}
+
+function Add-SetupOwnVoice {
+    # Una voz de Qwen3-TTS a partir de una grabacion, sin entrenar: queda en
+    # <carpeta de trabajo>\modelos\voces\<id> y aparece en "Tus voces".
+    param([string]$Lang, [string]$Recording, [string]$Title, [string]$BaseModel)
+
+    $lang = ([string]$Lang).Trim().ToLowerInvariant()
+    if (@($languageCatalog.Codigos) -notcontains $lang) { throw ("No conozco el idioma '{0}'." -f $lang) }
+    if (-not $Recording -or -not (Test-Path -LiteralPath $Recording -PathType Leaf)) { throw 'No encuentro la grabacion.' }
+    $qwen = Get-QwenVoice -Paths $paths -Settings $settings
+    if (-not (Test-QwenRuntime -QwenVoice $qwen)) {
+        throw 'Falta la voz de Qwen3-TTS (su entorno y el modelo base): docs\voz-personalizada.md, instalar.ps1 -SoloLectura, y QwenWorkDir en los ajustes.'
+    }
+    if ($BaseModel) {
+        $motivo = Test-BaseModelFolder -Dir $BaseModel
+        if ($motivo) { throw $motivo }
+    }
+    Write-Step ('Crear una voz a partir de una grabacion ({0})' -f $lang) 'voz_alta'
+    $carpetaVoces = [IO.Path]::Combine([string]$settings.QwenWorkDir, 'modelos\voces')
+    $nombre = (ConvertTo-VoiceName -Text $Title).Replace('"', '')
+    if (-not $nombre) { $nombre = 'Mi voz nueva' }
+    $tomados = @('voz_app') + @(Get-ChildItem -LiteralPath $carpetaVoces -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    $salida = Join-Path $carpetaVoces (New-VoiceId -Text $nombre -Taken $tomados)
+    $argumentos = @('--referencia', $Recording, '--salida', $salida, '--idioma', $lang, '--nombre', $nombre)
+    if ($BaseModel) { $argumentos += @('--modelo', $BaseModel.TrimEnd('\')) }
+    Invoke-SetupQwenVoiceScript -Qwen $qwen -Arguments $argumentos
+}
+
+function Add-SetupQwenVoice {
+    # Las voces de alta calidad de un idioma: el modelo de la voz propia, sin
+    # entrenar, con la huella de una muestra. Si esta bajado Qwen3-TTS
+    # CustomVoice, la muestra la dicen las voces ya hechas que indica el idioma
+    # (VocesQwen), una carpeta alta-<idioma>-<voz> cada una; si no, la voz de
+    # Piper, en alta-<idioma>. Todo en runtime\voces_qwen.
+    param([string]$Lang)
+
+    $lang = ([string]$Lang).Trim().ToLowerInvariant()
+    if (@($languageCatalog.Codigos) -notcontains $lang) { throw ("No conozco el idioma '{0}'." -f $lang) }
+    $qwen = Get-QwenVoice -Paths $paths -Settings $settings
+    if (-not (Test-QwenRuntime -QwenVoice $qwen)) {
+        throw 'Falta la voz de Qwen3-TTS (su entorno y el modelo base): docs\voz-personalizada.md, instalar.ps1 -SoloLectura, y QwenWorkDir en los ajustes.'
+    }
+    $texto = [string]$languageCatalog.Idiomas[$lang].Datos.Referencia
+    if (-not $texto) { throw ("No hay texto de referencia para '{0}'." -f $lang) }
+    if (-not (Test-Path -LiteralPath $paths.TmpDir)) { New-Item -ItemType Directory -Path $paths.TmpDir -Force | Out-Null }
+    $voces = Join-Path $paths.RuntimeDir 'voces_qwen'
+
+    $hablantes = @($languageCatalog.Idiomas[$lang].Datos.VocesQwen | Where-Object { $_ })
+    if ($hablantes.Count -and (Test-QwenSpeakerModel -HfHome $qwen.HfHome)) {
+        $archivo = Join-Path $paths.TmpDir ('referencia_{0}.txt' -f $lang)
+        [IO.File]::WriteAllText($archivo, $texto, (New-Object Text.UTF8Encoding($false)))
+        try {
+            foreach ($h in $hablantes) {
+                Write-Step ("Voz de alta calidad ({0}): {1}" -f $lang, $h) 'voz_alta'
+                $nombre = (Get-Culture).TextInfo.ToTitleCase(([string]$h).Replace('_', ' '))
+                Invoke-SetupQwenVoiceScript -Qwen $qwen -Arguments @('--hablante', $h, '--texto-archivo', $archivo,
+                    '--salida', (Join-Path $voces "alta-$lang-$h"), '--idioma', $lang, '--nombre', $nombre)
+            }
+        } finally {
+            Remove-Item -LiteralPath $archivo -Force -ErrorAction SilentlyContinue
+        }
+        return
+    }
+
+    $nombre = Get-SetupVoiceName -Lang $lang
+    $modelo = Join-Path $paths.VoicesDir ($nombre + '.onnx')
+    if (-not (Test-Path -LiteralPath $modelo)) { throw ("Falta la voz de Piper {0}: instala primero el idioma." -f $nombre) }
+    Write-Step ("Voz de alta calidad ({0}), a partir de {1}" -f $lang, $nombre) 'voz_alta'
+    $referencia = Join-Path $paths.TmpDir ('referencia_{0}.wav' -f $lang)
+    Save-PiperSample -PiperExe $paths.PiperExe -EspeakData $paths.EspeakData -Model $modelo -Text $texto -OutFile $referencia
+    $corto = $(if ($nombre -match '^[a-z]{2}_[A-Z]{2}-(.+)-[a-z_]+$') { $Matches[1] } else { $nombre })
+    try {
+        Invoke-SetupQwenVoiceScript -Qwen $qwen -Arguments @('--referencia', $referencia,
+            '--salida', (Join-Path $voces "alta-$lang"), '--idioma', $lang, '--nombre', $corto)
+    } finally {
+        Remove-Item -LiteralPath $referencia -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Invoke-SetupQwenVoiceScript {
+    # lib\crear_voz_qwen.py con el Python de la voz.
+    param([hashtable]$Qwen, [string[]]$Arguments)
+
+    $argumentos = @((Join-Path $paths.LibDir 'crear_voz_qwen.py'), '--hf-home', $Qwen.HfHome) + $Arguments
+    if ($Qwen.BusyFile) { $argumentos += @('--marca', $Qwen.BusyFile) }
+    Write-Host '    calculando la voz con la tarjeta grafica (unos minutos)' -ForegroundColor Gray
+    # Los avisos de las librerias (SoX, flash-attn) van por la salida de error:
+    # que no corten, y se ven solo si algo falla.
+    $antes = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $lineas = @(& $Qwen.Python @argumentos 2>&1 | ForEach-Object {
+                $(if ($_ -is [Management.Automation.ErrorRecord]) { $_.Exception.Message } else { [string]$_ })
+            } | Where-Object { $_.Trim() })
+    } finally { $ErrorActionPreference = $antes }
+    $codigo = $LASTEXITCODE
+    $ver = $(if ($codigo -ne 0) { @($lineas | Select-Object -Last 20) } else { @($lineas | Where-Object { $_ -like 'Voz creada*' }) })
+    foreach ($l in $ver) { Write-Host ('    ' + $l) -ForegroundColor DarkGray }
+    if ($codigo -ne 0) { throw ("No se pudo crear la voz (codigo {0})." -f $codigo) }
+}
+
+function Get-LanguageStepTitle {
+    # El titulo del paso de la voz de un idioma, en la consola.
+    param([string]$Lang)
+    switch ($Lang) {
+        'es' { return 'Voz en espanol' }
+        'en' { return 'Voz en ingles' }
+        default { return ("Voz en {0} ({1}, demo)" -f (Get-LanguageName -Catalog $languageCatalog -Lang $Lang -English), $Lang) }
+    }
+}
+
+function Save-ActiveLanguages {
+    # Guarda el ajuste Languages en runtime\ajustes.json.
+    param([string[]]$Active)
+    if (-not (Test-Path -LiteralPath $paths.RuntimeDir)) { New-Item -ItemType Directory -Path $paths.RuntimeDir -Force | Out-Null }
+    Save-UserSetting -Paths $paths -Name 'Languages' -Value ([string[]]@($Active))
+    $settings.Languages = [string[]]@($Active)
+    Write-Host ("    idiomas activos: {0}" -f (@($Active) -join ', ')) -ForegroundColor Gray
+}
+
+function Add-SetupLanguage {
+    # -AddLanguage: la voz del idioma, medida; si genera audio, el idioma
+    # entra en Languages. Si no, no se guarda nada y es un error (Ajustes lo
+    # muestra).
+    param([string]$Lang)
+
+    Write-Step (Get-LanguageStepTitle -Lang $Lang) ('voz_' + $Lang)
+    if (-not (Test-PiperInstalled -Paths $paths)) { throw 'Falta el motor Piper: ejecuta primero .\setup.ps1 sin opciones.' }
+    $nombre = Get-SetupVoiceName -Lang $Lang
+    if (-not $voiceCatalog.ContainsKey($nombre)) { throw ("No conozco la voz '{0}' del idioma {1}." -f $nombre, $Lang) }
+    Install-Voice -Name $nombre
+    $r = Test-VoiceSpeed -Name $nombre -Model (Join-Path $paths.VoicesDir ($nombre + '.onnx')) -Lang $Lang
+    if (-not $r.Ok) { throw ("La voz {0} no genero audio: {1}" -f $nombre, $r.Error) }
+    if (Test-VoiceTooSlow -Factor $r.Factor) { Use-FasterVoice -Lang $Lang -Slow $r }
+    Save-ActiveLanguages -Active $planIdiomas.Active
+
+    # Su traduccion, si la basica esta instalada. Si falla, la voz ya sirve.
+    if ($conTraduccionDeIdioma) {
+        Write-Step ("Traduccion de {0}" -f (Get-LanguageName -Catalog $languageCatalog -Lang $Lang -English)) 'trad_basica'
+        if (-not (Install-LanguageTranslation -Langs @($Lang))) { $script:idiomaSinTraduccion = $true }
+    }
+    # Y sus diccionarios, si el diccionario esta instalado.
+    if ($conDiccionarioDeIdioma -and -not (Install-Dictionary -Langs $planIdiomas.Active)) { $script:idiomaSinDiccionario = $true }
+}
+
+function Remove-SetupLanguage {
+    # -RemoveLanguage: el idioma sale de Languages y se borran sus voces (las
+    # que ningun otro idioma activo usa). Una voz que piper.exe tiene abierta
+    # no se deja borrar: se cierran los Piper de este lector (el proceso
+    # residente los vuelve a abrir cuando hace falta) y se intenta otra vez.
+    param([string]$Lang)
+
+    Write-Step ("Quitar el idioma {0}" -f $Lang) 'quitar_idioma'
+    Save-ActiveLanguages -Active $planIdiomas.Active
+    Remove-LanguageTranslation -Lang $Lang
+    Remove-LanguageDictionary -Lang $Lang
+    $voces = @(Get-VoicesToRemove -Catalog $languageCatalog -Settings $settings -Lang $Lang -Active $planIdiomas.Active)
+    $cerrados = $false
+    foreach ($nombre in $voces) {
+        foreach ($archivo in @((Join-Path $paths.VoicesDir ($nombre + '.onnx')), (Join-Path $paths.VoicesDir ($nombre + '.onnx.json')), (Join-Path $paths.VoicesDir ($nombre + '.agregada')))) {
+            if (-not (Test-Path -LiteralPath $archivo)) { continue }
+            try {
+                Remove-Item -LiteralPath $archivo -Force -ErrorAction Stop
+            } catch {
+                if (-not $cerrados) {
+                    Stop-PiperInUse
+                    $cerrados = $true
+                    try { Remove-Item -LiteralPath $archivo -Force -ErrorAction Stop } catch { Write-Host ("    no pude borrar {0}: {1}" -f (Split-Path -Leaf $archivo), $_.Exception.Message) -ForegroundColor Yellow; continue }
+                } else {
+                    Write-Host ("    no pude borrar {0}: {1}" -f (Split-Path -Leaf $archivo), $_.Exception.Message) -ForegroundColor Yellow
+                    continue
+                }
+            }
+            Write-Host ("    borrada {0}" -f (Split-Path -Leaf $archivo)) -ForegroundColor Gray
+        }
+    }
+    # Las voces de alta calidad que se crearon para este idioma (-AddQwenVoice):
+    # alta-<idioma> y alta-<idioma>-<voz>.
+    $altas = @(Get-ChildItem -LiteralPath (Join-Path $paths.RuntimeDir 'voces_qwen') -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -eq "alta-$Lang" -or $_.Name -like "alta-$Lang-*" })
+    foreach ($alta in $altas) {
+        Remove-Item -LiteralPath $alta.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host ('    borrada su voz de alta calidad {0}' -f $alta.Name) -ForegroundColor Gray
+    }
+}
+
+# --------------------------------------------------------------------------
 # Traduccion (docs\adr\0016-traduccion-local.md).
 # --------------------------------------------------------------------------
 $translateCatalog = Read-PowerShellDataFile -Path (Join-Path $paths.ConfigDir 'traduccion.psd1')
-
-# Opciones de marian para los modelos de Mozilla (las que usa Firefox).
-# translateLocally busca los modelos en una carpeta models junto al .exe; cada
-# modelo es una carpeta con model_info.json y config.intgemm8bitalpha.yml.
-$bergamotConfig = @'
-models:
-  - {0}
-vocabs:
-  - {1}
-  - {1}
-shortlist:
-  - {2}
-  - false
-beam-size: 1
-normalize: 1.0
-word-penalty: 0
-max-length-break: 128
-mini-batch-words: 1024
-workspace: 128
-max-length-factor: 2.0
-skip-cost: true
-cpu-threads: 0
-quiet: true
-quiet-translation: true
-gemm-precision: int8shiftAlphaAll
-alignment: soft
-'@
 
 function Get-FileSha256 {
     param([string]$Path)
@@ -681,48 +962,115 @@ function Stop-TranslatorsInUse {
 }
 
 function Initialize-BergamotModels {
-    # Los dos modelos de Mozilla como modelos de translateLocally.
-    $nombres = @{ en = 'English'; es = 'Spanish' }
-    foreach ($par in @('en-es', 'es-en')) {
+    # Los modelos de Mozilla de cada par instalado (es-en y los de los demas
+    # idiomas) como modelos de translateLocally. El de es-en siempre.
+    $modelos = Join-Path $paths.TranslateDir 'translateLocally\models'
+    $pares = New-Object System.Collections.Generic.List[string]
+    $pares.Add('en-es'); $pares.Add('es-en')
+    foreach ($d in (Get-ChildItem -LiteralPath $modelos -Directory -ErrorAction SilentlyContinue)) {
+        if ($d.Name -match '^([a-z]{2}-[a-z]{2})-base-memory$' -and -not $pares.Contains($Matches[1])) { $pares.Add($Matches[1]) }
+    }
+    foreach ($par in $pares) {
         $origen, $destino = $par -split '-'
-        $carpeta = Join-Path $paths.TranslateDir "translateLocally\models\$par-base-memory"
-        $archivos = @(Get-ChildItem -LiteralPath $carpeta -File)
-        $modelo = ($archivos | Where-Object { $_.Name -like 'model.*' } | Select-Object -First 1).Name
-        $vocab = ($archivos | Where-Object { $_.Name -like 'vocab.*' } | Select-Object -First 1).Name
-        $lex = ($archivos | Where-Object { $_.Name -like 'lex.*' } | Select-Object -First 1).Name
-        if (-not $modelo -or -not $vocab -or -not $lex) { throw "Faltan archivos del modelo $par de Bergamot." }
-
-        $utf8 = New-Object Text.UTF8Encoding($false)
-        [IO.File]::WriteAllText((Join-Path $carpeta 'config.intgemm8bitalpha.yml'), ($bergamotConfig -f $modelo, $vocab, $lex), $utf8)
-        $info = [ordered]@{
-            modelName = '{0}-{1} base-memory' -f $nombres[$origen], $nombres[$destino]
-            shortName = "$par-base-memory"
-            type      = 'base-memory'
-            src       = $nombres[$origen]
-            trg       = $nombres[$destino]
-            srcTags   = @{ $origen = $nombres[$origen] }
-            trgTag    = $destino
-            version   = 1
-            API       = 1
+        $carpeta = Join-Path $modelos "$par-base-memory"
+        try {
+            Write-BergamotModel -Folder $carpeta -Source $origen -Target $destino `
+                -SourceName (Get-LanguageName -Catalog $languageCatalog -Lang $origen -English) `
+                -TargetName (Get-LanguageName -Catalog $languageCatalog -Lang $destino -English)
+        } catch {
+            if ($par -eq 'en-es' -or $par -eq 'es-en') { throw }
+            # Un idioma a medias no debe dejar sin traduccion a los demas: sin
+            # su configuracion, el lector no lo cuenta.
+            Write-Host ("    el modelo {0} esta incompleto: {1}" -f $par, $_.Exception.Message) -ForegroundColor Yellow
+            Remove-Item -LiteralPath (Join-Path $carpeta 'config.intgemm8bitalpha.yml') -Force -ErrorAction SilentlyContinue
         }
-        [IO.File]::WriteAllText((Join-Path $carpeta 'model_info.json'), (ConvertTo-Json -InputObject $info), $utf8)
     }
 }
 
 function Test-BergamotWorks {
-    # Una traduccion de prueba con translateLocally, como la hara el lector.
+    # Una traduccion de prueba con translateLocally, como la hara el lector: de
+    # ingles a espanol y, con cada idioma nuevo (Langs), de ida y vuelta con
+    # el ingles.
+    param([string[]]$Langs = @())
+
     $exe = Join-Path $paths.TranslateDir 'translateLocally\translateLocally.exe'
     $cliente = $null
     try {
         $cliente = Start-BergamotProcess -Exe $exe -Threads (Get-TranslatorThreads -PhysicalCores (Get-PhysicalCoreCount))
-        $texto = Invoke-BergamotTranslate -Client $cliente -Text 'The installation is complete.' -Source 'en' -Target 'es' -TimeoutMs 60000
-        Write-Host ("    prueba correcta: ""{0}""" -f $texto) -ForegroundColor Green
+        $pruebas = New-Object System.Collections.Generic.List[object]
+        $pruebas.Add(@{ Text = 'The installation is complete.'; Source = 'en'; Target = 'es' })
+        foreach ($lang in @($Langs)) {
+            $fila = Get-LanguageEntry -Catalog $languageCatalog -Lang $lang
+            $frase = ''
+            if ($null -ne $fila -and $null -ne $fila.Datos.TextosDeMedida) { $frase = [string]$fila.Datos.TextosDeMedida.Corta }
+            if ($frase) { $pruebas.Add(@{ Text = $frase; Source = $lang; Target = 'en' }) }
+            $pruebas.Add(@{ Text = 'The installation is complete.'; Source = 'en'; Target = $lang })
+        }
+        foreach ($p in $pruebas) {
+            $texto = Invoke-BergamotTranslate -Client $cliente -Text $p.Text -Source $p.Source -Target $p.Target -TimeoutMs 60000
+            if (-not ([string]$texto).Trim()) { throw ("la traduccion de {0} a {1} salio vacia" -f $p.Source, $p.Target) }
+            Write-Host ("    prueba correcta ({0} a {1}): ""{2}""" -f $p.Source, $p.Target, $texto) -ForegroundColor Green
+        }
         return $true
     } catch {
         Write-Host ("    la prueba de la traduccion fallo: {0}" -f $_.Exception.Message) -ForegroundColor Red
         return $false
     } finally {
         if ($null -ne $cliente) { Stop-TranslatorProcess -Process $cliente.Process -Stdin $cliente.In }
+    }
+}
+
+function Install-LanguageTranslation {
+    # Los modelos de Bergamot de los idiomas nuevos (Langs), con su prueba.
+    # Necesita translateLocally (la traduccion basica). Devuelve $true si
+    # quedaron bien.
+    param([string[]]$Langs)
+
+    $nuevos = @($Langs | Where-Object { @(Get-TranslationPieces -Catalog $languageCatalog -Lang $_).Count -gt 0 })
+    if ($nuevos.Count -eq 0) { return $true }
+    $ok = $true
+    $instalados = New-Object System.Collections.Generic.List[string]
+    foreach ($lang in $nuevos) {
+        $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $lang -English
+        Write-Host ("    traduccion de {0} (Bergamot de Mozilla, MPL 2.0)" -f $nombre) -ForegroundColor Gray
+        if (Install-TranslationLevel -Nombre ("la traduccion de {0}" -f $nombre) -Items @(Get-TranslationPieces -Catalog $languageCatalog -Lang $lang)) {
+            $instalados.Add($lang)
+        } else {
+            $ok = $false
+        }
+    }
+    if ($instalados.Count -eq 0) { return $false }
+    try {
+        # translateLocally lee sus modelos al arrancar: el que este abierto se
+        # cierra, y el lector lo vuelve a abrir cuando haga falta.
+        Stop-TranslatorsInUse
+        Initialize-BergamotModels
+        Set-SetupProgressDetail -Progress $script:avance -Detail 'prueba'
+        if (-not (Test-BergamotWorks -Langs $instalados.ToArray())) { $ok = $false; $script:ultimoFallo = 'la prueba de la traduccion fallo' }
+    } catch {
+        Write-Host ("    no se pudieron preparar los modelos de Bergamot: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
+        $script:ultimoFallo = $_.Exception.Message
+        $ok = $false
+    }
+    return $ok
+}
+
+function Remove-LanguageTranslation {
+    # Borra los modelos de Bergamot de un idioma que se quita.
+    param([string]$Lang)
+
+    $modelos = Join-Path $paths.TranslateDir 'translateLocally\models'
+    $pares = @(Get-TranslationPairNames -Catalog $languageCatalog -Lang $Lang)
+    $carpetas = @($pares | ForEach-Object { Join-Path $modelos "$_-base-memory" } | Where-Object { Test-Path -LiteralPath $_ })
+    if ($carpetas.Count -eq 0) { return }
+    Stop-TranslatorsInUse
+    foreach ($c in $carpetas) {
+        try {
+            Remove-Item -LiteralPath $c -Recurse -Force -ErrorAction Stop
+            Write-Host ("    borrado el modelo {0}" -f (Split-Path -Leaf $c)) -ForegroundColor Gray
+        } catch {
+            Write-Host ("    no pude borrar {0}: {1}" -f (Split-Path -Leaf $c), $_.Exception.Message) -ForegroundColor Yellow
+        }
     }
 }
 
@@ -761,6 +1109,9 @@ function Install-Translation {
     } else {
         $ok = $false
     }
+
+    # Los idiomas nuevos activos, encima de la basica.
+    if ($ok -and -not (Install-LanguageTranslation -Langs $planIdiomas.Active)) { $ok = $false }
 
     $modelos = Join-Path $paths.TranslateDir 'modelos'
     $tenia18 = Test-Path -LiteralPath (Join-Path $modelos 'Hy-MT2-1.8B-Q4_K_M.gguf')
@@ -811,17 +1162,43 @@ function Install-DictionaryItem {
     }
 }
 
+function Remove-LanguageDictionary {
+    # Los diccionarios de ese idioma (los pares con el) y sus indices
+    # inversos. El ingles y el espanol siguen.
+    param([string]$Lang)
+
+    if ($Lang -eq 'es' -or $Lang -eq 'en' -or -not (Test-Path -LiteralPath $paths.DictionaryDir)) { return }
+    $catalogo = Read-PowerShellDataFile -Path (Join-Path $paths.ConfigDir 'idiomas.psd1')
+    $delIdioma = { param($par) (([string]$par) -split '-') -contains $Lang }
+    foreach ($p in @(Get-DictionaryPieces -Catalog $catalogo | Where-Object { $_.Pair -and (& $delIdioma $_.Pair) })) {
+        $carpeta = Join-Path $paths.DictionaryDir $p.Destino
+        if (Test-Path -LiteralPath $carpeta) {
+            Remove-Item -LiteralPath $carpeta -Recurse -Force
+            Write-Host ("    diccionario {0} borrado" -f $p.Pair) -ForegroundColor DarkGray
+        }
+    }
+    foreach ($i in @(Get-DictionaryReverseIndexes -Catalog $catalogo -DictionaryDir $paths.DictionaryDir | Where-Object { & $delIdioma $_.Pair })) {
+        foreach ($f in @(Get-ChildItem -LiteralPath (Split-Path -Parent $i.Path) -Filter ($i.Pair + '.*') -File -ErrorAction SilentlyContinue)) {
+            Remove-Item -LiteralPath $f.FullName -Force
+        }
+    }
+}
+
 function Install-Dictionary {
     # Cada pieza por su lado: si una falla, las otras se instalan igual. Al
     # final, los indices inversos cuyo diccionario de origen quedo instalado.
-    # Devuelve $true si quedo todo.
-    Write-Step 'Diccionario del panel (Open English WordNet y WikDict, unos 15 MB)' 'diccionario'
+    # Devuelve $true si quedo todo. Langs: los idiomas (es y en van siempre,
+    # como antes aun sin las voces en ingles).
+    param([string[]]$Langs = @())
+
+    $idiomas = @(@('es', 'en') + @($Langs) | Where-Object { $_ } | Select-Object -Unique)
+    Write-Step 'Diccionario del panel (Open English WordNet y WikDict)' 'diccionario'
     Write-Host '    Open English WordNet, licencia CC BY 4.0: https://en-word.net' -ForegroundColor DarkGray
     Write-Host '    WikDict de Karl Bartel, con datos de Wiktionary via DBnary, licencia CC BY-SA 4.0: https://www.wikdict.com' -ForegroundColor DarkGray
     if (-not (Test-Path -LiteralPath $paths.DictionaryDir)) { New-Item -ItemType Directory -Path $paths.DictionaryDir -Force | Out-Null }
 
     $ok = $true
-    $piezas = @(Get-DictionaryPieces -Catalog $dictionaryCatalog)
+    $piezas = @(Get-DictionaryPieces -Catalog $dictionaryCatalog -Langs $idiomas)
     foreach ($p in $piezas) {
         try {
             Install-DictionaryItem -Item $p
@@ -834,7 +1211,7 @@ function Install-Dictionary {
 
     Set-SetupProgressStep -Progress $script:avance -Step 'indice'
 
-    foreach ($i in @(Get-DictionaryReverseIndexes -Catalog $dictionaryCatalog -DictionaryDir $paths.DictionaryDir)) {
+    foreach ($i in @(Get-DictionaryReverseIndexes -Catalog $dictionaryCatalog -DictionaryDir $paths.DictionaryDir -Langs $idiomas)) {
         $origen = @($piezas | Where-Object { $_.Pair -eq $i.From })[0]
         if ($null -eq $origen -or -not (Test-DictionaryPiece -Piece $origen -DictionaryDir $paths.DictionaryDir)) {
             Write-Host ("    sin el indice inverso {0}: falta el diccionario {1}" -f $i.Pair, $i.From) -ForegroundColor Yellow
@@ -902,8 +1279,29 @@ $exitCode = 0
 try {
     Write-Host 'Read Aloud - instalacion' -ForegroundColor White
     Write-Host ("Carpeta destino: {0}" -f $paths.BaseDir) -ForegroundColor Gray
+    if ($errorDeIdiomas) { throw $errorDeIdiomas }
 
-    if ($AddVoice) {
+    if ($planIdiomas.Mode -eq 'remove') {
+        Remove-SetupLanguage -Lang $planIdiomas.Remove
+    } elseif ($planIdiomas.Mode -eq 'add') {
+        Add-SetupLanguage -Lang $planIdiomas.Install[0]
+        if ($script:idiomaSinTraduccion) {
+            $exitCode = 2
+            Write-Host ''
+            Write-Host 'El idioma se lee, pero su traduccion no se pudo instalar (arriba esta el motivo).' -ForegroundColor Yellow
+        }
+        if ($script:idiomaSinDiccionario) {
+            $exitCode = 2
+            Write-Host ''
+            Write-Host 'El idioma se lee, pero su diccionario no se pudo instalar (arriba esta el motivo).' -ForegroundColor Yellow
+        }
+    } elseif ($AddQwenVoice) {
+        Add-SetupQwenVoice -Lang $AddQwenVoice
+    } elseif ($ImportVoice) {
+        Add-SetupImportedVoice -Path $ImportVoice
+    } elseif ($NewVoice) {
+        Add-SetupOwnVoice -Lang $NewVoice -Recording $Recording -Title $VoiceTitle -BaseModel $BaseModel
+    } elseif ($AddVoice) {
         # Solo esa voz, medida (el boton "Usar la voz mas rapida" de Ajustes).
         Write-Step ("Voz {0}" -f $AddVoice) 'voz_rapida'
         if (-not $voiceCatalog.ContainsKey($AddVoice)) { throw ("No conozco la voz '{0}'." -f $AddVoice) }
@@ -917,13 +1315,21 @@ try {
         Write-Step 'Motor Piper' 'motor'
         Install-Piper
 
-        Write-Step 'Voz en espanol' 'voz_es'
-        Install-Voice -Name $settings.VoiceEs
+        $idiomaApp = Get-UiLanguageToSave -Settings $settings -UserSettings (Get-UserSettings -Paths $paths) -UiLanguage $UiLanguage
+        if ($idiomaApp) {
+            if (-not (Test-Path -LiteralPath $paths.RuntimeDir)) { New-Item -ItemType Directory -Path $paths.RuntimeDir -Force | Out-Null }
+            Save-UserSetting -Paths $paths -Name 'Language' -Value $idiomaApp
+        }
 
-        if (-not $SkipEnglish) {
-            Write-Step 'Voz en ingles' 'voz_en'
-            Write-Host '    sin esta voz, el texto en ingles se lee con acento espanol' -ForegroundColor DarkGray
-            Install-Voice -Name $settings.VoiceEn
+        # Con -Languages, los idiomas se guardan antes de bajar sus voces: si
+        # una descarga falla, "Instalar o reparar las voces" la completa.
+        if ($planIdiomas.Save) { Save-ActiveLanguages -Active $planIdiomas.Active }
+
+        # La voz de cada idioma, el espanol primero.
+        foreach ($lang in @($planIdiomas.Install)) {
+            Write-Step (Get-LanguageStepTitle -Lang $lang) ('voz_' + $lang)
+            if ($lang -eq 'en') { Write-Host '    sin esta voz, el texto en ingles se lee con acento espanol' -ForegroundColor DarkGray }
+            Install-Voice -Name (Get-SetupVoiceName -Lang $lang)
         }
 
         Write-Step 'Visual C++ (lo que necesita Piper para arrancar)' 'vcredist'
@@ -945,7 +1351,7 @@ try {
 
     # El diccionario, al final: si falla, la lectura y la traduccion funcionan.
     if (-not $SkipDictionary -and -not $OnlyTranslation) {
-        if (-not (Install-Dictionary)) {
+        if (-not (Install-Dictionary -Langs $planIdiomas.Active)) {
             $exitCode = 2
             Write-Host ''
             Write-Host 'La lectura funciona, pero alguna parte del diccionario no se pudo instalar (arriba esta el motivo).' -ForegroundColor Yellow

@@ -163,12 +163,16 @@ function Get-JobOrder {
 function Test-BatchFits {
     # Si otro fragmento cabe en el grupo que se manda junto a la voz propia:
     # hasta $MaxCount fragmentos y hasta $Budget caracteres (0 = sin tope).
+    # Con $SoftCount, los fragmentos que pasan de esa cantidad solo entran si
+    # lo que ya hay en el grupo suma menos de $SoftChars: el primer grupo se
+    # arma de dos y, si son cortos, de tres (ver Get-BatchLimit en el daemon).
     # Generar en grupo es mas rapido por frase, pero cada grupo tarda lo que su
     # frase mas larga; el tope evita que un grupo de frases largas retrase a las
     # que esperan detras.
-    param([int]$Count, [int]$Chars, [int]$NextChars, [int]$MaxCount, [int]$Budget = 0)
+    param([int]$Count, [int]$Chars, [int]$NextChars, [int]$MaxCount, [int]$Budget = 0, [int]$SoftCount = 0, [int]$SoftChars = 0)
 
     if ($Count -ge $MaxCount) { return $false }
+    if ($SoftCount -gt 0 -and $Count -ge $SoftCount -and $Chars -ge $SoftChars) { return $false }
     if ($Budget -gt 0 -and ($Chars + $NextChars) -gt $Budget) { return $false }
     return $true
 }
@@ -195,7 +199,7 @@ function Get-NextStep {
 
 function Get-SynthReloadPlan {
     # Que procesos de voz hay que tocar al cambiar ajustes, comparando el antes y
-    # el despues (@{ Models; Silence; QwenIdle; Engines }). Cada recarga de Qwen
+    # el despues (@{ Models; Silence; QwenIdle; Engines; QwenBase }). Cada recarga de Qwen
     # cuesta de 15 a 60 s, asi que solo se hace si cambio algo que el servidor lee
     # al arrancar. Cambiar solo el motor no reinicia nada: si ninguna voz usa ya
     # Qwen, se cierra para liberar la tarjeta; si pasa a usarse, se carga.
@@ -204,14 +208,18 @@ function Get-SynthReloadPlan {
     param($Before, $After)
 
     $piper = $false
-    foreach ($lang in 'es', 'en') {
+    # Los idiomas de antes y de despues: uno que entra o sale tambien cuenta.
+    $idiomas = @(@('es', 'en') + @($Before.Models.Keys) + @($After.Models.Keys) | Where-Object { $_ } | Select-Object -Unique)
+    foreach ($lang in $idiomas) {
         if ([string]$Before.Models[$lang] -ne [string]$After.Models[$lang]) { $piper = $true }
     }
     if ([string]$Before.Silence -ne [string]$After.Silence) { $piper = $true }
 
     $usedBefore = @($Before.Engines.Values) -contains 'qwen'
     $usedAfter = @($After.Engines.Values) -contains 'qwen'
-    $qwenArgs = ([string]$Before.Silence -ne [string]$After.Silence) -or ([string]$Before.QwenIdle -ne [string]$After.QwenIdle)
+    $qwenArgs = ([string]$Before.Silence -ne [string]$After.Silence) -or ([string]$Before.QwenIdle -ne [string]$After.QwenIdle) -or
+        # Otro modelo base: el servidor carga uno solo.
+        ([string]$Before.QwenBase -ne [string]$After.QwenBase)
 
     $qwen = 'none'
     if (-not $usedAfter) {
@@ -437,9 +445,11 @@ function Get-PlayerBarLayout {
 
 function Get-VoiceLanguages {
     # Los idiomas que tienen su propia voz instalada (Ready de
-    # Get-VoiceModelPath): con uno solo, la lectura no detecta nada.
+    # Get-VoiceModelPath): con uno solo, la lectura no detecta nada. El
+    # espanol y el ingles primero; los demas (ADR 0018), por codigo.
     param([hashtable]$Voices)
-    return @(foreach ($k in @('es', 'en')) { if ($Voices.ContainsKey($k) -and $Voices[$k]) { $k } })
+    $orden = @('es', 'en') + @(@($Voices.Keys) | Where-Object { $_ -ne 'es' -and $_ -ne 'en' } | Sort-Object)
+    return @(foreach ($k in $orden) { if ($Voices.ContainsKey($k) -and $Voices[$k]) { $k } })
 }
 
 # --------------------------------------------------------------------------

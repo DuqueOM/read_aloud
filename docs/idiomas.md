@@ -1,9 +1,101 @@
 # Idiomas y pronunciación
 
+## Más idiomas (demo): francés
+
+> **Italiano:** se lee solo con la voz de alta calidad (hace falta una tarjeta
+> NVIDIA de 8 GB). La voz básica de Piper tuvo 2,47 veces los errores de una
+> persona en la prueba (el límite es 1,75), así que no se ofrece y el italiano
+> no se detecta hasta que elijas la de alta calidad en Ajustes. La voz de Piper
+> se instala igual, porque de ella sale la muestra con la que se prepara la de
+> alta calidad. Sin esa tarjeta, el italiano no se lee en voz alta.
+
+Read Aloud trae español e inglés. Desde la 1.6.0 se puede agregar el francés,
+como **demo**: ningún hablante ha revisado su calidad; solo pruebas
+automáticas y jueces de IA.
+
+| Dónde | Cómo |
+|---|---|
+| Al instalar | La página **Idiomas** del instalador (solo en una instalación nueva) |
+| Después | Ajustes, **Idiomas y voces**: **+ Agregar idioma** o **Quitar** |
+| En la consola | `.\setup.ps1 -AddLanguage fr` y `.\setup.ps1 -RemoveLanguage fr` |
+
+Agregarlo baja su voz (63 MB) y, si la traducción básica y el diccionario
+están instalados, sus modelos de traducción (52 MB) y sus diccionarios
+(12 MB). Con el francés instalado:
+
+- **Lectura:** las frases en francés se detectan y suenan con la voz francesa
+  (`fr_FR-siwis-medium`).
+- **Traducción:** entre el idioma principal y el segundo (Ajustes). Con el
+  traductor básico, entre el francés y el español pasa por el inglés, así que
+  pierde algo más; Hy-MT2 traduce directo.
+- **Diccionario:** traducciones de WikDict; las definiciones son las de la
+  palabra en inglés (WordNet), porque no hay uno en francés.
+
+El diseño y lo medido están en el
+[ADR 0018](adr/0018-paquetes-de-idiomas.md).
+
+## Las voces de cada idioma
+
+En Ajustes, **Idiomas y voces**, cada idioma instalado muestra sus voces en
+tres grupos:
+
+| Grupo | Qué es | Qué pide |
+|---|---|---|
+| **Básica** | Una voz de Piper | Cualquier equipo |
+| **Alta calidad** | Qwen3-TTS sin entrenar: con un timbre parecido al de la voz de Piper del idioma o, si está bajado CustomVoice, con sus voces Serena y Ryan | Tarjeta NVIDIA de 8 GB y Qwen3-TTS instalado ([voz-personalizada.md](voz-personalizada.md)) |
+| **Tus voces** | Las que entrenas en «Crea tu propia voz» | Lo mismo |
+
+La voz de alta calidad se prepara una vez por idioma, con el botón **Preparar
+la voz de alta calidad** o con `.\setup.ps1 -AddQwenVoice fr`: no descarga nada
+y usa la tarjeta unos minutos.
+
+Qwen3-TTS CustomVoice es opcional y la app no lo baja: es el modelo de las
+voces ya hechas (4,5 GB, Apache-2.0). Si está en la caché de modelos de la
+voz, cada idioma tiene dos voces de alta calidad, Serena y Ryan. Ninguna es
+hablante nativa de español ni de francés.
+
+Se lee con la voz marcada. **Cambiar el nombre de la voz elegida** le pone el
+nombre que quieras; si lo dejas vacío, vuelve el de fábrica. Si falta la
+tarjeta o la voz, ese idioma lee con Piper y los ajustes dicen por qué.
+
+### Voces tuyas o que hayas bajado
+
+Debajo de la lista, **Más voces, para cualquier idioma** tiene dos botones
+(Ajustes no descarga nada: eliges archivos que ya tienes).
+
+**Agregar una voz desde un archivo** acepta:
+
+| Qué eliges | Qué necesita | Cómo se comprueba |
+|---|---|---|
+| El `.onnx` de una voz de Piper | Su `.onnx.json` al lado y que el idioma esté instalado | Dice una frase; si no suena, no se agrega |
+| El `ajuste.json` de una voz de Qwen3-TTS | `voz.safetensors` (y `lora.safetensors` si es entrenada) en la misma carpeta; el modelo base en este equipo | Se revisa la forma de los archivos; el sonido se oye al elegirla |
+
+**Crear una voz desde una grabación** imita el timbre de una grabación de 10 a
+30 segundos (WAV, FLAC, MP3 u OGG), sin entrenar; para que además copie tu
+forma de hablar, entrénala con [voz-personalizada.md](voz-personalizada.md).
+Puedes usar el modelo de Read Aloud (Qwen3-TTS 1.7B Base) u otro que hayas
+descargado, eligiendo el `config.json` de su carpeta. Ese modelo debe ser un
+Qwen3-TTS **Base** con sus pesos en `.safetensors`; solo está probado el 1.7B.
+En la tarjeta cabe un modelo base a la vez: manda el de la voz del idioma
+principal, y las voces hechas con otro se leen con Piper.
+
+Solo se aceptan archivos de datos (`.onnx`, `.json`, `.safetensors`): los
+`.pt` y `.bin` de PyTorch pueden ejecutar código al abrirse. Usa solo tu voz o
+una con permiso de su dueño. Desde la consola:
+
+```powershell
+.\setup.ps1 -ImportVoice <ruta del .onnx o del ajuste.json>
+```
+
+```powershell
+.\setup.ps1 -NewVoice es -Recording <audio> -VoiceTitle "Mi voz" [-BaseModel <carpeta>]
+```
+
+
 ## Cómo decide el idioma
 
-Cada frase recibe dos puntajes, uno de español y otro de inglés, y gana el
-más alto si le saca al otro un margen suficiente. Los puntajes se dividen
+Cada frase recibe un puntaje por cada idioma instalado, y gana el
+más alto si le saca al segundo un margen suficiente. Los puntajes se dividen
 entre el número de palabras, y esa normalización es lo que permite comparar
 una frase de seis palabras con un párrafo de sesenta.
 
@@ -13,10 +105,13 @@ Cuentan tres tipos de evidencia:
   idioma. Las ambiguas se dejaron fuera a propósito: `a`, `no`, `me`, `son` y
   `van` existen en ambos y en la versión anterior inflaban el puntaje del
   español en textos que eran inglés.
-- **Ortografía.** Las letras acentuadas, la eñe y los signos de apertura
-  suman al español.
+- **Ortografía.** Las letras propias de cada idioma suman a ese idioma: las
+  acentuadas, la eñe y los signos de apertura al español; `ç`, `è` o `œ` al
+  francés.
 - **Terminaciones.** `ción`, `mente`, `ando` y `iendo` suman al español;
-  `ing`, `tion`, `ness` y `ment` suman al inglés.
+  `ing`, `tion`, `ness` y `ment` al inglés; `eau`, `eur` o `aient` al francés.
+
+Las listas de cada idioma están en `config/idiomas/`.
 
 Para que una frase cambie el idioma que se venía leyendo necesita al menos
 cinco palabras y un idioma claro. Una frase corta o ambigua hereda el idioma
@@ -146,7 +241,8 @@ Mira las que tienes instaladas:
 .\read_aloud.ps1 -ListVoices
 ```
 
-`setup.ps1` conoce estas y las descarga solas si las pones en los ajustes:
+`setup.ps1` conoce estas (la lista, con sus sumas y licencias, está en
+`config/idiomas.psd1`) y las descarga solas si las pones en los ajustes:
 
 | Voz | Idioma |
 |---|---|
@@ -157,8 +253,10 @@ Mira las que tienes instaladas:
 | `en_US-lessac-medium` | la misma voz, más ligera |
 | `en_US-amy-medium` | inglés de Estados Unidos |
 | `en_GB-alba-medium` | inglés británico |
+| `fr_FR-siwis-medium` | francés de Francia (demo; la instala `setup.ps1 -AddLanguage fr`) |
 
-Cambia `VoiceEs` o `VoiceEn` en `config/settings.psd1`, ejecuta `setup.ps1` y
+Elige la voz en Ajustes, Idiomas y voces, o cambia `Voices` en `config/settings.local.psd1`
+(por ejemplo `Voices = @{ en = 'en_GB-alba-medium' }`), ejecuta `setup.ps1` y
 reinicia el proceso residente.
 
 `setup.ps1` las baja de una versión fija del repositorio de voces (la del
@@ -175,7 +273,7 @@ esperaría entre frases, así que instala la más ligera de ese idioma
 (`en_US-lessac-medium` para el inglés, `es_MX-ald-medium` para el español), la
 mide y, si de verdad es más rápida, la deja elegida. La alta sigue instalada.
 No lo hace si ya elegiste la voz en los ajustes: entonces los ajustes avisan,
-en Voz, con el botón **Usar la voz más rápida** (si falta, la baja,
+en Idiomas y voces, con el botón **Usar la voz más rápida** (si falta, la baja,
 unos 60 MB). Lo medido queda en `read_aloud_piper\runtime\voces_equipo.json`, y
 **Medir este equipo** lo vuelve a medir. En el equipo de prueba con pocos
 recursos (un i3-2375M sin AVX2), `en_US-lessac-high` tardaba de 4 a 8 veces lo

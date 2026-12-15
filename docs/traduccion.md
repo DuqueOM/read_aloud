@@ -6,6 +6,9 @@ original en pequeño debajo, párrafo por párrafo, y lo lee con la voz del idio
 de destino. Todo corre en tu equipo: sin conexión, sin cuentas y sin enviar el
 texto a ningún servidor.
 
+Con el francés instalado ([idiomas](idiomas.md#más-idiomas-demo-francés)), se
+traduce entre el idioma principal y el segundo que elijas en Ajustes.
+
 La primera frase suena enseguida y el panel se llena a medida que llegan los
 párrafos siguientes. Un clic en una frase sigue leyendo desde ahí, igual que en
 una lectura normal.
@@ -44,9 +47,17 @@ frases originales debajo.
 Una frase que no tiene puntos (un texto escrito de corrido, con comas) es una
 sola frase: va entera, con la suya debajo, aunque ocupe varias líneas. Para no
 perderse en esas, el texto pequeño marca con el color de acento la parte que
-va con lo que suena: sus frases, o sus trozos entre comas si es una sola. Es
-una aproximación por proporción (el español y el inglés ordenan parecido las
-palabras, pero no igual). Desde la 1.5.4, de fábrica, también se marcan las
+va con lo que suena: sus frases, o sus trozos entre comas si es una sola.
+
+Desde la 1.6.0 esa marca es exacta. Bergamot traduce cada trozo marcado y dice
+dónde quedó en la traducción, aunque cambie el orden de las palabras; con
+Hy-MT2, que no lo dice, se toma la señal de Bergamot y se pasa a su traducción
+comparando las palabras (muy cerca, pero no siempre al pie de la letra). Se
+calcula después de enviar cada parte, así que la lectura no espera: unos 35 ms
+por frase, y unos 0,4 s entre dos idiomas que pasan por el inglés. Sin Bergamot
+instalado para esos idiomas, la marca es por proporción, como antes.
+
+Desde la 1.5.4, de fábrica, también se marcan las
 frases cortas, enteras: así se distingue cada idioma de un vistazo. Se cambia en
 Ajustes, Traducción, «Marcar en la otra versión lo que se lee»: Siempre (de
 fábrica), Automático (solo las largas y los trozos sin separar) o Nunca.
@@ -183,7 +194,9 @@ del reproductor con:
   tarjeta NVIDIA, «Explicar en esta frase»;
 - **Más significados:** los demás sentidos por categoría, con un «Escuchar»
   en cada traducción, las definiciones de WordNet con un ejemplo y las
-  fuentes con su licencia. Con «Explicar en esta frase» aparece cerrado, como
+  fuentes con su licencia. Desde la 1.6.0, debajo de cada definición (también
+  la de arriba) y de cada ejemplo va su traducción con Bergamot: son
+  automáticas y alguna sale rara. Con «Explicar en esta frase» aparece cerrado, como
   en DeepL. Sin él, aparece abierto, con la traducción de la frase resaltada
   en su sentido (si salió de la frase; si no, nada resaltado): quien no
   conoce la palabra ve todos los sentidos y encuentra el que da sentido a la
@@ -262,6 +275,11 @@ traducciones que fallan son casi siempre las de Bergamot (`turned down`
 → «Recurrió la oferta», `set up` → «Estaban una nueva empresa») o un sentido
 que WikDict no trae (`fill in` sin «rellenar»); con el 7B abierto, la pregunta
 directa lo arregla.
+
+Desde la 1.6.0, una palabra que no está en el par pedido se busca pasando por
+el inglés (WikDict trae pocas palabras de portugués o italiano a español, y
+muchas más hacia el inglés): cada acepción dice por qué palabra inglesa pasó
+(«EN: house»), y la frase traducida sigue eligiendo cuál va arriba.
 
 El diccionario se abre en segundo plano al arrancar (1.6 s). El proceso
 residente de prueba ocupó 301 MB, frente a 239 MB del de la 1.4.1 (una
