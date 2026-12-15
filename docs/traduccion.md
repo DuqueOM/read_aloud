@@ -186,8 +186,9 @@ del reproductor con:
   tarjeta NVIDIA, «Explicar en esta frase»;
 - **Más significados:** los demás sentidos por categoría, con un «Escuchar»
   en cada traducción, las definiciones de WordNet con un ejemplo y las
-  fuentes con su licencia. Desde la 1.6.0, debajo de cada definición y de cada
-  ejemplo va su traducción con Bergamot: son automáticas y alguna sale rara. Con «Explicar en esta frase» aparece cerrado, como
+  fuentes con su licencia. Desde la 1.6.0, debajo de cada definición (también
+  la de arriba) y de cada ejemplo va su traducción con Bergamot: son
+  automáticas y alguna sale rara. Con «Explicar en esta frase» aparece cerrado, como
   en DeepL. Sin él, aparece abierto, con la traducción de la frase resaltada
   en su sentido (si salió de la frase; si no, nada resaltado): quien no
   conoce la palabra ve todos los sentidos y encuentra el que da sentido a la

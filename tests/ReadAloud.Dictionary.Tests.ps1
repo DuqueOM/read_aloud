@@ -823,6 +823,23 @@ Describe 'Las definiciones de Mas significados, traducidas' {
         @(Get-DictionaryDefinitionTexts -View $null).Count | Should -Be 0
     }
 
+    It 'la definicion de arriba va la primera y no se repite' {
+        $v = @{ Definition = 'hit a ball'; DefinitionPos = 'verbo'; Definitions = @(@{ Pos = 'verbo'; Items = @(
+            @{ Definition = 'tip laterally'; Example = '' }, @{ Definition = 'hit a ball'; Example = '' }) }) }
+        @(Get-DictionaryDefinitionTexts -View $v | ForEach-Object { $_.Text }) | Should -Be @('to hit a ball', 'to tip laterally')
+    }
+
+    It 'la ventana tambien traduce la definicion de arriba, y el hilo, las de la otra opcion' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $v = [regex]::Match($d, '(?s)function Show-DictionaryView \{.*?\n\}').Value
+        $v | Should -Match '\$script:dictArriba\[\(Get-DefinitionId'
+        $v | Should -Match "Add-DictionaryTranslations -Blocks \`$script:dictArriba .*-Indent ''"
+        $s = [regex]::Match($d, '(?s)function Show-DictionaryExamples \{.*?\n\}').Value
+        $s | Should -Match '\$script:dictArriba'
+        $j = [regex]::Match($d, '(?s)function Invoke-DictionaryJob \{.*?\n    \}').Value
+        $j | Should -Match 'foreach \(\$v in @\(\$evento\.View, \$evento\.AltView\)\)'
+    }
+
     It 'quita el "para" del espanol y empieza en minuscula, como la definicion' {
         Format-DefinitionTranslation -Text 'Para dirigir el curso' -Definition 'direct the course' -Pos 'verbo' -Target 'es' | Should -BeExactly 'dirigir el curso'
         Format-DefinitionTranslation -Text '(deportes) para golpear' -Definition '(sports) hit a ball' -Pos 'verbo' -Target 'es' | Should -BeExactly '(deportes) golpear'

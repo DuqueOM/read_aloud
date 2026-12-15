@@ -2094,25 +2094,28 @@ function Get-DefinitionId {
 
 function Get-DictionaryDefinitionTexts {
     # Las definiciones de la vista (ConvertTo-DictionaryView) con el texto
-    # que se manda a traducir, como mucho Max. Las de verbo van con "to"
-    # delante (tras el parentesis inicial, si lo hay): sin el, Bergamot las
-    # lee muchas veces como nombres u ordenes (medida del 14 dic).
+    # que se manda a traducir, primero la de arriba, como mucho Max. Las de
+    # verbo van con "to" delante (tras el parentesis inicial, si lo hay): sin
+    # el, Bergamot las lee muchas veces como nombres u ordenes (medida del
+    # 14 dic).
     param([hashtable]$View, [int]$Max = 16)
 
     $salida = New-Object System.Collections.Generic.List[object]
     $vistas = @{}
     if ($null -eq $View) { return $salida.ToArray() }
+    $todas = @(@{ Pos = [string]$View.DefinitionPos; Definition = [string]$View.Definition })
     foreach ($d in @($View.Definitions)) {
-        foreach ($it in @($d.Items)) {
-            if ($salida.Count -ge $Max) { return $salida.ToArray() }
-            $def = [string]$it.Definition
-            $id = Get-DefinitionId -Pos ([string]$d.Pos) -Definition $def
-            if (-not $def.Trim() -or $vistas.ContainsKey($id)) { continue }
-            $vistas[$id] = $true
-            $texto = $def
-            if ([string]$d.Pos -eq 'verbo') { $texto = $def -replace '^(\([^)]*\)\s*)?(?!to )', '${1}to ' }
-            [void]$salida.Add(@{ Id = $id; Pos = [string]$d.Pos; Definition = $def; Text = $texto })
-        }
+        foreach ($it in @($d.Items)) { $todas += @{ Pos = [string]$d.Pos; Definition = [string]$it.Definition } }
+    }
+    foreach ($x in $todas) {
+        if ($salida.Count -ge $Max) { break }
+        $def = [string]$x.Definition
+        $id = Get-DefinitionId -Pos $x.Pos -Definition $def
+        if (-not $def.Trim() -or $vistas.ContainsKey($id)) { continue }
+        $vistas[$id] = $true
+        $texto = $def
+        if ($x.Pos -eq 'verbo') { $texto = $def -replace '^(\([^)]*\)\s*)?(?!to )', '${1}to ' }
+        [void]$salida.Add(@{ Id = $id; Pos = $x.Pos; Definition = $def; Text = $texto })
     }
     return $salida.ToArray()
 }
