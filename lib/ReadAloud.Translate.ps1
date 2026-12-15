@@ -1181,7 +1181,7 @@ function Get-AlignSegments {
     $t = (([string]$Text) -replace '\s+', ' ').Trim()
     $salida = New-Object System.Collections.Generic.List[string]
     if (-not $t) { return ,$salida.ToArray() }
-    foreach ($pieza in [regex]::Split($t, '(?<=[,;:.!?\)—…])\s+')) {
+    foreach ($pieza in [regex]::Split($t, '(?<=[,;:.!?\)\u2014\u2026])\s+')) {
         if (-not $pieza) { continue }
         $ultimo = $salida.Count - 1
         if ($ultimo -ge 0 -and ($pieza.Length -lt $MinChars -or $salida[$ultimo].Length -lt $MinChars)) {
