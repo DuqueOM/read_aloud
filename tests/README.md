@@ -9,16 +9,43 @@ lectura a propósito y hay que actualizar la prueba.
 |---|---|
 | `ReadAloud.Text.Tests.ps1` | `lib\ReadAloud.Text.ps1`: idioma, frases, diccionario, unidades, normalización, bloques y plan. |
 | `ReadAloud.Core.Tests.ps1` | `lib\ReadAloud.Core.ps1`: rutas, capas de ajustes (también las voces por idioma y los nombres de la 1.5), elección del motor y lectura y alargado de WAV. |
+| `ReadAloud.Segmentacion.Tests.ps1` | Cómo se parte el texto: líneas de árbol, frases largas con un tope que crece y lo que la voz no debe leer. |
+| `ReadAloud.Player.Tests.ps1` | `lib\ReadAloud.Player.ps1`: duraciones, saltos, orden de generación y pasos de velocidad y volumen, sin ventana ni audio. |
+| `ReadAloud.Cache.Tests.ps1` | `lib\ReadAloud.Cache.ps1`: la clave y la caducidad del audio y de las traducciones guardadas. |
+| `ReadAloud.Events.Tests.ps1` | `lib\ReadAloud.Events.ps1`: nombre y limpieza del registro de eventos, rasgos de una frase, formato de cada línea, medidas del servidor de Qwen y estado de la energía. |
+| `ReadAloud.Hotkeys.Tests.ps1` | `lib\ReadAloud.Hotkeys.ps1`: leer `Ctrl+Alt+V`, validar una lista y los valores de fábrica, sin registrar nada en Windows. |
+| `ReadAloud.Strings.Tests.ps1` | `lib\ReadAloud.Strings.ps1`: el idioma de la interfaz, los nombres para lectores de pantalla y que todo texto de las ventanas tenga su traducción. |
+| `ReadAloud.Theme.Tests.ps1` | `lib\ReadAloud.Theme.ps1`: temas, paleta y colores en el XAML. |
+| `ReadAloud.Update.Tests.ps1` | `lib\ReadAloud.Update.ps1`: versión, actualizaciones y diagnóstico, sin red. |
 | `ReadAloud.Deteccion.Tests.ps1` | La detección de idioma con varios idiomas activos (ADR 0018): los perfiles de `config\idiomas`, que solo cuente lo que no es de otro idioma activo, el alfabeto, el idioma forzado por código y las abreviaturas. Las frases con tildes van escritas como `<00E9>`: el archivo es ASCII. |
+| `Deteccion.Frances.Tests.ps1` | El francés frente al español y el inglés: frases que antes se leían con la voz equivocada. |
 | `ReadAloud.NormalizacionIdiomas.Tests.ps1` | La normalización por idioma (ADR 0018): unidades, flechas, barra y ML con las palabras de cada `.json`, el `terms_<código>.tsv` de cada idioma, el motor por idioma en el plan y los textos de medida de la voz. |
 | `ReadAloud.TraduccionIdiomas.Tests.ps1` | La traducción de los idiomas nuevos (ADR 0018): a qué idioma se traduce según el principal y el segundo, la ruta de Bergamot por el inglés, los modelos del catálogo y cómo se escriben para translateLocally. |
+| `ReadAloud.Translate.Tests.ps1` | `lib\ReadAloud.Translate.ps1`, sin procesos: dirección, troceo, peticiones a los motores, elección del traductor, regla de memoria y vuelta a la voz propia. |
+| `ReadAloud.Translators.Tests.ps1` | `lib\ReadAloud.Translators.ps1`, sin abrir los traductores: los mensajes de translateLocally, sus hilos, el puerto libre y la foto del equipo. |
+| `Traduccion.Descargas.Tests.ps1` | `config\traduccion.psd1`: cada pieza, por https, con su tamaño y su sha256, y en su carpeta. |
+| `ReadAloud.Dictionary.Tests.ps1` | `lib\ReadAloud.Dictionary.ps1` (ADR 0017), con un WordNet y dos StarDict chicos hechos en la prueba: la palabra bajo el cursor, sus formas, la búsqueda y la traducción en esa frase. |
+| `ReadAloud.DictionaryFrases.Tests.ps1` | Las frases hechas del diccionario (`give up`, `turn the light off`) y cuándo va arriba la frase o la palabra suelta. |
+| `ReadAloud.DiccionarioFrances.Tests.ps1` | El diccionario con el francés: elisiones, conjugaciones, el par que se elige y las piezas de cada idioma. |
+| `Diccionario.Descargas.Tests.ps1` | Lo que `setup.ps1` baja para el diccionario, cómo se instala cada pieza desde su zip y el índice inverso. |
 | `ReadAloud.Languages.Tests.ps1` | `lib\ReadAloud.Languages.ps1` (ADR 0018): el catálogo de idiomas con sus `.json`, los idiomas activos, el idioma principal, el segundo y a cuál se traduce; las voces de Piper del catálogo (versión fija, tamaño, sumas y licencia de cada una) y qué instala, agrega o quita `setup.ps1` con `-Languages`, `-AddLanguage` y `-RemoveLanguage`. |
 | `ReadAloud.Voces.Tests.ps1` | Las voces de Piper: cuáles ofrece Ajustes, cuáles instala `setup.ps1` y cómo las comprueba, la voz más rápida para un equipo lento, lo medido de cada voz, y `setup.ps1 -RemoveLanguage` de verdad, en una carpeta aparte. |
+| `ReadAloud.VoiceModels.Tests.ps1` | `lib\ReadAloud.VoiceModels.ps1`: las carpetas de voces de Qwen3-TTS, con qué motor y voz se lee cada idioma, los nombres de las voces y las que trae la persona. |
+| `RutasPiper.Tests.ps1` | La ruta que recibe `piper.exe` cuando la carpeta del usuario tiene tildes o eñes, y el motivo que muestra la instalación si la prueba de la voz falla. |
+| `ReadAloud.Setup.Tests.ps1` | `lib\ReadAloud.Setup.ps1`: el archivo de avance, la descarga que cuenta lo bajado y la página del asistente que lo lee. |
+| `Instalador.Idiomas.Tests.ps1` | Los idiomas en el asistente y en Ajustes: las casillas, lo que baja agregar uno y las voces de un idioma sin voz alta. |
 | `SpeechPlan.Tests.ps1` | El plan completo de cada texto de `fixtures\textos` contra `fixtures\planes`, y una prueba de humo de `read_aloud.ps1 -ShowPlan`. |
 | `Ajustes.Tests.ps1` | El panel de ajustes, leído como XML sin abrir ventanas: qué va en las opciones avanzadas (y qué queda fuera), su valor por defecto, la guía de uso, «Crea tu propia voz» y «Reiniciar Read Aloud» (también en la bandeja), y que la guía de uso solo enlace a lo que existe. |
+| `Barra.Tests.ps1` | La barra del reproductor angosta: el reparto de los controles y la ventana de verdad, dibujada sin mostrarla. |
+| `Actualizar.Tests.ps1` | «Actualizar solo»: cómo se actualiza cada copia (con el instalador o con git, en repositorios de verdad), cuándo se aplica y el ajuste en el panel. |
 | `Codificacion.Tests.ps1` | Que cada archivo de PowerShell tenga BOM o sea ASCII: Windows PowerShell 5.1 lee como ANSI los que no tienen BOM, y una tilde escrita tal cual llega cambiada al código. |
 | `Salir.Tests.ps1` | Que el proceso residente termine al salir: el bucle de la tubería de `read_aloud_daemon.ps1`, en una tubería propia, sale al despertarlo con `Send-PipeWakeUp`; `Stop-BackgroundRunspace` no se queda esperando a un hilo bloqueado; y el cierre suelta el mutex, lo anota y solo corta el proceso si queda un hilo vivo. |
+| `Parar.Tests.ps1` | `parar_read_aloud.ps1` cierra los `piper.exe` de una carpeta de instalación y solo esos, con un `piper.exe` de mentira. |
+| `ResumenEventos.Tests.ps1` | `tools\resumen_eventos.ps1` sobre un registro de ejemplo. |
 | `Deslizadores.Tests.ps1` | Que cada deslizador del reproductor y del panel de ajustes lleve el valor al punto del clic, que su paso grande no pase de un cuarto del recorrido y que los del panel se puedan arrastrar desde la pista. |
+
+`Plan.ps1` no es una prueba: son los ayudantes que escriben un plan de lectura
+como texto, para guardarlo y compararlo línea por línea.
 
 ## Correrlas
 

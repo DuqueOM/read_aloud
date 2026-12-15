@@ -29,7 +29,8 @@ Read Aloud queda en la bandeja del sistema, junto al reloj. Si marcaste
 La primera frase suena en uno o dos segundos y las siguientes se preparan
 mientras tanto. Read Aloud distingue el español del inglés frase por frase y
 lee cada una con la voz de su idioma, y dice los términos técnicos como los
-diría una persona («GitHub», «pull request»).
+diría una persona («GitHub», «pull request»). También puede leer francés,
+alemán, portugués e italiano, si [los agregas](idiomas.md#más-idiomas-demo).
 
 ### Los atajos
 
@@ -96,15 +97,16 @@ El botón `≡` despliega el texto que se está leyendo.
 
 ## 5. Traducir
 
-Selecciona un texto en inglés o en español (o en francés, si lo
-[agregaste](idiomas.md#más-idiomas-demo-francés)) y pulsa **Ctrl+Alt+T** (o el
-botón Traducir del reproductor mientras lees). Read Aloud traduce al otro idioma,
-sin conexión, y lee la traducción. En el panel, cada frase traducida va en
+Selecciona un texto en inglés o en español y pulsa **Ctrl+Alt+T** (o el botón
+Traducir del reproductor mientras lees). Read Aloud traduce al otro idioma, sin
+conexión, y lee la traducción. Con [más idiomas](idiomas.md#más-idiomas-demo)
+(francés, alemán, portugués o italiano), traduce a tu idioma principal, y lo que
+ya está en ese idioma, al segundo; los dos se eligen en Ajustes, Idiomas y voces. En el panel, cada frase traducida va en
 grande con su original en pequeño justo debajo, así puedes seguirlos a la vez.
 El texto pequeño de la frase que suena va con el color de acento, y así se
 distingue cada idioma de un vistazo; en una frase larga, solo la parte que va
-con lo que suena (Ajustes, Traducción, «Marcar en la otra versión lo que se
-lee»).
+con lo que suena, aunque cambie el orden de las palabras (Ajustes, Traducción,
+«Marcar en la otra versión lo que se lee»).
 
 El **modo subtítulos** hace lo contrario: lee el original, con la voz de su
 idioma, y pone la traducción debajo de cada frase. Sirve para practicar un
@@ -133,13 +135,16 @@ up»») abre una ventana pequeña con:
   a un clic, la palabra suelta (y al revés). También puedes seleccionar de 2 a 6
   palabras y, con el clic derecho dentro de la selección, buscar la frase
   entera;
-- la definición y «Más significados»;
+- la definición, con su traducción debajo;
+- «Más significados»: los demás sentidos, con sus definiciones y ejemplos y la
+  traducción de cada uno;
 - «Guardar», que la agrega a un archivo para estudiar con
   [Anki](https://apps.ankiweb.net/) (por defecto
   `Documentos\Read Aloud\palabras_anki.csv`; se cambia en Ajustes,
   Traducción).
 
-Funciona con palabras en inglés y en español, sin conexión.
+Funciona sin conexión con palabras en inglés, en español y en los idiomas que
+agregues. Las definiciones son siempre las de la palabra en inglés.
 
 ## 7. Los ajustes
 
@@ -153,15 +158,15 @@ Anki, o la pregunta al actualizar o al restablecer).
 | Sección | Qué hay |
 |---|---|
 | Apariencia | Idioma de la aplicación, tema y color, opacidad, tamaño del reproductor y de la letra, el panel al aparecer, la palabra resaltada y las opciones avanzadas |
-| Voz | La voz de Piper de cada idioma y, si una tarda más que su audio en este equipo, «Usar la voz más rápida»; la guía para crear tu propia voz |
+| Idiomas y voces | Agregar o quitar un idioma; la voz de cada uno (básica, de alta calidad o tuya) y su nombre; agregar una voz desde un archivo o crearla desde una grabación; el idioma principal y el segundo; y, si una voz tarda más que su audio en este equipo, «Usar la voz más rápida» |
 | Lectura | Cerrar al terminar, el salto de los botones, el idioma de los textos cortos y las pausas |
-| Traducción | Activarla, la calidad, el modo subtítulos y el diccionario |
+| Traducción | Activarla, la calidad, el modo subtítulos, lo que se marca en la otra versión, el diccionario y el archivo para Anki |
 | Pronunciación | Cómo se dice cada palabra: busca una, cámbiala, pruébala y guárdala |
 | Atajos de teclado | Cambiar cada atajo |
 | Acerca de | La versión, las licencias, buscar actualizaciones, copiar el diagnóstico, esta guía y «Reiniciar Read Aloud» |
 
-**Mostrar las opciones avanzadas** (Apariencia) añade lo técnico: el motor y
-el rendimiento de la voz propia, la prioridad de la tarjeta gráfica, el
+**Mostrar las opciones avanzadas** (Apariencia) añade lo técnico: el
+rendimiento de la voz propia, la prioridad de la tarjeta gráfica, el
 modelo del traductor, dónde corre y «Medir este equipo». Sin ellas, Read
 Aloud elige solo lo mejor para tu equipo.
 
@@ -203,9 +208,23 @@ Si después de actualizar algo se ve como antes, usa «Reiniciar Read Aloud»
 [GitHub](https://github.com/DuqueOM/read_aloud/issues) con «Copiar
 diagnóstico».
 
-## 10. Tu propia voz
+## 10. Otras voces y tu propia voz
 
-Read Aloud puede leer con una voz entrenada por ti con Qwen3-TTS, si tienes
+En Ajustes, Idiomas y voces, cada idioma muestra las voces que tiene. Hay tres
+formas de sumar una, de la más fácil a la más larga:
+
+- **Agregar una voz desde un archivo:** una voz de Piper o de Qwen3-TTS que ya
+  bajaste.
+- **Crear una voz desde una grabación** de 10 a 30 segundos, sin entrenar. Copia
+  el timbre, no la forma de hablar. Pide una tarjeta NVIDIA de 8 GB y Qwen3-TTS
+  instalado.
+- **Crea tu propia voz:** entrenarla con tus grabaciones, con la misma tarjeta.
+
+Las dos primeras están explicadas en
+[idiomas.md](idiomas.md#voces-tuyas-o-que-hayas-bajado). Usa solo tu voz o una
+con permiso de su dueño.
+
+Para la tercera, Read Aloud puede leer con una voz entrenada por ti con Qwen3-TTS, si tienes
 una tarjeta NVIDIA de 8 GB o más. Es un proceso para quien se maneja con la
 consola: [voz-personalizada.md](voz-personalizada.md) explica cómo preparar
 las grabaciones, entrenar la voz y dejarla leyendo aquí. En Ajustes, Idiomas y

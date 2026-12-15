@@ -27,8 +27,10 @@ y el motor se reemplaza de una vez; en la 1.3.1 o anterior, cierra Read Aloud
 reparar las voces".
 
 Si sigue fallando, mira `read_aloud_piper\runtime\setup.log`: dice qué archivo
-no se pudo bajar y por qué. Hacen falta acceso a `github.com` y
-`huggingface.co`. Si Piper no arranca aunque esté descargado, suele faltar el
+no se pudo bajar y por qué. Hace falta acceso a `github.com` (el motor, los
+traductores y el diccionario), `huggingface.co` (las voces y los modelos de
+lenguaje), `storage.googleapis.com` (la traducción básica de cada idioma) y
+`en-word.net` (las definiciones). Si Piper no arranca aunque esté descargado, suele faltar el
 Visual C++ Redistributable de Microsoft: `setup.ps1` lo detecta y lo instala
 (Windows pide permiso de administrador una vez); a mano:
 https://aka.ms/vs/17/release/vc_redist.x64.exe.
@@ -84,8 +86,8 @@ powershell -File .\read_aloud_daemon.ps1
 **Comprueba que el atajo no está ocupado.** Si otro programa ya tiene
 `Ctrl+Alt+V`, Read Aloud lo avisa con un globo al arrancar y lo anota en
 `daemon.log` ("no disponible: in-use"). Prueba a leer desde la consola con
-`.ead_aloud.ps1`; si así suena, el problema es el atajo y no el lector.
-Cámbialo con los ajustes `Hotkey...` de `config/settings.psd1`.
+`.\read_aloud.ps1`; si así suena, el problema es el atajo y no el lector.
+Cámbialo en Ajustes, Atajos de teclado.
 
 ## Empieza a leer y se corta
 
@@ -119,11 +121,43 @@ Si son frases sueltas de menos de cinco palabras, se leen en el idioma de la
 frase anterior a propósito; es lo que evita que la voz salte a cada momento.
 Para ese texto, fuerza el idioma con `-Language English`.
 
+## Un idioma que agregué no se lee, o se lee con otra voz
+
+Son idiomas demo (francés, alemán, portugués e italiano): ningún hablante los
+ha revisado. Míralo con `.\read_aloud.ps1 -ShowPlan`, que dice el idioma de
+cada parte.
+
+- **El italiano no se lee con Piper.** Solo con la voz de alta calidad, que
+  pide una tarjeta NVIDIA de 8 GB: prepárala y elígela en Ajustes, Idiomas y
+  voces. Por qué, en [idiomas.md](idiomas.md#más-idiomas-demo).
+- **Las frases de menos de cinco palabras** siguen en el idioma de la frase
+  anterior. Para forzarlo: `-Language fr` (o `de`, `pt`, `it`).
+- **Falta la voz.** Ajustes, Idiomas y voces, lo dice junto al idioma. Se
+  vuelve a bajar con `.\setup.ps1 -AddLanguage fr` o con «Instalar o reparar
+  las voces» del menú Inicio.
+
+## La voz de alta calidad sale apagada o no aparece
+
+Es Qwen3-TTS: pide una tarjeta NVIDIA de 8 GB y tener Qwen3-TTS instalado, que
+la app no baja sola (ver [voz-personalizada.md](voz-personalizada.md#1-instalar),
+opción `-SoloLectura`, unos 9 GB). Con las dos cosas, el botón **Preparar la
+voz de alta calidad** de cada idioma la deja lista en unos minutos. Debajo de
+las voces, Ajustes dice qué falta. Mientras tanto se lee con Piper.
+
+## Falta el diccionario, o no encuentra una palabra
+
+**«El diccionario no está instalado».** Menú Inicio, «Instalar o reparar las
+voces», o `.\setup.ps1 -OnlyDictionary`.
+
+**No encuentra la palabra.** En los idiomas demo, uno de cada cinco o seis
+términos no está (más del español hacia ellos). Las definiciones son siempre
+de la palabra en inglés: no hay todavía un diccionario de español a español.
+
 ## Un término técnico suena mal
 
-Añádelo a `config/terms_es.tsv` con la pronunciación que quieras. El
-procedimiento completo, con la tabla de equivalencias de sonidos, está en
-[idiomas.md](idiomas.md).
+Cámbialo en Ajustes, **Pronunciación**: busca la palabra, escribe cómo se dice,
+pruébala y guárdala. Vale desde la lectura siguiente. La tabla de equivalencias
+de sonidos está en [idiomas.md](idiomas.md#cómo-añadir-un-término).
 
 ## Suena dos veces
 
@@ -164,7 +198,8 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ## setup.ps1 no descarga nada
 
 Suele ser un proxy corporativo o el antivirus bloqueando la conexión. Las
-descargas salen de `github.com` y de `huggingface.co`.
+descargas del motor y de las voces salen de `github.com` y de
+`huggingface.co`.
 
 Puedes bajar los archivos a mano y dejarlos en su sitio:
 
@@ -186,6 +221,13 @@ Remove-Item .\read_aloud_piper\tmp\*.wav -Force
 ```
 
 El diagnóstico te dice cuánto ocupan.
+
+Lo que más pesa son los modelos. Todo está en `read_aloud_piper`: el motor y
+las voces (de 60 a 115 MB cada una), la traducción básica (112 MB), la alta
+(1,17 GB) y el modelo grande para la tarjeta (4,6 GB), y el diccionario (unos
+50 MB). Un idioma se quita en Ajustes, Idiomas y voces, **Quitar**, y se lleva
+sus voces. Un modelo de traducción que no uses se borra de
+`read_aloud_piper\traduccion\modelos` con Read Aloud cerrado.
 
 ## Quitar el arranque automático
 

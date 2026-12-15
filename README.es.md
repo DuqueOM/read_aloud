@@ -29,7 +29,7 @@ Ctrl+Alt+P          pausar o continuar
 Ctrl+Alt+,          retroceder 10 segundos
 Ctrl+Alt+.          avanzar 10 segundos
 Ctrl+Alt+R y L      más rápido o más lento
-Ctrl+Alt+T          traducir lo seleccionado (inglés ↔ español) y leer la traducción
+Ctrl+Alt+T          traducir lo seleccionado y leer la traducción
 ```
 
 Todo, paso a paso y sin nada técnico, en la [guía de uso](docs/guia.md)
@@ -59,8 +59,9 @@ pestaña de arriba.
 
 ![El panel de texto: la frase que suena resaltada y lo ya leído atenuado](docs/media/panel.png)
 
-`Ctrl+Alt+T` traduce lo seleccionado del inglés al español o al revés, también
-sin conexión, y lo lee con la voz del otro idioma. El panel muestra cada frase
+`Ctrl+Alt+T` traduce lo seleccionado del inglés al español o al revés (o entre
+los idiomas que agregues), también sin conexión, y lo lee con la voz del otro
+idioma. El panel muestra cada frase
 traducida en grande con su original en pequeño justo debajo, resaltados al
 mismo tiempo, y se llena mientras se traduce: la primera frase suena
 enseguida. Hay dos niveles, uno básico para cualquier equipo y uno alto con un
@@ -73,8 +74,9 @@ La palabra que se está diciendo se resalta dentro de su frase. Ver
 
 El botón de la tuerca (o el acceso directo del escritorio que puede crear el
 instalador) abre los ajustes. Todo se aplica al instante, sin reiniciar: el
-idioma, el tema y el color de acento, la opacidad, el tamaño y la letra; la
-voz, el motor y el rendimiento; las pausas; los atajos de teclado; y un
+idioma, el tema y el color de acento, la opacidad, el tamaño y la letra; los
+idiomas instalados y la voz de cada uno, también las tuyas; las pausas; la
+traducción; los atajos de teclado; y un
 diccionario de pronunciación donde puedes buscar cualquier palabra, cambiar
 cómo se dice en cada idioma y con cada voz, y probarla. Ver
 [docs/configuracion.md](docs/configuracion.md#panel-de-ajustes).
@@ -116,7 +118,7 @@ cómo se dice en cada idioma y con cada voz, y probarla. Ver
   idioma y la traducción va debajo, resaltada al mismo tiempo.
 - **Un diccionario en el panel de texto, sin conexión.** Ctrl+clic en una
   palabra: su pronunciación, la traducción que le corresponde en su frase, la
-  definición y los demás significados, con «Escuchar» y «Guardar» (un archivo
+  definición y los demás significados con ejemplos, con «Escuchar» y «Guardar» (un archivo
   CSV para Anki). Open English WordNet y WikDict, unos 15 MB
   ([ADR 0017](docs/adr/0017-diccionario-en-el-panel.md)).
 - **Hecho a la medida del equipo.** El instalador mide qué tan rápido habla
@@ -126,6 +128,14 @@ cómo se dice en cada idioma y con cada voz, y probarla. Ver
 - **Lo ya leído no se genera dos veces.** El audio de cada frase y cada
   traducción se guardan unos minutos: releer un texto, o una parte, copia el
   audio en vez de volver a generarlo.
+- **Más idiomas, como paquetes.** Francés, alemán, portugués e italiano se
+  agregan con su voz, su detección, su traducción y su diccionario. Cada uno es
+  un archivo de datos, no código, y pasa unas pruebas con límites fijados antes
+  de medir: la voz básica en italiano no los pasó y no se ofrece
+  ([ADR 0018](docs/adr/0018-paquetes-de-idiomas.md)).
+- **Tres clases de voz por idioma.** La básica (Piper) en cualquier equipo; la
+  de alta calidad (Qwen3-TTS sin entrenar) en una tarjeta de 8 GB; y las tuyas:
+  desde un archivo, desde una grabación de 10 a 30 segundos o entrenada.
 - **Una voz propia, opcional.** Un proceso que saca la voz de una persona de
   grabaciones donde hablan varias, limpia y transcribe el audio y afina
   [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) con LoRA, corrigiendo tres
@@ -143,9 +153,9 @@ cómo se dice en cada idioma y con cada voz, y probarla. Ver
 |---|---|
 | Windows | 10 u 11, 64 bits |
 | Windows PowerShell | 5.1, el que ya viene con Windows |
-| Espacio en disco | Unos 210 MB para el motor y dos voces, y 112 MB para la traducción básica |
+| Espacio en disco | Unos 210 MB para el motor y dos voces, 112 MB para la traducción básica y 50 MB para el diccionario. Cada idioma más, de 120 a 190 MB |
 | 12 GB de RAM y un procesador con AVX2 | Solo para la traducción de mejor calidad (1,17 GB), que es opcional |
-| Tarjeta NVIDIA de 7 GB o más | Solo para la voz propia, que es opcional |
+| Tarjeta NVIDIA de 8 GB | Solo para las voces de alta calidad y las propias, y para el modelo grande de traducción; todo opcional |
 
 No hace falta ser administrador. Nada se instala fuera de la carpeta del
 repositorio y de tu carpeta de Inicio.
@@ -195,9 +205,10 @@ falla, la lectura funciona igual y el instalador te dice cómo reintentar. Ver
 ajustes, tu diccionario de pronunciación, `config/settings.psd1` y
 `config/settings.local.psd1`. Los diccionarios de fábrica
 (`config/terms_*.tsv`) se reemplazan por los nuevos; los anteriores quedan en
-`copia_de_config_anterior`. Read Aloud consulta GitHub una vez al día y, si hay
-una versión nueva, muestra un aviso en la bandeja; no instala nada sin que lo
-confirmes, no envía ningún dato tuyo y el aviso se apaga en Ajustes > Acerca de.
+`copia_de_config_anterior`. Read Aloud consulta GitHub al abrirse y una vez al
+día; si hay una versión nueva, la baja, comprueba su SHA-256 y la instala cuando
+no estás leyendo. No envía ningún dato tuyo. Si prefieres decidir tú, apaga
+«Actualizar solo» en Ajustes > Acerca de: entonces solo avisa.
 
 **Desde el repositorio (para desarrolladores):**
 
@@ -234,7 +245,7 @@ funciona desde la consola:
 .\read_aloud.ps1 -InputText "Hola, buenos dias"    # lee un texto concreto
 .\read_aloud.ps1 -Stop                             # detiene
 .\read_aloud.ps1 -Toggle                           # pausa o continua
-.\read_aloud.ps1 -Language English                 # fuerza el idioma
+.\read_aloud.ps1 -Language English                 # fuerza el idioma (o fr, de, pt, it)
 .\read_aloud.ps1 -Translate                        # traduce el portapapeles y lee la traduccion
 .\read_aloud.ps1 -MeasureDevice                    # mide los traductores de este equipo
 .\read_aloud.ps1 -ShowPlan                         # muestra la segmentacion, sin leer
@@ -294,9 +305,11 @@ Ese diccionario es un archivo de texto que puedes editar:
 [config/terms_es.tsv](config/terms_es.tsv). Trae 250 términos de programación
 y trabajo. Más detalles en [docs/idiomas.md](docs/idiomas.md).
 
-El **francés (demo)** se agrega en el instalador o después en Ajustes >
-Idiomas: voz propia del idioma, detección, traducción y diccionario, todo sin
-conexión. Es una demo: ningún hablante lo ha revisado, solo pruebas automáticas y jueces de IA.
+**Francés, alemán, portugués e italiano (demo)** se agregan en el instalador o
+después en Ajustes > Idiomas y voces: voz del idioma, detección, traducción y
+diccionario, todo sin conexión. Son demos: ningún hablante los ha revisado, solo
+pruebas automáticas y jueces de IA. El italiano se lee solo con la voz de alta
+calidad, que pide una tarjeta NVIDIA de 8 GB.
 
 ## Ajustes
 
@@ -327,11 +340,15 @@ Los casos frecuentes y su solución están en
 
 ## Voz personalizada
 
-Además de las voces de Piper, Read Aloud puede leer con una voz propia
-entrenada con [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS). Esa voz
-necesita una tarjeta NVIDIA de al menos 7 GB y su propia instalación. Con el
-ajuste por defecto, `auto`, se usa solo si las dos cosas están; si no, se lee
-con Piper como siempre.
+Además de las voces de Piper, Read Aloud puede leer con
+[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS): con la voz de alta calidad de
+cada idioma, con una creada desde una grabación de 10 a 30 segundos, o con una
+entrenada con tus grabaciones. Todas necesitan una tarjeta NVIDIA de 8 GB y su
+propia instalación (unos 9 GB). Se eligen en Ajustes > Idiomas y voces; si falta
+la tarjeta o la voz, se lee con Piper como siempre.
+
+- [docs/idiomas.md](docs/idiomas.md#las-voces-de-cada-idioma) explica las tres
+  clases de voz y cómo agregar una desde un archivo o una grabación.
 
 - [docs/voz-personalizada.md](docs/voz-personalizada.md) explica, paso a paso,
   cómo sacar una voz de grabaciones donde habla junto a otras, entrenarla y
@@ -366,16 +383,30 @@ stop_read_aloud.ps1         Detener
 setup.ps1                   Instala el motor, las voces y la traduccion
 install_startup.ps1         Arranque automatico con Windows
 config/settings.psd1        Ajustes
-config/terms_es.tsv         Diccionario de pronunciacion
+config/terms_es.tsv         Diccionario de pronunciacion (terms_en.tsv, el de ingles)
+config/idiomas.psd1         Catalogo de idiomas, voces y diccionarios, con su sha256
+config/idiomas/             Palabras y reglas de cada idioma
 config/traduccion.psd1      Lo que se descarga para la traduccion, con su sha256
 lib/ReadAloud.Core.ps1      Rutas, ajustes, audio y comunicacion
 lib/ReadAloud.Text.ps1      Idioma, segmentacion y normalizacion
+lib/ReadAloud.Languages.ps1 Catalogo de idiomas: activos, principal y segundo
+lib/ReadAloud.Voices.ps1    Voces de Piper y la mas rapida para un equipo lento
+lib/ReadAloud.VoiceModels.ps1  Voces de alta calidad y propias de cada idioma
+lib/ReadAloud.Player.ps1    Reproductor: duraciones, saltos y velocidad
 lib/ReadAloud.Translate.ps1 Traduccion: troceo, eleccion del traductor y memoria
 lib/ReadAloud.Translators.ps1  translateLocally y llama-server
+lib/ReadAloud.Dictionary.ps1  Diccionario del panel
 lib/ReadAloud.Cache.ps1     Audio y traducciones guardados
+lib/ReadAloud.Events.ps1    Registro de eventos
 lib/ReadAloud.Settings.ps1  Panel de ajustes
-lib/servidor_qwen.py        Proceso de la voz propia (Qwen3-TTS)
+lib/ReadAloud.Theme.ps1     Temas y colores
+lib/ReadAloud.Strings.ps1   Textos de la interfaz en ingles
+lib/ReadAloud.Update.ps1    Actualizaciones y diagnostico
+lib/ReadAloud.Setup.ps1     Avance y errores de la instalacion
+lib/servidor_qwen.py        Proceso de las voces de Qwen3-TTS
+lib/crear_voz_qwen.py       Prepara una voz desde una muestra o una grabacion
 lib/qwen_rapido.py          Generacion en tiempo real de Qwen3-TTS
+instalador/                 Instalador de Windows (Inno Setup)
 docs/                       Documentacion
 docs/adr/                   Registro de decisiones
 voz_personalizada/          Proceso para crear una voz propia

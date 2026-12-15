@@ -109,9 +109,42 @@ Las frases se separan sobre el texto original y cada una se transforma para
 la voz por separado. Hacerlo al revés podía desalinear lo mostrado de lo
 oído, cuando una sustitución del diccionario quitaba o agregaba un punto.
 
+Una frase más larga que el tope (`MaxChunkChars`, 180 caracteres) se parte en
+una pausa. El tope crece: el primer fragmento de la lectura admite 70
+caracteres y el segundo, uno y medio de eso, para que la voz empiece pronto.
+
 Con un factor de tiempo real de 0.07, generar un fragmento cuesta alrededor
 del 7 % de lo que dura su audio. Dicho de otro modo, la síntesis avanza unas
 catorce veces más rápido que la reproducción, así que nunca la alcanza.
+
+## Los idiomas
+
+El catálogo está en `config/idiomas.psd1` (voces, modelos de traducción,
+diccionarios, con su tamaño, licencia y sha256) y las palabras, letras y
+terminaciones de cada idioma, en `config/idiomas/<código>.json`. Agregar un
+idioma es llenar esos dos sitios: el código no nombra ninguno.
+
+Solo se detectan los idiomas activos que tienen con qué leerse. Cada palabra
+cuenta para un idioma solo si no es también de otro activo, así que agregar el
+portugués no cambia cómo se detecta el español cuando el portugués no está. El
+diseño y las medidas están en el [ADR 0018](adr/0018-paquetes-de-idiomas.md).
+
+## Las voces y sus motores
+
+Cada idioma tiene una voz elegida, y de la voz sale el motor: Piper, o
+Qwen3-TTS para la de alta calidad y las propias. Con Qwen3-TTS hay un solo
+proceso para todos los idiomas, `lib/servidor_qwen.py`, con un modelo base y
+todas las voces cargadas, porque en una tarjeta de 8 GB no caben dos. Habla el
+mismo protocolo que Piper.
+
+Piper genera una frase cada vez. Qwen3-TTS tarda más que el audio con una sola
+frase y menos con varias a la vez, así que recibe grupos: dos o tres en el
+primero y hasta cuatro en los siguientes, que se generan mientras suena lo
+anterior. Cada frase del grupo se genera por separado, sin saber qué dicen las
+demás. Las medidas están en el
+[ADR 0004](adr/0004-lectura-en-tiempo-real.md) y en
+[configuracion.md](configuracion.md#voz-propia-con-qwen3-tts). Si la tarjeta
+está ocupada, si la voz aún carga o si falla, la frase se lee con Piper.
 
 ## Las pausas que marcan la estructura
 
@@ -233,6 +266,33 @@ original en pequeño debajo, que se llena a medida que llegan las partes.
 
 Pasar a otra lectura corta la traducción en la parte siguiente: el hilo de
 traducción mira, antes de cada parte, si el reproductor todavía la quiere.
+
+**La marca exacta.** En una frase larga, el panel marca en el otro idioma el
+trozo que va con lo que suena. Bergamot traduce el texto con etiquetas
+alrededor de cada trozo y las devuelve en su sitio, aunque cambie el orden. Con
+Hy-MT2, que no las devuelve, se parte de la de Bergamot y se pasa a su
+traducción comparando palabras. Se calcula después de mandar cada parte a la
+voz, así que no retrasa la lectura.
+
+## El diccionario del panel
+
+Ctrl+clic en una palabra la busca en archivos locales: WikDict para las
+traducciones (formato StarDict) y Open English WordNet para las definiciones.
+Los archivos no se cargan enteros en memoria: se busca por mitades en el índice
+ordenado y se lee solo la entrada. La palabra se lleva a su forma base (`gave`
+a `give`, «bajaron» a «bajar») y se elige el significado que sale en la
+traducción de esa frase. Si falta en el par de idiomas, se busca pasando por el
+inglés. El diseño está en el
+[ADR 0017](adr/0017-diccionario-en-el-panel.md) y el detalle, en
+[traduccion.md](traduccion.md#el-diccionario-del-panel).
+
+## Los ajustes
+
+La ventana de ajustes guarda en `runtime\ajustes.json`, que manda sobre los
+archivos de `config`. Lo que cambia la voz cierra el proceso de síntesis y abre
+otro; lo demás se aplica en el momento. Solo el idioma de la interfaz reinicia
+el lector: un proceso nuevo espera a que el anterior suelte el mutex y ocupa su
+lugar.
 
 ## Por qué el diccionario y no el cambio de voz
 

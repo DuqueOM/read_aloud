@@ -66,13 +66,17 @@ Ver [el ADR 0018](adr/0018-paquetes-de-idiomas.md).
 borra lo de cada idioma:
 
 ```powershell
-.\setup.ps1 -AddLanguage fr       # baja su voz, la mide y, si genera audio, lo agrega
+.\setup.ps1 -AddLanguage fr       # baja su voz, la mide y, si genera audio, lo agrega (o de, pt, it)
 .\setup.ps1 -RemoveLanguage fr    # lo quita y borra sus voces (el español no se quita)
 .\setup.ps1 -Languages es,en,fr   # deja exactamente esos e instala la voz de cada uno
 .\setup.ps1 -UiLanguage en        # idioma de la interfaz, si no habías elegido otro
 ```
 
-Sin opciones, `setup.ps1` instala o repara la voz de cada idioma activo.
+Sin opciones, `setup.ps1` instala o repara la voz de cada idioma activo. Las
+voces tienen sus propias órdenes, explicadas en
+[idiomas.md](idiomas.md#las-voces-de-cada-idioma): `-AddQwenVoice` (la de alta
+calidad), `-ImportVoice` (un archivo que ya tienes) y `-NewVoice` (desde una
+grabación).
 
 ### Voz propia con Qwen3-TTS
 
@@ -88,7 +92,7 @@ Sin opciones, `setup.ps1` instala o repara la voz de cada idioma activo.
 | `QwenBatch` | `4` | Frases que se generan juntas |
 | `QwenBatchChars` | `320` | Tope de caracteres por grupo, para que unas frases largas no retrasen a las que esperan detrás. `0` = sin tope |
 | `QwenIdleMinutes` | `0` | Minutos sin leer tras los que Qwen se cierra; `0` es nunca |
-| `QwenLoadWaitSeconds` | `6` | Si se lee mientras Qwen aún carga, espera hasta esos segundos desde que arrancó; después lee con Piper hasta que Qwen esté listo, en vez de quedarse mudo. En los ajustes (Voz) es «Si la voz propia aún está cargando»: «Leer con Piper mientras tanto» (6) o «Esperar a la voz propia» (120) |
+| `QwenLoadWaitSeconds` | `6` | Si se lee mientras Qwen aún carga, espera hasta esos segundos desde que arrancó; después lee con Piper hasta que Qwen esté listo, en vez de quedarse mudo. En los ajustes (Idiomas y voces, opciones avanzadas) es «Si la voz propia aún está cargando»: «Leer con Piper mientras tanto» (6) o «Esperar a la voz propia» (120) |
 | `QwenReopen` | `$true` | Volver a cargar Qwen en cuanto la tarjeta queda libre, tras cederla |
 | `QwenReopenFreeGB` | `6` | Memoria libre de la tarjeta que hace falta para volver a cargarlo |
 | `Performance` | `'rapido'` | `'rapido'` deja la voz cargada; `'ahorro'` la carga al leer y la libera tras `SaverIdleMinutes` (ver [Panel de ajustes](#panel-de-ajustes)) |
@@ -246,7 +250,7 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | `ShowPlayer` | `$true` | Muestra la ventana flotante durante la lectura |
 | `PlayerAutoClose` | `$true` | La cierra sola al terminar una lectura |
 | `PlayerAutoCloseTranslation` | `$false` | La cierra sola al terminar una traducción (por defecto, el panel queda a la vista) |
-| `PlayerOpacity` | `0.8` | Opacidad en reposo, de `0.3` a `1.0` |
+| `PlayerOpacity` | `0.75` | Opacidad en reposo, de `0.3` a `1.0` |
 | `Language` | `'auto'` | Idioma de la interfaz: `'auto'` (el de Windows), `'es'` o `'en'`. Al cambiarlo desde los ajustes el lector se reinicia solo |
 | `Theme` | `'system'` | Tema de color del reproductor y de los ajustes: `'system'` (el de Windows), `'dark'` o `'light'`. Se aplica al instante |
 | `Accent` | `'green'` | Color de acento: `green`, `blue`, `purple`, `pink`, `orange`, `red`, `teal` o `yellow`. Se aplica al instante |
@@ -341,15 +345,19 @@ cerrándola.
 
 | Sección | Ajuste | Cuándo se nota |
 |---|---|---|
-| Apariencia | Opacidad en reposo, tamaño y ancho del reproductor, letra del texto, panel de texto al aparecer y su alto | Al momento |
-| Voz | Motor (automático, voz propia o Piper), voz de Piper de cada idioma | En unos segundos (se recargan las voces) |
-| Voz | Rendimiento: rápido o ahorro de recursos, y en ahorro, a los cuántos minutos sin leer se libera la voz | En unos segundos (se recargan las voces) |
-| Lectura | Cerrar al terminar, salto de los botones, idioma de los textos ambiguos, pausa entre párrafos | Al momento o en la próxima lectura |
-| Lectura | Pausa entre frases | En unos segundos (se recargan las voces) |
-| Apariencia | Tema y color de acento | Al momento |
-| Atajos | Cada atajo, con "Restablecer atajos" | Al momento |
 | Apariencia | Idioma de la aplicación | Reinicia el lector solo (unos segundos) |
+| Apariencia | Tema, color de acento, opacidad en reposo, tamaño y ancho del reproductor, letra del texto, panel de texto al aparecer y su alto, resaltar la palabra, mostrar las opciones avanzadas | Al momento |
+| Idiomas y voces | Agregar o quitar un idioma | Al terminar la descarga, con el tamaño a la vista antes de empezar |
+| Idiomas y voces | La voz de cada idioma, preparar la de alta calidad, agregar o crear una voz | En unos segundos (se recargan las voces); preparar la de alta calidad, unos minutos |
+| Idiomas y voces | Nombre de cada voz, idioma principal y segundo idioma | Al momento |
+| Idiomas y voces (avanzadas) | Rendimiento: rápido o ahorro de recursos, y en ahorro, a los cuántos minutos sin leer se libera la voz; qué hacer si la voz propia aún está cargando | En unos segundos (se recargan las voces) |
+| Lectura | Cerrar al terminar (una lectura, una traducción), salto de los botones, idioma de los textos ambiguos, pausa entre párrafos | Al momento o en la próxima lectura |
+| Lectura | Pausa entre frases | En unos segundos (se recargan las voces) |
+| Traducción | Activarla, calidad, modo subtítulos, marcar en la otra versión, diccionario en el panel, archivo para Anki | Al momento o en la próxima traducción |
+| Traducción (avanzadas) | Prioridad de la tarjeta, volver sola a la voz propia y tras cuántos minutos, modelo, dónde corre, medir este equipo | En la próxima traducción |
 | Pronunciación | Tu diccionario, por idioma y por voz | En la próxima lectura |
+| Atajos de teclado | Cada atajo, con "Restablecer atajos" | Al momento |
+| Acerca de | Actualizar solo o solo avisar, buscar actualizaciones, copiar el diagnóstico, la guía y «Reiniciar Read Aloud» | Al momento |
 
 Ningún ajuste del panel pide reiniciar el lector. Los de voz van a los procesos
 de síntesis: al cambiarlos, el lector cierra esos procesos y abre otros con lo
@@ -429,10 +437,20 @@ residente: el texto no se escribe en el disco.
 
 Los ajustes de la traducción rápida (`Translate`, `TranslateQuality`,
 `TranslatePriority`, `TranslateAutoReturn`, `TranslateReturnMinutes`,
-`TranslatePractice`, `TranslateModel`, `TranslateDevice`,
+`TranslateSubtitles`, `TranslateModel`, `TranslateDevice`,
 `TranslateIdleMinutes`) están en [traduccion.md](traduccion.md#ajustes). Se
 cambian también en el panel de ajustes, sección **Traducción**, que solo
 muestra lo que el equipo puede usar.
+
+## Diccionario
+
+| Valor | Por defecto | Qué hace |
+|---|---|---|
+| `DictionaryPanel` | `$true` | Ctrl+clic, o clic derecho y «Buscar», en una palabra del panel de texto abre el diccionario, si está instalado |
+| `DictionaryAnkiFile` | vacío | El archivo donde «Guardar» agrega las palabras para Anki. Vacío es `Documentos\Read Aloud\palabras_anki.csv` |
+
+Se cambian también en Ajustes, **Traducción**. Cómo se usa, en
+[traduccion.md](traduccion.md#el-diccionario-del-panel).
 
 ## Registro de eventos
 
@@ -586,16 +604,18 @@ Si quieres controlar el lector desde otro programa, escribe una línea JSON en
 | `{"cmd":"next"}` | Frase siguiente |
 | `{"cmd":"faster"}` | Sube la velocidad un paso |
 | `{"cmd":"panel"}` | Muestra u oculta el panel de texto |
+| `{"cmd":"settings"}` | Abre los ajustes |
 | `{"cmd":"slower"}` | Baja la velocidad un paso |
 | `{"cmd":"ping"}` | No hace nada, sirve para probar la conexión |
-| `{"cmd":"translate-read","text":"..."}` | Traduce ese texto (inglés ↔ español), abre el panel y lee la traducción |
+| `{"cmd":"translate-read","text":"..."}` | Traduce ese texto (al idioma principal o, si ya está en él, al segundo), abre el panel y lee la traducción |
 | `{"cmd":"translate","text":"..."}` | Traduce y deja el resultado en `daemon.log`, sin leer (para probar; acepta `quality`, `priority`, `model` y `where`) |
 | `{"cmd":"translate-voice"}` | Devuelve la tarjeta gráfica a la voz propia |
 | `{"cmd":"translate-unload"}` | Cierra los traductores |
 | `{"cmd":"measure"}` | Mide los traductores de este equipo ([traduccion.md](traduccion.md#medir-este-equipo)) |
 | `{"cmd":"quit"}` | Cierra el proceso residente |
 
-`lang` acepta `Auto`, `Spanish` o `English`.
+`lang` acepta `Auto`, `Spanish`, `English` o el código de un idioma instalado
+(`fr`, `de`, `pt`, `it`).
 
 La tubería es de una sola dirección: el proceso residente lee pero nunca
 responde. Saber si está vivo consiste en abrir la tubería, porque solo existe
