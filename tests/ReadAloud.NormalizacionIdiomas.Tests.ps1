@@ -107,7 +107,7 @@ Describe 'Normalize-ForSpeech por idioma' {
     # (medido con Whisper).
     It 'importes en <Idioma>: <Texto>' -ForEach @(
         @{ Idioma = 'es'; Texto = 'son 850,00 <20AC> al mes'; Esperado = 'son 850 euros al mes' }
-        @{ Idioma = 'es'; Texto = 'pagamos $ 320,00 hoy'; Esperado = 'pagamos $ 320 hoy' }
+        @{ Idioma = 'es'; Texto = 'pagamos $ 320,00 hoy'; Esperado = 'pagamos 320 d<00F3>lares hoy' }
         @{ Idioma = 'es'; Texto = 'son 1.250.000,00 pesos'; Esperado = 'son 1.250.000 pesos' }
         @{ Idioma = 'es'; Texto = 'cuesta 1 <20AC> o 12,50<20AC>'; Esperado = 'cuesta 1 euro o 12,50 euros' }
         @{ Idioma = 'fr'; Texto = 'le loyer est de 850,00 <20AC>'; Esperado = 'le loyer est de 850 euros' }
@@ -117,6 +117,35 @@ Describe 'Normalize-ForSpeech por idioma' {
         @{ Idioma = 'en'; Texto = 'it is 850.00 <20AC>'; Esperado = 'it is 850.00 <20AC>' }
     ) {
         Normalize-ForSpeech -Text (ConvertFrom-Escaped $Texto) -Lang $Idioma | Should -BeExactly (ConvertFrom-Escaped $Esperado)
+    }
+
+    # Lo que Piper decia mal (comprobado con sus fonemas): "n.o" sonaba "ene
+    # o", "28 oC" terminaba en "ce", "1/3" sonaba "uno barra tres", "3.er"
+    # "tres punto er" y "$ 320" "dolar trescientos veinte".
+    It 'en espanol: <Texto>' -ForEach @(
+        @{ Texto = 'el n.<00BA> 5, N<00B0> 8 y n<00BA> 7'; Esperado = 'el n<00FA>mero 5, n<00FA>mero 8 y n<00FA>mero 7' }
+        @{ Texto = 'hace 28 <00B0>C, ayer 1 <00B0>C y -4<00B0>C'; Esperado = 'hace 28 grados, ayer 1 grado y menos 4 grados' }
+        @{ Texto = 'el horno a 350 <00B0>F'; Esperado = 'el horno a 350 grados Fahrenheit' }
+        @{ Texto = '3 kg, 1 kg, 5 km y 12 cm'; Esperado = '3 kilogramos, 1 kilogramo, 5 kil<00F3>metros y 12 cent<00ED>metros' }
+        @{ Texto = 'falta 1/3 del total y 3/4 de hora'; Esperado = 'falta un tercio del total y tres cuartos de hora' }
+        @{ Texto = '1/2 taza, 1/2 litro y 1/2 de todo'; Esperado = 'media taza, medio litro y la mitad de todo' }
+        @{ Texto = '1/2 kg de arroz y 1/4 l de leche'; Esperado = 'medio kilo de arroz y un cuarto de litro de leche' }
+        @{ Texto = 'el 3.er piso, la 1.<00AA> vez y el 2.<00BA> turno'; Esperado = 'el tercer piso, la primera vez y el segundo turno' }
+        @{ Texto = 'US$ 15, US$ 1 y $ 1.500'; Esperado = '15 d<00F3>lares, 1 d<00F3>lar y 1.500 d<00F3>lares' }
+        @{ Texto = '$ 5 millones y $ 20 mil'; Esperado = '5 millones de d<00F3>lares y 20 mil d<00F3>lares' }
+        @{ Texto = '$ 90.000 COP, $ 15 USD y $ 3 pesos'; Esperado = '90.000 pesos, 15 d<00F3>lares y 3 pesos' }
+    ) {
+        Normalize-ForSpeech -Text (ConvertFrom-Escaped $Texto) -Lang 'es' | Should -BeExactly (ConvertFrom-Escaped $Esperado)
+    }
+
+    It 'en espanol no toca lo que no es eso: <Texto>' -ForEach @(
+        @{ Texto = 'paso 1/3 y pagina 1/2 (1/3)' }
+        @{ Texto = 'el 1/3 a las 5, del 1/3 al 5/4, abre 24/7 el 3/12/2026' }
+        @{ Texto = 'usa $1, $env:PATH, $x, a$10 y \$10' }
+        @{ Texto = '90<00B0> de giro el 1<00BA> de mayo' }
+    ) {
+        $t = ConvertFrom-Escaped $Texto
+        Normalize-ForSpeech -Text $t -Lang 'es' | Should -BeExactly $t
     }
 
     It 'en frances, numero y Monsieur: <Texto>' -ForEach @(
@@ -138,8 +167,8 @@ Describe 'Get-SpeechWords' {
 
     It 'el espanol trae tambien las unidades de tiempo, en orden (ms antes que s)' {
         $p = Get-SpeechWords -Lang 'es'
-        @($p.Units | ForEach-Object { $_.Pattern }) | Should -Be @('km/h', 'Gb/s', 'Mb/s', 'm[lL]', 'TB', 'GB', 'MB', '[kK]B', 'ms', 's', 'min', 'h')
-        @($p.Units | Where-Object { $_.NumberOnly -and $_.Pattern -notmatch '/|\[lL\]' } | ForEach-Object { $_.Word }) | Should -Be @('milisegundo', 'segundo', 'minuto', 'hora')
+        @($p.Units | ForEach-Object { $_.Pattern }) | Should -Be @('km/h', 'Gb/s', 'Mb/s', 'm[lL]', 'TB', 'GB', 'MB', '[kK]B', 'ms', 's', 'min', 'h', 'kg', 'km', 'cm', 'mm')
+        @($p.Units | Where-Object { $_.NumberOnly -and $_.Pattern -notmatch '/|\[lL\]' } | ForEach-Object { $_.Word }) | Should -Be @('milisegundo', 'segundo', 'minuto', 'hora', 'kilogramo', (ConvertFrom-Escaped 'kil<00F3>metro'), (ConvertFrom-Escaped 'cent<00ED>metro'), (ConvertFrom-Escaped 'mil<00ED>metro'))
     }
 }
 

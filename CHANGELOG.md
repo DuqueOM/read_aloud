@@ -61,6 +61,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sounds like 4 degrees above zero.
 - In Spanish (and French) "850,00 €" is read as "850 euros"; some voices read
   it as 850 thousand.
+- In Spanish, abbreviations the voices used to spell out or garble are now
+  read as words: "n.º" (número), "°C" and "°F", "kg", "km", "cm" and "mm",
+  "3.er", "1.ª" and "2.º", and fractions such as "1/3 del total" or
+  "1/2 taza" (dates and counters like "paso 1/3" are left alone).
+- In Spanish, "$ 320" is read as "320 dólares" instead of "dólar 320";
+  "US$", "COP" and "USD" amounts are read in the same order, and "$1" in code
+  is not touched.
 
 ## [1.5.10] - 2026-12-08
 
