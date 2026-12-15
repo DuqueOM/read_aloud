@@ -6,8 +6,10 @@ original en pequeño debajo, párrafo por párrafo, y lo lee con la voz del idio
 de destino. Todo corre en tu equipo: sin conexión, sin cuentas y sin enviar el
 texto a ningún servidor.
 
-Con el francés instalado ([idiomas](idiomas.md#más-idiomas-demo-francés)), se
-traduce entre el idioma principal y el segundo que elijas en Ajustes.
+Con más idiomas instalados (francés, alemán, portugués o italiano; ver
+[idiomas.md](idiomas.md#más-idiomas-demo)), un texto se traduce al idioma
+principal, y uno que ya está en el principal, al segundo. Los dos se eligen en
+Ajustes, Idiomas y voces.
 
 La primera frase suena enseguida y el panel se llena a medida que llegan los
 párrafos siguientes. Un clic en una frase sigue leyendo desde ahí, igual que en
@@ -93,7 +95,12 @@ cabe, usa el siguiente más ligero y lo anota en
 `read_aloud_piper\runtime\daemon.log`.
 
 Las notas de calidad, de dos jueces automáticos a ciegas sobre 20 textos: Hy-MT2
-7B 4,28 y 4,58; Hy-MT2 1.8B 3,49 y 3,54; Bergamot 2,41 y 2,50 (de 5).
+7B 4,28 y 4,58; Hy-MT2 1.8B 3,49 y 3,54; Bergamot 2,41 y 2,50 (de 5). Son de
+español e inglés. En los idiomas demo, con otros textos y también con dos jueces
+automáticos: en francés, el sentido más flojo fue de español a francés
+(Bergamot 2,51; 1.8B 3,22; 7B 4,43); la media de alemán, portugués e italiano,
+con frases más fáciles, fue 3,88, 4,26 y 4,74. Ningún hablante de esos idiomas
+las ha revisado.
 
 ## La voz propia y la tarjeta gráfica
 
@@ -144,6 +151,9 @@ Desde el repositorio:
 .\setup.ps1 -SkipTranslation    # sin traducción
 .\setup.ps1 -OnlyTranslation -TranslationHigh   # solo la traducción
 ```
+
+La básica de cada idioma que agregas (unos 52 MB) se instala con él, si la de
+español e inglés está instalada. Hy-MT2 sirve para todos sin bajar nada más.
 
 Todo se baja de su origen y se comprueba con sha256 antes de usarlo (la lista
 está en [config/traduccion.psd1](../config/traduccion.psd1)); lo que no coincide
@@ -269,7 +279,7 @@ suelta; Bergamot de traductor de la frase, sin el 7B abierto):
 
 Es el precio de reconocer las frases hechas: 5 falsos positivos («She turned
 off the main road», «She looked up and smiled»…), todos con la palabra suelta
-a un clic. Los 5 frases hechas que no salen arriba también están a un clic en
+a un clic. Las 5 frases hechas que no salen arriba también están a un clic en
 la otra opción. Las
 traducciones que fallan son casi siempre las de Bergamot (`turned down`
 → «Recurrió la oferta», `set up` → «Estaban una nueva empresa») o un sentido

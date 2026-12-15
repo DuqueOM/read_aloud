@@ -1,35 +1,56 @@
 # Idiomas y pronunciación
 
-## Más idiomas (demo): francés
+## Más idiomas (demo)
 
-> **Italiano:** se lee solo con la voz de alta calidad (hace falta una tarjeta
-> NVIDIA de 8 GB). La voz básica de Piper tuvo 2,47 veces los errores de una
-> persona en la prueba (el límite es 1,75), así que no se ofrece y el italiano
-> no se detecta hasta que elijas la de alta calidad en Ajustes. La voz de Piper
-> se instala igual, porque de ella sale la muestra con la que se prepara la de
-> alta calidad. Sin esa tarjeta, el italiano no se lee en voz alta.
-
-Read Aloud trae español e inglés. Desde la 1.6.0 se puede agregar el francés,
+Read Aloud trae español e inglés. Desde la 1.6.0 se pueden agregar cuatro más,
 como **demo**: ningún hablante ha revisado su calidad; solo pruebas
 automáticas y jueces de IA.
+
+| Idioma | Código | Voz básica (Piper) | Descarga |
+|---|---|---|---|
+| Francés | `fr` | `fr_FR-siwis-medium` | 127 MB (voz 63, traducción 52, diccionario 12) |
+| Alemán | `de` | `de_DE-thorsten-high` | 189 MB (114, 51 y 24) |
+| Portugués | `pt` | `pt_BR-faber-medium`, de Brasil | 119 MB (63, 51 y 4) |
+| Italiano | `it` | No tiene (ver abajo) | 121 MB (64, 53 y 5) |
+
+La traducción y el diccionario se bajan solo si ya los tienes para el español y
+el inglés. Se agregan y se quitan así:
 
 | Dónde | Cómo |
 |---|---|
 | Al instalar | La página **Idiomas** del instalador (solo en una instalación nueva) |
 | Después | Ajustes, **Idiomas y voces**: **+ Agregar idioma** o **Quitar** |
-| En la consola | `.\setup.ps1 -AddLanguage fr` y `.\setup.ps1 -RemoveLanguage fr` |
+| En la consola | `.\setup.ps1 -AddLanguage fr` y `.\setup.ps1 -RemoveLanguage fr` (o `de`, `pt`, `it`) |
 
-Agregarlo baja su voz (63 MB) y, si la traducción básica y el diccionario
-están instalados, sus modelos de traducción (52 MB) y sus diccionarios
-(12 MB). Con el francés instalado:
+Con un idioma agregado:
 
-- **Lectura:** las frases en francés se detectan y suenan con la voz francesa
-  (`fr_FR-siwis-medium`).
-- **Traducción:** entre el idioma principal y el segundo (Ajustes). Con el
-  traductor básico, entre el francés y el español pasa por el inglés, así que
+- **Lectura:** sus frases se detectan y suenan con su voz, y las unidades, los
+  importes y las abreviaturas se dicen con palabras de ese idioma.
+- **Traducción:** entre el idioma principal y el segundo (Ajustes). Entre dos
+  idiomas que no son el inglés, el traductor básico pasa por el inglés, así que
   pierde algo más; Hy-MT2 traduce directo.
-- **Diccionario:** traducciones de WikDict; las definiciones son las de la
-  palabra en inglés (WordNet), porque no hay uno en francés.
+- **Diccionario:** traducciones de WikDict, pasando por el inglés si falta la
+  palabra en ese par. Las definiciones son las de la palabra en inglés
+  (WordNet), porque no hay uno en esos idiomas.
+
+> **Italiano:** se lee solo con la voz de alta calidad (hace falta una tarjeta
+> NVIDIA de 8 GB). La voz básica de Piper tuvo 2,47 veces los errores de una
+> persona en la prueba (el límite es 1,75), así que no se ofrece y el italiano
+> no se detecta hasta que elijas la de alta calidad en Ajustes. La voz de Piper
+> (`it_IT-paola-medium`) se instala igual, porque de ella sale la muestra con la
+> que se prepara la de alta calidad. Sin esa tarjeta, el italiano no se lee en
+> voz alta.
+
+Lo mismo, medido con las otras voces (errores de palabras frente a los de una
+persona que lee las mismas frases; menos es mejor, y 1 es igual que la
+persona):
+
+| Idioma | Voz básica | Alta calidad |
+|---|---|---|
+| Francés | 1,05 | 0,35 |
+| Alemán | 1,17 (la ligera, 0,96) | 0,58 y 0,71 |
+| Portugués | 0,85 | 0,54 y 0,69 |
+| Italiano | 2,47 | 0,40 y 0,47 |
 
 El diseño y lo medido están en el
 [ADR 0018](adr/0018-paquetes-de-idiomas.md).
@@ -52,7 +73,7 @@ y usa la tarjeta unos minutos.
 Qwen3-TTS CustomVoice es opcional y la app no lo baja: es el modelo de las
 voces ya hechas (4,5 GB, Apache-2.0). Si está en la caché de modelos de la
 voz, cada idioma tiene dos voces de alta calidad, Serena y Ryan. Ninguna es
-hablante nativa de español ni de francés.
+hablante nativa de español ni de los idiomas demo.
 
 Se lee con la voz marcada. **Cambiar el nombre de la voz elegida** le pone el
 nombre que quieras; si lo dejas vacío, vuelve el de fábrica. Si falta la
@@ -107,7 +128,7 @@ Cuentan tres tipos de evidencia:
   español en textos que eran inglés.
 - **Ortografía.** Las letras propias de cada idioma suman a ese idioma: las
   acentuadas, la eñe y los signos de apertura al español; `ç`, `è` o `œ` al
-  francés.
+  francés; `ß` al alemán; `ã` u `õ` al portugués.
 - **Terminaciones.** `ción`, `mente`, `ando` y `iendo` suman al español;
   `ing`, `tion`, `ness` y `ment` al inglés; `eau`, `eur` o `aient` al francés.
 
@@ -132,6 +153,7 @@ Si un texto concreto se resiste, fuerza el idioma:
 ```powershell
 .\read_aloud.ps1 -Language English
 .\read_aloud.ps1 -Language Spanish
+.\read_aloud.ps1 -Language fr          # el código de un idioma agregado
 ```
 
 Con el idioma forzado no hay segmentación: todo se lee con una sola voz.
@@ -253,7 +275,11 @@ Mira las que tienes instaladas:
 | `en_US-lessac-medium` | la misma voz, más ligera |
 | `en_US-amy-medium` | inglés de Estados Unidos |
 | `en_GB-alba-medium` | inglés británico |
-| `fr_FR-siwis-medium` | francés de Francia (demo; la instala `setup.ps1 -AddLanguage fr`) |
+| `fr_FR-siwis-medium` | francés de Francia (demo; `setup.ps1 -AddLanguage fr`) |
+| `de_DE-thorsten-high` | alemán, calidad alta (demo; `setup.ps1 -AddLanguage de`) |
+| `de_DE-thorsten-medium` | la misma voz, más ligera |
+| `pt_BR-faber-medium` | portugués de Brasil (demo; `setup.ps1 -AddLanguage pt`) |
+| `it_IT-paola-medium` | italiano: se instala solo para preparar la voz de alta calidad |
 
 Elige la voz en Ajustes, Idiomas y voces, o cambia `Voices` en `config/settings.local.psd1`
 (por ejemplo `Voices = @{ en = 'en_GB-alba-medium' }`), ejecuta `setup.ps1` y
@@ -270,8 +296,8 @@ mano, toma la de esa versión o una anterior.
 `setup.ps1` mide cada voz al instalarla: cuánto tarda en generar su audio
 frente a lo que dura. Si una voz alta tarda más que su audio, la lectura
 esperaría entre frases, así que instala la más ligera de ese idioma
-(`en_US-lessac-medium` para el inglés, `es_MX-ald-medium` para el español), la
-mide y, si de verdad es más rápida, la deja elegida. La alta sigue instalada.
+(`en_US-lessac-medium` para el inglés, `es_MX-ald-medium` para el español,
+`de_DE-thorsten-medium` para el alemán), la mide y, si de verdad es más rápida, la deja elegida. La alta sigue instalada.
 No lo hace si ya elegiste la voz en los ajustes: entonces los ajustes avisan,
 en Idiomas y voces, con el botón **Usar la voz más rápida** (si falta, la baja,
 unos 60 MB). Lo medido queda en `read_aloud_piper\runtime\voces_equipo.json`, y

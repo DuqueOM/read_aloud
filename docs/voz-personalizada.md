@@ -9,6 +9,14 @@ El código está en [voz_personalizada/](../voz_personalizada). Lo que pesa
 repositorio, en una carpeta de trabajo por voz. Por qué el proceso es así está
 en el [registro de decisiones](adr/README.md).
 
+> **¿Necesitas entrenar?** Desde la 1.6.0 hay dos formas más cortas de oír
+> Read Aloud con Qwen3-TTS, con la misma tarjeta y solo el paso 1 de esta guía
+> con `-SoloLectura` (unos 9 GB): la **voz de alta calidad** que se prepara para
+> cada idioma, y **crear una voz desde una grabación** de 10 a 30 segundos, que
+> copia el timbre pero no la forma de hablar. Están en
+> [idiomas.md](idiomas.md#las-voces-de-cada-idioma). Entrenar es para que la voz
+> hable como la persona.
+
 > **Estado:** probado de punta a punta con una voz de prueba, tomada de
 > distintos videos para uso personal: unas 70 grabaciones, 1438 clips
 > revisados de oído y una voz que Read Aloud ya usa. Este repositorio no
@@ -401,7 +409,8 @@ punto en orden; si uno falla, el siguiente no va a funcionar.
      (`instalar.ps1`, o `instalar.ps1 -SoloLectura` en otro equipo);
    - `<carpeta>\modelos\hf`, el modelo base de Qwen3-TTS y su tokenizador;
    - `<carpeta>\modelos\voz_app\lora.safetensors`, junto con `ajuste.json` y
-     `voz.safetensors` (los tres archivos de arriba);
+     `voz.safetensors` (los tres archivos de arriba; una voz sin entrenar no
+     tiene `lora.safetensors`);
    - `lib\servidor_qwen.py`, que viene con Read Aloud.
 
    No borres `.venv_qwen`, `modelos\hf` ni `modelos\voz_app` al limpiar la
@@ -510,8 +519,8 @@ Lo que vale la pena conservar:
 - **El conjunto final**, listo para cualquier modelo futuro: los audios
   limpios, su texto y su calidad. Con la voz de prueba quedó en `conjunto_<voz>\`, con
   un `LEEME.md` que explica cómo se hizo.
-- **La voz que usa Read Aloud:** `modelos\voz_app`, `.venv_qwen`,
-  `modelos\hf` (el modelo base y el tokenizador) y `herramientas\python`.
+- **La voz que usa Read Aloud:** `modelos\voz_app`, `modelos\voces` (las de
+  alta calidad y las que agregaste o creaste), `.venv_qwen`, `modelos\hf` (el modelo base y el tokenizador) y `herramientas\python`.
 
 Una vez elegida la voz, se puede borrar todo lo demás: `datos\01_audio` y
 `datos\02_voz` (casi todo el espacio), las grabaciones originales, `.venv`,
@@ -547,7 +556,7 @@ datos\11_qwen\            Validacion, referencia y cada entrenamiento
 conjunto_<voz>\           El conjunto final, para conservar
 progreso.html             Avance del paso en curso
 gpu_ocupada               Marca de la tarjeta ocupada, mientras dura un paso
-modelos\                  Modelos descargados, y voz_app, la voz de Read Aloud
+modelos\                  Modelos descargados; voz_app, la voz de Read Aloud, y voces\, las demas
 herramientas\             ffmpeg y el Python de los entornos
 .venv\, .venv_qwen\, .venv_asr\   Entornos de Python
 ```

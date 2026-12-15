@@ -5,12 +5,12 @@
 English · [Español](README.es.md)
 
 <p align="center">
-  <img src="docs/media/demo.gif" width="800" alt="The demo text is selected, the floating bar appears and its text panel highlights each sentence as it is read">
+  <img src="docs/media/demo.gif" width="800" alt="The demo text is selected and read aloud, with each sentence and word highlighted in the text panel; then an English text is translated and read in Spanish, with the original below">
 </p>
 
-The same demo as a 34-second video with sound: the technical terms in
-Spanish and the switch to the English voice and back
-([download it](docs/media/demo.mp4)).
+With sound: the technical terms in Spanish and the switch to the English voice
+and back ([download the full 55-second video](docs/media/demo.mp4), with the
+translation).
 
 https://github.com/user-attachments/assets/59986ab1-2789-42c1-a016-11651bd9fa13
 
@@ -29,7 +29,7 @@ Ctrl+Alt+P          pause or resume
 Ctrl+Alt+,          back 10 seconds
 Ctrl+Alt+.          forward 10 seconds
 Ctrl+Alt+R and L    faster or slower
-Ctrl+Alt+T          translate the selected text (English ↔ Spanish) and read the translation
+Ctrl+Alt+T          translate the selected text and read the translation
 ```
 
 Everything, step by step and without technical terms, is in the
@@ -63,7 +63,8 @@ It moves with the tab on top, and the width you choose is remembered.
 ![The text panel: the current sentence highlighted and what was read dimmed](docs/media/panel.png)
 
 `Ctrl+Alt+T` translates the selected text from English to Spanish or the other
-way around, also offline, and reads it with the voice of the other language.
+way around (or between the languages you add), also offline, and reads it with
+the voice of the other language.
 The panel shows each translated sentence in large type with its original in
 small type right below, highlighted together, and fills up while it
 translates: the first sentence plays right away. There are two levels, a basic
@@ -77,16 +78,16 @@ inside its sentence. See
 
 The gear button (or the desktop shortcut the installer can create) opens the
 settings. Everything applies at once, with no restart: language, theme and
-accent color, opacity, size and font; the voice, engine and performance mode;
-pauses; the keyboard shortcuts; and a pronunciation dictionary where you can
+accent color, opacity, size and font; the installed languages and the voice of
+each one, including your own; pauses; translation; the keyboard shortcuts; and a pronunciation dictionary where you can
 search every word, change how it is said for each language and each voice, and
 test it. See [docs/configuracion.md](docs/configuracion.md#panel-de-ajustes) (in
 Spanish).
 
 <p align="center">
-  <img src="docs/media/ajustes.png" width="31%" alt="The settings panel: appearance and voice">
-  <img src="docs/media/ajustes_pronunciacion.png" width="31%" alt="The settings panel: reading and pronunciation">
-  <img src="docs/media/ajustes_atajos.png" width="31%" alt="The settings panel: dictionary, keyboard shortcuts and About">
+  <img src="docs/media/ajustes.png" width="31%" alt="The settings panel: language, theme, color, size and text panel">
+  <img src="docs/media/ajustes_idiomas.png" width="31%" alt="The settings panel: languages and voices">
+  <img src="docs/media/ajustes_traduccion.png" width="31%" alt="The settings panel: translation and dictionary">
 </p>
 
 
@@ -123,7 +124,7 @@ The detailed documentation in [docs/](docs/) is in Spanish.
   its language and the translation goes below, highlighted at the same time.
 - **A dictionary in the text panel, offline.** Ctrl+click a word: its
   pronunciation, the translation that fits its sentence, the definition and
-  the other meanings, with "Listen" and "Save" (a CSV file for Anki). Open
+  the other meanings with examples, with "Listen" and "Save" (a CSV file for Anki). Open
   English WordNet and WikDict, about 15 MB
   ([ADR 0017](docs/adr/0017-diccionario-en-el-panel.md)).
 - **Made to fit the computer.** The installer measures how fast each voice
@@ -134,6 +135,14 @@ The detailed documentation in [docs/](docs/) is in Spanish.
 - **Nothing is generated twice.** The audio of each sentence and each
   translation are kept for a few minutes: reading a text again, or part of it,
   copies the audio instead of generating it again.
+- **More languages, as packs.** French, German, Portuguese and Italian come
+  with their voice, detection, translation and dictionary. Each one is a data
+  file, not code, and has to pass tests whose limits were set before measuring:
+  the basic Italian voice did not pass them and is not offered
+  ([ADR 0018](docs/adr/0018-paquetes-de-idiomas.md)).
+- **Three kinds of voice per language.** Basic (Piper) on any computer; high
+  quality (untrained Qwen3-TTS) on an 8 GB card; and your own: from a file, from
+  a 10 to 30 second recording, or trained.
 - **An optional custom voice.** A pipeline that extracts one speaker from
   recordings where several people talk, cleans and transcribes the audio and
   fine-tunes [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) with LoRA,
@@ -152,9 +161,9 @@ The detailed documentation in [docs/](docs/) is in Spanish.
 |---|---|
 | Windows | 10 or 11, 64-bit |
 | Windows PowerShell | 5.1, the one that comes with Windows |
-| Disk space | About 210 MB for the engine and two voices, and 112 MB for the basic translation |
+| Disk space | About 210 MB for the engine and two voices, 112 MB for the basic translation and 50 MB for the dictionary. Each extra language, 120 to 190 MB |
 | 12 GB of RAM and a processor with AVX2 | Only for the better quality translation (1.17 GB), which is optional |
-| NVIDIA GPU, 7 GB or more | Only for the optional custom voice |
+| NVIDIA GPU, 8 GB | Only for the high-quality and custom voices and the big translation model; all optional |
 
 No administrator rights are needed. Nothing is installed outside the
 repository folder and your Startup folder.
@@ -203,10 +212,11 @@ retry.
 your pronunciation dictionary, `config/settings.psd1` and
 `config/settings.local.psd1`. The factory dictionaries (`config/terms_*.tsv`)
 are replaced by the new ones; the previous ones are kept in
-`copia_de_config_anterior`. Read Aloud checks GitHub once a day and, if there
-is a new version, shows a notice in the tray; it installs nothing without your
-confirmation, sends none of your data, and you can turn the notice off in
-Settings > About.
+`copia_de_config_anterior`. Read Aloud checks GitHub when it opens and once a
+day; if there is a new version, it downloads it, checks its SHA-256 and installs
+it when you are not reading. It sends none of your data. If you would rather
+decide yourself, turn off "Update automatically" in Settings > About: then it
+only shows a notice.
 
 **From the repository (for developers):**
 
@@ -243,7 +253,7 @@ console:
 .\read_aloud.ps1 -InputText "Hola, buenos dias"   # read a given text
 .\read_aloud.ps1 -Stop                            # stop
 .\read_aloud.ps1 -Toggle                          # pause or resume
-.\read_aloud.ps1 -Language English                # force the language
+.\read_aloud.ps1 -Language English                # force the language (or fr, de, pt, it)
 .\read_aloud.ps1 -Translate                       # translate the clipboard and read the translation
 .\read_aloud.ps1 -MeasureDevice                   # measure the translators on this computer
 .\read_aloud.ps1 -ShowPlan                        # show the segmentation, without reading
@@ -303,9 +313,11 @@ That dictionary is a text file you can edit:
 [config/terms_es.tsv](config/terms_es.tsv). It has 250 programming and work
 terms. More in [docs/idiomas.md](docs/idiomas.md).
 
-**French (demo)** can be added in the installer or later in Settings >
-Languages: its own voice, language detection, translation and dictionary,
-all offline. It is a demo: no French speaker has reviewed it, only automated tests and AI judges.
+**French, German, Portuguese and Italian (demo)** can be added in the installer
+or later in Settings > Languages and voices: a voice, language detection,
+translation and dictionary, all offline. They are demos: no speaker of those
+languages has reviewed them, only automated tests and AI judges. Italian is read
+only with the high-quality voice, which needs an 8 GB NVIDIA card.
 
 ## Settings
 
@@ -336,11 +348,15 @@ Common problems and their fixes are in [docs/problemas.md](docs/problemas.md).
 
 ## Custom voice
 
-Besides the Piper voices, Read Aloud can read with a custom voice trained
-with [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS). That voice needs an
-NVIDIA card with at least 7 GB and its own installation. With the default
-setting, `auto`, it is used only if both are there; otherwise Piper reads as
-usual.
+Besides the Piper voices, Read Aloud can read with
+[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS): with the high-quality voice of
+each language, with one created from a 10 to 30 second recording, or with one
+trained on your recordings. All of them need an 8 GB NVIDIA card and their own
+installation (about 9 GB). Choose them in Settings > Languages and voices; if the
+card or the voice is missing, Piper reads as usual.
+
+- [docs/idiomas.md](docs/idiomas.md#las-voces-de-cada-idioma) explains the three
+  kinds of voice and how to add one from a file or a recording.
 
 - [docs/voz-personalizada.md](docs/voz-personalizada.md) explains, step by
   step, how to extract a voice from recordings where it speaks alongside
@@ -376,16 +392,30 @@ stop_read_aloud.ps1         Stop
 setup.ps1                   Installs the engine, the voices and the translation
 install_startup.ps1         Starts with Windows
 config/settings.psd1        Settings
-config/terms_es.tsv         Pronunciation dictionary
+config/terms_es.tsv         Pronunciation dictionary (terms_en.tsv for English)
+config/idiomas.psd1         Catalog of languages, voices and dictionaries, with sha256
+config/idiomas/             Words and rules of each language
 config/traduccion.psd1      What is downloaded for the translation, with its sha256
 lib/ReadAloud.Core.ps1      Paths, settings, audio and communication
 lib/ReadAloud.Text.ps1      Language, segmentation and normalization
+lib/ReadAloud.Languages.ps1 Language catalog: active, main and second language
+lib/ReadAloud.Voices.ps1    Piper voices and the fastest one for a slow computer
+lib/ReadAloud.VoiceModels.ps1  High-quality and custom voices of each language
+lib/ReadAloud.Player.ps1    Player: durations, skips and speed
 lib/ReadAloud.Translate.ps1 Translation: splitting, choosing the translator and memory
 lib/ReadAloud.Translators.ps1  translateLocally and llama-server
+lib/ReadAloud.Dictionary.ps1  Panel dictionary
 lib/ReadAloud.Cache.ps1     Saved audio and translations
+lib/ReadAloud.Events.ps1    Event log
 lib/ReadAloud.Settings.ps1  Settings panel
-lib/servidor_qwen.py        Custom voice process (Qwen3-TTS)
+lib/ReadAloud.Theme.ps1     Themes and colors
+lib/ReadAloud.Strings.ps1   Interface texts in English
+lib/ReadAloud.Update.ps1    Updates and diagnostics
+lib/ReadAloud.Setup.ps1     Installation progress and errors
+lib/servidor_qwen.py        Qwen3-TTS voices process
+lib/crear_voz_qwen.py       Prepares a voice from a sample or a recording
 lib/qwen_rapido.py          Real-time Qwen3-TTS generation
+instalador/                 Windows installer (Inno Setup)
 docs/                       Documentation (Spanish)
 docs/adr/                   Decision records
 voz_personalizada/          Pipeline to create a custom voice
