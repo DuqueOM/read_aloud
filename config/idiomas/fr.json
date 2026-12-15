@@ -33,6 +33,11 @@
     { "Patron": "h", "Palabra": "heure", "SoloConNumero": true }
   ],
   "PalabrasDePlural": ["les", "des", "plusieurs", "quelques", "combien de"],
+  "Reemplazos": [
+    { "Patron": "(?<![^\\s(\\[=:])[-\\u2212](?=\\d)", "Palabra": "moins " },
+    { "Patron": "(?<![\\p{L}\\p{N}])[nN]\\u00b0\\s?(?=\\d)", "Palabra": "numéro " },
+    { "Patron": "(?<![\\p{L}\\p{N}.])M\\.\\s(?=\\p{Lu})", "Palabra": "Monsieur " }
+  ],
   "Flechas": { "=>": "donne", "->": "vers" },
   "Barra": "slash",
   "SiglaML": "M L",

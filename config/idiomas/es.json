@@ -33,6 +33,9 @@
     { "Patron": "h", "Palabra": "hora", "SoloConNumero": true }
   ],
   "PalabrasDePlural": ["los", "unos", "varios", "muchos", "pocos", "cuantos", "cuántos"],
+  "Reemplazos": [
+    { "Patron": "(?<![^\\s(\\[=:])[-\\u2212](?=\\d)", "Palabra": "menos " }
+  ],
   "Flechas": { "=>": "produce", "->": "hacia" },
   "Barra": "barra",
   "SiglaML": "eme ele",

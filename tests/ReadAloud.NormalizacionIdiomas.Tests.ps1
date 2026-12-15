@@ -78,6 +78,38 @@ Describe 'Normalize-ForSpeech por idioma' {
         Normalize-ForSpeech -Text 'un mod<00E8>le de ML' -Lang 'fr' -MlMode 'Letters' | Should -BeExactly 'un mod<00E8>le de M L'
         Normalize-ForSpeech -Text 'un modelo de ML' -Lang 'es' -MlMode 'Letters' | Should -BeExactly 'un modelo de eme ele'
     }
+
+    # Las voces en espanol y en frances no dicen el signo: "-4 grados" sonaba
+    # "4 grados" (medido con Whisper, ADR 0018, prueba 6).
+    It 'dice el signo menos en <Idioma>: <Texto>' -ForEach @(
+        @{ Idioma = 'es'; Texto = 'hace -4 grados'; Esperado = 'hace menos 4 grados' }
+        @{ Idioma = 'es'; Texto = '-12 en la cuenta'; Esperado = 'menos 12 en la cuenta' }
+        @{ Idioma = 'es'; Texto = 'cayo (-0,3 %) y x=-2'; Esperado = 'cayo (menos 0,3 %) y x=menos 2' }
+        @{ Idioma = 'fr'; Texto = 'il fait -4 ce matin'; Esperado = 'il fait moins 4 ce matin' }
+        @{ Idioma = 'fr'; Texto = 'il fait <2212>4'; Esperado = 'il fait moins 4' }
+        # El ingles ya lo dice.
+        @{ Idioma = 'en'; Texto = 'it is -4 today'; Esperado = 'it is -4 today' }
+    ) {
+        Normalize-ForSpeech -Text (ConvertFrom-Escaped $Texto) -Lang $Idioma | Should -BeExactly $Esperado
+    }
+
+    It 'no toma por signo un guion de rango, de nombre o de lista: <Texto>' -ForEach @(
+        @{ Texto = 'de 10-20 paginas' }
+        @{ Texto = 'el COVID-19 y UTC-5' }
+        @{ Texto = 'el 2026-12-14' }
+        @{ Texto = '- 3 manzanas' }
+        @{ Texto = 'tienes 5 - 2' }
+    ) {
+        Normalize-ForSpeech -Text $Texto -Lang 'es' | Should -BeExactly $Texto
+    }
+
+    It 'en frances, numero y Monsieur: <Texto>' -ForEach @(
+        @{ Texto = 'M. Dupont habite au n<00B0> 24'; Esperado = 'Monsieur Dupont habite au num<00E9>ro 24' }
+        @{ Texto = 'N<00B0>5 de la liste'; Esperado = 'num<00E9>ro 5 de la liste' }
+        @{ Texto = 'la taille M. puis 90<00B0> de plus'; Esperado = 'la taille M. puis 90<00B0> de plus' }
+    ) {
+        Normalize-ForSpeech -Text (ConvertFrom-Escaped $Texto) -Lang 'fr' | Should -BeExactly (ConvertFrom-Escaped $Esperado)
+    }
 }
 
 Describe 'Get-SpeechWords' {

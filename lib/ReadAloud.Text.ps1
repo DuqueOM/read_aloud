@@ -126,7 +126,10 @@ function ConvertTo-SpeechWords {
     #   Flechas           lo que se dice por => y por -> (y la flecha)
     #   Barra             la barra entre letras de una ruta
     #   SiglaML           ML dicho letra por letra
-    # Lo que falta queda vacio: Get-SpeechWords usa el del ingles.
+    #   Reemplazos        lo que se escribe de una forma y se dice de otra sin
+    #                     ser una unidad (el signo menos): Patron y Palabra
+    # Lo que falta queda vacio: Get-SpeechWords usa el del ingles (los
+    # Reemplazos no: son solo del idioma).
     param($Data)
 
     $unidades = New-Object System.Collections.Generic.List[object]
@@ -145,8 +148,16 @@ function ConvertTo-SpeechWords {
         $v = [string](Get-DataValue $f $k)
         if ($v) { $flechas[$k] = $v }
     }
+    $reemplazos = New-Object System.Collections.Generic.List[object]
+    foreach ($r in @(Get-DataValue $Data 'Reemplazos')) {
+        if ($null -eq $r) { continue }
+        $patron = [string](Get-DataValue $r 'Patron')
+        if (-not $patron) { continue }
+        $reemplazos.Add(@{ Pattern = $patron; Word = [string](Get-DataValue $r 'Palabra') })
+    }
     return @{
         Units       = $unidades.ToArray()
+        Replacements = $reemplazos.ToArray()
         PluralWords = [string[]](Get-DetectionField $Data 'PalabrasDePlural')
         Arrows      = $flechas
         Slash       = [string](Get-DataValue $Data 'Barra')
@@ -160,7 +171,7 @@ function Get-SpeechWords {
     # .json del ingles, las palabras inglesas escritas aqui.
     param([string]$Lang)
 
-    $base = @{ Units = @(); PluralWords = @(); Arrows = @{ '=>' = 'produces'; '->' = 'to' }; Slash = 'slash'; MlLetters = 'M L' }
+    $base = @{ Units = @(); Replacements = @(); PluralWords = @(); Arrows = @{ '=>' = 'produces'; '->' = 'to' }; Slash = 'slash'; MlLetters = 'M L' }
     if ($script:RA_LangProfiles.ContainsKey('en')) {
         $en = $script:RA_LangProfiles['en'].Speech
         if ($en.Units.Count) { $base.Units = $en.Units }
@@ -176,6 +187,7 @@ function Get-SpeechWords {
     foreach ($k in @($p.Arrows.Keys)) { $flechas[$k] = $p.Arrows[$k] }
     return @{
         Units       = $(if ($p.Units.Count) { $p.Units } else { $base.Units })
+        Replacements = $p.Replacements
         PluralWords = $p.PluralWords
         Arrows      = $flechas
         Slash       = $(if ($p.Slash) { $p.Slash } else { $base.Slash })
@@ -891,6 +903,11 @@ function Normalize-ForSpeech {
     $t = $t -replace ([string][char]0x2013), ' - '
     $t = $t -replace ([string][char]0x2014), ' - '
     $t = $t -replace ([string][char]0x2026), '...'
+
+    # Lo propio de cada idioma (Reemplazos en su .json): el signo menos, que las
+    # voces en espanol y en frances no dicen ("-4" sonaba "cuatro"), o las
+    # abreviaturas francesas de "numero" y "Monsieur".
+    foreach ($r in $palabras.Replacements) { $t = [regex]::Replace($t, $r.Pattern, $r.Word) }
 
     # Lo que la voz leeria como ruido o con rarezas: los trazos de un arbol de
     # carpetas, las comillas de codigo y el enfasis de Markdown. Las barras de
