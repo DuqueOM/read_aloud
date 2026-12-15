@@ -103,6 +103,22 @@ Describe 'Normalize-ForSpeech por idioma' {
         Normalize-ForSpeech -Text $Texto -Lang 'es' | Should -BeExactly $Texto
     }
 
+    # Las voces de Qwen leian "850,00" como "850 mil", y "<20AC>" como "dolares"
+    # (medido con Whisper).
+    It 'importes en <Idioma>: <Texto>' -ForEach @(
+        @{ Idioma = 'es'; Texto = 'son 850,00 <20AC> al mes'; Esperado = 'son 850 euros al mes' }
+        @{ Idioma = 'es'; Texto = 'pagamos $ 320,00 hoy'; Esperado = 'pagamos $ 320 hoy' }
+        @{ Idioma = 'es'; Texto = 'son 1.250.000,00 pesos'; Esperado = 'son 1.250.000 pesos' }
+        @{ Idioma = 'es'; Texto = 'cuesta 1 <20AC> o 12,50<20AC>'; Esperado = 'cuesta 1 euro o 12,50 euros' }
+        @{ Idioma = 'fr'; Texto = 'le loyer est de 850,00 <20AC>'; Esperado = 'le loyer est de 850 euros' }
+        @{ Idioma = 'fr'; Texto = '1 <20AC> et 21 <20AC>'; Esperado = '1 euro et 21 euros' }
+        # Lo que no es ",00" no cambia, ni el ingles.
+        @{ Idioma = 'es'; Texto = 'son 1,000 y 3,005'; Esperado = 'son 1,000 y 3,005' }
+        @{ Idioma = 'en'; Texto = 'it is 850.00 <20AC>'; Esperado = 'it is 850.00 <20AC>' }
+    ) {
+        Normalize-ForSpeech -Text (ConvertFrom-Escaped $Texto) -Lang $Idioma | Should -BeExactly (ConvertFrom-Escaped $Esperado)
+    }
+
     It 'en frances, numero y Monsieur: <Texto>' -ForEach @(
         @{ Texto = 'M. Dupont habite au n<00B0> 24'; Esperado = 'Monsieur Dupont habite au num<00E9>ro 24' }
         @{ Texto = 'N<00B0>5 de la liste'; Esperado = 'num<00E9>ro 5 de la liste' }

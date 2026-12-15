@@ -34,6 +34,9 @@
   ],
   "PalabrasDePlural": ["les", "des", "plusieurs", "quelques", "combien de"],
   "Reemplazos": [
+    { "Patron": "(?<=\\d),00(?!\\d)", "Palabra": "" },
+    { "Patron": "(?<![\\d.,])1\\s?\u20ac(?![\\p{L}\\p{N}])", "Palabra": "1 euro" },
+    { "Patron": "(?<=\\d)\\s?\u20ac(?![\\p{L}\\p{N}])", "Palabra": " euros" },
     { "Patron": "(?<![^\\s(\\[=:])[-\\u2212](?=\\d)", "Palabra": "moins " },
     { "Patron": "(?<![\\p{L}\\p{N}])[nN]\\u00b0\\s?(?=\\d)", "Palabra": "numéro " },
     { "Patron": "(?<![\\p{L}\\p{N}.])M\\.\\s(?=\\p{Lu})", "Palabra": "Monsieur " }
