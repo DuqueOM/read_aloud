@@ -158,6 +158,19 @@ Describe 'Paginas y menu' {
         $titulos | Should -Not -Contain 'El traductor'
     }
 
+    It 'lo apagado se atenua una sola vez, en su estilo: dos veces casi no se lee' {
+        $antes = $settings.TranslateAutoReturn
+        try {
+            $settings.TranslateAutoReturn = $false
+            Update-CrearVoz; Update-TraduccionPanel; Show-Pagina 'descargas'
+            $aj.BtnVozCrear.IsEnabled | Should -BeFalse
+            $aj.TradMinutosFila.IsEnabled | Should -BeFalse
+            foreach ($n in @(Get-NodosAjuste $aj.Paginas)) {
+                if ($n -is [Windows.Controls.Control]) { $n.Opacity | Should -Be 1 -Because "$($n.GetType().Name) $($n.Name) $($n.Header)" }
+            }
+        } finally { $settings.TranslateAutoReturn = $antes; Update-TraduccionPanel }
+    }
+
     It 'cada control tiene nombre para los lectores de pantalla' {
         # Los botones de cada pieza toman su nombre al mirar su estado.
         Show-Pagina 'descargas'

@@ -324,7 +324,7 @@ $xamlAjustes = @'
             <Border x:Name="Raiz" Background="Transparent" BorderBrush="#26FFFFFF" BorderThickness="0,0,0,1" Padding="0,9,0,10">
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
+                <StackPanel x:Name="Textos" VerticalAlignment="Center" Margin="0,0,18,0">
                   <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" Foreground="#E6E6EA"
                              FontFamily="Segoe UI" FontSize="13" TextWrapping="Wrap"/>
                   <TextBlock x:Name="Ayuda" Text="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource TemplatedParent}}"
@@ -339,6 +339,10 @@ $xamlAjustes = @'
               </Trigger>
               <Trigger Property="Tag" Value="oculta">
                 <Setter TargetName="Raiz" Property="Visibility" Value="Collapsed"/>
+              </Trigger>
+              <!-- Solo los textos: el control ya se atenua en su estilo. -->
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Textos" Property="Opacity" Value="0.45"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -1123,7 +1127,6 @@ function Update-TraduccionPanel {
     foreach ($n in 'TradPrioridadFila', 'TradVueltaFila', 'TradMinutosFila') { $aj[$n].Visibility = Get-Visibilidad $prioridad }
     # Los minutos solo se cambian con la vuelta activada.
     $aj.TradMinutosFila.IsEnabled = [bool]$settings.TranslateAutoReturn
-    $aj.TradMinutosFila.Opacity = $(if ([bool]$settings.TranslateAutoReturn) { 1.0 } else { 0.45 })
     foreach ($opcion in $script:controlesAjuste.TradModelo.Items) {
         if ([string]$opcion.Tag -ne '') { $opcion.Visibility = Get-Visibilidad ($instalados -contains [string]$opcion.Tag) }
     }
@@ -1742,7 +1745,6 @@ function Update-CrearVoz {
     $aj.BtnVozCrear.IsEnabled = ($null -eq $script:idiomaEnMarcha) -and [bool]$script:vozNueva.Grabacion -and
         [bool](Get-NombreDeVozNueva) -and [bool]$aj.VozPermiso.IsChecked -and
         (-not $otro -or [bool]$script:vozNueva.Modelo)
-    $aj.BtnVozCrear.Opacity = $(if ($aj.BtnVozCrear.IsEnabled) { 1.0 } else { 0.45 })
 }
 
 function Start-CrearVoz {
