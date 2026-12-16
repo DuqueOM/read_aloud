@@ -14,6 +14,12 @@ BeforeAll {
     $script:hayGit = $null -ne (Get-Command git -ErrorAction SilentlyContinue)
 }
 
+Describe 'El archivo VERSION' {
+    It 'tiene un numero de version: vacio, la app diria 0.0.0 y se actualizaria sin parar' {
+        [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'VERSION')).Trim() | Should -Match '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$'
+    }
+}
+
 Describe 'Como se actualiza cada copia' {
     It 'una carpeta con .git es una copia del repositorio; sin el, una instalacion' {
         $c = Join-Path $TestDrive 'copia'; New-Item -ItemType Directory -Path (Join-Path $c '.git') -Force | Out-Null
