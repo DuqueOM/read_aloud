@@ -309,7 +309,8 @@ Describe 'setup.ps1 y los idiomas (ADR 0018)' {
 
     It '-Languages guarda los idiomas antes de bajar las voces' {
         $script:principalI.IndexOf('Save-ActiveLanguages -Active $planIdiomas.Active') | Should -BeGreaterThan 0
-        $script:principalI.IndexOf('Save-ActiveLanguages -Active $planIdiomas.Active') | Should -BeLessThan $script:principalI.IndexOf('foreach ($lang in @($planIdiomas.Install))')
+        $script:principalI.IndexOf('Save-ActiveLanguages -Active $planIdiomas.Active') | Should -BeLessThan $script:principalI.IndexOf('        Install-SetupVoices')
+        [regex]::Match($script:setupI, '(?s)function Install-SetupVoices \{.*?\n\}').Value | Should -Match ([regex]::Escape('foreach ($lang in @($planIdiomas.Install))'))
     }
 
     It 'un pedido de idiomas que no sirve se dice dentro del try, como cualquier fallo' {

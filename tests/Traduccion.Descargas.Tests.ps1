@@ -104,9 +104,9 @@ Describe 'setup.ps1 y la traduccion' {
         $f.IndexOf('Get-FileSha256') | Should -BeLessThan $f.IndexOf("switch (`$Item.Tipo)")
     }
 
-    It 'sin opciones usa lo elegido en el asistente, y solo cuatro opciones conocidas' {
+    It 'sin opciones usa lo elegido en el asistente, y solo opciones conocidas' {
         $script:setup | Should -Match 'opciones_instalacion\.txt'
-        $script:setup | Should -Match "\`$opcionesElegibles = @\('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipDictionary'\)"
+        $script:setup | Should -Match "\`$opcionesElegibles = @\('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipBasicTranslation', 'SkipDictionary'\)"
         # Se lee antes de decidir que se instala, y no si se paso una opcion.
         $script:setup.IndexOf('opciones_instalacion.txt') | Should -BeLessThan $script:setup.IndexOf('function Install-TranslationItem')
         $script:setup | Should -Match 'PSBoundParameters\.ContainsKey'
@@ -119,7 +119,9 @@ Describe 'El instalador guarda lo elegido en el asistente' {
         $paso = [regex]::Match($iss, '(?s)procedure CurStepChanged.*?end;\s*\r?\n\s*end;').Value
         $paso | Should -Match 'Runtime := ExpandConstant\(''\{app\}\\read_aloud_piper\\runtime''\)'
         $paso | Should -Match 'SaveStringToFile\(Runtime \+ ''\\opciones_instalacion\.txt'''
-        $paso | Should -Match 'ArgumentosTraduccion \+ ArgumentosDiccionario\), False\)'
+        $paso | Should -Match 'Trim\(ArgumentosDePiezas\), False\)'
+        $paso | Should -Match '\+ ArgumentosDePiezas \+ Idiomas,'
+        $iss | Should -Match 'Result := ArgumentosTraduccion \+ ArgumentosDiccionario;'
         $paso.IndexOf('opciones_instalacion.txt') | Should -BeLessThan $paso.IndexOf("ExpandConstant('{app}\setup.ps1')")
     }
 }

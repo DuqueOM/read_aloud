@@ -557,7 +557,10 @@ Describe 'setup.ps1 y el diccionario' {
     }
 
     It 'con -OnlyDictionary no toca el motor, las voces ni la traduccion' {
-        $script:setupD | Should -Match 'if \(-not \$OnlyTranslation -and -not \$OnlyDictionary\) \{\s+Write-Step .Motor Piper.'
+        # Las voces se instalan en un solo sitio del cuerpo, dentro de ese if.
+        $cuerpo = $script:setupD.Substring($script:setupD.IndexOf("`$exitCode = 0"))
+        [regex]::Matches($cuerpo, 'Install-SetupVoices').Count | Should -Be 1
+        $cuerpo | Should -Match '(?s)elseif \(-not \$OnlyTranslation -and -not \$OnlyDictionary\) \{(?:(?!\n    \}).)*Install-SetupVoices'
         $script:setupD | Should -Match 'if \(-not \$SkipTranslation -and -not \$OnlyDictionary\) \{'
     }
 

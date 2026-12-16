@@ -376,6 +376,22 @@ begin
   if not WizardIsTaskSelected('dictionary') then Result := ' -SkipDictionary';
 end;
 
+// En la actualizacion que Read Aloud hace solo nadie ve las casillas: mandan
+// las piezas que la persona dejo en Ajustes, "Descargas y reparacion", que
+// estan en opciones_instalacion.txt (setup.ps1 lo lee si no recibe opciones).
+// Con las casillas de la primera vez se volveria a bajar lo que quito.
+function ConOpcionesGuardadas: Boolean;
+begin
+  Result := EsActualizacionAutomatica and
+    FileExists(ExpandConstant('{app}\read_aloud_piper\runtime\opciones_instalacion.txt'));
+end;
+
+function ArgumentosDePiezas: String;
+begin
+  Result := '';
+  if not ConOpcionesGuardadas then Result := ArgumentosTraduccion + ArgumentosDiccionario;
+end;
+
 // Si en Carpeta no hay una instalacion con ajustes o voces.
 function InstalacionNueva(const Carpeta: String): Boolean;
 begin
@@ -666,13 +682,13 @@ begin
     // dejar sin reparar lo que se marco.
     Runtime := ExpandConstant('{app}\read_aloud_piper\runtime');
     ForceDirectories(Runtime);
-    SaveStringToFile(Runtime + '\opciones_instalacion.txt',
-      Trim(ArgumentosTraduccion + ArgumentosDiccionario), False);
+    if not ConOpcionesGuardadas then
+      SaveStringToFile(Runtime + '\opciones_instalacion.txt', Trim(ArgumentosDePiezas), False);
     WizardForm.StatusLabel.Caption := CustomMessage('StatusVoices');
     // Sin la pausa al fallar: sin consola no hay donde pulsar Enter. El motivo
     // de un fallo llega por el archivo de avance y se dice en el aviso.
     Ok := EjecutarConAvance('-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\setup.ps1') + '" -NoStartupPrompt' +
-      ' -ProgressFile "' + Runtime + '\progreso_instalacion.txt"' + ArgumentosTraduccion + ArgumentosDiccionario + Idiomas,
+      ' -ProgressFile "' + Runtime + '\progreso_instalacion.txt"' + ArgumentosDePiezas + Idiomas,
       Runtime + '\progreso_instalacion.txt', CustomMessage('ProgressStarting'), Codigo, Motivo);
     // 2: las voces estan, pero alguna parte de la traduccion o del diccionario no.
     if Ok and (Codigo = 2) then

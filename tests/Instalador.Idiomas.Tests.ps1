@@ -58,7 +58,7 @@ Describe 'Las casillas de idiomas del asistente' {
         $paso = [regex]::Match($script:iss, '(?s)procedure CurStepChanged.*?\r?\nend;').Value
         $paso.IndexOf('Idiomas := ArgumentosIdiomas;') | Should -BeGreaterThan 0
         $paso.IndexOf('Idiomas := ArgumentosIdiomas;') | Should -BeLessThan $paso.IndexOf('ForceDirectories')
-        $paso | Should -Match 'ArgumentosDiccionario \+ Idiomas,'
+        $paso | Should -Match 'ArgumentosDePiezas \+ Idiomas,'
     }
 
     It 'la voz de cada idioma y quitar un idioma tienen su paso' {
