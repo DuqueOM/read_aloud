@@ -34,6 +34,8 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Update.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Theme.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Strings.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Components.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.SettingsDownloads.ps1')
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -2064,6 +2066,12 @@ $translateScript = {
                         }
                     }
                     'voice' { Restore-Voice -Why 'se pidio a mano' }
+                    'reload' {
+                        # Se bajo o se quito una pieza en Ajustes: lo que hay
+                        # se mira otra vez, sin reiniciar el lector.
+                        $t.NextCaps = [DateTime]::UtcNow
+                        if ($job.Dictionary) { $t.Dict = $null; $t.DictTried = $false; [void](Open-PanelDictionary) }
+                    }
                     'unload' {
                         Stop-TranslateServer -Why 'se pidio a mano'
                         Stop-Bergamot -Why 'se pidio a mano'
@@ -6952,7 +6960,7 @@ function Step-AutoUpdate {
     $ajustesAbiertos = $false
     try { $ajustesAbiertos = [bool]$ajustesVentana.IsVisible } catch { }
     $inactivo = ([DateTime]::UtcNow - $script:ultimaActividad).TotalSeconds
-    if (-not (Test-ReadyToApplyUpdate -IsPlaying ([bool]$state.IsPlaying) -TranslationBusy $traduciendo -SettingsOpen $ajustesAbiertos -IdleSeconds $inactivo)) { return }
+    if (-not (Test-ReadyToApplyUpdate -IsPlaying ([bool]$state.IsPlaying) -TranslationBusy $traduciendo -SettingsOpen ($ajustesAbiertos -or $null -ne $script:idiomaEnMarcha) -IdleSeconds $inactivo)) { return }
 
     $script:autoActualizacion = $null
     if ($u.Kind -eq 'git') {

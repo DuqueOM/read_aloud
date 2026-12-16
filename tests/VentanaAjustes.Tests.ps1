@@ -159,9 +159,11 @@ Describe 'Paginas y menu' {
     }
 
     It 'cada control tiene nombre para los lectores de pantalla' {
+        # Los botones de cada pieza toman su nombre al mirar su estado.
+        Show-Pagina 'descargas'
         foreach ($n in @(Get-NodosAjuste $aj.Paginas)) {
             if ($n -is [Windows.Controls.ComboBox] -or $n -is [Windows.Controls.CheckBox] -or $n -is [Windows.Controls.Slider] -or $n -is [Windows.Controls.TextBox] -or
-                ($n -is [Windows.Controls.Button] -and $n.Name -ne 'BtnAgregarAlta' -and [string]$n.Content -notmatch '\w{2}')) {
+                ($n -is [Windows.Controls.Button] -and [string]$n.Content -notmatch '\w{2}')) {
                 [Windows.Automation.AutomationProperties]::GetName($n) | Should -Not -BeNullOrEmpty -Because "$($n.GetType().Name) $($n.Name) $($n.Tag)"
             }
         }
@@ -201,7 +203,7 @@ Describe 'El buscador' {
     }
 
     It 'cada opcion se encuentra por su nombre' {
-        foreach ($p in @($script:paginas.Values | Where-Object { $_.Id -notin 'idioma', 'crearvoz' -and ($_.Id -ne 'descargas' -or $script:conDescargas) })) {
+        foreach ($p in @($script:paginas.Values | Where-Object { $_.Id -notin 'idioma', 'crearvoz' })) {
             foreach ($f in @(Get-FilasDePagina $p.Panel)) {
                 if ($f -isnot [Windows.Controls.HeaderedContentControl] -or $f.Visibility -ne 'Visible') { continue }
                 $nombre = [string]$f.Header
@@ -209,6 +211,148 @@ Describe 'El buscador' {
                 Get-FilasALaVista | Should -Contain $nombre
             }
         }
+    }
+}
+
+Describe 'Descargas y reparacion' {
+    BeforeAll {
+        # Sin preguntas ni setup.ps1 de verdad: se anota lo que pediria.
+        function Invoke-SettingsDialog { param($Show) $script:preguntas.Add($pregunta); return $script:contesta }
+        function Start-SetupDePieza { param([string[]]$Arguments, [string]$Avance) $script:pedidos.Add($Arguments -join ' '); return $script:proceso }
+        function Set-Avance { param([string[]]$Lineas) [IO.File]::WriteAllLines((Join-Path $paths.RuntimeDir 'avance_pieza.txt'), $Lineas) }
+        function Get-Ayuda { param([string]$Id) return [Windows.Automation.AutomationProperties]::GetHelpText($script:filasDePiezas[$Id].Fila) }
+        $script:buenEquipo = @{ RamGB = 31.8; Avx2 = $true; VramGB = 8.0; FolderBytes = [long]0 }
+    }
+    BeforeEach {
+        $script:preguntas = New-Object System.Collections.Generic.List[string]
+        $script:pedidos = New-Object System.Collections.Generic.List[string]
+        $script:contesta = 'Yes'
+        $script:proceso = [pscustomobject]@{ HasExited = $false; Id = 0 }
+        $script:limitesEquipo = $buenEquipo
+        $script:piezaEnMarcha = $null; $script:idiomaEnMarcha = $null
+        if (Test-Path -LiteralPath $paths.TranslateDir) { Remove-Item -LiteralPath $paths.TranslateDir -Recurse -Force }
+        Set-AvanceDePieza ''
+        Show-Pagina 'descargas'
+    }
+    AfterAll { $script:piezaEnMarcha = $null; $script:idiomaEnMarcha = $null; $script:piezaTimer.Stop(); $script:limitesEquipo = $null; Show-Pagina 'lectura' }
+
+    It 'cada pieza dice si esta, cuanto baja y de donde' {
+        Get-Ayuda 'high' | Should -Match '^Sin instalar . 1[.,]17 GB de github\.com y huggingface\.co$'
+        Get-Ayuda '7b' | Should -Match '4[.,]66 GB'
+        Get-Ayuda 'dictionary' | Should -Match '^Sin instalar . 14 MB de '
+        $script:filasDePiezas.high.Bajar.Content | Should -BeExactly 'Descargar'
+        $script:filasDePiezas.high.Quitar.Visibility | Should -Be 'Collapsed'
+        Get-Ayuda 'qwen' | Should -Match '^Sin instalar'
+    }
+
+    It 'lo que el equipo no puede usar sale apagado y con el motivo' {
+        $script:limitesEquipo = @{ RamGB = 31.8; Avx2 = $true; VramGB = 4.0; FolderBytes = [long]0 }
+        Update-Descargas
+        $script:filasDePiezas['7b'].Bajar.IsEnabled | Should -BeFalse
+        Get-Ayuda '7b' | Should -Match 'Pide una tarjeta NVIDIA de 8 GB'
+        $script:filasDePiezas.high.Bajar.IsEnabled | Should -BeTrue
+        $script:limitesEquipo = @{ RamGB = 7.8; Avx2 = $true; VramGB = 8.0; FolderBytes = [long]0 }
+        Update-Descargas
+        $script:filasDePiezas.high.Bajar.IsEnabled | Should -BeFalse
+        Get-Ayuda 'high' | Should -Match 'tiene 8 GB de RAM y hacen falta 12'
+    }
+
+    It 'antes de bajar dice nombre, tamano, origen y licencia; con No, no hace nada' {
+        $script:contesta = 'No'
+        Start-Pieza -Id 'high' -Accion 'bajar'
+        $script:preguntas[0] | Should -Match 'Hy-MT2 1\.8B.*1[.,]17 GB de github\.com y huggingface\.co\. Licencia: Apache 2\.0'
+        $script:pedidos.Count | Should -Be 0
+        $script:idiomaEnMarcha | Should -BeNullOrEmpty
+    }
+
+    It 'baja con setup.ps1, cuenta la pieza entera y, al terminar, avisa al hilo de traduccion' {
+        $job = $null; while ($sync.TranslateJobs.TryDequeue([ref]$job)) { }
+        Start-Pieza -Id 'high' -Accion 'bajar'
+        $script:pedidos | Should -Be @('-Component high')
+        $script:filasDePiezas.high.Bajar.IsEnabled | Should -BeFalse
+        $aj.BtnReparar.IsEnabled | Should -BeFalse
+        # Una sola cosa a la vez.
+        Start-Pieza -Id 'basic' -Accion 'bajar'
+        $script:pedidos.Count | Should -Be 1
+
+        Set-Avance 'estado=trabajando', 'detalle=llama.zip', 'bajado_kb=38000', 'total_kb=38274'
+        Update-AvanceDePieza
+        [Math]::Round($aj.AvanceBarra.Value) | Should -Be 3
+        Set-Avance 'estado=trabajando', 'detalle=modelo.gguf', 'bajado_kb=553264', 'total_kb=1106524'
+        Update-AvanceDePieza
+        $aj.AvanceBarra.Value | Should -BeGreaterThan 51
+        $aj.AvanceTexto.Text | Should -Match '^Bajando .*\(Hy-MT2 1\.8B\): 60\d MB de 1[.,]17 GB$'
+        $aj.BtnAvanceCancelar.Visibility | Should -Be 'Visible'
+
+        Set-Avance 'estado=fin', 'codigo=0', 'error='
+        $script:proceso.HasExited = $true
+        Update-AvanceDePieza
+        $aj.AvanceTexto.Text | Should -Match '^Listo: '
+        $aj.AvanceFila.Visibility | Should -Be 'Collapsed'
+        $script:idiomaEnMarcha | Should -BeNullOrEmpty
+        $script:filasDePiezas.high.Bajar.IsEnabled | Should -BeTrue
+        [void]$sync.TranslateJobs.TryDequeue([ref]$job)
+        $job.Kind | Should -BeExactly 'reload'
+    }
+
+    It 'si falla, dice por que; si el proceso muere sin terminar, tambien' {
+        Start-Pieza -Id 'basic' -Accion 'bajar'
+        Set-Avance 'estado=fin', 'codigo=1', 'error=sin espacio en el disco'
+        $script:proceso.HasExited = $true
+        Update-AvanceDePieza
+        $aj.AvanceTexto.Text | Should -BeExactly 'No se pudo: sin espacio en el disco'
+        $script:proceso = [pscustomobject]@{ HasExited = $false; Id = 0 }
+        Start-Pieza -Id 'basic' -Accion 'bajar'
+        Set-Avance 'estado=trabajando'
+        $script:proceso.HasExited = $true
+        Update-AvanceDePieza
+        $aj.AvanceTexto.Text | Should -Match '^No se pudo: .*setup\.log'
+    }
+
+    It 'cancelar cierra setup.ps1 y borra lo que estaba a medias' {
+        $script:proceso = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 60'
+        $medias = Join-Path $paths.TranslateDir '_descarga_0a1b2c3d'
+        [void](New-Item -ItemType Directory -Path $medias -Force)
+        Start-Pieza -Id 'high' -Accion 'bajar'
+        Stop-Pieza
+        $script:proceso.WaitForExit(10000) | Should -BeTrue
+        Update-AvanceDePieza
+        $aj.AvanceTexto.Text | Should -Match '^Cancelado'
+        Test-Path -LiteralPath $medias | Should -BeFalse
+        $script:idiomaEnMarcha | Should -BeNullOrEmpty
+    }
+
+    It 'quitar pregunta, descarga los traductores de la memoria y no se puede cancelar' {
+        $exe = Join-Path $paths.TranslateDir 'translateLocally\translateLocally.exe'
+        [void](New-Item -ItemType Directory -Path (Split-Path -Parent $exe) -Force)
+        Set-Content -LiteralPath $exe -Value 'x'
+        Update-Descargas
+        $script:filasDePiezas.basic.Quitar.Visibility | Should -Be 'Visible'
+        $script:filasDePiezas.basic.Bajar.Content | Should -BeExactly 'Completar'
+        $job = $null; while ($sync.TranslateJobs.TryDequeue([ref]$job)) { }
+        Start-Pieza -Id 'basic' -Accion 'quitar'
+        $script:preguntas[0] | Should -Match 'Papelera'
+        $script:pedidos | Should -Be @('-RemoveComponent basic')
+        [void]$sync.TranslateJobs.TryDequeue([ref]$job)
+        $job.Kind | Should -BeExactly 'unload'
+        $aj.BtnAvanceCancelar.Visibility | Should -Be 'Collapsed'
+    }
+
+    It 'comprobar dice cuantas descargas se hicieron de nuevo' {
+        foreach ($caso in @{ N = 0; Dice = 'bien' }, @{ N = 2; Dice = ': 2\.$' }) {
+            $script:proceso = [pscustomobject]@{ HasExited = $true; Id = 0 }
+            Start-Pieza -Accion 'reparar'
+            $script:pedidos[$script:pedidos.Count - 1] | Should -BeExactly '-Repair'
+            Set-Avance 'estado=fin', 'codigo=0', ('reparados=' + $caso.N)
+            Update-AvanceDePieza
+            $aj.AvanceTexto.Text | Should -Match $caso.Dice
+        }
+    }
+
+    It 'la actualizacion automatica espera a que termine' {
+        $daemon = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $daemon | Should -Match '-SettingsOpen \(\$ajustesAbiertos -or \$null -ne \$script:idiomaEnMarcha\)'
+        $daemon | Should -Match "'reload' \{"
     }
 }
 

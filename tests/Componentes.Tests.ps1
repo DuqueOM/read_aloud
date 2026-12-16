@@ -56,7 +56,8 @@ Describe 'El estado de cada pieza' {
         Add-Llama
         (Get-Estado 'high').State | Should -BeExactly 'installed'
         New-Archivo (Join-Path $rutas.TranslateDir 'modelos\Hy-MT2-1.8B-Q4_K_M.gguf') 500
-        (Get-Estado 'high').State | Should -BeExactly 'missing'
+        (Get-Estado 'high').State | Should -BeExactly 'partial'
+        (Get-Estado 'high').Missing | Should -Be 1133080448
     }
 
     It 'la basica cuenta los modelos de los demas idiomas activos' {
@@ -68,7 +69,20 @@ Describe 'El estado de cada pieza' {
         New-Archivo $rutas.PiperExe
         (Get-Estado 'voices' -Voices @{ es = $voz }).State | Should -BeExactly 'partial'
         New-Archivo (Join-Path $rutas.VoicesDir "$voz.onnx") ((Get-PiperVoiceCatalog -Catalog $catalogo)[$voz].Bytes)
+        (Get-Estado 'voices' -Voices @{ es = $voz }).State | Should -BeExactly 'partial' -Because 'falta su .json'
+        New-Archivo (Join-Path $rutas.VoicesDir "$voz.onnx.json")
         (Get-Estado 'voices' -Voices @{ es = $voz }).State | Should -BeExactly 'installed'
+    }
+
+    It 'la alta pide 12 GB de RAM y AVX2, y el 7B, ademas, una tarjeta de 8 GB' {
+        $bueno = @{ RamGB = 31.8; Avx2 = $true; VramGB = 7.996 }
+        foreach ($id in 'voices', 'basic', 'high', '7b', 'dictionary') { Get-ComponentBlock -Id $id -Limits $bueno | Should -BeExactly '' -Because $id }
+        Get-ComponentBlock -Id 'high' -Limits @{ RamGB = 11.7; Avx2 = $true; VramGB = 0 } | Should -BeExactly ''
+        Get-ComponentBlock -Id '7b' -Limits @{ RamGB = 31.8; Avx2 = $true; VramGB = 6 } | Should -BeExactly 'vram'
+        Get-ComponentBlock -Id 'high' -Limits @{ RamGB = 7.9; Avx2 = $true; VramGB = 8 } | Should -BeExactly 'ram'
+        Get-ComponentBlock -Id 'high' -Limits @{ RamGB = 31.8; Avx2 = $false; VramGB = 8 } | Should -BeExactly 'avx2'
+        Get-ComponentBlock -Id 'basic' -Limits @{ RamGB = 4; Avx2 = $false; VramGB = 0 } | Should -BeExactly ''
+        (Get-ComponentLimits).RamGB | Should -BeGreaterThan 1
     }
 
     It 'los tamanos se leen bien' {

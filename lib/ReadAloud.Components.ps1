@@ -32,6 +32,7 @@ function Get-ComponentParts {
             $v = $conocidas[[string]$Voices[$l]]
             @{ File = Join-Path $Paths.VoicesDir ([string]$Voices[$l] + '.onnx'); Bytes = $(if ($v) { [long]$v.Bytes } else { 0 })
                 Size = $(if ($v) { [long]$v.Bytes } else { 0 }); Url = $(if ($v) { $v.ModelUrl } else { '' }); Shared = $false }
+            @{ File = Join-Path $Paths.VoicesDir ([string]$Voices[$l] + '.onnx.json'); Bytes = 0; Size = 0; Url = $(if ($v) { $v.ModelUrl } else { '' }); Shared = $false }
         }
     }
     if ($Id -eq 'dictionary') {
@@ -82,7 +83,7 @@ function Get-ComponentState {
     $partes = @(Get-ComponentParts @PSBoundParameters)
     $faltan = @($partes | Where-Object { -not (Test-Path -LiteralPath $_.File) -or ($_.Size -gt 0 -and (Get-Item -LiteralPath $_.File).Length -ne $_.Size) })
     $propias = @($partes | Where-Object { -not $_.Shared })
-    $tiene = @($propias | Where-Object { $faltan -notcontains $_ }).Count -gt 0
+    $tiene = @($propias | Where-Object { Test-Path -LiteralPath $_.File }).Count -gt 0
     $bajar = [long]0
     # Un diccionario al que le falta cualquier archivo se baja entero.
     $urls = @($faltan | ForEach-Object { $_.Url } | Select-Object -Unique)
@@ -94,6 +95,36 @@ function Get-ComponentState {
         Missing = $bajar
         Hosts = @($(if ($urls.Count) { $urls } else { $partes | ForEach-Object { $_.Url } }) | Where-Object { $_ } | ForEach-Object { ([Uri]$_).Host } | Select-Object -Unique)
     }
+}
+
+function Get-ComponentLimits {
+    # Lo que decide si el equipo puede con cada traductor, igual que en el
+    # instalador: la RAM, AVX2 y la memoria de la tarjeta NVIDIA. FolderBytes:
+    # lo que ocupan Folders (Qwen3-TTS, miles de archivos).
+    param([string[]]$Folders = @())
+
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    if (-not ('ReadAloud.Cpu' -as [type])) {
+        Add-Type -Namespace ReadAloud -Name Cpu -MemberDefinition '[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern bool IsProcessorFeaturePresent(uint feature);'
+    }
+    return @{
+        RamGB       = (New-Object Microsoft.VisualBasic.Devices.ComputerInfo).TotalPhysicalMemory / 1GB
+        Avx2        = [ReadAloud.Cpu]::IsProcessorFeaturePresent(40)
+        VramGB      = Get-NvidiaVramGB
+        FolderBytes = Get-PathBytes -Path $Folders
+    }
+}
+
+function Get-ComponentBlock {
+    # Por que el equipo no puede con una pieza: 'avx2', 'ram', 'vram' o ''. Un
+    # equipo de 12 GB informa algo menos (la memoria reservada), y una tarjeta
+    # de 8 GB tambien.
+    param([string]$Id, [hashtable]$Limits)
+    if ($null -eq $Limits -or $Limits.Unknown -or $Id -notin 'high', '7b') { return '' }
+    if (-not $Limits.Avx2) { return 'avx2' }
+    if ($Limits.RamGB -lt 11) { return 'ram' }
+    if ($Id -eq '7b' -and $Limits.VramGB -lt 7.3) { return 'vram' }
+    return ''
 }
 
 function Format-ComponentSize {

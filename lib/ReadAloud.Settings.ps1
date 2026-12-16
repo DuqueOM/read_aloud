@@ -44,6 +44,9 @@ $xamlAjustes = @'
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="Fondo" Property="Background" Value="#4DFFFFFF"/>
               </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Fondo" Property="Opacity" Value="0.45"/>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -687,7 +690,7 @@ $xamlAjustes = @'
               </HeaderedContentControl>
               <HeaderedContentControl x:Name="AgregarAltaFila" Style="{StaticResource Fila}" Header="Agregar la calidad Alta" Visibility="Collapsed"
                                       AutomationProperties.HelpText="Un modelo de lenguaje que traduce más natural y corre en este equipo.">
-                <Button x:Name="BtnAgregarAlta" Padding="12,5" Background="#333B82F6"/>
+                <Button x:Name="BtnAgregarAlta" Content="Descargar" Padding="12,5" Background="#333B82F6"/>
               </HeaderedContentControl>
               <TextBlock Style="{StaticResource Seccion}" Text="En el reproductor"/>
               <HeaderedContentControl x:Name="TradSubtitulosFila" Style="{StaticResource Fila}" Header="Modo subtítulos"
@@ -1087,13 +1090,19 @@ function Update-TraduccionPanel {
     $aj.TraduccionNota.Text = $(if (-not $hay) { T 'No hay ningún traductor instalado: se baja en «Descargas y reparación».' }
         elseif ($atajo) { (T 'Selecciona un texto en inglés o en español y pulsa {0}: se traduce al otro idioma y se lee. Funciona sin conexión.') -f $atajo }
         else { T 'El atajo de traducir está desactivado: ponle uno en Atajos de teclado.' })
-    $aj.BtnTradDescargas.Visibility = Get-Visibilidad ($script:conDescargas -and -not $hay)
+    $aj.BtnTradDescargas.Visibility = Get-Visibilidad (-not $hay)
 
     $aj.TraducirFila.Visibility = Get-Visibilidad $hay
     $aj.TradBasica.Visibility = Get-Visibilidad $hayBasico
     $aj.TradAlta.Visibility = Get-Visibilidad ($modelos.Count -gt 0)
     $aj.TradCalidadFila.Visibility = Get-Visibilidad ($activa -and $hayBasico -and $modelos.Count -gt 0)
-    $aj.AgregarAltaFila.Visibility = Get-Visibilidad ($script:conDescargas -and $activa -and $modelos.Count -eq 0)
+    # La calidad Alta se ofrece donde el equipo puede con ella.
+    $puedeAlta = $activa -and $modelos.Count -eq 0 -and $null -ne $script:limitesEquipo -and -not (Get-ImpedimentoDePieza 'high')
+    if ($puedeAlta) {
+        $aj.BtnAgregarAlta.Content = (T 'Descargar · {0}') -f (Format-ComponentSize (Get-EstadoDePieza 'high').Missing)
+        $aj.BtnAgregarAlta.IsEnabled = $null -eq $script:idiomaEnMarcha
+    }
+    $aj.AgregarAltaFila.Visibility = Get-Visibilidad $puedeAlta
     $aj.TradSubtitulosFila.Visibility = Get-Visibilidad $activa
     $aj.TradMarcaFila.Visibility = Get-Visibilidad $activa
     $prioridad = $activa -and $null -ne $s -and [bool]$s.PriorityNeeded
@@ -2040,13 +2049,7 @@ foreach ($p in @(
 }
 $script:paginaActual = 'apariencia'
 
-# PENDIENTE de la 1.7.0: "Descargas y reparacion". La pagina ya esta en el XAML;
-# falta Update-Descargas (estado de cada pieza, bajar, quitar y reparar). Hasta
-# entonces, con $false no se ve nada que lleve a ella.
-$script:conDescargas = $false
-$aj.DescargasFila.Visibility = Get-Visibilidad $script:conDescargas
-$aj.BtnDicDescargas.Visibility = Get-Visibilidad $script:conDescargas
-function Update-Descargas { }
+Initialize-Descargas
 
 $script:cambiandoPagina = $false
 
@@ -2074,6 +2077,7 @@ function Show-Pagina {
         'idioma'        { Update-PaginaIdioma }
         'crearvoz'      { Update-CrearVoz }
         'pronunciacion' { Update-DicLista }
+        'traduccion'    { Request-LimitesEquipo }
         'descargas'     { Update-Descargas }
     }
     Update-Secciones
@@ -2129,9 +2133,9 @@ function Show-Busqueda {
     # Las filas de todas las paginas que llevan todas las palabras escritas.
     $palabras = @((ConvertTo-TextoBusqueda $aj.Busqueda.Text) -split '\s+' | Where-Object { $_ })
     $alguna = $false
-    if ($palabras.Count -gt 0 -and $script:conDescargas -and $aj.DescargasFilas.Children.Count -eq 0) { Update-Descargas }
+    if ($palabras.Count -gt 0) { Update-Descargas }
     foreach ($pagina in $script:paginas.Values) {
-        if ($pagina.Id -in 'idioma', 'crearvoz' -or ($pagina.Id -eq 'descargas' -and -not $script:conDescargas)) { $pagina.Panel.Visibility = 'Collapsed'; continue }
+        if ($pagina.Id -in 'idioma', 'crearvoz') { $pagina.Panel.Visibility = 'Collapsed'; continue }
         $encontradas = $false
         foreach ($nodo in @(Get-FilasDePagina $pagina.Panel)) {
             if ($nodo -is [Windows.Controls.TextBlock]) {
