@@ -61,8 +61,8 @@ Si no es ninguna, abre una incidencia con las líneas de `setup.log` que dicen
    versión anterior la que sigue abierta: «Salir de Read Aloud» y ábrelo
    desde el menú Inicio.
 2. En Ajustes, Acerca de, mira la versión.
-3. Si falta la traducción o el diccionario: menú Inicio, «Instalar o reparar
-   las voces». Baja lo que se marcó en el asistente y falte.
+3. Si falta la traducción o el diccionario: Ajustes, Modelos y equipo,
+   **Descargas y reparación**. Si algo instalado falla, ahí mismo, «Comprobar».
 4. Si sigue igual, desinstala e instala de nuevo: al desinstalar puedes
    conservar tus ajustes y tus cambios de pronunciación.
 
@@ -146,8 +146,9 @@ las voces, Ajustes dice qué falta. Mientras tanto se lee con Piper.
 
 ## Falta el diccionario, o no encuentra una palabra
 
-**«El diccionario no está instalado».** Menú Inicio, «Instalar o reparar las
-voces», o `.\setup.ps1 -OnlyDictionary`.
+**«El diccionario no está instalado».** El botón de esa ventana abre Ajustes,
+Modelos y equipo, **Descargas y reparación**: ahí se baja (14 MB). En la
+consola, `.\setup.ps1 -Component dictionary`.
 
 **No encuentra la palabra.** En los idiomas demo, uno de cada cinco o seis
 términos no está (más del español hacia ellos). Las definiciones son siempre
