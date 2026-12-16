@@ -4543,8 +4543,15 @@ function Show-DictionaryView {
     [void]$cuerpo.Children.Add($fila)
 
     if ($r.Error -or $null -eq $v) {
-        $nota = $(if ($r.Error -eq 'no instalado') { T 'El diccionario no esta instalado: setup.ps1 -OnlyDictionary lo instala.' } elseif ($r.Error) { (T 'No se pudo buscar: {0}') -f $r.Error } else { T 'No esta en el diccionario.' })
+        $falta = $r.Error -eq 'no instalado'
+        $nota = $(if ($falta) { Get-AvisoSinDiccionario } elseif ($r.Error) { (T 'No se pudo buscar: {0}') -f $r.Error } else { T 'No esta en el diccionario.' })
         [void]$cuerpo.Children.Add((New-DictText -Text $nota -Color '8A8A94' -Size 11 -Top 6))
+        if ($falta) {
+            $ir = New-DictButton -Text (T 'Ir a las descargas') -OnClick { $ui.DictPopup.IsOpen = $false; Show-SettingsWindow -Mostrar -Pagina 'descargas' }
+            $ir.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
+            $ir.HorizontalAlignment = 'Left'
+            [void]$cuerpo.Children.Add($ir)
+        }
         return
     }
 
@@ -4813,8 +4820,9 @@ $ui.TextView.Add_PreviewMouseLeftButtonUp({
     # Ctrl+clic: el diccionario, sin saltar de frase.
     # No se marca como atendido: el panel tiene que recibir el soltar para
     # liberar el raton; si no, el primer clic en la ventana solo lo liberaba.
-    # La ventana se abre justo despues, cuando el panel ya lo solto.
-    if (([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) -and (Test-DictionaryOn)) {
+    # La ventana se abre justo despues, cuando el panel ya lo solto. Sin el
+    # diccionario instalado tambien: dice que falta y lleva a las descargas.
+    if (([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) -and [bool]$settings.DictionaryPanel) {
         $script:dictClickInfo = Get-PanelWordAt -Point ($e.GetPosition($sender))
         if ($null -ne $script:dictClickInfo) {
             [void]$sender.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Input, [Action]{ Request-PanelDictionary -Info $script:dictClickInfo })

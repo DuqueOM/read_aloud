@@ -34,6 +34,11 @@ function Get-EstadoDePieza {
     return Get-ComponentState -Id $Id -Paths $paths -Catalog $languageCatalog -TranslateCatalog $script:catalogoTraduccion -Langs $idiomas -Voices $voces
 }
 
+function Get-AvisoSinDiccionario {
+    # Lo que dice la ventana del diccionario si no esta instalado.
+    return (T 'El diccionario no está instalado. Son {0}.') -f (Format-ComponentSize (Get-EstadoDePieza 'dictionary').Missing)
+}
+
 function Get-ImpedimentoDePieza {
     # Por que este equipo no puede con esa pieza, o ''.
     param([string]$Id)

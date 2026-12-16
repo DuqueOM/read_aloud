@@ -349,6 +349,16 @@ Describe 'Descargas y reparacion' {
         }
     }
 
+    It 'Ctrl+clic sin el diccionario dice que falta y lleva a las descargas' {
+        Get-AvisoSinDiccionario | Should -Match 'instalado\. Son 14 MB\.$'
+        $daemon = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        $vista = [regex]::Match($daemon, '(?s)function Show-DictionaryView \{.*?\n\}').Value
+        $vista | Should -Match "DictPopup\.IsOpen = \`$false; Show-SettingsWindow -Mostrar -Pagina 'descargas'"
+        # Antes, sin el diccionario, Ctrl+clic no abria nada.
+        $daemon | Should -Match 'ModifierKeys\]::Control\) -and \[bool\]\$settings\.DictionaryPanel\)'
+        $ajustesVentana.IsVisible | Should -BeFalse
+    }
+
     It 'la actualizacion automatica espera a que termine' {
         $daemon = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
         $daemon | Should -Match '-SettingsOpen \(\$ajustesAbiertos -or \$null -ne \$script:idiomaEnMarcha\)'
