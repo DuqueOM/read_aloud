@@ -4550,6 +4550,7 @@ function Show-DictionaryView {
             $ir = New-DictButton -Text (T 'Ir a las descargas') -OnClick { $ui.DictPopup.IsOpen = $false; Show-SettingsWindow -Mostrar -Pagina 'descargas' }
             $ir.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
             $ir.HorizontalAlignment = 'Left'
+            $ir.MinWidth = 130
             [void]$cuerpo.Children.Add($ir)
         }
         return

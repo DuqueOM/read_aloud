@@ -401,6 +401,20 @@ $xamlAjustes = @'
               <Border x:Name="PART_Track" Background="#26FFFFFF" CornerRadius="2"/>
               <Border x:Name="PART_Indicator" Background="#9AE6B4" CornerRadius="2" HorizontalAlignment="Left"/>
             </Grid>
+            <!-- Sin porcentaje, la barra entera late: llena y quieta parecia que ya habia terminado. -->
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsIndeterminate" Value="True">
+                <Trigger.EnterActions>
+                  <BeginStoryboard x:Name="Late">
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="PART_Indicator" Storyboard.TargetProperty="Opacity"
+                                       From="0.12" To="0.55" Duration="0:0:0.9" AutoReverse="True" RepeatBehavior="Forever"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions><StopStoryboard BeginStoryboardName="Late"/></Trigger.ExitActions>
+              </Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>

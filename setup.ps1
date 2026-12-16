@@ -1161,10 +1161,10 @@ function Install-Translation {
     $modelos = Join-Path $paths.TranslateDir 'modelos'
     $tenia18 = Test-Path -LiteralPath (Join-Path $modelos 'Hy-MT2-1.8B-Q4_K_M.gguf')
     $tenia7 = Test-Path -LiteralPath (Join-Path $modelos 'Hy-MT2-7B-Q4_K_M.gguf')
-    $teniaLlama = Test-Path -LiteralPath (Join-Path $paths.TranslateDir 'llama\llama-server.exe')
 
-    # Con el 7B ya instalado y sin el 1.8B, es que no se quiso el 1.8B.
-    if ($TranslationHigh -or $tenia18 -or (-not $tenia7 -and ($Translation7B -or $teniaLlama))) {
+    # Con el 7B ya instalado y sin el 1.8B, es que no se quiso el 1.8B. Y
+    # llama.cpp sin ningun modelo es una descarga que se cancelo: no se sigue.
+    if ($TranslationHigh -or $tenia18 -or ($Translation7B -and -not $tenia7)) {
         if (-not (Install-HighTranslation)) { $ok = $false }
     }
     if ($Translation7B -or $tenia7) {

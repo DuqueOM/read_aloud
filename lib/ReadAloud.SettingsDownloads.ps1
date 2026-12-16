@@ -186,7 +186,7 @@ function Start-Pieza {
             $opciones = @('-RemoveComponent', $Id)
         }
         'reparar' {
-            $pregunta = T '¿Comprobar lo instalado? Se revisa archivo por archivo, unos minutos, y solo se vuelve a bajar lo dañado, de su origen.'
+            $pregunta = T '¿Comprobar lo instalado? Se revisa archivo por archivo, hasta un par de minutos, y solo se vuelve a bajar lo dañado, de su origen.'
             $opciones = @('-Repair')
         }
     }

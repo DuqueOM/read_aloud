@@ -121,6 +121,12 @@ Describe 'Quitar una pieza' {
         $pedido.Clear(); Add-Modelo 'hymt2-7b'
         Install-Translation | Should -BeTrue
         $pedido | Should -Be @('7b')
+        # Una Alta cancelada deja llama.cpp solo: la actualizacion no la retoma.
+        $pedido.Clear(); $Translation7B = $false
+        Remove-Item -LiteralPath (Join-Path $rutas.TranslateDir 'modelos') -Recurse
+        Test-Path -LiteralPath (Join-Path $rutas.TranslateDir 'llama\llama-server.exe') | Should -BeTrue
+        Install-Translation | Should -BeTrue
+        $pedido.Count | Should -Be 0
     }
 
     It 'las voces no se quitan' {
