@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-17
+
+### Fixed
+
+- The high-quality voice (Qwen3-TTS) misread or babbled over numbers with
+  leading zeros ("0027, Profiles...") and sometimes skipped a number that opens
+  a sentence ("27, Profiles..."). In Spanish and English they are now given to
+  the voice in words. In our test, rows with the right number went from 0 of 35
+  to 35 of 35, and from 27 of 35 to 35 of 35.
+
 ## [1.10.1] - 2026-12-17
 
 ### Changed
@@ -1093,6 +1103,7 @@ First public version.
   whole history, with every action pinned to a commit.
 
 [Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.8.0...HEAD
+[1.10.2]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.2
 [1.10.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.1
 [1.10.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.0
 [1.9.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.9.0
