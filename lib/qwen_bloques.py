@@ -13,6 +13,7 @@ Lo que no usa el modelo se prueba en tests/test_qwen_bloques.py.
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 
 import numpy as np
@@ -44,6 +45,77 @@ FRASES_ANCLA = {
         "The letter arrived on Tuesday, but nobody opened it until the weekend.",
     ],
 }
+
+
+UNIDADES = {
+    "es": (
+        "cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciséis "
+        "diecisiete dieciocho diecinueve veinte veintiuno veintidós veintitrés veinticuatro veinticinco "
+        "veintiséis veintisiete veintiocho veintinueve"
+    ).split(),
+    "en": (
+        "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+        "seventeen eighteen nineteen"
+    ).split(),
+}
+DECENAS = {
+    "es": "treinta cuarenta cincuenta sesenta setenta ochenta noventa".split(),
+    "en": "twenty thirty forty fifty sixty seventy eighty ninety".split(),
+}
+CENTENAS_ES = (
+    "ciento doscientos trescientos cuatrocientos quinientos seiscientos setecientos ochocientos novecientos".split()
+)
+
+# Un entero con ceros delante (0027), que no sea parte de una fecha, una hora,
+# un decimal, un telefono ni un codigo con letras.
+CON_CEROS = re.compile(r"(?<![\w.,:/+])(?<!\d-)0\d{1,7}(?!\w|[.,:/-]\d)")
+# El numero que abre la frase como etiqueta: "27, Perfiles", "3. Problemas".
+ETIQUETA = re.compile(r"""^([\s"'«“(\[¿¡]*)([1-9]\d{0,5})(?=\s*(?:[,.:](?!\d)|[;)\]]|$)|\s+[-–—]\s)""")
+
+
+def en_palabras(n: int, idioma: str) -> str:
+    """Un entero de 0 a 999999, en espanol o en ingles."""
+    unidades, decenas = UNIDADES[idioma], DECENAS[idioma]
+    if n < len(unidades):
+        return unidades[n]
+    if idioma == "en":
+        if n < 100:
+            return decenas[n // 10 - 2] + (f"-{unidades[n % 10]}" if n % 10 else "")
+        base, nombre = (100, "hundred") if n < 1000 else (1000, "thousand")
+        resto = f" {en_palabras(n % base, idioma)}" if n % base else ""
+        return f"{en_palabras(n // base, idioma)} {nombre}{resto}"
+    if n < 100:
+        return decenas[n // 10 - 3] + (f" y {unidades[n % 10]}" if n % 10 else "")
+    if n == 100:
+        return "cien"
+    if n < 1000:
+        return CENTENAS_ES[n // 100 - 1] + (f" {en_palabras(n % 100, idioma)}" if n % 100 else "")
+    miles = re.sub("veintiuno$", "veintiún", en_palabras(n // 1000, idioma))
+    miles = "mil" if n < 2000 else re.sub("uno$", "un", miles) + " mil"
+    return miles + (f" {en_palabras(n % 1000, idioma)}" if n % 1000 else "")
+
+
+def para_decir(texto: str, idioma: str) -> str:
+    """El texto, con los numeros que la voz confunde escritos en palabras.
+
+    "0027, Perfiles" salia "Top 27", "D 27" o un balbuceo, y "27, Perfiles"
+    a veces sin el numero; en palabras sale bien. Los demas, con cifras, los
+    dice bien. Solo en los idiomas medidos."""
+    if idioma not in UNIDADES:
+        return texto
+
+    def ceros(m: re.Match) -> str:
+        cifras = m.group()
+        resto = cifras.lstrip("0")
+        dichos = [UNIDADES[idioma][0]] * (len(cifras) - len(resto))
+        if len(resto) > 6:
+            dichos += [UNIDADES[idioma][int(c)] for c in resto]
+        elif resto:
+            dichos.append(en_palabras(int(resto), idioma))
+        return " ".join(dichos)
+
+    texto = CON_CEROS.sub(ceros, texto)
+    return ETIQUETA.sub(lambda m: m.group(1) + en_palabras(int(m.group(2)), idioma), texto)
 
 
 def juntar(ordenes: list[dict]) -> list[list[int]]:
