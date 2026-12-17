@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-17
+
+### Added
+
+- Setting "Read tables and diagrams" (Settings > Reading, `ReadTables`), off by
+  default.
+
+### Changed
+
+- Tables, folder trees and diagrams in the selected text are skipped, in
+  readings and translations. They were always read before. If the selection is
+  only a table, or little else, it is still read.
+
+### Fixed
+
+- The hidden styles (CSS) and glued labels that come along when copying a
+  diagram from a web page are no longer read, nor are `<svg>`, `<style>` and
+  `<script>` blocks.
+
 ## [1.7.0] - 2026-12-17
 
 ### Added
@@ -969,7 +988,8 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.1
 [1.7.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.0
 [1.6.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.6.1
 [1.6.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.6.0
