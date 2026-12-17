@@ -50,7 +50,8 @@ namespace ReadAloud
 
         IntPtr api, env, session, memory;
         readonly Dictionary<string, long> tokens = new Dictionary<string, long>(StringComparer.Ordinal);
-        readonly float[] style;
+        readonly Dictionary<string, float[]> styles = new Dictionary<string, float[]>(StringComparer.Ordinal);
+        readonly string folder;
         readonly IntPtr[] inputNames, outputNames;
 
         T Api<T>(int index) where T : class
@@ -119,10 +120,8 @@ namespace ReadAloud
                 if (cut < 0) continue;
                 tokens[cut == 0 ? " " : line.Substring(0, cut)] = long.Parse(line.Substring(cut + 1));
             }
-            byte[] raw = File.ReadAllBytes(Path.Combine(modelDir, voice + ".bin"));
-            if (raw.Length != StyleRows * StyleSize * 4) throw new InvalidDataException(voice + ".bin no tiene el tamano esperado.");
-            style = new float[raw.Length / 4];
-            Buffer.BlockCopy(raw, 0, style, 0, raw.Length);
+            folder = modelDir;
+            Style(voice);
 
             IntPtr ort = Load(Path.Combine(piperDir, "onnxruntime.dll"));
             IntPtr b = Export<GetApiBase>(ort, "OrtGetApiBase")();
@@ -140,6 +139,18 @@ namespace ReadAloud
             Check(Api<CreateCpuMemoryInfo>(69)(1, 0, out memory));
             inputNames = new[] { Utf8("tokens"), Utf8("style"), Utf8("speed") };
             outputNames = new[] { Utf8("audio") };
+        }
+
+        float[] Style(string voice)
+        {
+            float[] style;
+            if (styles.TryGetValue(voice, out style)) return style;
+            byte[] raw = File.ReadAllBytes(Path.Combine(folder, voice + ".bin"));
+            if (raw.Length != StyleRows * StyleSize * 4) throw new InvalidDataException(voice + ".bin no tiene el tamano esperado.");
+            style = new float[raw.Length / 4];
+            Buffer.BlockCopy(raw, 0, style, 0, raw.Length);
+            styles[voice] = style;
+            return style;
         }
 
         // ---- Texto a fonemas, como los que uso el modelo al entrenar (misaki) ----
@@ -220,7 +231,7 @@ namespace ReadAloud
             return ids.ToArray();
         }
 
-        float[] Run(long[] ids, float speed)
+        float[] Run(long[] ids, float[] style, float speed)
         {
             long[] input = new long[ids.Length + 2];
             Array.Copy(ids, 0, input, 1, ids.Length);
@@ -257,8 +268,9 @@ namespace ReadAloud
 
         // El modelo admite 509 sonidos: lo mas largo se parte en la ultima coma
         // o espacio que quepa.
-        public float[] Say(string text, string lang, float speed)
+        public float[] Say(string text, string voice, string lang, float speed)
         {
+            float[] style = Style(voice);
             string p = Phonemes(text, lang);
             List<float> all = new List<float>();
             while (p.Length > 0)
@@ -273,7 +285,7 @@ namespace ReadAloud
                 }
                 p = p.Substring(piece.Length).TrimStart();
                 long[] ids = Tokens(piece);
-                if (ids.Length > 0) all.AddRange(Run(ids, speed));
+                if (ids.Length > 0) all.AddRange(Run(ids, style, speed));
             }
             return all.ToArray();
         }
