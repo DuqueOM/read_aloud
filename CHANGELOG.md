@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-17
+
+### Added
+
+- New Settings window: nine categories, a search box and a page for each
+  language. Every option of 1.6.1 is still there.
+- Downloads and repair (Settings > Models and computer): what is installed and
+  how much space it takes, and each piece can be downloaded, cancelled,
+  repaired or removed on its own. The basic voices cannot be removed there.
+  Qwen3-TTS only shows its status and links to the guide.
+- If the dictionary is missing, its window takes you to the download.
+
+### Changed
+
+- Automatic updates no longer download again what the person removed.
+- Settings open faster the first time (about 0.32 s instead of 0.43 s on the
+  test computer).
+
+### Fixed
+
+- Versions installed with the `.exe` read English text with the Spanish voice:
+  since 1.6.0 the installer left out `config\idiomas`, the data used to
+  recognize each language. A new test compares the files in `config` and `lib`
+  with what the installer copies.
+
 ## [1.6.1] - 2026-12-15
 
 ### Fixed
@@ -944,7 +969,8 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.0
 [1.6.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.6.1
 [1.6.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.6.0
 [1.5.10]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.10
