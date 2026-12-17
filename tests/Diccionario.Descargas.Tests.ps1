@@ -94,9 +94,9 @@ Describe 'config\idiomas.psd1' {
         $script:catalogo.Pares.Keys | Should -Contain 'es-en'
     }
 
-    It 'trae las tres piezas: WordNet para en y WikDict para cada par' {
-        @($script:piezas | ForEach-Object { $_.Id }) | Should -Be @('oewn2025', 'wikdict-en-es', 'wikdict-es-en')
-        @($script:piezas | Where-Object { $_.Rol -eq 'Definiciones' } | ForEach-Object { $_.Lang }) | Should -Be @('en')
+    It 'trae las cuatro piezas: WordNet para en, Wikcionario para es y WikDict para cada par' {
+        @($script:piezas | ForEach-Object { $_.Id }) | Should -Be @('oewn2025', 'wikcionario-es', 'wikdict-en-es', 'wikdict-es-en')
+        @($script:piezas | Where-Object { $_.Rol -eq 'Definiciones' } | ForEach-Object { $_.Lang }) | Should -Be @('en', 'es')
         @($script:piezas | Where-Object { $_.Rol -eq 'Bilingue' } | ForEach-Object { $_.Pair }) | Should -Be @('en-es', 'es-en')
     }
 
@@ -111,7 +111,7 @@ Describe 'config\idiomas.psd1' {
 
     It 'las definiciones son WNDB y los bilingues StarDict, lo que la biblioteca sabe abrir' {
         foreach ($p in $script:piezas) {
-            if ($p.Rol -eq 'Definiciones') { $p.Formato | Should -Be 'wndb' -Because $p.Id } else { $p.Formato | Should -Be 'stardict' -Because $p.Id }
+            if ($p.Rol -eq 'Definiciones') { $p.Formato | Should -Be $(if ($p.Lang -eq 'es') { 'tsvdef' } else { 'wndb' }) -Because $p.Id } else { $p.Formato | Should -Be 'stardict' -Because $p.Id }
         }
     }
 
@@ -136,9 +136,9 @@ Describe 'config\idiomas.psd1' {
         }
     }
 
-    It 'baja unos 14 MB, como dice el ADR' {
+    It 'baja unos 22 MB: los 14 del ADR y las definiciones en espanol' {
         $total = [long]0; foreach ($p in $script:piezas) { $total += [long]$p.Bytes }
-        [Math]::Round($total / 1e6, 1) | Should -Be 14.3
+        [Math]::Round($total / 1e6, 1) | Should -Be 21.6
     }
 
     It 'WordNet viene de en-word.net y sin index.sense' {
@@ -164,6 +164,7 @@ Describe 'config\idiomas.psd1' {
 
     It 'el sha256 de <Id> es el del archivo bajado el 28 nov' -ForEach @(
         @{ Id = 'oewn2025'; Bytes = 9616299; Sha = '38b16326159f51853626b7d24a44c453fa88ab33f06fce5ec8fc5996d1c2be93' }
+        @{ Id = 'wikcionario-es'; Bytes = 7322670; Sha = '2cc4e0027f8b92c46cf0e88c3b9947c5f7b9914e6fa8319ed2b5faeca3b7c0f1' }
         @{ Id = 'wikdict-en-es'; Bytes = 3673548; Sha = 'd9ca6c453f286d7458a93465bb5caff5e515610647437467934c308dcc92b083' }
         @{ Id = 'wikdict-es-en'; Bytes = 987049; Sha = '883a8cd25c9ba918dc390abdcd676f8b8885f2f0ac685e4a2a0c5bd12fb4d9ea' }
     ) {

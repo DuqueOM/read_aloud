@@ -48,6 +48,7 @@ $script:fuente = 13
 $script:panelAlto = 0
 $script:barLayout = @{ MinWidth = 400; Width = 600 }
 $script:dictAvailable = $false
+$script:dictHayPropias = $false
 $script:dictCredits = @()
 $script:hotkeyReport = @(foreach ($accion in (Get-HotkeyActions).Keys) { @{ Action = $accion; Text = [string](Get-ConfiguredHotkeys $settings)[$accion]; Active = $true; Reason = ''; Writes = '' } })
 

@@ -147,7 +147,7 @@ las voces, Ajustes dice qué falta. Mientras tanto se lee con Piper.
 ## Falta el diccionario, o no encuentra una palabra
 
 **«El diccionario no está instalado».** El botón de esa ventana abre Ajustes,
-Modelos y equipo, **Descargas y reparación**: ahí se baja (14 MB). En la
+Modelos y equipo, **Descargas y reparación**: ahí se baja (22 MB). En la
 consola, `.\setup.ps1 -Component dictionary`.
 
 **No encuentra la palabra.** En los idiomas demo, uno de cada cinco o seis

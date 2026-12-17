@@ -31,7 +31,7 @@ Con un idioma agregado:
   pierde algo más; Hy-MT2 traduce directo.
 - **Diccionario:** traducciones de WikDict, pasando por el inglés si falta la
   palabra en ese par. Las definiciones son las de la palabra en inglés
-  (WordNet), porque no hay uno en esos idiomas.
+  (WordNet). El español tiene las suyas, del Wikcionario.
 
 > **Italiano:** se lee solo con la voz de alta calidad (hace falta una tarjeta
 > NVIDIA de 8 GB). La voz básica de Piper tuvo 2,47 veces los errores de una

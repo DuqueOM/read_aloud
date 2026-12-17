@@ -285,7 +285,9 @@ voz, así que no retrasa la lectura.
 ## El diccionario del panel
 
 Ctrl+clic en una palabra la busca en archivos locales: WikDict para las
-traducciones (formato StarDict) y Open English WordNet para las definiciones.
+traducciones (formato StarDict), Open English WordNet para las definiciones en
+inglés y el Wikcionario para las definiciones en español (dos archivos de texto:
+las definiciones y las formas que llevan a su palabra básica).
 Los archivos no se cargan enteros en memoria: se busca por mitades en el índice
 ordenado y se lee solo la entrada. La palabra se lleva a su forma base (`gave`
 a `give`, «bajaron» a «bajar») y se elige el significado que sale en la

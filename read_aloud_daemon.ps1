@@ -1640,7 +1640,7 @@ $translateScript = {
         } else {
             Write-TranslateLog 'Diccionario del panel: no esta instalado.'
         }
-        Send-TranslateEvent @{ Kind = 'dictionary-ready'; Id = 0; Available = ($null -ne $t.Dict) }
+        Send-TranslateEvent @{ Kind = 'dictionary-ready'; Id = 0; Available = ($null -ne $t.Dict); Own = ($null -ne $t.Dict -and $t.Dict.Sources.Own.Count -gt 0) }
         return $t.Dict
     }
 
@@ -1707,8 +1707,11 @@ $translateScript = {
             }
             $traducirMs = [int]$r2.Elapsed.TotalMilliseconds
         }
+        # Las definiciones en el idioma del texto se pueden apagar en los ajustes.
+        $fuentes = $d.Sources
+        if (-not [bool]$tcfg.DictOwn) { $fuentes = $fuentes.Clone(); $fuentes.Own = @{} }
         $hallado = Find-PanelDictionary -Word ([string]$Job.Word) -Sentence ([string]$Job.Sentence) -Offset ([int]$Job.Offset) -From $de -To $a `
-            -Sources $d.Sources -TranslatedSentence $evento.TranslatedSentence -Phrase ([string]$Job.Phrase) -MaxSenses 6
+            -Sources $fuentes -TranslatedSentence $evento.TranslatedSentence -Phrase ([string]$Job.Phrase) -MaxSenses 6
         if ($null -ne $hallado) {
             $evento.View = $hallado.View
             $evento.AltView = $hallado.AltView
@@ -1772,6 +1775,8 @@ $translateScript = {
         foreach ($v in @($evento.View, $evento.AltView)) {
             if ($null -eq $v -or -not @($v.Definitions).Count) { continue }
             $origenEj = [string]$v.DefinitionsLang
+            # Las que ya estan en el idioma principal no se traducen.
+            if ($origenEj -eq [string]$tcfg.Main) { continue }
             $destinoEj = Get-ExampleTargetLang -WordLang $de -DefinitionsLang $origenEj -TranslationLang $a
             if (-not $destinoEj) { continue }
             $r3 = [Diagnostics.Stopwatch]::StartNew()
@@ -2129,6 +2134,7 @@ $translateConfig = [hashtable]::Synchronized(@{
     DictCatalog    = $dictCatalog
     DictFormsDir   = (Join-Path $paths.ConfigDir 'idiomas')
     DictEnabled    = [bool]$settings.DictionaryPanel
+    DictOwn        = [bool]$settings.DictionaryOwnLanguage
     TranslateDir   = $paths.TranslateDir
     LlamaLog       = $paths.LlamaLog
     LogFile        = $paths.LogFile
@@ -4055,6 +4061,7 @@ function Update-Highlight {
 # y el traductor basico para la frase.
 # --------------------------------------------------------------------------
 $script:dictAvailable = $false
+$script:dictHayPropias = $false
 $script:dictCount = 0
 $script:dictPeekId = 0
 $script:dictRequest = $null
@@ -4280,6 +4287,34 @@ function Get-AnkiFilePath {
     return (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Read Aloud\palabras_anki.csv')
 }
 
+$script:dictElegido = @{}
+function Add-DictionaryChoice {
+    # Un significado que se elige con un clic, para "Guardar": Kind es
+    # 'definition' o 'translation'. El elegido queda marcado; otro clic lo
+    # suelta.
+    param([Windows.Controls.TextBlock]$Block, [string]$Kind, [string]$Text)
+
+    $Block.Tag = @{ Kind = $Kind; Text = $Text }
+    $Block.Cursor = [Windows.Input.Cursors]::Hand
+    $Block.ToolTip = T 'Elegir este significado para guardarlo'
+    $Block.Add_MouseLeftButtonUp({
+        param($x, $e)
+        try {
+            $clase = [string]$x.Tag.Kind
+            $antes = $script:dictElegido[$clase]
+            if ($antes) { $antes.Block.ClearValue([Windows.Controls.TextBlock]::BackgroundProperty) }
+            if ($antes -and [object]::ReferenceEquals($antes.Block, $x)) {
+                $script:dictElegido.Remove($clase)
+                $script:dictStatus.Text = ''
+            } else {
+                $script:dictElegido[$clase] = @{ Block = $x; Text = [string]$x.Tag.Text }
+                $x.SetResourceReference([Windows.Controls.TextBlock]::BackgroundProperty, 'T_26FFFFFF')
+                $script:dictStatus.Text = T ('Elegido. Pulsa ' + [char]0xAB + 'Guardar' + [char]0xBB + '.')
+            }
+        } catch { Write-DaemonLog ('Diccionario: elegir un significado ({0}).' -f $_.Exception.Message) }
+    })
+}
+
 function Save-DictionaryWord {
     # "Guardar": una fila para Anki con la palabra, su frase, la traduccion
     # elegida, la definicion y la fecha.
@@ -4288,8 +4323,11 @@ function Save-DictionaryWord {
     $v = Get-DictionaryShownView
     $palabra = $(if ($v.Lookup) { [string]$v.Lookup } else { [string]$r.Word })
     $ruta = Get-AnkiFilePath
+    # Lo que se eligio con un clic; si no, lo de arriba.
+    $traduccion = $(if ($script:dictElegido['translation']) { [string]$script:dictElegido['translation'].Text } else { [string]$v.InSentence })
+    $definicion = $(if ($script:dictElegido['definition']) { [string]$script:dictElegido['definition'].Text } else { [string]$v.Definition })
     try {
-        $res = Add-AnkiCard -Path $ruta -Word $palabra -Sentence $r.Sentence -Translation ([string]$v.InSentence) -Definition ([string]$v.Definition)
+        $res = Add-AnkiCard -Path $ruta -Word $palabra -Sentence $r.Sentence -Translation $traduccion -Definition $definicion
         if ($res -eq 'added') { $script:dictStatus.Text = (T 'Guardada en {0}') -f (Split-Path -Leaf $ruta) } else { $script:dictStatus.Text = T 'Ya estaba guardada.' }
         $script:dictStatus.ToolTip = $ruta
         Write-ActionEvent 'diccionario_guardar' ([ordered]@{ resultado = $res })
@@ -4516,6 +4554,7 @@ function Show-DictionaryView {
     $script:dictEjemplos = @{}
     $script:dictDefiniciones = @{}
     $script:dictArriba = @{}
+    $script:dictElegido = @{}
 
     $cuerpo = $ui.DictBody
     $cuerpo.Children.Clear()
@@ -4573,39 +4612,53 @@ function Show-DictionaryView {
 
     if ($v.Irregular) { [void]$cuerpo.Children.Add((New-DictText -Text ('(' + $v.Irregular + ')') -Color '8A8A94' -Size 11)) }
 
-    if ($v.InSentence) {
-        # "En esta frase" solo si la traduccion sale de la frase (de la que se
-        # ve en el panel, de la de Bergamot o de la respuesta del modelo); si
-        # es la primera del diccionario, o una respuesta del modelo que no esta
-        # en la frase traducida, el titulo lo dice.
-        $modelo = $(if ($v.Model) { [string]$v.Model } else { 'Hy-MT2 7B' })
-        [void]$cuerpo.Children.Add((New-DictText -Text ((T (Get-DictionaryHeadingKey -View $v)) -f $modelo) -Color '8A8A94' -Size 10 -Top 8))
-        $tb = New-DictText -Text '' -Size 13
-        [void]$tb.Inlines.Add((New-DictRun -Text ([string]$v.InSentence) -Color '9AE6B4'))
-        $tb.Inlines.LastInline.FontWeight = [Windows.FontWeights]::SemiBold
-        if ($v.InSentencePos) { [void]$tb.Inlines.Add((New-DictRun -Text ('  ' + (T ([string]$v.InSentencePos))) -Color '8A8A94')) }
-        [void]$cuerpo.Children.Add($tb)
-        if ($v.ModelOrigin) {
-            if (-not $v.ModelUnconfirmed) { [void]$cuerpo.Children.Add((New-DictText -Text ((T 'Respuesta de {0}') -f $modelo) -Color '8A8A94' -Size 10)) }
-            if ($v.ModelAlso) { [void]$cuerpo.Children.Add((New-DictText -Text ((T ('Tambi' + [char]0xE9 + 'n respondi' + [char]0xF3 + ': {0}')) -f $v.ModelAlso) -Color '8A8A94' -Size 10)) }
-            if ($v.Proposed) { [void]$cuerpo.Children.Add((New-DictText -Text ((T ('El diccionario propon' + [char]0xED + 'a: {0}')) -f $v.Proposed) -Color '8A8A94' -Size 10)) }
+    # Al leer, primero la definicion en el idioma del texto; con una traduccion
+    # en el panel, primero la traduccion.
+    $leyendo = -not ([string]$r.SentenceSource).StartsWith('panel:')
+    foreach ($bloque in @(Get-DictionaryLayout -View $v -Reading $leyendo -Show ([string]$settings.DictionaryShow))) {
+        if ($bloque -eq 'translation') {
+            # "En esta frase" solo si la traduccion sale de la frase (de la que se
+            # ve en el panel, de la de Bergamot o de la respuesta del modelo); si
+            # es la primera del diccionario, o una respuesta del modelo que no esta
+            # en la frase traducida, el titulo lo dice.
+            $modelo = $(if ($v.Model) { [string]$v.Model } else { 'Hy-MT2 7B' })
+            [void]$cuerpo.Children.Add((New-DictText -Text ((T (Get-DictionaryHeadingKey -View $v)) -f $modelo) -Color '8A8A94' -Size 10 -Top 8))
+            $tb = New-DictText -Text '' -Size 13
+            [void]$tb.Inlines.Add((New-DictRun -Text ([string]$v.InSentence) -Color '9AE6B4'))
+            $tb.Inlines.LastInline.FontWeight = [Windows.FontWeights]::SemiBold
+            if ($v.InSentencePos) { [void]$tb.Inlines.Add((New-DictRun -Text ('  ' + (T ([string]$v.InSentencePos))) -Color '8A8A94')) }
+            [void]$cuerpo.Children.Add($tb)
+            if ($v.ModelOrigin) {
+                if (-not $v.ModelUnconfirmed) { [void]$cuerpo.Children.Add((New-DictText -Text ((T 'Respuesta de {0}') -f $modelo) -Color '8A8A94' -Size 10)) }
+                if ($v.ModelAlso) { [void]$cuerpo.Children.Add((New-DictText -Text ((T ('Tambi' + [char]0xE9 + 'n respondi' + [char]0xF3 + ': {0}')) -f $v.ModelAlso) -Color '8A8A94' -Size 10)) }
+                if ($v.Proposed) { [void]$cuerpo.Children.Add((New-DictText -Text ((T ('El diccionario propon' + [char]0xED + 'a: {0}')) -f $v.Proposed) -Color '8A8A94' -Size 10)) }
+            }
+            # La frase traducida se ve tambien cuando alguna respuesta del modelo
+            # no esta en ella, para compararlas.
+            if ((-not $v.ModelOrigin -or $v.ModelUnconfirmed -or $v.ModelAlso) -and $r.TranslatedSentence) {
+                $origen = Get-DictionarySourceText -Source ([string]$r.SentenceSource)
+                if ($origen) { [void]$cuerpo.Children.Add((New-DictText -Text $origen -Color '8A8A94' -Size 10)) }
+                [void]$cuerpo.Children.Add((New-DictText -Text ([string][char]0xAB + $r.TranslatedSentence + [char]0xBB) -Color '8A8A94' -Size 11 -Italic))
+            }
         }
-        # La frase traducida se ve tambien cuando alguna respuesta del modelo
-        # no esta en ella, para compararlas.
-        if ((-not $v.ModelOrigin -or $v.ModelUnconfirmed -or $v.ModelAlso) -and $r.TranslatedSentence) {
-            $origen = Get-DictionarySourceText -Source ([string]$r.SentenceSource)
-            if ($origen) { [void]$cuerpo.Children.Add((New-DictText -Text $origen -Color '8A8A94' -Size 10)) }
-            [void]$cuerpo.Children.Add((New-DictText -Text ([string][char]0xAB + $r.TranslatedSentence + [char]0xBB) -Color '8A8A94' -Size 11 -Italic))
+        if ($bloque -eq 'definition') {
+            $altas = @(Select-TopDefinitions -View $v)
+            $etiqueta = $(if ($altas.Count -gt 1) { T 'Definiciones' } else { T (Get-DictionaryDefinitionKey -View $v) })
+            if ($v.DefinitionsLang -and $v.DefinitionsLang -ne $r.Lang -and $v.InSentence) { $etiqueta = '{0} ({1})' -f $etiqueta, $v.InSentence }
+            [void]$cuerpo.Children.Add((New-DictText -Text $etiqueta -Color '8A8A94' -Size 10 -Top 8))
+            $posAnterior = $null
+            $numero = 0
+            foreach ($d in $altas) {
+                $numero++
+                if ($altas.Count -gt 1 -and $d.Pos -ne $posAnterior) { [void]$cuerpo.Children.Add((New-DictText -Text (T $d.Pos) -Color '8A8A94' -Size 10 -Top 2)) }
+                $posAnterior = $d.Pos
+                $arriba = New-DictText -Text ($(if ($altas.Count -gt 1) { '{0}. ' -f $numero } else { '' }) + $(if ($d.Marks) { '({0}) ' -f (T $d.Marks) } else { '' }) + $d.Definition) -Color 'D8D8DC' -Size 12 -Top 1
+                $script:dictArriba[(Get-DefinitionId -Pos $d.Pos -Definition $d.Definition)] = $arriba
+                Add-DictionaryChoice -Block $arriba -Kind 'definition' -Text $d.Definition
+                [void]$cuerpo.Children.Add($arriba)
+                if ($d.Synonyms) { [void]$cuerpo.Children.Add((New-DictText -Text ('   ' + ((T ('Sin' + [char]0xF3 + 'nimos: {0}')) -f $d.Synonyms)) -Color '8A8A94' -Size 11)) }
+            }
         }
-    }
-
-    if ($v.Definition) {
-        $etiqueta = T (Get-DictionaryDefinitionKey -View $v)
-        if ($v.DefinitionsLang -and $v.DefinitionsLang -ne $r.Lang -and $v.InSentence) { $etiqueta = '{0} ({1})' -f $etiqueta, $v.InSentence }
-        [void]$cuerpo.Children.Add((New-DictText -Text $etiqueta -Color '8A8A94' -Size 10 -Top 8))
-        $arriba = New-DictText -Text ([string]$v.Definition) -Color 'D8D8DC' -Size 12
-        $script:dictArriba[(Get-DefinitionId -Pos ([string]$v.DefinitionPos) -Definition ([string]$v.Definition))] = $arriba
-        [void]$cuerpo.Children.Add($arriba)
     }
 
     $botones = New-Object Windows.Controls.WrapPanel
@@ -4677,18 +4730,21 @@ function Show-DictionaryView {
                 }
             } elseif ($s.Translations) { [void]$tb.Inlines.Add((New-DictRun -Text ([string]$s.Translations) -Color 'E6E6EA')) }
             if ($s.Gloss) { [void]$tb.Inlines.Add((New-DictRun -Text ($(if ($s.Translations) { ' ' + [char]0x2014 + ' ' } else { '' }) + [string]$s.Gloss) -Color '8A8A94')) }
+            if ($s.Translations) { Add-DictionaryChoice -Block $tb -Kind 'translation' -Text ([string]$s.Translations) }
             [void]$linea.Children.Add($tb)
             [void]$mas.Children.Add($linea)
         }
     }
     if (@($v.Definitions).Count) {
-        [void]$mas.Children.Add((New-DictText -Text (T 'Definiciones (WordNet)') -Color '8A8A94' -Size 10 -Bold -Top 10))
+        [void]$mas.Children.Add((New-DictText -Text (T $(if ($v.OwnDefinitions) { 'Definiciones (Wikcionario)' } else { 'Definiciones (WordNet)' })) -Color '8A8A94' -Size 10 -Bold -Top 10))
         foreach ($d in @($v.Definitions)) {
             [void]$mas.Children.Add((New-DictText -Text (T ([string]$d.Pos)) -Color '8A8A94' -Size 10 -Top 4))
             foreach ($it in @($d.Items)) {
-                $def = New-DictText -Text ([string][char]0x2022 + ' ' + $it.Definition) -Color 'D8D8DC' -Size 12
+                $def = New-DictText -Text ([string][char]0x2022 + ' ' + $(if ($it.Marks) { '({0}) ' -f (T $it.Marks) } else { '' }) + $it.Definition) -Color 'D8D8DC' -Size 12
                 $script:dictDefiniciones[(Get-DefinitionId -Pos ([string]$d.Pos) -Definition ([string]$it.Definition))] = $def
+                Add-DictionaryChoice -Block $def -Kind 'definition' -Text ([string]$it.Definition)
                 [void]$mas.Children.Add($def)
+                if ($it.Synonyms) { [void]$mas.Children.Add((New-DictText -Text ('   ' + ((T ('Sin' + [char]0xF3 + 'nimos: {0}')) -f $it.Synonyms)) -Color '8A8A94' -Size 11)) }
                 if ($it.Example) {
                     $ej = New-DictText -Text ('   ' + $it.Example) -Color '8A8A94' -Size 11 -Italic
                     # Las traducciones llegan despues (Show-DictionaryExamples).
@@ -6318,6 +6374,7 @@ function Receive-TranslateEvent {
 
     if ($tipo -eq 'dictionary-ready') {
         $script:dictAvailable = [bool]$Evento.Available
+        $script:dictHayPropias = [bool]$Evento.Own
         Write-DaemonLog ('Diccionario del panel: {0}.' -f $(if ($script:dictAvailable) { 'listo' } else { 'no instalado' }))
         try { Update-DiccionarioAjuste } catch { }
         return

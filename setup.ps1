@@ -1237,8 +1237,9 @@ function Install-Dictionary {
     param([string[]]$Langs = @())
 
     $idiomas = @(@('es', 'en') + @($Langs) | Where-Object { $_ } | Select-Object -Unique)
-    Write-Step 'Diccionario del panel (Open English WordNet y WikDict)' 'diccionario'
+    Write-Step 'Diccionario del panel (Open English WordNet, Wikcionario y WikDict)' 'diccionario'
     Write-Host '    Open English WordNet, licencia CC BY 4.0: https://en-word.net' -ForegroundColor DarkGray
+    Write-Host '    Wikcionario, extraido por kaikki.org, licencia CC BY-SA 4.0: https://es.wiktionary.org' -ForegroundColor DarkGray
     Write-Host '    WikDict de Karl Bartel, con datos de Wiktionary via DBnary, licencia CC BY-SA 4.0: https://www.wikdict.com' -ForegroundColor DarkGray
     if (-not (Test-Path -LiteralPath $paths.DictionaryDir)) { New-Item -ItemType Directory -Path $paths.DictionaryDir -Force | Out-Null }
 

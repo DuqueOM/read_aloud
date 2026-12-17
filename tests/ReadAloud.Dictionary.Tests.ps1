@@ -726,7 +726,7 @@ Describe 'La ventana del panel' {
             . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Core.ps1')
             $cat = Read-PowerShellDataFile -Path (Join-Path $PSScriptRoot '..\config\idiomas.psd1')
             $c = @(Get-DictionaryCredits -Catalog $cat)
-            $c.Count | Should -Be 2
+            $c.Count | Should -Be 3
             ($c -join ' ') | Should -Match 'CC BY 4.0'
             ($c -join ' ') | Should -Match 'CC BY-SA 4.0'
         }

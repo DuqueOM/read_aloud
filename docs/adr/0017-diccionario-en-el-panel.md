@@ -421,3 +421,22 @@ reescribirlo.
 - El clic izquierdo cambia un poco: con Ctrl ya no lee desde la frase.
 - El proceso residente ocupa unos 30 a 40 MB más con los índices cargados
   (a medir en el lector).
+
+## Cambio en la 1.8.0: definiciones en español
+
+Una palabra en español mostraba la definición de su traducción al inglés. Ahora
+muestra la suya, del Wikcionario (CC BY-SA 4.0, extraído por kaikki.org).
+
+- **Por qué esa fuente:** el diccionario de la RAE no es abierto y el WordNet en
+  español casi no trae definiciones.
+- **Tamaño:** de 98 MB se dejan 7.3 MB de descarga y 29 MB instalados: 108 603
+  palabras y 503 239 formas («leyeron» lleva a «leer»). Se publica ya filtrado
+  en un release de datos, con su sha256 fijo.
+- **Formato:** dos archivos de texto ordenados por bytes, que se buscan por
+  mitades como los de WordNet. No se cargan en memoria.
+- **Cobertura:** de 300 palabras de esta documentación faltan 25; 19 no son
+  español. Las otras («detectar», «reiniciar»...) no tienen definición en el
+  Wikcionario, y para ellas queda lo de antes.
+- **Orden:** lo regional y lo antiguo va al final, con su marca. La primera
+  definición es la más común, no la de la frase: por eso se ven hasta tres.
+- **Los otros idiomas** siguen igual. El mismo formato sirve para agregarlos.

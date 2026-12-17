@@ -146,6 +146,8 @@ function Get-ReadAloudSettings {
         TranslateSubtitles  = $false
         DictionaryPanel     = $true
         DictionaryAnkiFile  = ''
+        DictionaryShow      = 'both'
+        DictionaryOwnLanguage = $true
         TranslateModel      = ''
         TranslateDevice     = 'auto'
         TranslateIdleMinutes = 10

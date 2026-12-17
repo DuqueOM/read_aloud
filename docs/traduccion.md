@@ -193,18 +193,24 @@ del reproductor con:
   traductor básico («Frase traducida por Bergamot»). Si ninguna traducción
   de la palabra sale en la frase, el título pasa a ser **Primer significado
   del diccionario**: no depende de la frase;
-- **Definición:** la primera acepción de WordNet de esa categoría. Con una
-  palabra en español, la de su traducción al inglés. Cuando la traducción de
+- **Definiciones:** hasta tres, en el idioma de la palabra: de WordNet en
+  inglés y, desde la 1.8.0, del Wikcionario en español, con sus sinónimos. Si
+  una palabra en español no está en el Wikcionario, sale la definición de su
+  traducción al inglés. Al leer sin traducir, las definiciones van arriba y la
+  traducción debajo; se puede dejar solo una de las dos en Ajustes,
+  Diccionario y Anki (`DictionaryShow`). La primera es la más común, no
+  siempre la de esa frase. Con un solo significado, cuando la traducción de
   arriba no sale de la frase, o la definición no es la de esa traducción, se
   titula **Primera definición del diccionario**: puede ser de otro sentido;
 - «Escuchar» (con la voz de Piper de su idioma; si se estaba leyendo, la
   lectura se pausa y sigue después), «Guardar» (una fila en
   `Documentos\Read Aloud\palabras_anki.csv`: palabra, frase, traducción,
-  definición y fecha, con las líneas de cabecera que Anki lee al importar; no
+  definición y fecha; un clic en otro significado lo elige para guardarlo,
+  y otro clic lo suelta; con las líneas de cabecera que Anki lee al importar; no
   repite la misma palabra con la misma frase) y, si está Hy-MT2 7B con una
   tarjeta NVIDIA, «Explicar en esta frase»;
 - **Más significados:** los demás sentidos por categoría, con un «Escuchar»
-  en cada traducción, las definiciones de WordNet con un ejemplo y las
+  en cada traducción, las definiciones con un ejemplo y sus sinónimos y las
   fuentes con su licencia. Desde la 1.6.0, debajo de cada definición (también
   la de arriba) y de cada ejemplo va su traducción con Bergamot: son
   automáticas y alguna sale rara. Con «Explicar en esta frase» aparece cerrado, como
@@ -302,11 +308,16 @@ Anki se cambia con `DictionaryAnkiFile`.
 
 **Instalarlo:** `setup.ps1` instala también, por defecto, el diccionario del panel
 ([ADR 0017](adr/0017-diccionario-en-el-panel.md)): Open English WordNet 2025
-(CC BY 4.0) y WikDict en-es y es-en (CC BY-SA 4.0). Son 15 MB de descarga y
-unos 50 MB instalados, con el índice inverso es-en, que se baja ya armado
+(CC BY 4.0), las definiciones en español del Wikcionario (CC BY-SA 4.0, por
+kaikki.org) y WikDict en-es y es-en (CC BY-SA 4.0). Son 22 MB de descarga y
+unos 80 MB instalados, con el índice inverso es-en, que se baja ya armado
 (0.9 MB) del mismo release que la copia de WikDict. Si esa descarga falla,
 setup lo arma en el equipo: unos 20 segundos, y 6.5 minutos en uno lento.
 En el instalador es la tarea «Diccionario», marcada.
+
+Si instalaste el diccionario antes de la 1.8.0, faltan las definiciones en
+español (7 MB): se completan en Ajustes, Modelos y equipo, «Descargas y
+reparación».
 
 ```powershell
 .\setup.ps1 -SkipDictionary     # sin diccionario
@@ -317,7 +328,7 @@ La lista, con el sha256 de cada archivo, está en
 [config/idiomas.psd1](../config/idiomas.psd1), por idioma y por par. WikDict
 rearma sus archivos cada mes, así que se baja una copia sin cambios guardada
 en un release de este repositorio. Todo queda en `read_aloud_piper\diccionario`
-(`oewn2025`, `wikdict-en-es`, `wikdict-es-en` e `inverso\es-en.tsv`).
+(`oewn2025`, `wikcionario-es`, `wikdict-en-es`, `wikdict-es-en` e `inverso\es-en.tsv`).
 
 translateLocally guarda cuántos hilos usar en
 `HKCU\Software\translateLocally` (Read Aloud le pone 4, para no frenar la voz)

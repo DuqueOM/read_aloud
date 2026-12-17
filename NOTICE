@@ -62,6 +62,12 @@ Open English WordNet 2025, https://en-word.net
   Open English Wordnet Community. Downloaded from en-word.net; installed
   without index.sense, which the dictionary does not use.
 
+Wikcionario (Spanish Wiktionary), https://es.wiktionary.org
+  CC BY-SA 4.0. By its contributors, extracted by kaikki.org (wiktextract) on
+  2026-12-15. setup.ps1 downloads a filtered copy from the release
+  datos-diccionario-2026-12-es of this repository: Spanish words only, with the
+  definition, one example, synonyms and region or usage marks.
+
 WikDict en-es and es-en (StarDict), https://www.wikdict.com
   CC BY-SA 4.0. WikDict by Karl Bartel, from Wiktionary data
   (https://www.wiktionary.org) via DBnary
