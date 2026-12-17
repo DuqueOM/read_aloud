@@ -25,6 +25,55 @@ def callado(segundos: float) -> np.ndarray:
     return np.zeros(int(segundos * TASA), dtype=np.float32)
 
 
+class ParaDecir(unittest.TestCase):
+    def test_ceros_delante_en_palabras(self):
+        for texto, idioma, dicho in (
+            ("0027, Perfiles de personalidad.", "es", "cero cero veintisiete, Perfiles de personalidad."),
+            ("El ADR 0019 y el ADR-0021.", "es", "El ADR cero cero diecinueve y el ADR-cero cero veintiuno."),
+            ("El agente 007.", "es", "El agente cero cero siete."),
+            ("0027, Voice profiles.", "en", "zero zero twenty-seven, Voice profiles."),
+            ("Código 01234567.", "es", "Código cero uno dos tres cuatro cinco seis siete."),
+            ("000.", "es", "cero cero cero."),
+        ):
+            self.assertEqual(qb.para_decir(texto, idioma), dicho)
+
+    def test_el_numero_que_abre_la_frase(self):
+        self.assertEqual(qb.para_decir("27, Perfiles.", "es"), "veintisiete, Perfiles.")
+        self.assertEqual(qb.para_decir("3. Problemas.", "es"), "tres. Problemas.")
+        self.assertEqual(qb.para_decir("(12) Anexo.", "en"), "(twelve) Anexo.")
+
+    def test_lo_demas_queda_igual(self):
+        for texto in (
+            "15 minutos de audio.",
+            "0,05 puntos y 0.5 más.",
+            "1.250 euros.",
+            "1.10.1, versión nueva.",
+            "La cita es a las 08:05 del 05/12/2026.",
+            "El 2026-05-04 llamó al 555-0123.",
+            "El color 00ff00 y 0x1F.",
+            "0 errores.",
+            "Había 27, como siempre.",
+        ):
+            self.assertEqual(qb.para_decir(texto, "es"), texto)
+        self.assertEqual(qb.para_decir("0027, Profils.", "fr"), "0027, Profils.")
+
+    def test_numeros(self):
+        for n, es, en in (
+            (0, "cero", "zero"),
+            (21, "veintiuno", "twenty-one"),
+            (40, "cuarenta", "forty"),
+            (99, "noventa y nueve", "ninety-nine"),
+            (100, "cien", "one hundred"),
+            (516, "quinientos dieciséis", "five hundred sixteen"),
+            (1027, "mil veintisiete", "one thousand twenty-seven"),
+            (21001, "veintiún mil uno", "twenty-one thousand one"),
+            (31000, "treinta y un mil", "thirty-one thousand"),
+            (999999, "novecientos noventa y nueve mil novecientos noventa y nueve",
+             "nine hundred ninety-nine thousand nine hundred ninety-nine"),
+        ):
+            self.assertEqual((qb.en_palabras(n, "es"), qb.en_palabras(n, "en")), (es, en))
+
+
 class Juntar(unittest.TestCase):
     def test_une_las_seguidas_del_mismo_bloque(self):
         ordenes = [{"bloque": b, "voz": "a", "lang": "es"} for b in (0, 0, 1, 1, 2)]

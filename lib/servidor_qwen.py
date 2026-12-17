@@ -687,6 +687,7 @@ def generar(voces: Voces, ordenes: list[dict]) -> dict:
     escritos (lo que dura al sonar, con la pausa final incluida), cuantas
     frases hubo que repetir y los segundos quitados de los silencios internos."""
     hecho = {"audio": 0.0, "repetidas": 0, "recortado": 0.0, "bloques": 0}
+    ordenes = [{**o, "text": qwen_bloques.para_decir(o["text"], o.get("lang", "es"))} for o in ordenes]
     sueltas = generar_bloques(voces, ordenes, hecho)
     if not sueltas:
         return hecho

@@ -150,7 +150,13 @@ Mientras no hay ancla, o si un bloque sale raro, se lee frase por frase
 ([ADR 0021](adr/0021-lectura-por-bloques.md)). Si saltas a una frase que no está en
 el grupo que se genera, o pides otra lectura, ese grupo se suelta a medias: el
 reproductor escribe su turno en `runtime/qwen.cancelar`, y el servidor lo mira a
-cada paso, unas 12 veces por segundo de audio. Las medidas están en el
+cada paso, unas 12 veces por segundo de audio.
+
+Qwen3-TTS confunde los números con ceros delante («0027») y los que abren la frase
+como etiqueta («27, Perfiles»): los cambiaba, se los saltaba o balbuceaba. En español
+e inglés, el servidor se los da escritos en palabras (`para_decir`, en
+`lib/qwen_bloques.py`). Las fechas, las horas, los decimales y los demás números se
+mandan con cifras, porque así los dice bien. Las medidas están en el
 [ADR 0004](adr/0004-lectura-en-tiempo-real.md) y en
 [configuracion.md](configuracion.md#voz-propia-con-qwen3-tts). Si la tarjeta
 está ocupada, si la voz aún carga o si falla, la frase se lee con Piper.
