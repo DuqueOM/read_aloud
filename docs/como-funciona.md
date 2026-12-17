@@ -170,8 +170,9 @@ propio costaba el arranque de ese archivo, y una pausa de 0.18 s acababa
 durando más de medio segundo.
 
 Antes de partirlo, `Select-ReadableText` quita lo que no es texto: los estilos
-CSS que deja un diagrama al copiarse de una página, con sus etiquetas pegadas,
-y los bloques `<svg>`, `<style>` y `<script>`. También salta las tablas (dos
+CSS que deja un diagrama al copiarse de una página y los bloques `<svg>`,
+`<style>` y `<script>`. También salta las etiquetas del diagrama, que llegan
+pegadas (con `ReadTables` se separan y se leen como una lista), las tablas (dos
 filas seguidas o más), los árboles y los diagramas, si `ReadTables` está
 apagado. Si sin ellos quedan menos de ocho palabras, se leen: lo que se
 seleccionó era la tabla.

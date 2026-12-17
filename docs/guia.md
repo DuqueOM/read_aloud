@@ -219,7 +219,8 @@ versión nueva. Tus ajustes y tus cambios de pronunciación se conservan.
 
 Si lo apagas, aparece «Avisarme cuando haya una versión nueva»: solo un aviso.
 Y siempre está «Buscar actualizaciones»: si hay una versión nueva,
-«Descargar e instalar» baja el instalador, comprueba su suma y lo abre.
+«Descargar e instalar» lo baja, comprueba su suma, actualiza y vuelve a abrir
+Read Aloud en Acerca de, para que veas la versión nueva.
 
 Si después de actualizar algo se ve como antes, usa «Reiniciar Read Aloud»
 (en Acerca de o en el menú de la bandeja). Si sigue igual, mira

@@ -399,6 +399,29 @@ Describe 'Descargas y reparacion' {
         $ajustesVentana.IsVisible | Should -BeFalse
     }
 
+    It 'actualizar a mano se aplica sin esperar, y lo que ya se bajo solo pide reiniciar' {
+        function Get-LatestRelease { @{ tag_name = $etiqueta; html_url = ''; body = 'Novedades'; assets = @(@{ name = 'ReadAloud-Setup-99.0.0.exe'; browser_download_url = 'https://github.com/x.exe'; size = 1MB }, @{ name = 'ReadAloud-Setup-99.0.0.exe.sha256'; browser_download_url = 'https://github.com/x.sha256'; size = 90 }) } }
+        function Get-AutoUpdateKind { 'git' }
+        $clic = New-Object Windows.RoutedEventArgs ([Windows.Controls.Button]::ClickEvent)
+
+        $etiqueta = 'v99.0.0'; $versionActual = Get-ReadAloudVersion -Root $paths.Root
+        Search-Updates
+        $aj.BtnInstalarUpdate.Visibility | Should -Be 'Visible'
+        $script:llamadas.Clear()
+        $aj.BtnInstalarUpdate.RaiseEvent($clic)
+        ($script:llamadas -join "`n") | Should -Match 'Start-AutoUpdate -Release .* -Manual'
+        $aj.ActualizarNota.Text | Should -Match 'se reinicia solo'
+
+        # El disco ya tiene la ultima, pero lo que corre es la anterior.
+        $etiqueta = 'v' + $versionActual; $versionActual = '1.0.0'
+        Search-Updates
+        $aj.BtnInstalarUpdate.Content | Should -Be 'Reiniciar ahora'
+        $script:llamadas.Clear()
+        $aj.BtnInstalarUpdate.RaiseEvent($clic)
+        ($script:llamadas -join "`n") | Should -Match '(?s)Set-ActualizacionPedida.*Restart-Lector'
+        $script:faltaReiniciar = $false; Set-ActualizarNota ''; $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
+    }
+
     It 'la actualizacion automatica espera a que termine' {
         $daemon = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
         $daemon | Should -Match '-SettingsOpen \(\$ajustesAbiertos -or \$null -ne \$script:idiomaEnMarcha\)'

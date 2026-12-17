@@ -6914,11 +6914,14 @@ $script:ultimaActividad = [DateTime]::UtcNow
 
 function Start-AutoUpdate {
     # Prepara la version nueva en otro hilo. Tambien la usa el boton
-    # "Descargar e instalar" de Ajustes en una copia de git (-Release basta
-    # para el numero).
-    param($Release)
+    # "Descargar e instalar" de Ajustes, con -Manual: entonces se aplica en
+    # cuanto esta lista. Si ya se estaba preparando sola, pasa a ser esa.
+    param($Release, [switch]$Manual)
 
-    if ($null -ne $script:autoActualizacion) { return }
+    if ($null -ne $script:autoActualizacion) {
+        if ($Manual) { $script:autoActualizacion.Manual = $true }
+        return
+    }
     $tipo = Get-AutoUpdateKind -Root $paths.Root
     $version = [string]$Release.tag_name
     $ps = [powershell]::Create()
@@ -6928,14 +6931,22 @@ function Start-AutoUpdate {
         $asset = Select-InstallerAsset -Release $Release
         if ($null -eq $asset) {
             Write-DaemonLog ('Actualizar solo: la {0} no tiene instalador; se reintenta en 6 h.' -f $version)
+            if ($Manual) { Set-ActualizarNota ((T 'No se pudo actualizar: ') + $version) }
             $script:proximaRevision = [DateTime]::UtcNow.AddHours(6)
             $ps.Dispose()
             return
         }
         [void]$ps.AddScript({ param($lib, $a) . $lib; try { @{ Ok = $true; Path = (Save-ReleaseInstaller -Asset $a) } } catch { @{ Ok = $false; Message = $_.Exception.Message } } }).AddArgument((Join-Path $PSScriptRoot 'lib\ReadAloud.Update.ps1')).AddArgument($asset)
     }
-    $script:autoActualizacion = @{ Kind = $tipo; Version = $version; PS = $ps; Handle = $ps.BeginInvoke(); Ready = $false; Result = $null }
+    $script:autoActualizacion = @{ Kind = $tipo; Version = $version; PS = $ps; Handle = $ps.BeginInvoke(); Ready = $false; Result = $null; Manual = [bool]$Manual }
     Write-DaemonLog ('Actualizar solo: hay una version nueva ({0}); se prepara ({1}).' -f $version, $(if ($tipo -eq 'git') { 'git pull' } else { 'instalador' }))
+}
+
+function Set-ActualizacionPedida {
+    # Anota que la actualizacion se pidio a mano: al volver, Read Aloud abre
+    # Acerca de con la version nueva, para que se vea que funciono.
+    $script:estadoActualizaciones.ShowAbout = $true
+    Write-UpdateState -Path $paths.UpdateStateFile -State $script:estadoActualizaciones
 }
 
 function Step-AutoUpdate {
@@ -6951,27 +6962,30 @@ function Step-AutoUpdate {
         try { $u.PS.Dispose() } catch { }
         if ($null -eq $r -or -not $r.Ok) {
             Write-DaemonLog ('Actualizar solo: no se pudo preparar la {0} ({1}); se reintenta en 6 h.' -f $u.Version, $(if ($r) { $r.Message } else { 'sin respuesta' }))
+            if ($u.Manual) { Set-ActualizarNota ((T 'No se pudo actualizar: ') + $(if ($r) { $r.Message })) }
             $script:autoActualizacion = $null
             $script:proximaRevision = [DateTime]::UtcNow.AddHours(6)
             return
         }
         if ($u.Kind -eq 'git' -and -not $r.Changed) {
             Write-DaemonLog ('Actualizar solo: la copia de git {0}.' -f $r.Message)
+            if ($u.Manual) { Set-ActualizarNotaAlDia -Version (Get-ReadAloudVersion -Root $paths.Root) }
             $script:autoActualizacion = $null
             return
         }
         $u.Result = $r
         $u.Ready = $true
-        Write-DaemonLog ('Actualizar solo: la {0} esta lista; se aplica cuando no suene nada.' -f $u.Version)
+        Write-DaemonLog ('Actualizar solo: la {0} esta lista; se aplica {1}.' -f $u.Version, $(if ($u.Manual) { 'ya' } else { 'cuando no suene nada' }))
     }
 
     $traduciendo = ($null -ne $state.Translation) -and (-not $state.Translation.Done)
     $ajustesAbiertos = $false
     try { $ajustesAbiertos = [bool]$ajustesVentana.IsVisible } catch { }
     $inactivo = ([DateTime]::UtcNow - $script:ultimaActividad).TotalSeconds
-    if (-not (Test-ReadyToApplyUpdate -IsPlaying ([bool]$state.IsPlaying) -TranslationBusy $traduciendo -SettingsOpen ($ajustesAbiertos -or $null -ne $script:idiomaEnMarcha) -IdleSeconds $inactivo)) { return }
+    if (-not (Test-ReadyToApplyUpdate -IsPlaying ([bool]$state.IsPlaying) -TranslationBusy $traduciendo -SettingsOpen ($ajustesAbiertos -or $null -ne $script:idiomaEnMarcha) -IdleSeconds $inactivo -Manual ([bool]$u.Manual) -Installing ($null -ne $script:idiomaEnMarcha))) { return }
 
     $script:autoActualizacion = $null
+    if ($u.Manual) { Set-ActualizacionPedida }
     if ($u.Kind -eq 'git') {
         Restart-Lector -Motivo ('la actualizacion automatica a la {0} (git)' -f $u.Version)
         return
@@ -6995,6 +7009,17 @@ $versionActual = Get-ReadAloudVersion -Root $paths.Root
 if ($script:estadoActualizaciones.LastRunVersion -and $script:estadoActualizaciones.LastRunVersion -ne $versionActual) {
     Write-DaemonLog ('Read Aloud se actualizo: {0} -> {1}.' -f $script:estadoActualizaciones.LastRunVersion, $versionActual)
     try { $script:tray.ShowBalloonTip(10000, 'Read Aloud', ((T ('Read Aloud se actualiz' + [char]0xF3 + ' a la {0}. Las novedades, en GitHub.')) -f $versionActual), [Windows.Forms.ToolTipIcon]::Info) } catch { }
+}
+if ($script:estadoActualizaciones.ShowAbout) {
+    $script:estadoActualizaciones.ShowAbout = $false
+    $seActualizo = $script:estadoActualizaciones.LastRunVersion -ne $versionActual
+    Write-UpdateState -Path $paths.UpdateStateFile -State $script:estadoActualizaciones
+    if ($seActualizo) {
+        [void]$window.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action]{
+            Set-ActualizarNotaAlDia -Version $versionActual -Nueva
+            Show-SettingsWindow -Mostrar -Pagina 'acerca'
+        })
+    }
 }
 if ($script:estadoActualizaciones.LastRunVersion -ne $versionActual) {
     $script:estadoActualizaciones.LastRunVersion = $versionActual

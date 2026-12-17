@@ -1242,13 +1242,28 @@ function Get-CssSelectorStart {
     return -1
 }
 
+# Nombres que llevan una mayuscula adentro: no son dos etiquetas pegadas.
+$script:RA_NombresConMayuscula = 'GitHub|GitLab|ChatGPT|OpenAI|JavaScript|TypeScript|YouTube|PowerShell|PowerPoint|LinkedIn|WhatsApp|DevOps|MLOps|OneDrive|PostgreSQL|MySQL|NoSQL|DeepSeek|LangChain|FastAPI|macOS|iOS|iPhone|iPad|eBay'
+
+function Split-GluedLabels {
+    # Las etiquetas de un diagrama llegan pegadas, sin nada entre ellas
+    # ("RequisitosPruebas"): se parten donde una mayuscula sigue a una
+    # minuscula, un numero o un cierre.
+    param([string]$Text)
+
+    $marcado = [regex]::Replace($Text, '(?<!\p{L})(' + $script:RA_NombresConMayuscula + ')', { param($m) $m.Value.Substring(0, 1) + [regex]::Replace($m.Value.Substring(1), '(?=\p{Lu})', [string][char]1) })
+    $partes = [regex]::Split($marcado, '(?<=[\p{Ll}\d)\]?!%"\u00BB])(?=[\p{Lu}\u00BF\u00A1\u00AB])')
+    return ,([string[]]@($partes | ForEach-Object { $_.Replace([string][char]1, '').Trim() } | Where-Object { $_ -ne '' }))
+}
+
 function Remove-CopiedCode {
     # Quita el codigo que una pagina mete en lo copiado sin que se vea: los
     # estilos de un diagrama (Mermaid los lleva dentro del dibujo) y los
     # bloques <style>, <script> y <svg>. Detras de los estilos de un diagrama
     # vienen sus etiquetas pegadas unas a otras ("UsuarioRespuesta"): tambien
-    # se quitan, hasta el fin de la linea.
-    param([string]$Text)
+    # se quitan, hasta el fin de la linea. Con KeepLabels se conservan, cada
+    # una en su linea, como una lista.
+    param([string]$Text, [bool]$KeepLabels = $false)
 
     if ([string]::IsNullOrEmpty($Text)) { return '' }
     $t = [regex]::Replace($Text, '(?is)<(style|script|svg)\b[^>]*>.*?</\1\s*>', ' ')
@@ -1298,7 +1313,12 @@ function Remove-CopiedCode {
         $fin = $t.IndexOf("`n", $pos)
         if ($fin -lt 0) { $fin = $t.Length }
         $etiquetas = $t.Substring($pos, $fin - $pos)
-        if ($etiquetas -cmatch '\p{Ll}\p{Lu}' -and $etiquetas -notmatch '[.!?](\s|$)') { $pos = $fin }
+        $sueltas = Split-GluedLabels -Text $etiquetas
+        # Dos pegadas pueden ser una errata en un parrafo; tres o mas, no.
+        if ($sueltas.Count -ge 3 -or ($sueltas.Count -eq 2 -and $etiquetas -notmatch '[.!?](\s|$)')) {
+            $pos = $fin
+            if ($KeepLabels) { [void]$sale.Append("`n`n" + (@($sueltas | ForEach-Object { '- ' + $_ }) -join "`n") + "`n") }
+        }
     }
     if ($pos -lt $t.Length) { [void]$sale.Append($t, $pos, $t.Length - $pos) }
     return $sale.ToString()
@@ -1317,14 +1337,17 @@ function Get-TableCells {
     if ($l.Contains("`t")) { $c = [regex]::Split($l, '\t+') }
     elseif (([regex]::Matches($l, '\|')).Count -ge 2) { $c = $l.Trim('|').Split('|') }
     else { $c = [regex]::Split($l, ' {3,}'); $tipo = 'espacios' }
-    return @{ Count = @($c | Where-Object { $_.Trim() -ne '' }).Count; Kind = $tipo }
+    $celdas = [string[]]@($c | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+    return @{ Count = $celdas.Count; Kind = $tipo; Cells = $celdas }
 }
 
 function Remove-TablesAndDiagrams {
     # Quita las tablas (dos filas seguidas o mas), los arboles y cuadros
     # dibujados con trazos y los diagramas escritos en Mermaid. Una sola linea
-    # con un tabulador no es una tabla.
-    param([string]$Text)
+    # con un tabulador no es una tabla. Con Keep no quita nada: solo cambia por
+    # tabuladores los espacios de una tabla separada con ellos, para que se lea
+    # fila por fila y no de corrido.
+    param([string]$Text, [switch]$Keep)
 
     $lineas = ($Text -replace "`r`n", "`n" -replace "`r", "`n") -split "`n"
     $queda = New-Object System.Collections.Generic.List[string]
@@ -1332,7 +1355,7 @@ function Remove-TablesAndDiagrams {
     while ($i -lt $lineas.Count) {
         $l = $lineas[$i]
 
-        if ($l -cmatch '^\s*((graph|flowchart)\s+(TB|TD|BT|RL|LR)\b|(sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|mindmap)\S*\s*$)') {
+        if (-not $Keep -and $l -cmatch '^\s*((graph|flowchart)\s+(TB|TD|BT|RL|LR)\b|(sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|mindmap)\S*\s*$)') {
             while ($i -lt $lineas.Count -and $lineas[$i].Trim() -ne '') { $i++ }
             continue
         }
@@ -1360,7 +1383,11 @@ function Remove-TablesAndDiagrams {
         # Con solo espacios, las columnas tienen que cuadrar: un texto
         # justificado tambien puede llevar huecos.
         if ($esTabla -and $null -ne $primero -and $primero.Kind -eq 'espacios' -and 3 * $iguales -lt 2 * $filas) { $esTabla = $false }
-        if ($esTabla) {
+        if ($esTabla -and $Keep) {
+            for (; $i -lt $j; $i++) {
+                if ($null -ne $primero -and $primero.Kind -eq 'espacios') { $queda.Add(((Get-TableCells -Line $lineas[$i]).Cells -join "`t")) } else { $queda.Add($lineas[$i]) }
+            }
+        } elseif ($esTabla) {
             # Donde estaba la tabla queda un corte de parrafo.
             $queda.Add('')
             $i = $j
@@ -1382,13 +1409,13 @@ function Select-ReadableText {
         [bool]$ReadTables = $false
     )
 
-    $t = Remove-CopiedCode -Text $Text
-    if (-not ($t -match '[\p{L}\p{N}]')) { return $Text }
-    if ($ReadTables) { return $t }
-
-    $sin = Remove-TablesAndDiagrams -Text $t
-    if ([regex]::Matches($sin, '\p{L}+').Count -lt 8) { return $t }
-    return $sin
+    if (-not $ReadTables) {
+        $sin = Remove-TablesAndDiagrams -Text (Remove-CopiedCode -Text $Text)
+        if ([regex]::Matches($sin, '\p{L}+').Count -ge 8) { return $sin }
+    }
+    $todo = Remove-CopiedCode -Text $Text -KeepLabels $true
+    if (-not ($todo -match '[\p{L}\p{N}]')) { return $Text }
+    return (Remove-TablesAndDiagrams -Text $todo -Keep)
 }
 
 function Get-DefaultPauses {

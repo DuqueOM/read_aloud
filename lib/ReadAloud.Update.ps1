@@ -195,10 +195,11 @@ function Read-UpdateState {
     # AutoAttempts } de runtime\actualizaciones.json. LastRunVersion: la
     # version con la que arranco la vez anterior, para decir "se actualizo a
     # la X" (1.5.4). AutoVersion y AutoAttempts: a que version y cuantas veces
-    # se corrio el instalador sin ventanas (Test-AutoInstallAllowed).
+    # se corrio el instalador sin ventanas (Test-AutoInstallAllowed). ShowAbout:
+    # la actualizacion se pidio a mano; al volver se abre Acerca de (1.7.2).
     param([string]$Path)
 
-    $state = @{ LastCheckUtc = $null; NotifiedVersion = ''; LastRunVersion = ''; AutoVersion = ''; AutoAttempts = 0 }
+    $state = @{ LastCheckUtc = $null; NotifiedVersion = ''; LastRunVersion = ''; AutoVersion = ''; AutoAttempts = 0; ShowAbout = $false }
     if (-not (Test-Path -LiteralPath $Path)) { return $state }
     try {
         $j = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
@@ -207,6 +208,7 @@ function Read-UpdateState {
         if ($j.LastRunVersion) { $state.LastRunVersion = [string]$j.LastRunVersion }
         if ($j.AutoVersion) { $state.AutoVersion = [string]$j.AutoVersion }
         if ($j.AutoAttempts) { $state.AutoAttempts = [int]$j.AutoAttempts }
+        if ($j.ShowAbout) { $state.ShowAbout = $true }
     } catch { }
     return $state
 }
@@ -219,7 +221,7 @@ function Write-UpdateState {
         if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
         $last = ''
         if ($null -ne $State.LastCheckUtc) { $last = ([datetime]$State.LastCheckUtc).ToUniversalTime().ToString('o', [Globalization.CultureInfo]::InvariantCulture) }
-        $json = @{ LastCheckUtc = $last; NotifiedVersion = [string]$State.NotifiedVersion; LastRunVersion = [string]$State.LastRunVersion; AutoVersion = [string]$State.AutoVersion; AutoAttempts = [int]$State.AutoAttempts } | ConvertTo-Json
+        $json = @{ LastCheckUtc = $last; NotifiedVersion = [string]$State.NotifiedVersion; LastRunVersion = [string]$State.LastRunVersion; AutoVersion = [string]$State.AutoVersion; AutoAttempts = [int]$State.AutoAttempts; ShowAbout = [bool]$State.ShowAbout } | ConvertTo-Json
         [IO.File]::WriteAllText($Path, $json, (New-Object Text.UTF8Encoding($false)))
     } catch { }
 }
@@ -274,8 +276,11 @@ function Get-SilentInstallArguments {
 function Test-ReadyToApplyUpdate {
     # Si ya se puede aplicar una actualizacion preparada: nada suena, no hay
     # una traduccion a medias, los ajustes estan cerrados y pasaron MinIdle
-    # segundos desde lo ultimo que sono.
-    param([bool]$IsPlaying, [bool]$TranslationBusy, [bool]$SettingsOpen, [double]$IdleSeconds, [double]$MinIdle = 60)
+    # segundos desde lo ultimo que sono. Si se pidio a mano (Manual) se aplica
+    # enseguida: quien pulsa el boton espera verla. Solo espera a lo que se
+    # este instalando (Installing).
+    param([bool]$IsPlaying, [bool]$TranslationBusy, [bool]$SettingsOpen, [double]$IdleSeconds, [double]$MinIdle = 60, [bool]$Manual = $false, [bool]$Installing = $false)
+    if ($Manual) { return (-not $Installing) }
     if ($IsPlaying -or $TranslationBusy -or $SettingsOpen) { return $false }
     return ($IdleSeconds -ge $MinIdle)
 }

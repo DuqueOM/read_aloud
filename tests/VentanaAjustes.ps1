@@ -53,7 +53,7 @@ $script:hotkeyReport = @(foreach ($accion in (Get-HotkeyActions).Keys) { @{ Acti
 
 $script:llamadas = New-Object System.Collections.Generic.List[string]
 foreach ($nombreFuncion in 'Write-DaemonLog', 'Update-SynthSettings', 'Save-PlayerState', 'Set-AppTheme', 'Set-PlayerScale', 'Update-BarLayout', 'Set-PlayerPosition',
-    'Clear-WordHighlight', 'Update-PinButton', 'Update-TranslateButtons', 'Update-Highlight', 'Set-TextFont', 'Start-AutoUpdate',
+    'Clear-WordHighlight', 'Update-PinButton', 'Update-TranslateButtons', 'Update-Highlight', 'Set-TextFont', 'Start-AutoUpdate', 'Set-ActualizacionPedida',
     'Enable-SliderTrackDrag', 'Update-SpeechDictionary', 'Register-ReadAloudHotkeys', 'Unregister-ReadAloudHotkeys') {
     Set-Item -Path "function:$nombreFuncion" -Value ([scriptblock]::Create("`$script:llamadas.Add('$nombreFuncion' + ' ' + (`$args -join ' '))"))
 }

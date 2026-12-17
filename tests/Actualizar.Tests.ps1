@@ -45,6 +45,22 @@ Describe 'Como se actualiza cada copia' {
         Test-ReadyToApplyUpdate -IsPlaying $false -TranslationBusy $false -SettingsOpen $false -IdleSeconds 30 | Should -BeFalse
     }
 
+    It 'pedida a mano se aplica enseguida, salvo que se este instalando algo' {
+        $no = @{ IsPlaying = $true; TranslationBusy = $true; SettingsOpen = $true; IdleSeconds = 0 }
+        Test-ReadyToApplyUpdate @no | Should -BeFalse
+        Test-ReadyToApplyUpdate @no -Manual $true | Should -BeTrue
+        Test-ReadyToApplyUpdate @no -Manual $true -Installing $true | Should -BeFalse
+    }
+
+    It 'actualizaciones.json guarda que se pidio a mano, para abrir Acerca de al volver' {
+        $p = Join-Path $TestDrive 'manual.json'
+        Write-UpdateState -Path $p -State @{ LastRunVersion = '1.7.1'; ShowAbout = $true }
+        (Read-UpdateState -Path $p).ShowAbout | Should -BeTrue
+        Write-UpdateState -Path $p -State @{ LastRunVersion = '1.7.1' }
+        (Read-UpdateState -Path $p).ShowAbout | Should -BeFalse
+        $script:daemonA | Should -Match "(?s)\`$script:estadoActualizaciones\.ShowAbout = \`$false.*?Show-SettingsWindow -Mostrar -Pagina 'acerca'"
+    }
+
     It 'actualizaciones.json guarda la version con la que arranco la vez anterior' {
         $p = Join-Path $TestDrive 'actualizaciones.json'
         Write-UpdateState -Path $p -State @{ LastCheckUtc = [DateTime]::UtcNow; NotifiedVersion = 'v1.5.3'; LastRunVersion = '1.5.3' }
