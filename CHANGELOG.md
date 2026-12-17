@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-17
+
+### Added
+
+- `setup.ps1` creates a "Read Aloud" shortcut on the desktop and in the Start
+  menu when installing from the repository.
+- `QwenBlocks`: `$false` goes back to reading sentence by sentence.
+
+### Changed
+
+- The high-quality voice (Qwen3-TTS) reads the sentences of a paragraph in one
+  go, in Spanish and English, always starting from the same short sample of its
+  own voice. Jumps of more than 3 semitones between sentences go from 38 % to
+  12.5 %. The sample is made once per voice and language and stays on the
+  computer. See ADR 0021.
+- After skipping several sentences the wait can be longer (5.7 s in one test),
+  because each group takes longer to generate.
+
+### Fixed
+
+- `.gitignore` did not cover the Kokoro model folder.
+
 ## [1.9.0] - 2026-12-17
 
 ### Added
@@ -1055,6 +1077,7 @@ First public version.
   whole history, with every action pinned to a commit.
 
 [Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.8.0...HEAD
+[1.10.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.0
 [1.9.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.9.0
 [1.8.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.8.0
 [1.7.2]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.2
