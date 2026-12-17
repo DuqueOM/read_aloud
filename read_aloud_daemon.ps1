@@ -767,7 +767,7 @@ $synthScript = {
             }
         }
 
-        foreach ($b in @($Batch)) {
+        foreach ($b in $Batch.ToArray()) {
             if ($keep) {
                 $failed.Add($b)
             } else {
@@ -1014,7 +1014,7 @@ $synthScript = {
                 foreach ($lang in @($cfg.Engines.Keys)) { $cfg.Engines[$lang] = 'piper' }
                 Write-SynthLog "La voz Qwen no responde ($($leftover.Error)); se sigue con Piper."
             }
-            foreach ($b in @($leftover.Batch)) {
+            foreach ($b in $leftover.Batch.ToArray()) {
                 $single = New-Object System.Collections.Generic.List[object]
                 $single.Add($b)
                 $motivo = $(if ($sync.QwenHold) { 'cedida_al_traductor' } else { 'qwen_fallo' })
