@@ -141,7 +141,13 @@ Piper genera una frase cada vez. Qwen3-TTS tarda más que el audio con una sola
 frase y menos con varias a la vez, así que recibe grupos: dos o tres en el
 primero y hasta cuatro en los siguientes, que se generan mientras suena lo
 anterior. Cada frase del grupo se genera por separado, sin saber qué dicen las
-demás. Las medidas están en el
+demás, y el tono puede saltar de una a otra. Por eso, en español y en inglés, las
+frases seguidas de un párrafo se generan de corrido en un bloque, hasta tres
+bloques a la vez, y el audio se corta después en sus pausas: el reproductor sigue
+recibiendo un WAV por frase. Todos los bloques parten de la misma **ancla**, una
+frase que la propia voz leyó una vez y que se guarda en `read_aloud_piper/anclas`.
+Mientras no hay ancla, o si un bloque sale raro, se lee frase por frase
+([ADR 0021](adr/0021-lectura-por-bloques.md)). Las medidas están en el
 [ADR 0004](adr/0004-lectura-en-tiempo-real.md) y en
 [configuracion.md](configuracion.md#voz-propia-con-qwen3-tts). Si la tarjeta
 está ocupada, si la voz aún carga o si falla, la frase se lee con Piper.

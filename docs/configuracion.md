@@ -92,6 +92,7 @@ grabación).
 | `QwenMinVramGB` | `7` | Memoria mínima de la tarjeta NVIDIA para usar Qwen |
 | `QwenBatch` | `4` | Frases que se generan juntas |
 | `QwenBatchChars` | `320` | Tope de caracteres por grupo, para que unas frases largas no retrasen a las que esperan detrás. `0` = sin tope |
+| `QwenBlocks` | `$true` | En español e inglés, genera de corrido las frases de un párrafo, para que el tono no salte de una a otra ([ADR 0021](adr/0021-lectura-por-bloques.md)). Con `$false`, cada frase por su lado, con los dos topes de arriba |
 | `QwenIdleMinutes` | `0` | Minutos sin leer tras los que Qwen se cierra; `0` es nunca |
 | `QwenLoadWaitSeconds` | `6` | Si se lee mientras Qwen aún carga, espera hasta esos segundos desde que arrancó; después lee con Piper hasta que Qwen esté listo, en vez de quedarse mudo. En los ajustes (Idiomas y voces, opciones avanzadas) es «Si la voz propia aún está cargando»: «Leer con Piper mientras tanto» (6) o «Esperar a la voz propia» (120) |
 | `QwenReopen` | `$true` | Volver a cargar Qwen en cuanto la tarjeta queda libre, tras cederla |

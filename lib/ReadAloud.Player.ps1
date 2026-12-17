@@ -177,6 +177,37 @@ function Test-BatchFits {
     return $true
 }
 
+function Add-ToVoiceGroup {
+    # Lectura por bloques (docs\adr\0021): si otra frase cabe en el grupo que
+    # se manda a la voz propia, y en que bloque. Las frases seguidas de un
+    # parrafo van en un bloque, que se genera de corrido; un grupo lleva hasta
+    # tres bloques. Devuelve el numero de bloque, o -1 si no cabe.
+    #
+    # El grupo tarda lo que su bloque mas largo, y casi lo mismo con uno que
+    # con tres. Por eso los primeros son cortos, para empezar a sonar pronto, y
+    # crecen cuando ya hay audio que suena mientras tanto.
+    # $Group es un @{} que guarda la cuenta; $Number, el grupo de la lectura (0
+    # es el primero, o el de despues de un salto).
+    param([hashtable]$Group, [int]$Number, $Paragraph, [int]$Chars)
+
+    $bloques = $(if ($Number -le 0) { 2 } else { 3 })
+    $letras = $(if ($Number -le 0) { 110 } elseif ($Number -eq 1) { 130 } else { 180 })
+    if (-not $Group.ContainsKey('Block')) {
+        $Group.Block = 0
+    } elseif ($Group.Paragraph -ne $Paragraph -or ($Group.Chars + $Chars) -gt $letras -or $Group.Count -ge 4) {
+        if ($Group.Block + 1 -ge $bloques) { return -1 }
+        $Group.Block++
+    } else {
+        $Group.Chars += $Chars
+        $Group.Count++
+        return $Group.Block
+    }
+    $Group.Paragraph = $Paragraph
+    $Group.Chars = $Chars
+    $Group.Count = 1
+    return $Group.Block
+}
+
 function Get-NextStep {
     # Un paso mas arriba (+1) o mas abajo (-1) en una lista de valores, partiendo
     # del paso mas cercano al valor actual: sirve aunque el valor guardado no

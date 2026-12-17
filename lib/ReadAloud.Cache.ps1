@@ -197,6 +197,7 @@ function Get-SynthAudioKey {
         $voz = [string]$Config.Qwen.VoiceDir
         if ($null -ne $Config.Qwen.Dirs -and [string]$Config.Qwen.Dirs[$Lang]) { $voz = [string]$Config.Qwen.Dirs[$Lang] }
         $sonido = @{ SentenceSilence = [string]$Config.SentenceSilence }
+        if ($Config.Qwen.Blocks) { $sonido.Bloques = '1' }
     } elseif ($Engine -eq 'kokoro') {
         $voz = 'kokoro-' + $Lang
         $sonido = @{ SentenceSilence = [string]$Config.SentenceSilence }

@@ -73,6 +73,18 @@ jobs:
       - name: Formato
         run: pipx run ruff==0.17.3 format --check lib voz_personalizada
 
+  python:
+    name: pruebas de Python
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Probar
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet numpy==2.3.5
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tests -v
+
   gitleaks:
     name: gitleaks (todo el historial)
     runs-on: ubuntu-latest

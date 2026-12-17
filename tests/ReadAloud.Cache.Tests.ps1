@@ -222,6 +222,13 @@ Describe 'Get-SynthAudioKey' {
         Get-SynthAudioKey -Config $c -Engine 'piper' -Lang 'en' -Text 'Hi.' | Should -Not -Be (Get-SynthAudioKey -Config $c -Engine 'piper' -Lang 'es' -Text 'Hi.')
     }
 
+    It 'la voz propia por bloques no usa el audio guardado frase por frase' {
+        $c = New-TestSynthConfig
+        $antes = Get-SynthAudioKey -Config $c -Engine 'qwen' -Lang 'es' -Text 'Hola.'
+        $c.Qwen.Blocks = $true
+        Get-SynthAudioKey -Config $c -Engine 'qwen' -Lang 'es' -Text 'Hola.' | Should -Not -Be $antes
+    }
+
     It 'la voz propia no cambia con la velocidad de Piper, pero si con el silencio final' {
         $a = Get-SynthAudioKey -Config (New-TestSynthConfig) -Engine 'qwen' -Lang 'es' -Text 'Hola.'
         Get-SynthAudioKey -Config (New-TestSynthConfig -Velocidad '1.2') -Engine 'qwen' -Lang 'es' -Text 'Hola.' | Should -Be $a

@@ -1,0 +1,93 @@
+"""Pruebas de lib/qwen_bloques.py: no cargan el modelo ni usan la tarjeta.
+
+    python -m unittest discover -s tests
+"""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "lib"))
+import qwen_bloques as qb
+
+TASA = 24000
+
+
+def voz(segundos: float, nota: float = 120.0) -> np.ndarray:
+    t = np.arange(int(segundos * TASA)) / TASA
+    return 0.2 * sum(np.sin(2 * np.pi * nota * k * t) / k for k in range(1, 6)).astype(np.float32)
+
+
+def callado(segundos: float) -> np.ndarray:
+    return np.zeros(int(segundos * TASA), dtype=np.float32)
+
+
+class Juntar(unittest.TestCase):
+    def test_une_las_seguidas_del_mismo_bloque(self):
+        ordenes = [{"bloque": b, "voz": "a", "lang": "es"} for b in (0, 0, 1, 1, 2)]
+        self.assertEqual(qb.juntar(ordenes), [[0, 1], [2, 3], [4]])
+
+    def test_otro_idioma_empieza_otro_bloque(self):
+        self.assertEqual(qb.juntar([{"bloque": 0, "lang": "es"}, {"bloque": 0, "lang": "en"}]), [[0], [1]])
+
+
+class Cortes(unittest.TestCase):
+    def test_una_frase_no_se_corta(self):
+        self.assertEqual(qb.cortes(voz(2), TASA, ["hola"]), [])
+
+    def test_corta_en_la_pausa_entre_frases(self):
+        audio = np.concatenate([voz(2), callado(0.4), voz(3)])
+        ((punto, largo),) = qb.cortes(audio, TASA, ["a" * 30, "b" * 45])
+        self.assertAlmostEqual(punto, 2.2, delta=0.05)
+        self.assertAlmostEqual(largo, 0.4, delta=0.05)
+
+    def test_no_confunde_la_pausa_de_una_coma(self):
+        # Una coma a los 1.2 s y el punto a los 3.6: el corte va en el punto.
+        audio = np.concatenate([voz(1.2), callado(0.2), voz(2.2), callado(0.4), voz(2)])
+        ((punto, _),) = qb.cortes(audio, TASA, ["a" * 55, "b" * 32])
+        self.assertAlmostEqual(punto, 3.8, delta=0.05)
+
+    def test_tres_frases_en_orden(self):
+        audio = np.concatenate([voz(2), callado(0.3), voz(1.5), callado(0.3), voz(2.5)])
+        puntos = qb.cortes(audio, TASA, ["a" * 30, "b" * 22, "c" * 37])
+        self.assertEqual(len(puntos), 2)
+        self.assertAlmostEqual(puntos[0][0], 2.15, delta=0.05)
+        self.assertAlmostEqual(puntos[1][0], 3.95, delta=0.05)
+
+    def test_sin_pausas_para_todas_no_corta(self):
+        self.assertIsNone(qb.cortes(voz(5), TASA, ["a" * 30, "b" * 45]))
+
+    def test_una_frase_imposible_no_se_acepta(self):
+        # La unica pausa deja dos palabras largas en tres segundos y pico.
+        audio = np.concatenate([voz(0.5), callado(0.3), voz(7)])
+        self.assertIsNone(qb.cortes(audio, TASA, ["a" * 90, "b" * 30]))
+
+
+class Ancla(unittest.TestCase):
+    def test_mide_el_tono(self):
+        centro, rango = qb.tono(voz(1, 220), TASA)
+        self.assertAlmostEqual(centro, 24, delta=0.3)
+        self.assertLess(rango, 0.5)
+
+    def test_sin_voz_no_hay_tono(self):
+        self.assertIsNone(qb.tono(callado(1), TASA))
+
+    def test_elige_la_mas_normal_y_no_la_plana(self):
+        self.assertEqual(qb.elegir([(20, 6), (24, 6), (20.2, 2), (19, 6), None]), 0)
+        self.assertIsNone(qb.elegir([None, None]))
+
+    def test_la_huella_cambia_con_la_voz(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            c = Path(carpeta)
+            (c / "voz.safetensors").write_bytes(b"1")
+            antes = qb.huella(c)
+            self.assertEqual(antes, qb.huella(c))
+            (c / "voz.safetensors").write_bytes(b"2")
+            self.assertNotEqual(antes, qb.huella(c))
+
+
+if __name__ == "__main__":
+    unittest.main()

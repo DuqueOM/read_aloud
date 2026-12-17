@@ -252,6 +252,31 @@ Describe 'Get-JobOrder' {
     }
 }
 
+Describe 'Add-ToVoiceGroup' {
+    BeforeAll {
+        function Get-Reparto {
+            # Los bloques de una lista de (parrafo, letras), hasta que no cabe mas.
+            param([int]$Numero, $Frases)
+            $g = @{}
+            foreach ($f in $Frases) { $b = Add-ToVoiceGroup -Group $g -Number $Numero -Paragraph $f[0] -Chars $f[1]; $b; if ($b -lt 0) { break } }
+        }
+    }
+    It 'las frases seguidas de un parrafo van en el mismo bloque, hasta su tope' {
+        Get-Reparto 5 @((1, 60), (1, 60), (1, 60), (1, 60)) | Should -Be @(0, 0, 0, 1)
+        Get-Reparto 5 @((1, 20), (1, 20), (1, 20), (1, 20), (1, 20)) | Should -Be @(0, 0, 0, 0, 1)
+    }
+    It 'otro parrafo empieza otro bloque, y caben tres' {
+        Get-Reparto 5 @((1, 60), (2, 60), (2, 60), (3, 60), (4, 60)) | Should -Be @(0, 1, 1, 2, -1)
+    }
+    It 'el primer grupo es mas corto: dos bloques de 110 letras' {
+        Get-Reparto 0 @((1, 60), (1, 60), (1, 60)) | Should -Be @(0, 1, -1)
+        Get-Reparto 0 @((1, 12), (2, 70), (2, 30), (2, 30)) | Should -Be @(0, 1, 1, -1)
+    }
+    It 'una frase mas larga que el tope va sola' {
+        Get-Reparto 2 @((1, 400), (1, 50)) | Should -Be @(0, 1)
+    }
+}
+
 Describe 'Test-BatchFits' {
     It 'cabe mientras no se pase de fragmentos ni de caracteres' {
         Test-BatchFits -Count 1 -Chars 100 -NextChars 100 -MaxCount 4 -Budget 450 | Should -BeTrue

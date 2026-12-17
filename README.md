@@ -424,11 +424,12 @@ lib/ReadAloud.Setup.ps1     Installation progress and errors
 lib/servidor_qwen.py        Qwen3-TTS voices process
 lib/crear_voz_qwen.py       Prepares a voice from a sample or a recording
 lib/qwen_rapido.py          Real-time Qwen3-TTS generation
+lib/qwen_bloques.py         Several sentences in one go, split afterwards
 instalador/                 Windows installer (Inno Setup)
 docs/                       Documentation (Spanish)
 docs/adr/                   Decision records
 voz_personalizada/          Pipeline to create a custom voice
-tests/                      Pester tests
+tests/                      Pester and Python tests
 tools/                      Checks for pre-commit and the CI
 read_aloud_piper/           Engine, voices and translators (created by setup.ps1)
 ```
