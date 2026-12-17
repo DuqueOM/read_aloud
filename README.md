@@ -77,17 +77,19 @@ inside its sentence. See
 ![The panel with a translation: the Spanish text in large type and the English original below](docs/media/traduccion.png)
 
 The gear button (or the desktop shortcut the installer can create) opens the
-settings. Everything applies at once, with no restart: language, theme and
-accent color, opacity, size and font; the installed languages and the voice of
-each one, including your own; pauses; translation; the keyboard shortcuts; and a pronunciation dictionary where you can
-search every word, change how it is said for each language and each voice, and
-test it. See [docs/configuracion.md](docs/configuracion.md#panel-de-ajustes) (in
-Spanish).
+settings, grouped by category and with search. Everything applies at once,
+with no restart: language, theme and accent color, opacity, size and font; the
+installed languages and the voice of each one, including your own; pauses;
+translation; the keyboard shortcuts; and a pronunciation dictionary where you
+can search every word, change how it is said for each language and each voice,
+and test it. "Downloads and repair" downloads, removes or repairs each item on
+its own: voices, translators and dictionary. See
+[docs/configuracion.md](docs/configuracion.md#panel-de-ajustes) (in Spanish).
 
 <p align="center">
   <img src="docs/media/ajustes.png" width="31%" alt="The settings panel: language, theme, color, size and text panel">
   <img src="docs/media/ajustes_idiomas.png" width="31%" alt="The settings panel: languages and voices">
-  <img src="docs/media/ajustes_traduccion.png" width="31%" alt="The settings panel: translation and dictionary">
+  <img src="docs/media/ajustes_descargas.png" width="31%" alt="The settings panel: downloads and repair">
 </p>
 
 
@@ -408,6 +410,8 @@ lib/ReadAloud.Dictionary.ps1  Panel dictionary
 lib/ReadAloud.Cache.ps1     Saved audio and translations
 lib/ReadAloud.Events.ps1    Event log
 lib/ReadAloud.Settings.ps1  Settings panel
+lib/ReadAloud.SettingsDownloads.ps1  Its downloads and repair page
+lib/ReadAloud.Components.ps1  State, checksums and removal of each item
 lib/ReadAloud.Theme.ps1     Themes and colors
 lib/ReadAloud.Strings.ps1   Interface texts in English
 lib/ReadAloud.Update.ps1    Updates and diagnostics

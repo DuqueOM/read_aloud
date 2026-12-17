@@ -1,6 +1,6 @@
 #
 # Ajustes.Tests.ps1
-# El panel de ajustes de la 1.5.2: las opciones avanzadas que se pliegan, la
+# El panel de ajustes de la 1.5.2: sus paginas, la
 # guia de uso, la guia para crear tu voz y Reiniciar Read Aloud (tambien en
 # la bandeja). Se lee el XAML como XML, sin abrir ninguna ventana.
 
@@ -19,73 +19,39 @@ BeforeAll {
         param([string]$Nombre)
         return $script:doc.SelectSingleNode("//*[@x:Name='$Nombre']", $script:ns)
     }
-    function Get-Grupos {
-        # Los grupos de pastillas (GroupName) que hay dentro de un nodo.
-        param($Nodo)
-        return @($Nodo.SelectNodes('.//w:RadioButton', $script:ns) | ForEach-Object { $_.GetAttribute('GroupName') } | Select-Object -Unique)
-    }
     function Get-Nombres {
         param($Nodo)
         return @($Nodo.SelectNodes('.//*[@x:Name]', $script:ns) | ForEach-Object { $_.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml') })
     }
 }
 
-Describe 'Las opciones avanzadas' {
+Describe 'Las paginas de la ventana' {
     It 'el XAML del panel es XML valido' {
         $script:doc.DocumentElement.LocalName | Should -Be 'Window'
     }
 
-    It 'hay un Si/No que guarda ShowAdvancedSettings y las muestra u oculta' {
-        $tags = @($script:doc.SelectNodes("//w:RadioButton[@GroupName='Avanzadas']", $script:ns) | ForEach-Object { $_.GetAttribute('Tag') })
-        $tags | Should -Be @('True', 'False')
-        $script:ajTexto | Should -Match "Avanzadas\s+= @\{ Clave = 'ShowAdvancedSettings'; Tipo = 'bool'; Aplicar = \{ param\(\`$v\) Update-Avanzadas \} \}"
-        $f = [regex]::Match($script:ajTexto, '(?s)function Update-Avanzadas \{.*?\n\}').Value
-        foreach ($n in 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') { $f | Should -Match $n }
+    It 'ya no hay opciones avanzadas aparte: cada una va en su pagina (1.7.0)' {
+        $script:ajTexto | Should -Not -Match 'ShowAdvancedSettings|Update-Avanzadas|AvanzadoVoz'
+        $equipo = Get-Nodo 'PagEquipo'
+        foreach ($x in 'RendimientoFila', 'MinutosFila', 'TradPrioridadFila', 'TradModeloFila', 'TradDondeFila', 'BtnMedir') { Get-Nombres $equipo | Should -Contain $x }
     }
 
     It 'las voces de cada idioma van a la vista, con su nota, y no hay un motor global' {
         foreach ($n in 'BtnAgregarIdioma', 'IdiomasNuevos', 'IdiomasFilas', 'MotorNota') { Get-Nodo $n | Should -Not -BeNullOrEmpty -Because $n }
-        $script:doc.SelectNodes("//w:RadioButton[@GroupName='Motor']", $script:ns).Count | Should -Be 0
-    }
-
-    It 'el rendimiento y la espera de la voz propia van en las avanzadas' {
-        $n = Get-Nodo 'AvanzadoVoz'
-        @(Get-Grupos $n) | Should -Be @('Rendimiento', 'EsperaQwen', 'Minutos')
-        Get-Nombres $n | Should -Contain 'MinutosFila'
-    }
-
-    It 'la prioridad de la tarjeta, el modelo, donde corre y Medir este equipo van en las avanzadas' {
-        Get-Nombres (Get-Nodo 'AvanzadoTradTarjeta') | Should -Contain 'TradPrioridadFila'
-        $m = Get-Nombres (Get-Nodo 'AvanzadoTradModelo')
-        foreach ($x in 'TradModeloFila', 'TradDondeFila', 'BtnMedir', 'MedirNota') { $m | Should -Contain $x }
-    }
-
-    It 'lo de uso diario queda fuera: la calidad, el modo subtitulos, el diccionario y las voces' {
-        $dentro = @('AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo' | ForEach-Object { Get-Grupos (Get-Nodo $_) })
-        foreach ($g in 'TradCalidad', 'TradPractica', 'DicPanel', 'Traducir') { $dentro | Should -Not -Contain $g }
-        foreach ($n in 'IdiomasFilas', 'BtnAgregarIdioma', 'BtnVozRapida', 'TradCalidadFila', 'DicPanelFila') {
-            foreach ($a in 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') { Get-Nombres (Get-Nodo $a) | Should -Not -Contain $n }
-        }
-    }
-
-    It 'por defecto estan ocultas' {
-        . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\ReadAloud.Core.ps1')
-        $a = Get-ReadAloudSettings -Paths @{ SettingsFile = ''; LocalSettingsFile = ''; UserSettingsFile = (Join-Path $TestDrive 'no.json') }
-        $a.ShowAdvancedSettings | Should -BeFalse
-        (Read-PowerShellDataFile -Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'config\settings.psd1')).ShowAdvancedSettings | Should -BeFalse
+        $script:doc.SelectNodes("//*[@Tag='Motor']", $script:ns).Count | Should -Be 0
     }
 }
 
 Describe 'La marca del texto pequeno de una traduccion (1.5.3)' {
     It 'Automatico, Siempre o Nunca, guardado en TranslateMarkOther y aplicado al momento' {
-        $tags = @($script:doc.SelectNodes("//w:RadioButton[@GroupName='TradMarca']", $script:ns) | ForEach-Object { $_.GetAttribute('Tag') })
+        $tags = @($script:doc.SelectNodes("//w:ComboBox[@Tag='TradMarca']/w:ComboBoxItem", $script:ns) | ForEach-Object { $_.GetAttribute('Tag') })
         $tags | Should -Be @('auto', 'always', 'never')
         $script:ajTexto | Should -Match "TradMarca\s+= @\{ Clave = 'TranslateMarkOther'"
         $script:ajTexto | Should -Match '(?s)TradMarca.*?\$p\.Mark = \$null.*?Update-Highlight -Force'
     }
 
-    It 'va con la traduccion, a la vista (no en las avanzadas), y por defecto es Siempre (1.5.4)' {
-        foreach ($a in 'AvanzadoVoz', 'AvanzadoTradTarjeta', 'AvanzadoTradModelo') { Get-Grupos (Get-Nodo $a) | Should -Not -Contain 'TradMarca' }
+    It 'va con la traduccion y por defecto es Siempre (1.5.4)' {
+        Get-Nombres (Get-Nodo 'PagTraduccion') | Should -Contain 'TradMarcaFila'
         . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\ReadAloud.Core.ps1')
         (Get-ReadAloudSettings -Paths @{ SettingsFile = ''; LocalSettingsFile = ''; UserSettingsFile = (Join-Path $TestDrive 'no.json') }).TranslateMarkOther | Should -BeExactly 'always'
     }

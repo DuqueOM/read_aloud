@@ -557,7 +557,10 @@ Describe 'setup.ps1 y el diccionario' {
     }
 
     It 'con -OnlyDictionary no toca el motor, las voces ni la traduccion' {
-        $script:setupD | Should -Match 'if \(-not \$OnlyTranslation -and -not \$OnlyDictionary\) \{\s+Write-Step .Motor Piper.'
+        # Las voces se instalan en un solo sitio del cuerpo, dentro de ese if.
+        $cuerpo = $script:setupD.Substring($script:setupD.IndexOf("`$exitCode = 0"))
+        [regex]::Matches($cuerpo, 'Install-SetupVoices').Count | Should -Be 1
+        $cuerpo | Should -Match '(?s)elseif \(-not \$OnlyTranslation -and -not \$OnlyDictionary\) \{(?:(?!\n    \}).)*Install-SetupVoices'
         $script:setupD | Should -Match 'if \(-not \$SkipTranslation -and -not \$OnlyDictionary\) \{'
     }
 
@@ -650,7 +653,7 @@ Describe 'Rutas, repositorio y atribucion' {
 
     It 'Ajustes muestra el archivo para Anki, deja cambiarlo y abrir su carpeta, y Acerca de da las fuentes' {
         $aj = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\lib\ReadAloud.Settings.ps1'), [Text.Encoding]::UTF8)
-        $aj | Should -Match 'x:Name="AnkiRuta"'
+        $aj | Should -Match 'x:Name="AnkiFila"'
         $aj | Should -Match "(?s)BtnAnkiCambiar\.Add_Click\(\{.*?SaveFileDialog.*?OverwritePrompt = \`$false.*?Save-Ajuste 'DictionaryAnkiFile'"
         $aj | Should -Match 'BtnAnkiAbrir\.Add_Click'
         $f = [regex]::Match($aj, '(?s)function Update-AcercaCreditos \{.*?\n\}').Value

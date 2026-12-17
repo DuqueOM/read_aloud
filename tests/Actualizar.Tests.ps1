@@ -14,6 +14,12 @@ BeforeAll {
     $script:hayGit = $null -ne (Get-Command git -ErrorAction SilentlyContinue)
 }
 
+Describe 'El archivo VERSION' {
+    It 'tiene un numero de version: vacio, la app diria 0.0.0 y se actualizaria sin parar' {
+        [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'VERSION')).Trim() | Should -Match '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$'
+    }
+}
+
 Describe 'Como se actualiza cada copia' {
     It 'una carpeta con .git es una copia del repositorio; sin el, una instalacion' {
         $c = Join-Path $TestDrive 'copia'; New-Item -ItemType Directory -Path (Join-Path $c '.git') -Force | Out-Null
@@ -177,11 +183,11 @@ Describe 'Actualizar solo en el proceso residente' {
 
 Describe 'Actualizar solo en el panel de ajustes' {
     It 'Si/No guardado en UpdateAuto; con Si se oculta el aviso de antes' {
-        $script:ajA | Should -Match 'GroupName="ActualizarSolo" Tag="True"'
+        $script:ajA | Should -Match '<CheckBox [^>]*Tag="ActualizarSolo"'
         $script:ajA | Should -Match "ActualizarSolo = @\{ Clave = 'UpdateAuto'; Tipo = 'bool'; Aplicar = \{ param\(\`$v\) Update-ActualizarFila \} \}"
-        $script:ajA | Should -Match '(?s)<StackPanel x:Name="AvisoUpdateFila">.*?GroupName="AvisoUpdate"'
+        $script:ajA | Should -Match '(?s)x:Name="AvisoUpdateFila".*?Tag="AvisoUpdate"'
         $f = [regex]::Match($script:ajA, '(?s)function Update-ActualizarFila \{.*?\n\}').Value
-        $f | Should -Match "if \(\[bool\]\`$settings\.UpdateAuto\) \{ 'Collapsed' \} else \{ 'Visible' \}"
+        $f | Should -Match "Get-Visibilidad \(-not \[bool\]\`$settings\.UpdateAuto\)"
     }
 
     It 'en una copia de git, Descargar e instalar no corre el instalador' {

@@ -58,7 +58,7 @@ Describe 'Las casillas de idiomas del asistente' {
         $paso = [regex]::Match($script:iss, '(?s)procedure CurStepChanged.*?\r?\nend;').Value
         $paso.IndexOf('Idiomas := ArgumentosIdiomas;') | Should -BeGreaterThan 0
         $paso.IndexOf('Idiomas := ArgumentosIdiomas;') | Should -BeLessThan $paso.IndexOf('ForceDirectories')
-        $paso | Should -Match 'ArgumentosDiccionario \+ Idiomas,'
+        $paso | Should -Match 'ArgumentosDePiezas \+ Idiomas,'
     }
 
     It 'la voz de cada idioma y quitar un idioma tienen su paso' {
@@ -114,9 +114,10 @@ Describe 'Las voces de un idioma sin voz alta' {
 
 Describe 'La seccion de idiomas de Ajustes' {
     It 'tiene el principal, el segundo y las filas de los idiomas' {
-        foreach ($n in 'Principales', 'SegundoFila', 'Segundos', 'BtnAgregarIdioma', 'IdiomasNuevos', 'IdiomasFilas', 'IdiomasNota') {
+        foreach ($n in 'SegundoFila', 'BtnAgregarIdioma', 'IdiomasNuevos', 'IdiomasFilas', 'IdiomasNota') {
             $script:ajustes | Should -Match "x:Name=""$n""" -Because $n
         }
+        foreach ($n in 'Principal', 'Segundo') { $script:ajustes | Should -Match "<ComboBox Tag=""$n"">" -Because $n }
         $script:ajustes | Should -Match "Principal\s+= @\{ Clave = 'MainLanguage'"
         $script:ajustes | Should -Match "Segundo\s+= @\{ Clave = 'SecondLanguage'"
     }
@@ -151,8 +152,8 @@ Describe 'La seccion de idiomas de Ajustes' {
     }
 
     It 'cada idioma ofrece la voz basica, la de alta calidad y las propias, y se puede renombrar' {
-        $f = [regex]::Match($script:ajustes, '(?s)function Update-IdiomasVoces \{.*?\r?\n\}').Value
-        foreach ($x in 'piper:', 'qwen:', 'Start-VozAlta', 'Show-NombreDeVoz', 'Tus voces') { $f | Should -Match ([regex]::Escape($x)) -Because $x }
+        $f = (@('Get-VocesDeIdioma', 'Update-PaginaIdioma') | ForEach-Object { [regex]::Match($script:ajustes, "(?s)function $_ \{.*?\r?\n\}").Value }) -join ' '
+        foreach ($x in 'piper:', 'qwen:', 'Start-VozAlta', 'VoiceNames', "'propia'") { $f | Should -Match ([regex]::Escape($x)) -Because $x }
     }
 }
 
@@ -185,5 +186,27 @@ Describe 'Lo que dice setup.ps1 al crear una voz de Qwen3-TTS' {
             Should -Throw '*No se pudo crear la voz (codigo 1)*'
         ($dicho -join "`n") | Should -Match 'SoX could not be found'
         ($dicho -join "`n") | Should -Not -Match 'RemoteException'
+    }
+}
+
+Describe 'Lo que copia el instalador' {
+    # La 1.6.0 salio sin config\idiomas: la linea de config no entraba en las
+    # subcarpetas y, sin esos datos, no se reconoce bien el idioma del texto.
+    It 'cada archivo de config y de lib llega a la instalacion' {
+        $reglas = @([IO.File]::ReadAllLines((Join-Path $raiz 'instalador\read_aloud.iss')) | Where-Object { $_ -match '^Source: "\.\.\\([^"]+)"' } | ForEach-Object {
+                [void]($_ -match '^Source: "\.\.\\([^"]+)"'); $origen = $Matches[1]
+                $excluye = @($(if ($_ -match 'Excludes: "([^"]+)"') { $Matches[1] -split ',' }))
+                [pscustomobject]@{ Carpeta = [string](Split-Path $origen); Nombre = (Split-Path $origen -Leaf); Excluye = $excluye; Dentro = $_ -match 'recursesubdirs' }
+            })
+        $faltan = @(foreach ($a in @(Get-ChildItem (Join-Path $raiz 'config'), (Join-Path $raiz 'lib') -Recurse -File)) {
+                $relativo = $a.FullName.Substring($raiz.TrimEnd('\').Length + 1)
+                if ($relativo -match '__pycache__' -or $a.Name -like '*.local.psd1') { continue }
+                $carpeta = Split-Path $relativo
+                $va = @($reglas | Where-Object { $r = $_
+                        $a.Name -like $r.Nombre -and ($carpeta -eq $r.Carpeta -or ($r.Dentro -and $carpeta -like ($r.Carpeta + '\*'))) -and
+                        -not @($r.Excluye | Where-Object { $_ -and $a.Name -like $_ }) })
+                if (-not $va) { $relativo }
+            })
+        $faltan | Should -BeNullOrEmpty
     }
 }

@@ -309,7 +309,8 @@ Describe 'setup.ps1 y los idiomas (ADR 0018)' {
 
     It '-Languages guarda los idiomas antes de bajar las voces' {
         $script:principalI.IndexOf('Save-ActiveLanguages -Active $planIdiomas.Active') | Should -BeGreaterThan 0
-        $script:principalI.IndexOf('Save-ActiveLanguages -Active $planIdiomas.Active') | Should -BeLessThan $script:principalI.IndexOf('foreach ($lang in @($planIdiomas.Install))')
+        $script:principalI.IndexOf('Save-ActiveLanguages -Active $planIdiomas.Active') | Should -BeLessThan $script:principalI.IndexOf('        Install-SetupVoices')
+        [regex]::Match($script:setupI, '(?s)function Install-SetupVoices \{.*?\n\}').Value | Should -Match ([regex]::Escape('foreach ($lang in @($planIdiomas.Install))'))
     }
 
     It 'un pedido de idiomas que no sirve se dice dentro del try, como cualquier fallo' {
@@ -388,7 +389,7 @@ Describe 'Ajustes y Medir este equipo con las voces' {
 
     It 'Ajustes tiene el aviso y el boton Usar la voz mas rapida, y lo revisa al abrirse y al medir' {
         $script:ajV | Should -Match 'x:Name="VozLentaFila"'
-        $script:ajV | Should -Match 'x:Name="BtnVozRapida" Content="Usar la voz m'
+        $script:ajV | Should -Match 'x:Name="VozLentaFila"[^>]*Header="Usar la voz m'
         $script:ajV | Should -Match '(?s)function Show-SettingsWindow.*?Update-VozAviso'
         $script:ajV | Should -Match "(?s)function Update-MedirNota.*?Update-VozAviso"
         $script:ajV | Should -Match "'-AddVoice', \`$c\.Faster"

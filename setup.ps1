@@ -102,6 +102,14 @@ param(
     # El idioma elegido al empezar el instalador (es o en): pasa a ser el de
     # la aplicacion si la persona no habia puesto otro.
     [string]$UiLanguage = '',
+    # Una sola pieza (la pagina "Descargas y reparacion" de Ajustes): voices,
+    # basic, high, 7b o dictionary. -Repair comprueba todo lo instalado archivo
+    # por archivo y vuelve a bajar solo lo danado.
+    [string]$Component = '',
+    [string]$RemoveComponent = '',
+    [switch]$Repair,
+    # Se quito la traduccion basica, pero no la alta.
+    [switch]$SkipBasicTranslation,
     # Para probar la instalacion en otra carpeta.
     [string]$PiperBaseDir = ''
 )
@@ -117,6 +125,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Setup.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.VoiceModels.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Components.ps1')
 
 # En Windows PowerShell 5.1, sin las carpetas de modulos de PowerShell 7 (si
 # se abrio desde alli, su Expand-Archive falla aqui): Get-DesktopPSModulePath.
@@ -145,9 +154,9 @@ try {
 # Sin ninguna opcion de traduccion ni de diccionario (el acceso "Instalar o
 # reparar las voces", o el aviso del lector cuando faltan las voces): lo que
 # se eligio en el asistente, que el instalador guarda en
-# runtime\opciones_instalacion.txt. Solo se aceptan estas cuatro opciones.
-$opcionesElegibles = @('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipDictionary')
-$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice', 'Languages', 'AddLanguage', 'RemoveLanguage', 'AddQwenVoice', 'ImportVoice', 'NewVoice') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
+# runtime\opciones_instalacion.txt. Solo se aceptan estas opciones.
+$opcionesElegibles = @('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipBasicTranslation', 'SkipDictionary')
+$conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice', 'Languages', 'AddLanguage', 'RemoveLanguage', 'AddQwenVoice', 'ImportVoice', 'NewVoice', 'Component', 'RemoveComponent', 'Repair') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
 $archivoOpciones = Join-Path $paths.RuntimeDir 'opciones_instalacion.txt'
 if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
     $guardadas = @(([IO.File]::ReadAllText($archivoOpciones)).Split(@(' ', "`t", "`r", "`n"), [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.TrimStart('-') })
@@ -197,6 +206,18 @@ if ($planIdiomas.Mode -ne 'normal') {
     $SkipTranslation = [switch]$true
     $SkipDictionary = [switch]$true
 }
+if ($Component -or $RemoveComponent -or $Repair) {
+    $planDePasos = @(if ($Component -eq 'voices') { Get-SetupStepPlan -Translation $false -Dictionary $false -Languages $planIdiomas.Install }
+        elseif ($Component -eq 'dictionary') { 'diccionario'; 'indice' }
+        elseif ($Component) { @{ basic = 'trad_basica'; high = 'trad_alta'; '7b' = 'trad_7b' }[$Component] }
+        elseif ($RemoveComponent) { 'quitar' }
+        else { 'comprobar' })
+    $SkipTranslation = [switch]$true
+    $SkipDictionary = [switch]$true
+}
+# Con -Repair: cada pieza se compara con su suma, y se cuenta lo que se cambio.
+$script:comprobar = $false
+$script:reparados = 0
 $script:avance = New-SetupProgress -Path $ProgressFile -Plan $planDePasos
 # El ultimo motivo de algo que no se instalo, para el aviso del instalador.
 $script:ultimoFallo = ''
@@ -395,6 +416,7 @@ function Install-Voice {
             Write-Host ("    {0} ya estaba instalada" -f $Name) -ForegroundColor DarkGray
             return
         }
+        if ($script:comprobar) { $script:reparados++ }
         # Otra copia (una reentrenada que piper.exe no carga) o una a medias.
         Write-Host ("    {0} no es la de la version que usa Read Aloud: se baja otra vez" -f $Name) -ForegroundColor Yellow
     }
@@ -869,10 +891,17 @@ function Get-FileSha256 {
 function Test-TranslationItem {
     # Si una pieza ya esta instalada. Un archivo copiado tal cual se compara
     # por su tamano; uno descomprimido, solo con que exista; un zip, con que
-    # este llama-server.exe.
+    # este llama-server.exe. Al reparar, ademas, con su suma: la del catalogo,
+    # o la que se anoto al extraerlo.
     param([hashtable]$Item)
 
     $destino = Join-Path $paths.TranslateDir $Item.Destino
+    if ($script:comprobar -and (Test-Path -LiteralPath $destino)) {
+        Set-SetupProgressDetail -Progress $script:avance -Detail 'comprobando'
+        $bien = $(if ($Item.Tipo -eq 'zip' -or $Item.Tipo -eq 'gz') { (Test-ComponentSums -Dir $paths.TranslateDir -Item $Item.Destino) -ne 'mal' }
+            else { (Get-FileSha256 -Path $destino) -eq ([string]$Item.Sha256).ToLowerInvariant() })
+        if (-not $bien) { return $false }
+    }
     switch ($Item.Tipo) {
         'zip' { return Test-Path -LiteralPath (Join-Path $destino 'llama-server.exe') }
         'gz' { return Test-Path -LiteralPath $destino }
@@ -905,6 +934,7 @@ function Install-TranslationItem {
         return
     }
 
+    if ($script:comprobar) { $script:reparados++ }
     Assert-FreeSpace -Bytes ([long]$Item.Bytes)
     $trabajo = Join-Path $paths.TranslateDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
@@ -949,6 +979,7 @@ function Install-TranslationItem {
                 Move-Item -LiteralPath $bajado -Destination $destino -Force
             }
         }
+        if ($Item.Tipo -eq 'gz' -or $Item.Tipo -eq 'zip') { Save-ComponentSums -Dir $paths.TranslateDir -Item $Item.Destino }
         Write-Host ("    {0} instalado" -f $nombre) -ForegroundColor DarkGray
     } finally {
         if (Test-Path -LiteralPath $trabajo) { Remove-Item -LiteralPath $trabajo -Recurse -Force -ErrorAction SilentlyContinue }
@@ -1089,44 +1120,55 @@ function Install-TranslationLevel {
     }
 }
 
+function Install-BasicTranslation {
+    # Bergamot, con su prueba y los modelos de los idiomas activos.
+    Write-Step 'Traduccion basica (Bergamot, unos 112 MB)' 'trad_basica'
+    if (-not (Install-TranslationLevel -Nombre 'la traduccion basica' -Items @($translateCatalog.Basica))) { return $false }
+    try {
+        Initialize-BergamotModels
+        Set-SetupProgressDetail -Progress $script:avance -Detail 'prueba'
+        if (-not (Test-BergamotWorks)) { $script:ultimoFallo = 'la prueba de la traduccion fallo'; return $false }
+    } catch {
+        Write-Host ("    no se pudieron preparar los modelos de Bergamot: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
+        $script:ultimoFallo = $_.Exception.Message
+        return $false
+    }
+    # Los idiomas nuevos activos, encima de la basica.
+    return (Install-LanguageTranslation -Langs $planIdiomas.Active)
+}
+
+function Install-HighTranslation {
+    Write-Step 'Traduccion alta (Hy-MT2 1.8B y llama.cpp, unos 1.17 GB)' 'trad_alta'
+    Write-Host '    Hy-MT2 de Tencent, licencia Apache 2.0: https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF' -ForegroundColor DarkGray
+    return (Install-TranslationLevel -Nombre 'la traduccion alta' -Items @($translateCatalog.Alta))
+}
+
+function Install-7BTranslation {
+    # Con llama.cpp, que lo hace andar: sirve sin el 1.8B.
+    Write-Step 'Hy-MT2 7B para la tarjeta grafica (unos 4.6 GB)' 'trad_7b'
+    Write-Host '    licencia Apache 2.0: https://huggingface.co/tencent/Hy-MT2-7B-GGUF' -ForegroundColor DarkGray
+    return (Install-TranslationLevel -Nombre 'Hy-MT2 7B' -Items (@($translateCatalog.Alta | Where-Object { $_.Tipo -eq 'zip' }) + @($translateCatalog.Modelo7B)))
+}
+
 function Install-Translation {
-    # La basica siempre (salvo -SkipTranslation). La alta y el 7B si se piden
-    # o si ya estaban, para que "Instalar o reparar" tambien los repare.
+    # La basica siempre (salvo -SkipTranslation, o -SkipBasicTranslation si se
+    # quito en Ajustes). La alta y el 7B si se piden o si ya estaban, para que
+    # "Instalar o reparar" tambien los repare.
     $ok = $true
     if (-not (Test-Path -LiteralPath $paths.TranslateDir)) { New-Item -ItemType Directory -Path $paths.TranslateDir -Force | Out-Null }
-
-    Write-Step 'Traduccion basica (Bergamot, unos 112 MB)' 'trad_basica'
-    if (Install-TranslationLevel -Nombre 'la traduccion basica' -Items @($translateCatalog.Basica)) {
-        try {
-            Initialize-BergamotModels
-            Set-SetupProgressDetail -Progress $script:avance -Detail 'prueba'
-            if (-not (Test-BergamotWorks)) { $ok = $false; $script:ultimoFallo = 'la prueba de la traduccion fallo' }
-        } catch {
-            Write-Host ("    no se pudieron preparar los modelos de Bergamot: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
-            $script:ultimoFallo = $_.Exception.Message
-            $ok = $false
-        }
-    } else {
-        $ok = $false
-    }
-
-    # Los idiomas nuevos activos, encima de la basica.
-    if ($ok -and -not (Install-LanguageTranslation -Langs $planIdiomas.Active)) { $ok = $false }
+    if (-not $SkipBasicTranslation -and -not (Install-BasicTranslation)) { $ok = $false }
 
     $modelos = Join-Path $paths.TranslateDir 'modelos'
     $tenia18 = Test-Path -LiteralPath (Join-Path $modelos 'Hy-MT2-1.8B-Q4_K_M.gguf')
     $tenia7 = Test-Path -LiteralPath (Join-Path $modelos 'Hy-MT2-7B-Q4_K_M.gguf')
-    $teniaLlama = Test-Path -LiteralPath (Join-Path $paths.TranslateDir 'llama\llama-server.exe')
 
-    if ($TranslationHigh -or $Translation7B -or $tenia18 -or $teniaLlama) {
-        Write-Step 'Traduccion alta (Hy-MT2 1.8B y llama.cpp, unos 1.17 GB)' 'trad_alta'
-        Write-Host '    Hy-MT2 de Tencent, licencia Apache 2.0: https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF' -ForegroundColor DarkGray
-        if (-not (Install-TranslationLevel -Nombre 'la traduccion alta' -Items @($translateCatalog.Alta))) { $ok = $false }
+    # Con el 7B ya instalado y sin el 1.8B, es que no se quiso el 1.8B. Y
+    # llama.cpp sin ningun modelo es una descarga que se cancelo: no se sigue.
+    if ($TranslationHigh -or $tenia18 -or ($Translation7B -and -not $tenia7)) {
+        if (-not (Install-HighTranslation)) { $ok = $false }
     }
     if ($Translation7B -or $tenia7) {
-        Write-Step 'Hy-MT2 7B para la tarjeta grafica (unos 4.6 GB)' 'trad_7b'
-        Write-Host '    licencia Apache 2.0: https://huggingface.co/tencent/Hy-MT2-7B-GGUF' -ForegroundColor DarkGray
-        if (-not (Install-TranslationLevel -Nombre 'Hy-MT2 7B' -Items @($translateCatalog.Modelo7B))) { $ok = $false }
+        if (-not (Install-7BTranslation)) { $ok = $false }
     }
     return $ok
 }
@@ -1143,11 +1185,13 @@ function Install-DictionaryItem {
     param([hashtable]$Item)
 
     $nombre = ([Uri]$Item.Url).Segments[-1]
-    if ((Test-DictionaryPiece -Piece $Item -DictionaryDir $paths.DictionaryDir) -and -not $Force) {
+    if ((Test-DictionaryPiece -Piece $Item -DictionaryDir $paths.DictionaryDir) -and -not $Force -and
+        -not ($script:comprobar -and (Test-ComponentSums -Dir $paths.DictionaryDir -Item $Item.Destino) -eq 'mal')) {
         Write-Host ("    {0} ya estaba" -f $nombre) -ForegroundColor DarkGray
         return
     }
 
+    if ($script:comprobar) { $script:reparados++ }
     Assert-FreeSpace -Bytes ([long]$Item.Bytes)
     $trabajo = Join-Path $paths.DictionaryDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
@@ -1156,6 +1200,7 @@ function Install-DictionaryItem {
         Get-RemoteFile -Url $Item.Url -Destination $bajado
         Write-Host '    comprobando el sha256 y descomprimiendo' -ForegroundColor Gray
         Install-DictionaryPiece -ZipPath $bajado -Piece $Item -DictionaryDir $paths.DictionaryDir
+        Save-ComponentSums -Dir $paths.DictionaryDir -Item $Item.Destino
         Write-Host ("    {0} instalado en diccionario\{1}" -f $nombre, $Item.Destino) -ForegroundColor DarkGray
     } finally {
         if (Test-Path -LiteralPath $trabajo) { Remove-Item -LiteralPath $trabajo -Recurse -Force -ErrorAction SilentlyContinue }
@@ -1239,6 +1284,7 @@ function Install-Dictionary {
             $ok = $false
         }
     }
+    if ($ok -and (Test-Path -LiteralPath (Join-Path $paths.DictionaryDir 'inverso'))) { Save-ComponentSums -Dir $paths.DictionaryDir -Item 'inverso' }
     return $ok
 }
 
@@ -1263,6 +1309,116 @@ function Install-DictionaryReverseDownload {
     } finally {
         if (Test-Path -LiteralPath $trabajo) { Remove-Item -LiteralPath $trabajo -Recurse -Force -ErrorAction SilentlyContinue }
     }
+}
+
+# --------------------------------------------------------------------------
+# Una pieza (Ajustes, "Descargas y reparacion").
+# --------------------------------------------------------------------------
+function Install-SetupVoices {
+    # Piper, la voz de cada idioma activo (el espanol primero) y su prueba.
+    Write-Step 'Motor Piper' 'motor'
+    Install-Piper
+    foreach ($lang in @($planIdiomas.Install)) {
+        Write-Step (Get-LanguageStepTitle -Lang $lang) ('voz_' + $lang)
+        if ($lang -eq 'en') { Write-Host '    sin esta voz, el texto en ingles se lee con acento espanol' -ForegroundColor DarkGray }
+        Install-Voice -Name (Get-SetupVoiceName -Lang $lang)
+    }
+
+    Write-Step 'Visual C++ (lo que necesita Piper para arrancar)' 'vcredist'
+    Install-VcRuntime
+
+    Write-Step 'Prueba de funcionamiento' 'prueba'
+    if (-not (Test-Installation) -and -not (Repair-PiperEngine)) { throw (Get-VoiceTestFailureText) }
+}
+
+function Save-SetupOptions {
+    param([hashtable]$Wanted = @{})
+    [IO.File]::WriteAllText($archivoOpciones, (Get-SetupOptionsText -Paths $paths -Wanted $Wanted))
+}
+
+function Install-SetupComponent {
+    param([string]$Id)
+    $ok = switch ($Id) {
+        'voices'     { Install-SetupVoices; return }
+        'basic'      { Install-BasicTranslation }
+        'high'       { Install-HighTranslation }
+        '7b'         { Install-7BTranslation }
+        'dictionary' { Install-Dictionary -Langs $planIdiomas.Active }
+        default      { throw ("No conozco la pieza '{0}'." -f $Id) }
+    }
+    if (-not $ok) { throw $(if ($script:ultimoFallo) { $script:ultimoFallo } else { 'no se pudo instalar' }) }
+    Save-SetupOptions -Wanted @{ $Id = $true }
+}
+
+function Remove-SetupComponent {
+    # A la Papelera. Las voces no se quitan asi: sin ellas no se lee nada.
+    param([string]$Id)
+    if ($Id -notin 'basic', 'high', '7b', 'dictionary') { throw ("La pieza '{0}' no se puede quitar." -f $Id) }
+    Write-Step ('Quitar {0}' -f $Id) 'quitar'
+    if ($Id -ne 'dictionary') { Stop-TranslatorsInUse }
+    Remove-ToRecycleBin -Path (Get-ComponentPaths -Id $Id -Paths $paths)
+    Save-SetupOptions -Wanted @{ $Id = $false }
+}
+
+function Test-ExtractedPieces {
+    # Lo extraido que se instalo antes de que se anotaran las sumas (1.7.0):
+    # se prueba que funcione y se anotan; si no funciona, se baja otra vez.
+    param([string]$Dir, [string[]]$Items, [scriptblock]$Works, [scriptblock]$Reinstall)
+
+    $sin = @($Items | Where-Object { (Test-Path -LiteralPath (Join-Path $Dir $_)) -and (Test-ComponentSums -Dir $Dir -Item $_) -eq 'sin' })
+    if ($sin.Count -eq 0) { return }
+    if (-not (& $Works)) {
+        $script:Force = [switch]$true
+        try { if (-not (& $Reinstall)) { throw $script:ultimoFallo } } finally { $script:Force = [switch]$false }
+        return
+    }
+    foreach ($i in $sin) { Save-ComponentSums -Dir $Dir -Item $i }
+}
+
+function Repair-SetupComponents {
+    # Todo lo instalado, archivo por archivo. Lo que no esta, no se baja.
+    $script:comprobar = $true
+    $hay = { param($id) @(Get-ComponentPaths -Id $id -Paths $paths).Count -gt 0 }
+    $fallos = New-Object System.Collections.Generic.List[string]
+    $porExtraer = { param($lista) @($lista | Where-Object { $_.Tipo -eq 'gz' -or $_.Tipo -eq 'zip' } | ForEach-Object { $_.Destino }) }
+
+    try { Install-SetupVoices } catch { $fallos.Add($_.Exception.Message) }
+    $conModelo = @{ high = (Test-Path -LiteralPath (Join-Path $paths.TranslateDir 'modelos\Hy-MT2-1.8B-Q4_K_M.gguf')); '7b' = (Test-Path -LiteralPath (Join-Path $paths.TranslateDir 'modelos\Hy-MT2-7B-Q4_K_M.gguf')) }
+    if (& $hay 'basic') {
+        # La prueba de Install-BasicTranslation ya dice si funciona: si falla
+        # con las sumas sin anotar, se baja entera.
+        $bien = Install-BasicTranslation
+        $items = & $porExtraer $translateCatalog.Basica
+        try { Test-ExtractedPieces -Dir $paths.TranslateDir -Items $items -Works { $bien } -Reinstall { $script:bienAhora = Install-BasicTranslation; $script:bienAhora } } catch { $bien = $false }
+        if (-not $bien -and -not $script:bienAhora) { $fallos.Add([string]$script:ultimoFallo) }
+    }
+    foreach ($id in 'high', '7b') {
+        if (-not $conModelo[$id]) { continue }
+        $instalar = $(if ($id -eq 'high') { { Install-HighTranslation } } else { { Install-7BTranslation } })
+        if (-not (& $instalar)) { $fallos.Add([string]$script:ultimoFallo); continue }
+        try {
+            Test-ExtractedPieces -Dir $paths.TranslateDir -Items (& $porExtraer $translateCatalog.Alta) -Reinstall $instalar -Works {
+                try { $null = & (Join-Path $paths.TranslateDir 'llama\llama-server.exe') --version 2>&1; $LASTEXITCODE -eq 0 } catch { $false }
+            }
+        } catch { $fallos.Add($_.Exception.Message) }
+    }
+    if (& $hay 'dictionary') {
+        $instalar = { Install-Dictionary -Langs $planIdiomas.Active }
+        # Un indice inverso danado se vuelve a armar (o a bajar) entero.
+        if ((Test-ComponentSums -Dir $paths.DictionaryDir -Item 'inverso') -eq 'mal') {
+            Remove-Item -LiteralPath (Join-Path $paths.DictionaryDir 'inverso') -Recurse -Force
+            $script:reparados++
+        }
+        if (-not (& $instalar)) { $fallos.Add([string]$script:ultimoFallo) }
+        $piezas = @(Get-DictionaryPieces -Catalog $dictionaryCatalog -Langs (@(@('es', 'en') + @($planIdiomas.Active)) | Select-Object -Unique))
+        try {
+            Test-ExtractedPieces -Dir $paths.DictionaryDir -Items @($piezas | ForEach-Object { $_.Destino }) -Reinstall $instalar -Works {
+                try { $null -ne (Open-DictionarySources -Catalog $dictionaryCatalog -DictionaryDir $paths.DictionaryDir -FormsDir (Join-Path $paths.ConfigDir 'idiomas')) } catch { $false }
+            }
+        } catch { $fallos.Add($_.Exception.Message) }
+    }
+    Write-Host ("    piezas reparadas: {0}" -f $script:reparados) -ForegroundColor Green
+    if ($fallos.Count) { throw ($fallos -join ' / ') }
 }
 
 # Lo que se ve aqui queda tambien en un archivo, para poder ver despues que fallo
@@ -1295,6 +1451,12 @@ try {
             Write-Host ''
             Write-Host 'El idioma se lee, pero su diccionario no se pudo instalar (arriba esta el motivo).' -ForegroundColor Yellow
         }
+    } elseif ($Component) {
+        Install-SetupComponent -Id $Component
+    } elseif ($RemoveComponent) {
+        Remove-SetupComponent -Id $RemoveComponent
+    } elseif ($Repair) {
+        Repair-SetupComponents
     } elseif ($AddQwenVoice) {
         Add-SetupQwenVoice -Lang $AddQwenVoice
     } elseif ($ImportVoice) {
@@ -1312,9 +1474,6 @@ try {
             throw ("La voz {0} no genero audio: {1}" -f $AddVoice, (Get-PiperFailureText -Result $medida))
         }
     } elseif (-not $OnlyTranslation -and -not $OnlyDictionary) {
-        Write-Step 'Motor Piper' 'motor'
-        Install-Piper
-
         $idiomaApp = Get-UiLanguageToSave -Settings $settings -UserSettings (Get-UserSettings -Paths $paths) -UiLanguage $UiLanguage
         if ($idiomaApp) {
             if (-not (Test-Path -LiteralPath $paths.RuntimeDir)) { New-Item -ItemType Directory -Path $paths.RuntimeDir -Force | Out-Null }
@@ -1325,18 +1484,7 @@ try {
         # una descarga falla, "Instalar o reparar las voces" la completa.
         if ($planIdiomas.Save) { Save-ActiveLanguages -Active $planIdiomas.Active }
 
-        # La voz de cada idioma, el espanol primero.
-        foreach ($lang in @($planIdiomas.Install)) {
-            Write-Step (Get-LanguageStepTitle -Lang $lang) ('voz_' + $lang)
-            if ($lang -eq 'en') { Write-Host '    sin esta voz, el texto en ingles se lee con acento espanol' -ForegroundColor DarkGray }
-            Install-Voice -Name (Get-SetupVoiceName -Lang $lang)
-        }
-
-        Write-Step 'Visual C++ (lo que necesita Piper para arrancar)' 'vcredist'
-        Install-VcRuntime
-
-        Write-Step 'Prueba de funcionamiento' 'prueba'
-        if (-not (Test-Installation) -and -not (Repair-PiperEngine)) { throw (Get-VoiceTestFailureText) }
+        Install-SetupVoices
     }
 
     # La traduccion va despues de las voces: si falla, la lectura funciona.
@@ -1385,7 +1533,7 @@ try {
 # La pagina del instalador termina con esto: el codigo y, si algo fallo, el
 # ultimo motivo, para decirlo en el aviso.
 Complete-SetupProgress -Progress $script:avance -Code $exitCode -ErrorText $(if ($exitCode -ne 0) { $script:ultimoFallo } else { '' }) `
-    -Fields $(if ($exitCode -eq 1) { $script:falloPrueba } else { @{} })
+    -Fields $(if ($exitCode -eq 1) { $script:falloPrueba } elseif ($Repair) { @{ reparados = $script:reparados } } else { @{} })
 
 if ($exitCode -ne 0 -and $PauseOnError) {
     Write-Host ''

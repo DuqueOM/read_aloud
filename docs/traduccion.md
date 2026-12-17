@@ -159,8 +159,9 @@ Todo se baja de su origen y se comprueba con sha256 antes de usarlo (la lista
 está en [config/traduccion.psd1](../config/traduccion.psd1)); lo que no coincide
 no se instala. Con `-LocalSource C:\carpeta`, setup toma los archivos de esa
 carpeta (con su nombre original) en vez de bajarlos, para instalar sin
-conexión. El acceso directo **Instalar o reparar las voces** del menú Inicio
-también instala o repara la traducción.
+conexión. En Ajustes, Modelos y equipo, **Descargas y reparación**, cada
+traductor se baja, se quita o se repara por separado; el acceso directo
+**Instalar o reparar las voces** del menú Inicio también los instala.
 
 Todo queda en `read_aloud_piper\traduccion`:
 
@@ -296,7 +297,7 @@ residente de prueba ocupó 301 MB, frente a 239 MB del de la 1.4.1 (una
 comparación aproximada, no una medida aislada). La primera búsqueda tarda 0.6 a 0.8 s
 (abre Bergamot, si la frase no está ya traducida en el panel) y las siguientes,
 0.1 a 0.2 s. Se apaga en Ajustes,
-Traducción, «Diccionario en el panel» (`DictionaryPanel`); el archivo para
+Diccionario y Anki, «Diccionario en el panel» (`DictionaryPanel`); el archivo para
 Anki se cambia con `DictionaryAnkiFile`.
 
 **Instalarlo:** `setup.ps1` instala también, por defecto, el diccionario del panel
@@ -345,7 +346,7 @@ cuenta son de terceros.
 3. Ponlo en `read_aloud_piper\traduccion\modelos`, con un nombre que empiece
    por `translategemma-4b` y termine en `.gguf`. Hace falta llama.cpp del nivel
    alto (`.\setup.ps1 -OnlyTranslation -TranslationHigh`).
-4. Elígelo en Ajustes, Traducción, **Avanzado: modelo**, o deja que Automática
+4. Elígelo en Ajustes, Modelos y equipo, **Modelo del traductor**, o deja que Automática
    lo use cuando quepa.
 
 Un GGUF con otro nombre no se usa: Read Aloud no sabría su plantilla ni su
@@ -363,7 +364,7 @@ calidad. Para añadir otra familia hace falta su plantilla en
 | `TranslateAutoReturn` | `$true` | Volver sola a la voz propia |
 | `TranslateReturnMinutes` | `15` | Minutos sin traducir antes de volver |
 | `TranslateSubtitles` | `$false` | Modo subtítulos (`TranslatePractice`, el nombre de la 1.4, se sigue leyendo) |
-| `TranslateModel` | `''` | El modelo de la sección avanzada (`'hymt2-1.8b'`, `'hymt2-7b'`, `'translategemma-4b'`) |
+| `TranslateModel` | `''` | El modelo del traductor, en Modelos y equipo (`'hymt2-1.8b'`, `'hymt2-7b'`, `'translategemma-4b'`) |
 | `TranslateDevice` | `'auto'` | Dónde corre el modelo: `'auto'`, `'gpu'` o `'cpu'` |
 | `TranslateIdleMinutes` | `10` | Minutos sin traducir tras los que se cierra el traductor (salvo el que tiene la tarjeta de la voz propia) |
 | `HotkeyTranslate` | `'Ctrl+Alt+T'` | El atajo |
@@ -374,8 +375,8 @@ residente, para no traducir dos veces lo mismo; no se escriben en el disco. Ver
 
 ## Si algo falla
 
-- **"No hay ningún traductor instalado"** en los ajustes: abre **Instalar o
-  reparar las voces** en el menú Inicio, o `.\setup.ps1 -OnlyTranslation`.
+- **"No hay ningún traductor instalado"** en los ajustes: pulsa el botón que
+  lleva a **Descargas y reparación**, o usa `.\setup.ps1 -Component basic`.
 - **"no es el archivo esperado (sha256 …)"** al instalar la básica:
   translateLocally solo publica una versión de prueba con la etiqueta
   `latest`, y si su autor la cambia, el sha256 ya no coincide. La lectura sigue

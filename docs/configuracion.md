@@ -259,7 +259,6 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | `TextFontSize` | `13` | Tamaño de la letra del panel de texto, de `10` a `22` |
 | `PanelOnShow` | `'recordar'` | Panel de texto al aparecer: `'recordar'` (como lo dejaste), `'abierto'` o `'cerrado'` |
 | `TranslateMarkOther` | `'always'` | Qué se marca, con el color de acento, en el texto pequeño de una traducción (el original, o la traducción en el modo subtítulos) mientras suena su frase, para distinguir los idiomas de un vistazo: `'always'` (de fábrica desde la 1.5.4) las frases cortas enteras y, en las largas, la parte que corresponde a lo que suena (desde la 1.6.0, con la traducción básica instalada; sin ella, por proporción); `'auto'` solo las frases largas y los trozos que no se pudieron separar; `'never'` nada |
-| `ShowAdvancedSettings` | `$false` | El panel de ajustes muestra también las opciones técnicas: el motor y el rendimiento de la voz propia, la prioridad de la tarjeta gráfica, el modelo del traductor, dónde corre y «Medir este equipo». Sin ellas, Read Aloud elige solo |
 | `HighlightWord` | `$true` | Resalta en el panel, dentro de la frase que suena, la palabra que se está diciendo. Piper y la voz propia no dicen cuándo suena cada palabra: se estima por lo que dura el audio, así que puede ir una palabra por delante o por detrás |
 
 Con `PlayerAutoClose = $false` la barra se queda visible al terminar, y el
@@ -343,21 +342,54 @@ sobre `settings.psd1`, y "Restablecer todo" lo borra y vuelve a los de
 salvo mientras tiene abierto un cuadro suyo; `Esc`, la ✕ y la tuerca siguen
 cerrándola.
 
-| Sección | Ajuste | Cuándo se nota |
+| Categoría | Ajuste | Cuándo se nota |
 |---|---|---|
 | Apariencia | Idioma de la aplicación | Reinicia el lector solo (unos segundos) |
-| Apariencia | Tema, color de acento, opacidad en reposo, tamaño y ancho del reproductor, letra del texto, panel de texto al aparecer y su alto, resaltar la palabra, mostrar las opciones avanzadas | Al momento |
+| Apariencia | Tema, color de acento, opacidad en reposo, tamaño y ancho del reproductor, letra del texto, panel de texto al aparecer y su alto, resaltar la palabra | Al momento |
 | Idiomas y voces | Agregar o quitar un idioma | Al terminar la descarga, con el tamaño a la vista antes de empezar |
-| Idiomas y voces | La voz de cada idioma, preparar la de alta calidad, agregar o crear una voz | En unos segundos (se recargan las voces); preparar la de alta calidad, unos minutos |
+| Idiomas y voces | La voz de cada idioma (en su página), preparar la de alta calidad, agregar o crear una voz | En unos segundos (se recargan las voces); preparar la de alta calidad, unos minutos |
 | Idiomas y voces | Nombre de cada voz, idioma principal y segundo idioma | Al momento |
-| Idiomas y voces (avanzadas) | Rendimiento: rápido o ahorro de recursos, y en ahorro, a los cuántos minutos sin leer se libera la voz; qué hacer si la voz propia aún está cargando | En unos segundos (se recargan las voces) |
-| Lectura | Cerrar al terminar (una lectura, una traducción), salto de los botones, idioma de los textos ambiguos, pausa entre párrafos | Al momento o en la próxima lectura |
+| Lectura | Salto de los botones, cerrar al terminar una lectura, idioma de los textos ambiguos, pausa entre párrafos | Al momento o en la próxima lectura |
 | Lectura | Pausa entre frases | En unos segundos (se recargan las voces) |
-| Traducción | Activarla, calidad, modo subtítulos, marcar en la otra versión, diccionario en el panel, archivo para Anki | Al momento o en la próxima traducción |
-| Traducción (avanzadas) | Prioridad de la tarjeta, volver sola a la voz propia y tras cuántos minutos, modelo, dónde corre, medir este equipo | En la próxima traducción |
+| Traducción | Activarla, calidad, modo subtítulos, marcar en la otra versión, cerrar al terminar una traducción | Al momento o en la próxima traducción |
+| Diccionario y Anki | Diccionario en el panel, archivo para Anki | Al momento |
 | Pronunciación | Tu diccionario, por idioma y por voz | En la próxima lectura |
 | Atajos de teclado | Cada atajo, con "Restablecer atajos" | Al momento |
+| Modelos y equipo | Descargas y reparación (abajo) y «Medir este equipo» | Al terminar |
+| Modelos y equipo | Rendimiento de la voz propia: rápido o ahorro de recursos, y en ahorro, a los cuántos minutos sin leer se libera; qué hacer si aún está cargando | En unos segundos (se recargan las voces) |
+| Modelos y equipo | Prioridad de la tarjeta, volver sola a la voz propia y tras cuántos minutos, modelo del traductor y dónde corre | En la próxima traducción |
 | Acerca de | Actualizar solo o solo avisar, buscar actualizaciones, copiar el diagnóstico, la guía y «Reiniciar Read Aloud» | Al momento |
+
+Cada fila se ve solo si sirve en ese equipo: sin tarjeta NVIDIA no salen los
+ajustes de la tarjeta, y con un solo traductor no se elige modelo. El buscador
+de arriba encuentra una opción por su nombre, por su explicación o por
+otras palabras con que se la busca, en la página que sea.
+
+### Descargas y reparación
+
+En **Modelos y equipo, Descargas y reparación** está lo que se baja aparte: las
+voces básicas, la traducción básica, la Alta (Hy-MT2 1.8B y 7B) y el
+diccionario. Cada pieza dice si está en el equipo, cuánto ocupa o cuánto baja, y
+de dónde.
+
+- **Descargar** pregunta antes, con el tamaño, el origen y la licencia. Se puede
+  cancelar y seguir leyendo mientras baja. Lo nuevo se usa sin reiniciar.
+- **Quitar** la manda a la Papelera de reciclaje. La actualización automática no
+  la vuelve a bajar. Las voces de un idioma se quitan en su página.
+- **Comprobar** revisa lo instalado, archivo por archivo, y vuelve a bajar solo
+  lo dañado.
+- Lo que el equipo no puede usar sale apagado y con el motivo: la Alta pide 12 GB
+  de RAM y AVX2; el 7B, además, una tarjeta NVIDIA de 8 GB.
+- Qwen3-TTS no se baja desde aquí: la página dice si está y abre
+  [la guía](voz-personalizada.md).
+
+Lo mismo en la consola:
+
+```powershell
+.\setup.ps1 -Component high         # solo esa pieza: voices, basic, high, 7b o dictionary
+.\setup.ps1 -RemoveComponent high   # a la Papelera (las voces no)
+.\setup.ps1 -Repair                 # comprueba todo y baja solo lo dañado
+```
 
 Ningún ajuste del panel pide reiniciar el lector. Los de voz van a los procesos
 de síntesis: al cambiarlos, el lector cierra esos procesos y abre otros con lo

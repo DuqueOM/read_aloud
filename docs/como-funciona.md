@@ -294,6 +294,15 @@ otro; lo demás se aplica en el momento. Solo el idioma de la interfaz reinicia
 el lector: un proceso nuevo espera a que el anterior suelte el mutex y ocupa su
 lugar.
 
+«Descargas y reparación» no baja nada por sí misma: corre `setup.ps1` en segundo
+plano (`-Component`, `-RemoveComponent` o `-Repair`) y lee su archivo de avance,
+el mismo que usa el instalador. Al terminar, el hilo de traducción mira otra vez
+qué hay, sin reiniciar. El sha256 de cada descarga está en `config`; el de lo que
+se extrae de un zip o un gz se anota en `sumas.txt` al instalarlo, para poder
+comprobarlo después. Lo que se baja o se quita queda en
+`runtime\opciones_instalacion.txt`, que es lo que respeta la actualización
+automática.
+
 ## Por qué el diccionario y no el cambio de voz
 
 Detectar idioma palabra por palabra es poco fiable y suena mal: la voz salta

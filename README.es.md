@@ -73,18 +73,20 @@ La palabra que se está diciendo se resalta dentro de su frase. Ver
 ![El panel con una traducción: el texto en español en grande y el original en inglés debajo](docs/media/traduccion.png)
 
 El botón de la tuerca (o el acceso directo del escritorio que puede crear el
-instalador) abre los ajustes. Todo se aplica al instante, sin reiniciar: el
-idioma, el tema y el color de acento, la opacidad, el tamaño y la letra; los
-idiomas instalados y la voz de cada uno, también las tuyas; las pausas; la
-traducción; los atajos de teclado; y un
-diccionario de pronunciación donde puedes buscar cualquier palabra, cambiar
-cómo se dice en cada idioma y con cada voz, y probarla. Ver
+instalador) abre los ajustes, por categorías y con buscador. Todo se aplica al
+instante, sin reiniciar: el idioma, el tema y el color de acento, la opacidad,
+el tamaño y la letra; los idiomas instalados y la voz de cada uno, también las
+tuyas; las pausas; la traducción; los atajos de teclado; y un diccionario de
+pronunciación donde puedes buscar cualquier palabra, cambiar cómo se dice en
+cada idioma y con cada voz, y probarla. En «Descargas y reparación» se baja,
+se quita o se repara cada pieza por separado: voces, traductores y
+diccionario. Ver
 [docs/configuracion.md](docs/configuracion.md#panel-de-ajustes).
 
 <p align="center">
   <img src="docs/media/ajustes.png" width="31%" alt="Los ajustes: idioma, tema, color, tamaño y panel de texto">
   <img src="docs/media/ajustes_idiomas.png" width="31%" alt="Los ajustes: idiomas y voces">
-  <img src="docs/media/ajustes_traduccion.png" width="31%" alt="Los ajustes: traducción y diccionario">
+  <img src="docs/media/ajustes_descargas.png" width="31%" alt="Los ajustes: descargas y reparación">
 </p>
 
 ## Qué tiene por dentro
@@ -399,6 +401,8 @@ lib/ReadAloud.Dictionary.ps1  Diccionario del panel
 lib/ReadAloud.Cache.ps1     Audio y traducciones guardados
 lib/ReadAloud.Events.ps1    Registro de eventos
 lib/ReadAloud.Settings.ps1  Panel de ajustes
+lib/ReadAloud.SettingsDownloads.ps1  Su pagina de descargas y reparacion
+lib/ReadAloud.Components.ps1  Estado, sumas y retiro de cada pieza
 lib/ReadAloud.Theme.ps1     Temas y colores
 lib/ReadAloud.Strings.ps1   Textos de la interfaz en ingles
 lib/ReadAloud.Update.ps1    Actualizaciones y diagnostico

@@ -82,13 +82,13 @@ Describe 'Cobertura de la traduccion' {
         $iguales = @('Read Aloud', 'Piper', 'No', 'ES', 'English (EN)')
         foreach ($f in $fuentes) {
             $t = [IO.File]::ReadAllText((Join-Path $script:raiz $f), [Text.Encoding]::UTF8)
-            foreach ($m in [regex]::Matches($t, '\b(?:Text|Content|ToolTip|Header|Title|AutomationProperties\.Name)="([^"{][^"]*)"')) {
+            foreach ($m in [regex]::Matches($t, '\b(?:Text|Content|ToolTip|Header|Title|AutomationProperties\.Name|AutomationProperties\.HelpText)="([^"{][^"]*)"')) {
                 $v = $m.Groups[1].Value
                 if ($v -notmatch '\p{L}{2}' -or $v -match '^&#' -or $v -match '^\d+ (min|s|%)$' -or $v -match '^[+\-]?\d+$') { continue }
                 if (($iguales -contains $v) -or $v -like '*(ES)') { continue }
                 [void]$script:textos.Add($v)
             }
-            foreach ($m in [regex]::Matches($t, "\(T '((?:[^']|'')+)'\)")) {
+            foreach ($m in [regex]::Matches($t, "(?<![\w-])T '((?:[^']|'')+)'")) {
                 [void]$script:textos.Add($m.Groups[1].Value.Replace("''", "'"))
             }
         }

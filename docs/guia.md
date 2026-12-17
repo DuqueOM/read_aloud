@@ -141,12 +141,13 @@ up»») abre una ventana pequeña con:
 - «Guardar», que la agrega a un archivo para estudiar con
   [Anki](https://apps.ankiweb.net/) (por defecto
   `Documentos\Read Aloud\palabras_anki.csv`; se cambia en Ajustes,
-  Traducción).
+  Diccionario y Anki).
 
 ![La ventana del diccionario con la palabra «sentence»: su traducción en la frase y la definición con su traducción](media/diccionario.png)
 
 Funciona sin conexión con palabras en inglés, en español y en los idiomas que
-agregues. Las definiciones son siempre las de la palabra en inglés.
+agregues. Las definiciones son siempre las de la palabra en inglés. Si el
+diccionario no está instalado, la ventana lo dice y lleva a descargarlo.
 
 ## 7. Los ajustes
 
@@ -157,30 +158,41 @@ reproductor, en el escritorio) o pasas a otro programa; también con `Esc`, la �
 o la tuerca. No se cierra mientras tiene abierto un cuadro suyo (el archivo de
 Anki, o la pregunta al actualizar o al restablecer).
 
-| Sección | Qué hay |
+A la izquierda están las categorías y un buscador: escribe una palabra («tema»,
+«pausa», «descargar») y salen las opciones que la llevan, de cualquier página.
+
+| Categoría | Qué hay |
 |---|---|
-| Apariencia | Idioma de la aplicación, tema y color, opacidad, tamaño del reproductor y de la letra, el panel al aparecer, la palabra resaltada y las opciones avanzadas |
-| Idiomas y voces | Agregar o quitar un idioma; la voz de cada uno (básica, de alta calidad o tuya) y su nombre; agregar una voz desde un archivo o crearla desde una grabación; el idioma principal y el segundo; y, si una voz tarda más que su audio en este equipo, «Usar la voz más rápida» |
-| Lectura | Cerrar al terminar, el salto de los botones, el idioma de los textos cortos y las pausas |
-| Traducción | Activarla, la calidad, el modo subtítulos, lo que se marca en la otra versión, el diccionario y el archivo para Anki |
+| Apariencia | Idioma de la aplicación, tema y color, tamaño y opacidad del reproductor, el panel de texto, la letra y la palabra resaltada |
+| Idiomas y voces | Agregar un idioma; en la página de cada uno, su voz (básica, de alta calidad o tuya), el nombre de la voz y quitarlo; agregar una voz desde un archivo o crearla desde una grabación; el idioma principal y el segundo |
+| Lectura | Las pausas, el salto de los botones, cerrar al terminar y el idioma de los textos cortos |
+| Traducción | Activarla, la calidad, el modo subtítulos, lo que se marca en la otra versión y cerrar al terminar |
+| Diccionario y Anki | El diccionario del panel y el archivo para Anki |
 | Pronunciación | Cómo se dice cada palabra: busca una, cámbiala, pruébala y guárdala |
 | Atajos de teclado | Cambiar cada atajo |
+| Modelos y equipo | Descargas y reparación, «Medir este equipo» y lo técnico: el rendimiento de la voz propia, la prioridad de la tarjeta gráfica, el modelo del traductor y dónde corre |
 | Acerca de | La versión, las licencias, buscar actualizaciones, copiar el diagnóstico, esta guía y «Reiniciar Read Aloud» |
 
-**Mostrar las opciones avanzadas** (Apariencia) añade lo técnico: el
-rendimiento de la voz propia, la prioridad de la tarjeta gráfica, el
-modelo del traductor, dónde corre y «Medir este equipo». Sin ellas, Read
-Aloud elige solo lo mejor para tu equipo.
+Lo técnico sale solo si tu equipo lo usa. Si no lo tocas, Read Aloud elige lo
+mejor para él. Y si una voz tarda más que su audio, Ajustes ofrece «Usar la voz
+más rápida».
+
+**Descargas y reparación** (en Modelos y equipo) dice qué piezas tienes, cuánto
+ocupan y cuánto baja lo que falta. Desde ahí descargas la traducción Alta o el
+diccionario, quitas lo que no uses (va a la Papelera de reciclaje) y, con
+«Comprobar», reparas lo que se haya dañado. Más detalle en
+[configuracion.md](configuracion.md#descargas-y-reparación).
 
 <p align="center">
   <img src="media/ajustes.png" width="31%" alt="Los ajustes: apariencia">
   <img src="media/ajustes_idiomas.png" width="31%" alt="Los ajustes: idiomas y voces">
-  <img src="media/ajustes_traduccion.png" width="31%" alt="Los ajustes: traducción y diccionario">
+  <img src="media/ajustes_traduccion.png" width="31%" alt="Los ajustes: traducción">
 </p>
 
 <p align="center">
   <img src="media/ajustes_pronunciacion.png" width="31%" alt="Los ajustes: pronunciación">
-  <img src="media/ajustes_atajos.png" width="31%" alt="Los ajustes: atajos de teclado y Acerca de">
+  <img src="media/ajustes_atajos.png" width="31%" alt="Los ajustes: atajos de teclado">
+  <img src="media/ajustes_descargas.png" width="31%" alt="Los ajustes: descargas y reparación">
 </p>
 
 ## 8. El icono de la bandeja

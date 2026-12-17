@@ -274,7 +274,7 @@ Describe 'setup.ps1 con la traduccion de un idioma' {
     }
 
     It 'instalar la traduccion baja tambien la de los idiomas ya activos' {
-        Get-SetupBody 'Install-Translation' | Should -Match 'Install-LanguageTranslation -Langs \$planIdiomas\.Active'
+        Get-SetupBody 'Install-BasicTranslation' | Should -Match 'Install-LanguageTranslation -Langs \$planIdiomas\.Active'
     }
 
     It 'comprueba que traduzcan: hacia el ingles y desde el' {
