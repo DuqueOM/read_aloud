@@ -49,8 +49,10 @@ ni a 1x ni a 1,5x, salvo después de saltar.
   cada párrafo empieza en el mismo tono, y los bloques no dependen unos de otros.
   Encadenar quita algunos saltos más, pero la voz va bajando y hay que generar de
   a uno: no alcanza para leer en vivo.
-- **El primer grupo es corto** (dos bloques de 110 letras) y el segundo mediano
-  (tres de 130), para empezar a sonar casi tan pronto como antes. Tras un salto
+- **Los primeros grupos son cortos** (dos bloques de 110 letras, tres de 90, tres
+  de 130), para empezar a sonar casi tan pronto como antes y no quedarse sin audio.
+  Con un segundo grupo más largo, una lectura que empieza con una frase corta
+  esperaba hasta 5 s a 1,5x; así, 0,6 s como mucho en ocho lecturas, y nada a 1x. Tras un salto
   se vuelve a empezar así.
 - **El audio se corta en sus pausas** y sale un WAV por frase. Resaltado, saltos,
   audio guardado y pausas siguen como estaban. El corte se elige entre los

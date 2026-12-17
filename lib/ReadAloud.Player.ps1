@@ -191,7 +191,7 @@ function Add-ToVoiceGroup {
     param([hashtable]$Group, [int]$Number, $Paragraph, [int]$Chars)
 
     $bloques = $(if ($Number -le 0) { 2 } else { 3 })
-    $letras = $(if ($Number -le 0) { 110 } elseif ($Number -eq 1) { 130 } else { 180 })
+    $letras = $(if ($Number -le 0) { 110 } elseif ($Number -eq 1) { 90 } elseif ($Number -eq 2) { 130 } else { 180 })
     if (-not $Group.ContainsKey('Block')) {
         $Group.Block = 0
     } elseif ($Group.Paragraph -ne $Paragraph -or ($Group.Chars + $Chars) -gt $letras -or $Group.Count -ge 4) {

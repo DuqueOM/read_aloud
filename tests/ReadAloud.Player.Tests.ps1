@@ -272,6 +272,12 @@ Describe 'Add-ToVoiceGroup' {
         Get-Reparto 0 @((1, 60), (1, 60), (1, 60)) | Should -Be @(0, 1, -1)
         Get-Reparto 0 @((1, 12), (2, 70), (2, 30), (2, 30)) | Should -Be @(0, 1, 1, -1)
     }
+    It 'los grupos crecen poco a poco' {
+        # Con el segundo de 130 letras, la voz se quedaba sin audio a 1,5x.
+        Get-Reparto 1 @((1, 60), (1, 40)) | Should -Be @(0, 1)
+        Get-Reparto 2 @((1, 60), (1, 60), (1, 20)) | Should -Be @(0, 0, 1)
+        Get-Reparto 3 @((1, 60), (1, 60), (1, 20)) | Should -Be @(0, 0, 0)
+    }
     It 'una frase mas larga que el tope va sola' {
         Get-Reparto 2 @((1, 400), (1, 50)) | Should -Be @(0, 1)
     }
