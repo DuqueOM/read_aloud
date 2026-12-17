@@ -89,7 +89,7 @@ Debajo de la lista, **Más voces, para cualquier idioma** tiene dos botones
 | Qué eliges | Qué necesita | Cómo se comprueba |
 |---|---|---|
 | El `.onnx` de una voz de Piper | Su `.onnx.json` al lado y que el idioma esté instalado | Dice una frase; si no suena, no se agrega |
-| El `ajuste.json` de una voz de Qwen3-TTS | `voz.safetensors` (y `lora.safetensors` si es entrenada) en la misma carpeta; el modelo base en este equipo | Se revisa la forma de los archivos; el sonido se oye al elegirla |
+| El `ajuste.json` de una voz de Qwen3-TTS | `voz.safetensors` (y `lora.safetensors` si es entrenada) en la misma carpeta; el modelo base en este equipo | Se revisa la forma de los archivos y la voz lee una frase de prueba; si no puede, no se agrega. Tarda cerca de un minuto y mientras se lee con la voz básica |
 
 **Crear una voz desde una grabación** imita el timbre de una grabación de 10 a
 30 segundos (WAV, FLAC, MP3 u OGG), sin entrenar; para que además copie tu
@@ -99,6 +99,27 @@ descargado, eligiendo el `config.json` de su carpeta. Ese modelo debe ser un
 Qwen3-TTS **Base** con sus pesos en `.safetensors`; solo está probado el 1.7B.
 En la tarjeta cabe un modelo base a la vez: manda el de la voz del idioma
 principal, y las voces hechas con otro se leen con Piper.
+
+Qué se puede hacer con cada motor:
+
+| | Piper | Kokoro | Qwen3-TTS |
+|---|---|---|---|
+| Agregar una voz descargada | Sí | No | Sí |
+| Crear una desde una grabación | No | No | Sí |
+| Entrenar una con la guía | No | No | Sí |
+| Leer un párrafo de corrido, con el tono parejo entre frases | No | No | Sí, en español e inglés |
+
+Con Kokoro, Read Aloud usa una voz para el español (Dora) y otra para el inglés
+(Heart); elegir entre las demás que trae el modelo está
+[propuesto](adr/0020-voz-kokoro-sin-tarjeta.md#propuesta-elegir-la-voz). Cada frase se
+genera aparte, pero su tono cambia poco de una a otra (0,38 semitonos de media,
+[ADR 0020](adr/0020-voz-kokoro-sin-tarjeta.md)). Voces de otros programas, como
+XTTS o RVC, no funcionan.
+
+La lectura por párrafos sirve para cualquier voz de Qwen3-TTS, también las que
+agregues, crees o entrenes: la app prepara sola la referencia de cada una
+([ADR 0021](adr/0021-lectura-por-bloques.md)). Solo se ha medido con una voz. En
+francés, alemán, italiano y portugués todavía se lee frase por frase.
 
 Solo se aceptan archivos de datos (`.onnx`, `.json`, `.safetensors`): los
 `.pt` y `.bin` de PyTorch pueden ejecutar código al abrirse. Usa solo tu voz o

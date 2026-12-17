@@ -69,3 +69,25 @@ Hugging Face, archivo por archivo y con su suma.
 - «Escuchar» del diccionario sigue con Piper, que dice una palabra suelta antes.
 - La velocidad, la variación y el ruido de Piper (`LengthScale`, `NoiseScale`,
   `NoiseW`) no la cambian.
+
+## Propuesta: elegir la voz
+
+`voices.bin`, que ya se baja, trae las 54 voces del modelo, y Read Aloud usa dos:
+Dora y Heart. Un selector en Ajustes no pediría ninguna descarga.
+
+| Idioma | Candidatas | Nota de sus autores |
+|---|---|---|
+| Español | Dora (la de hoy), Alex y Santa | Sin nota; avisan que fuera del inglés puede ser más floja |
+| Inglés | Heart (la de hoy) | A |
+| Inglés | Bella | A− |
+| Inglés | Nicole, Emma (británica) | B− |
+| Inglés | Michael, Fenrir y Puck | C+ |
+
+Pasos: escucharlas a ciegas contra las de hoy, sobre todo Alex, que sería la primera
+voz de hombre en español con Kokoro; guardar la elegida por idioma y pasarla a
+`lib/servidor_kokoro.ps1` (hoy el número está fijo en `$voces`), con `en-gb` para las
+británicas; y sumarla a la clave del audio guardado.
+
+Crear una voz de Kokoro desde una grabación queda fuera: sus autores no publicaron
+el codificador que haría falta
+([ficha del modelo](https://huggingface.co/hexgrad/Kokoro-82M)).

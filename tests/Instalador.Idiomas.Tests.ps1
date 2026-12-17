@@ -161,8 +161,10 @@ Describe 'Lo que dice setup.ps1 al crear una voz de Qwen3-TTS' {
     BeforeAll {
         $ruta = Join-Path (Split-Path -Parent $PSScriptRoot) 'setup.ps1'
         $ast = [Management.Automation.Language.Parser]::ParseFile($ruta, [ref]$null, [ref]$null)
-        $f = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-SetupQwenVoiceScript' }, $true)
-        . ([scriptblock]::Create($f.Extent.Text))
+        foreach ($nombre in 'Invoke-SetupVoicePython', 'Invoke-SetupQwenVoiceScript') {
+            $f = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nombre }, $true)
+            . ([scriptblock]::Create($f.Extent.Text))
+        }
         $script:paths = @{ LibDir = [string]$TestDrive }
         # Un Python de mentira: avisos por la salida de error (uno vacio) y la linea del guion.
         foreach ($codigo in 0, 1) {
