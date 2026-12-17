@@ -84,6 +84,49 @@ Describe 'La instalacion de Kokoro' {
     }
 }
 
+Describe 'La descarga de archivos pequenos' {
+    BeforeAll {
+        . ([scriptblock]::Create([regex]::Match($setup, '(?s)\nfunction Get-RemoteFile \{.*?\n\}\n').Value))
+        function Set-SetupProgressDetail { }
+        function Set-SetupProgressBytes { }
+        function Start-Sleep { }
+        function Save-UrlToFile { param($Url, $Path, $OnProgress) [IO.File]::WriteAllText($Path, ('x' * $script:pesa)) }
+        $script:LocalSource = ''
+        $script:destino = Join-Path $TestDrive 'bajado\tokens.txt'
+    }
+    It 'tokens.txt, de 687 bytes, no se toma por vacio' {
+        $script:pesa = 687
+        Get-RemoteFile -Url 'https://ejemplo/tokens.txt' -Destination $destino -Bytes 687
+        (Get-Item -LiteralPath $destino).Length | Should -Be 687
+    }
+    It 'lo que no pesa lo que debe no se acepta, y sin saberlo sigue el minimo de 1 KB' {
+        $script:pesa = 600
+        { Get-RemoteFile -Url 'https://ejemplo/tokens.txt' -Destination $destino -Bytes 687 } | Should -Throw '*debia pesar 687*'
+        { Get-RemoteFile -Url 'https://ejemplo/tokens.txt' -Destination $destino } | Should -Throw '*vacio*'
+    }
+    It 'si un archivo falla, los ya comprobados se quedan y el reintento solo baja el resto' {
+        . ([scriptblock]::Create([regex]::Match($setup, '(?s)\nfunction Install-Kokoro \{.*?\n\}\n').Value))
+        function Write-Step { }
+        function Read-VoiceSpeeds { @{} }
+        function Assert-FreeSpace { }
+        function Get-FileSha256 { 'bien' }
+        function Get-KokoroFiles { foreach ($n in 'model.onnx', 'tokens.txt') { [pscustomobject]@{ Name = $n; Url = "https://ejemplo/$n"; Bytes = [long]5; Sha256 = 'bien' } } }
+        function Get-RemoteFile {
+            param($Url, $Destination, $Bytes)
+            $script:pedidos.Add((Split-Path -Leaf $Destination))
+            if ($Destination -like '*tokens.txt') { throw 'sin red' }
+            [IO.File]::WriteAllText($Destination, '12345')
+        }
+        $paths = @{ VoiceSpeedFile = ''; KokoroDir = (Join-Path $TestDrive 'k3'); TmpDir = $TestDrive }
+        $script:pedidos = New-Object System.Collections.Generic.List[string]
+        Install-Kokoro -Keep | Should -BeFalse
+        Test-Path (Join-Path $paths.KokoroDir 'model.onnx') | Should -BeTrue
+        @(Get-ChildItem $paths.KokoroDir -Directory).Count | Should -Be 0
+        Install-Kokoro -Keep | Should -BeFalse
+        $pedidos.ToArray() | Should -Be @('model.onnx', 'tokens.txt', 'tokens.txt')
+    }
+}
+
 Describe 'El motor' {
     It 'compila y guarda un WAV sin el silencio de los bordes' {
         if (-not ('ReadAloud.Kokoro' -as [type])) { Add-Type -Path (Join-Path $raiz 'lib\ReadAloud.Kokoro.cs') }

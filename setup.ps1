@@ -256,7 +256,9 @@ function Get-RemoteFile {
     # instalacion a medias) y respetando el proxy del sistema.
     param(
         [string]$Url,
-        [string]$Destination
+        [string]$Destination,
+        # Lo que debe pesar, si se sabe: hay archivos buenos de menos de 1 KB.
+        [long]$Bytes = 0
     )
 
     $name = Split-Path -Leaf $Destination
@@ -294,7 +296,9 @@ function Get-RemoteFile {
             [void](Save-UrlToFile -Url $Url -Path $temp -OnProgress $alBajar)
             $largo = (Get-Item -LiteralPath $temp).Length
             Set-SetupProgressBytes -Progress $avance -Done $largo -Total $largo -Force
-            if ($largo -lt 1024) { throw 'El archivo descargado esta vacio.' }
+            if ($Bytes -gt 0) {
+                if ($largo -ne $Bytes) { throw ('El archivo descargado pesa {0} bytes y debia pesar {1}.' -f $largo, $Bytes) }
+            } elseif ($largo -lt 1024) { throw 'El archivo descargado esta vacio.' }
             Move-Item -LiteralPath $temp -Destination $Destination -Force
             $last = $null
             break
@@ -482,11 +486,13 @@ function Install-Kokoro {
             try {
                 foreach ($a in $faltan) {
                     $bajado = Join-Path $trabajo $a.Name
-                    Get-RemoteFile -Url $a.Url -Destination $bajado
+                    Get-RemoteFile -Url $a.Url -Destination $bajado -Bytes $a.Bytes
                     $hash = Get-FileSha256 -Path $bajado
                     if ($hash -ne $a.Sha256) { throw ('{0} no es el archivo esperado (sha256 {1}, se esperaba {2}). No se instala.' -f $a.Name, $hash, $a.Sha256) }
+                    # Cada uno pasa a su sitio ya comprobado: si otro falla, al
+                    # reintentar solo se baja lo que falta.
+                    Move-Item -LiteralPath $bajado -Destination (Join-Path $paths.KokoroDir $a.Name) -Force
                 }
-                foreach ($a in $faltan) { Move-Item -LiteralPath (Join-Path $trabajo $a.Name) -Destination (Join-Path $paths.KokoroDir $a.Name) -Force }
             } finally {
                 Remove-Item -LiteralPath $trabajo -Recurse -Force -ErrorAction SilentlyContinue
             }
