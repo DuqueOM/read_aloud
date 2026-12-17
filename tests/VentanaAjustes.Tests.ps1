@@ -82,9 +82,17 @@ Describe 'Las opciones de la 1.6.1' {
         if ($Aplica) { ($script:llamadas -join "`n") | Should -Match $Aplica }
     }
 
+    # 29 de la 1.6.1 y "Leer tablas y diagramas" (1.7.1).
     It 'no sobra ningun control sin ajuste ni ningun ajuste sin control' {
         foreach ($g in $gruposAjustes.Keys) { $script:controlesAjuste.ContainsKey($g) | Should -BeTrue -Because $g }
-        $gruposAjustes.Count | Should -Be 29
+        $gruposAjustes.Count | Should -Be (29 + 1)
+    }
+
+    It 'leer tablas y diagramas guarda ReadTables' {
+        Set-Opcion 'Tablas' $true
+        $settings.ReadTables | Should -BeTrue
+        Set-Opcion 'Tablas' $false
+        $settings.ReadTables | Should -BeFalse
     }
 
     It 'el modo subtitulos guarda tambien el ajuste viejo, y los del traductor pasan a su hilo' {

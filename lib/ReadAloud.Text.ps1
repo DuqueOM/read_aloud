@@ -43,7 +43,7 @@ function Remove-Diacritics {
 #   Patrones       otras expresiones regulares que cuentan como terminaciones
 #                  (el 's del ingles, el l' del frances)
 #   Alfabeto       una clase de expresion regular del alfabeto (\p{IsCyrillic})
-#                  si no es el latino
+#                  si no es el de la A a la Z
 #   Abreviaturas, AbreviaturasAntesDeNumero   ver Test-SentenceEnd
 #   PalabrasTrasOrdinal   si siguen a un numero con punto, el punto es de
 #                  ordinal y no cierra la frase ("am 3. Mai")
@@ -331,7 +331,7 @@ function Get-LanguageProfile {
     # largo, que es justo lo que hace falta para decidir idioma frase por frase.
     #
     # Primero el alfabeto: si la mitad de las letras son de un alfabeto que no
-    # es el latino y solo un idioma activo lo usa, ese idioma decide solo.
+    # es el de la A a la Z y solo un idioma activo lo usa, ese idioma decide solo.
     # Despues, el puntaje de cada idioma: palabras funcionales, letras propias
     # (1.5 cada una, hasta 4.5) y terminaciones (hasta 4), entre las palabras.
     # Gana el primero si llega a 0.10 y saca 1.3 veces al segundo.
@@ -1189,6 +1189,206 @@ function Split-IntoBlocks {
     }
 
     return ,$blocks
+}
+
+# --------------------------------------------------------------------------
+# Lo que se cuela al copiar de una pagina y no es texto para leer
+# --------------------------------------------------------------------------
+$script:RA_CssEtiquetas = 'html|body|svg|div|span|p|ul|ol|li|table|thead|tbody|tr|td|th|h[1-6]|text|tspan|rect|circle|ellipse|polygon|path|line|g|img|button|input|label|section|article|header|footer|nav|main|pre|code'
+
+function Test-CssBody {
+    # Lo que va entre las llaves de una regla CSS: "propiedad: valor;" o, en
+    # @keyframes y @media, otras reglas adentro.
+    param([string]$Body)
+
+    $b = $Body
+    if ($b.Contains('{')) { $b = $b.Substring($b.LastIndexOf('{') + 1) }
+    $b = $b.Trim(' ', "`t", "`r", "`n", '}')
+    if ($b -eq '') { return $true }
+    $partes = @($b.Split(';') | Where-Object { $_.Trim() -ne '' })
+    if ($partes.Count -eq 0) { return $true }
+    $buenas = @($partes | Where-Object { $_ -match '^\s*-{0,2}[A-Za-z][\w-]*\s*:\s*\S' }).Count
+    return (2 * $buenas -ge $partes.Count)
+}
+
+function Get-CssSelectorStart {
+    # Donde empieza el selector que termina justo antes de la llave. Before es
+    # el texto entre la regla anterior (o el principio) y la llave. -1: eso no
+    # es un selector, es prosa.
+    param([string]$Before, [bool]$AfterRule)
+
+    $limpio = $Before.TrimEnd()
+    if ($limpio -eq '') { return -1 }
+
+    if ($AfterRule -and $limpio.Length -lt 600) {
+        $inicio = $limpio.Length - $limpio.TrimStart().Length
+        $s = $limpio.Substring($inicio)
+        if ($s -match ('^([#.@:*\[]|/\*|(' + $script:RA_CssEtiquetas + ')\b)') -and $s -notmatch '[.!?]\s+\p{Lu}') { return $inicio }
+    }
+
+    # Solo la ultima linea: un selector no arrastra los parrafos de arriba.
+    $desde = $limpio.LastIndexOf("`n") + 1
+    $linea = $limpio.Substring($desde)
+    if ($linea.Length -gt 600) { $desde += $linea.Length - 600; $linea = $linea.Substring($linea.Length - 600) }
+
+    $m = [regex]::Match($linea, '(?<!\S)@[a-z-]+[^;{}]*$')
+    if ($m.Success) { return $desde + $m.Index }
+    $pieza = '(?:[#.:*>+~\[][^\s{}]*|(?:' + $script:RA_CssEtiquetas + ')(?:[.#:\[][^\s{}]*)?,?)'
+    $m = [regex]::Match($linea, '(?<!\S)' + $pieza + '(?:\s+' + $pieza + ')*$')
+    if ($m.Success) { return $desde + $m.Index }
+    # Pegado a la prosa, sin espacio: "... cada tarea.#grafico{".
+    $m = [regex]::Match($linea, '[#.][A-Za-z_][\w-]*$')
+    if ($m.Success) { return $desde + $m.Index }
+    return -1
+}
+
+function Remove-CopiedCode {
+    # Quita el codigo que una pagina mete en lo copiado sin que se vea: los
+    # estilos de un diagrama (Mermaid los lleva dentro del dibujo) y los
+    # bloques <style>, <script> y <svg>. Detras de los estilos de un diagrama
+    # vienen sus etiquetas pegadas unas a otras ("UsuarioRespuesta"): tambien
+    # se quitan, hasta el fin de la linea.
+    param([string]$Text)
+
+    if ([string]::IsNullOrEmpty($Text)) { return '' }
+    $t = [regex]::Replace($Text, '(?is)<(style|script|svg)\b[^>]*>.*?</\1\s*>', ' ')
+    if (-not $t.Contains('{')) { return $t }
+
+    $sale = New-Object Text.StringBuilder
+    $llaves = [char[]]@('{', '}')
+    $pos = 0          # hasta donde esta ya copiado o quitado
+    $busca = 0        # desde donde se busca la siguiente llave
+    $trasRegla = $false
+    $esDibujo = $false
+
+    while ($busca -lt $t.Length) {
+        $abre = $t.IndexOf('{', $busca)
+        if ($abre -lt 0) { break }
+
+        $fondo = 1
+        $i = $abre + 1
+        while ($fondo -gt 0) {
+            $i = $t.IndexOfAny($llaves, $i)
+            if ($i -lt 0) { break }
+            if ($t[$i] -eq '{') { $fondo++ } else { $fondo-- }
+            $i++
+        }
+        if ($i -lt 0) {
+            # Sin cerrar: lo copiado se corto a la mitad de una regla.
+            $i = $t.IndexOf("`n", $abre)
+            if ($i -lt 0) { $i = $t.Length }
+        }
+
+        $antes = $t.Substring($pos, $abre - $pos)
+        $inicio = Get-CssSelectorStart -Before $antes -AfterRule $trasRegla
+        if ($inicio -lt 0 -or -not (Test-CssBody -Body $t.Substring($abre + 1, $i - $abre - 1))) {
+            $busca = $abre + 1
+            continue
+        }
+
+        if ($inicio -gt 0) { [void]$sale.Append($t, $pos, $inicio) }
+        if (-not $trasRegla) { [void]$sale.Append(' ') }
+        if ($t.Substring($pos + $inicio, $i - $pos - $inicio) -match 'mermaid|svg|\.node\b|\.edge|stroke') { $esDibujo = $true }
+        $pos = $i
+        $busca = $i
+        $trasRegla = $true
+    }
+
+    if ($trasRegla -and $esDibujo -and $pos -lt $t.Length -and -not [char]::IsWhiteSpace($t[$pos])) {
+        $fin = $t.IndexOf("`n", $pos)
+        if ($fin -lt 0) { $fin = $t.Length }
+        $etiquetas = $t.Substring($pos, $fin - $pos)
+        if ($etiquetas -cmatch '\p{Ll}\p{Lu}' -and $etiquetas -notmatch '[.!?](\s|$)') { $pos = $fin }
+    }
+    if ($pos -lt $t.Length) { [void]$sale.Append($t, $pos, $t.Length - $pos) }
+    return $sale.ToString()
+}
+
+function Get-TableCells {
+    # En cuantas celdas se parte una linea y con que: tabuladores o barras
+    # ('marca'), o tres espacios o mas ('espacios'), que es como queda una
+    # tabla copiada del panel de Read Aloud.
+    param([string]$Line)
+
+    $l = $Line.Trim()
+    # La vineta o el numero de una lista de Word va seguido de un tabulador.
+    $l = [regex]::Replace($l, '^([^\p{L}\p{N}\s|]|o|\(?[\p{L}\p{N}]{1,3}[.)])\t+', '')
+    $tipo = 'marca'
+    if ($l.Contains("`t")) { $c = [regex]::Split($l, '\t+') }
+    elseif (([regex]::Matches($l, '\|')).Count -ge 2) { $c = $l.Trim('|').Split('|') }
+    else { $c = [regex]::Split($l, ' {3,}'); $tipo = 'espacios' }
+    return @{ Count = @($c | Where-Object { $_.Trim() -ne '' }).Count; Kind = $tipo }
+}
+
+function Remove-TablesAndDiagrams {
+    # Quita las tablas (dos filas seguidas o mas), los arboles y cuadros
+    # dibujados con trazos y los diagramas escritos en Mermaid. Una sola linea
+    # con un tabulador no es una tabla.
+    param([string]$Text)
+
+    $lineas = ($Text -replace "`r`n", "`n" -replace "`r", "`n") -split "`n"
+    $queda = New-Object System.Collections.Generic.List[string]
+    $i = 0
+    while ($i -lt $lineas.Count) {
+        $l = $lineas[$i]
+
+        if ($l -cmatch '^\s*((graph|flowchart)\s+(TB|TD|BT|RL|LR)\b|(sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|mindmap)\S*\s*$)') {
+            while ($i -lt $lineas.Count -and $lineas[$i].Trim() -ne '') { $i++ }
+            continue
+        }
+
+        $j = $i
+        $primero = $null
+        $iguales = 0
+        while ($j -lt $lineas.Count -and $lineas[$j].Trim() -ne '') {
+            $k = $j
+            if (-not (Test-TreeLine -Line $lineas[$j])) {
+                if (-not (Test-TableSeparator -Line $lineas[$j])) {
+                    $c = Get-TableCells -Line $lineas[$j]
+                    if ($c.Count -ge 2 -and ($null -eq $primero -or $c.Kind -eq $primero.Kind)) {
+                        if ($null -eq $primero) { $primero = $c }
+                        if ($c.Count -eq $primero.Count) { $iguales++ }
+                    } else { $k = -1 }
+                } elseif ($null -eq $primero) { $k = -1 }
+            }
+            if ($k -lt 0) { break }
+            $j++
+        }
+
+        $filas = $j - $i
+        $esTabla = $filas -ge 2
+        # Con solo espacios, las columnas tienen que cuadrar: un texto
+        # justificado tambien puede llevar huecos.
+        if ($esTabla -and $null -ne $primero -and $primero.Kind -eq 'espacios' -and 3 * $iguales -lt 2 * $filas) { $esTabla = $false }
+        if ($esTabla) {
+            # Donde estaba la tabla queda un corte de parrafo.
+            $queda.Add('')
+            $i = $j
+        } else {
+            $queda.Add($l)
+            $i++
+        }
+    }
+    return ($queda -join "`n")
+}
+
+function Select-ReadableText {
+    # Lo que se lee de lo seleccionado: sin el codigo que se cuela al copiar y,
+    # salvo que se pida (ajuste ReadTables), sin tablas ni diagramas. Si sin
+    # ellos no queda casi nada, es que se selecciono la tabla: se lee. Nunca
+    # devuelve vacio si habia algo.
+    param(
+        [string]$Text,
+        [bool]$ReadTables = $false
+    )
+
+    $t = Remove-CopiedCode -Text $Text
+    if (-not ($t -match '[\p{L}\p{N}]')) { return $Text }
+    if ($ReadTables) { return $t }
+
+    $sin = Remove-TablesAndDiagrams -Text $t
+    if ([regex]::Matches($sin, '\p{L}+').Count -lt 8) { return $t }
+    return $sin
 }
 
 function Get-DefaultPauses {

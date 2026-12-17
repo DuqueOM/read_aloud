@@ -669,6 +669,11 @@ $xamlAjustes = @'
                   <TextBlock x:Name="PausaParrafoValor" Style="{StaticResource Valor}"/>
                 </StackPanel>
               </HeaderedContentControl>
+              <TextBlock Style="{StaticResource Seccion}" Text="Lo que se lee"/>
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Leer tablas y diagramas"
+                                      AutomationProperties.HelpText="Apagado, se saltan. Si seleccionas solo la tabla, se lee.">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="Tablas"/>
+              </HeaderedContentControl>
               <TextBlock Style="{StaticResource Seccion}" Text="Los botones"/>
               <HeaderedContentControl Style="{StaticResource Fila}" Header="Salto de los botones de retroceder y avanzar">
                 <ComboBox Tag="Salto">
@@ -1233,6 +1238,7 @@ $gruposAjustes = @{
     Panel       = @{ Clave = 'PanelOnShow' }
     # La palabra que se lee (1.5.1): el reproductor lee el ajuste en cada
     # pulso, asi que se aplica al momento.
+    Tablas      = @{ Clave = 'ReadTables'; Tipo = 'bool' }
     Palabra     = @{ Clave = 'HighlightWord'; Tipo = 'bool'; Aplicar = { param($v) if (-not $v) { Clear-WordHighlight } } }
     Rendimiento = @{ Clave = 'Performance'; Aplicar = { param($v) Update-RendimientoNota; Request-SynthApply } }
     AvisoUpdate = @{ Clave = 'UpdateCheck'; Tipo = 'bool' }
