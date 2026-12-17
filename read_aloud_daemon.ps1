@@ -349,6 +349,9 @@ $sync.Generation = 0
 # (PriorityGen dice a que lectura corresponde).
 $sync.Priority = -1
 $sync.PriorityGen = 0
+# El grupo que la voz propia esta generando: @{ Turno; Generation; Indexes }, o
+# $null. Si deja de hacer falta, se cancela (Stop-UselessGroup).
+$sync.SynthGroup = $null
 $sync.Stopping = $false
 $sync.ReloadSynth = $null
 # Eventos del hilo de sintesis para el registro (los escribe el pulso) y la
@@ -500,6 +503,7 @@ $synthScript = {
             '--marca', ('"' + $q.BusyFile + '"')
             '--listo', ('"' + $q.ReadyFile + '"')
             '--reserva', ('"' + $q.ReserveFile + '"')
+            '--cancelar', ('"' + $q.CancelFile + '"')
             $(if ($q.Blocks) { '--anclas'; '"' + $q.AnchorDir + '"' })
         ) -join ' '
 
@@ -737,6 +741,8 @@ $synthScript = {
         $medidas = $null
         $intentos = 0
         $fallidos = 0
+        # Cada grupo, un turno que no se repite, tampoco al reiniciar.
+        $turno = $(if ($Key -eq 'qwen') { [string][DateTime]::UtcNow.Ticks } else { '' })
 
         # El servidor de Qwen puede haberse cerrado para dejarle la tarjeta a
         # otro programa; si paso justo al llegar esta orden, se abre de nuevo
@@ -747,12 +753,13 @@ $synthScript = {
                 $engine = Get-PiperProcess -Lang $Batch[0].Lang -Key $Key
 
                 if ($Key -eq 'qwen') {
-                    $items = @(foreach ($b in $Batch) { @{ text = $b.Text; output_file = $b.Wav; lang = $b.Lang; grupo = $grupoId; voz = [string]$cfg.Qwen.Dirs[$b.Lang]; bloque = $b.VoiceBlock } })
+                    $items = @(foreach ($b in $Batch) { @{ text = $b.Text; output_file = $b.Wav; lang = $b.Lang; grupo = $grupoId; voz = [string]$cfg.Qwen.Dirs[$b.Lang]; bloque = $b.VoiceBlock; turno = $turno } })
                     $payload = ConvertTo-Json -InputObject $items -Compress
                 } else {
                     # Piper no mira el idioma; Kokoro, si.
                     $payload = @{ text = $Batch[0].Text; output_file = $Batch[0].Wav; lang = $Batch[0].Lang } | ConvertTo-Json -Compress
                 }
+                if ($turno -and $primero.Index -ge 0) { $sync.SynthGroup = @{ Turno = $turno; Generation = $primero.Generation; Indexes = $fragmentos } }
                 $engine.Writer.WriteLine($payload)
 
                 # Piper imprime la ruta del WAV cuando termina el fragmento;
@@ -787,6 +794,9 @@ $synthScript = {
             }
         }
 
+        $sync.SynthGroup = $null
+        $cancelado = $null -ne $medidas -and [bool]$medidas.cancelado
+
         foreach ($b in $Batch.ToArray()) {
             if ($keep) {
                 $failed.Add($b)
@@ -817,14 +827,15 @@ $synthScript = {
                 primero_ms   = $primeroMs
                 intentos     = $intentos
                 fallidos     = $fallidos
-                a_piper      = $failed.Count
+                a_piper      = $(if ($cancelado) { 0 } else { $failed.Count })
+                cancelado    = $cancelado
                 error        = $(if ($errorText) { $errorText } else { $null })
                 descartado   = ($primero.Generation -ne $sync.Generation)
                 servidor     = $medidas
                 energia      = Get-PowerState
             } })
         }
-        return @{ Batch = $failed; Error = $errorText }
+        return @{ Batch = $failed; Error = $errorText; Canceled = $cancelado }
     }
 
     function Invoke-BasicVoice {
@@ -1073,6 +1084,14 @@ $synthScript = {
 
         # Lo que Qwen no pudo generar se lee con Piper, para no dejar huecos.
         $leftover = $(if ($key -eq 'qwen') { Invoke-SynthBatch -Key $key -Batch $batch -Info $info } else { Invoke-BasicVoice -Job $job -Info $info })
+        if ($key -eq 'qwen' -and $leftover.Canceled) {
+            # Cancelado por un salto o por otra lectura: lo que falte vuelve a la
+            # cola. El salto, que sigue pendiente, la ordena en la vuelta siguiente.
+            foreach ($b in $leftover.Batch.ToArray()) {
+                if ($b.Generation -eq $sync.Generation) { $sync.SynthJobs.Enqueue($b) }
+            }
+            continue
+        }
         if ($key -eq 'qwen' -and $leftover.Batch.Count -gt 0) {
             if ($leftover.Error -and -not $sync.QwenHold) {
                 # El proceso no responde ni al reabrirlo: el resto de la sesion
@@ -1147,6 +1166,7 @@ $synthConfig = @{
             # Lo que ocupa en la tarjeta el traductor de Read Aloud: la voz no
             # lo cuenta como otro programa (lib\servidor_qwen.py --reserva).
             ReserveFile = (Join-Path $paths.RuntimeDir 'traductor_tarjeta')
+            CancelFile  = (Join-Path $paths.RuntimeDir 'qwen.cancelar')
             WaitSeconds = [double]$settings.QwenLoadWaitSeconds
             Batch       = [Math]::Max(1, [int]$settings.QwenBatch)
             BatchChars  = [int]$settings.QwenBatchChars
@@ -3634,6 +3654,16 @@ function Show-PlayerWindow {
     $window.Show()
 }
 
+function Stop-UselessGroup {
+    # La voz propia tarda varios segundos en cada grupo. Si el que esta haciendo
+    # ya no hace falta, lo suelta y empieza por lo que se espera.
+    param([int]$Target = -1)
+
+    $grupo = $sync.SynthGroup
+    if (-not (Test-GroupUseless -Group $grupo -Generation $sync.Generation -Target $Target)) { return }
+    try { [IO.File]::WriteAllText($synthConfig.Qwen.CancelFile, [string]$grupo.Turno) } catch { }
+}
+
 function Stop-Playback {
     # Reason, para los registros: 'detenida', 'reemplazada' (llego otra
     # lectura) o 'salida' (se cierra Read Aloud).
@@ -3866,6 +3896,7 @@ function Invoke-Seek {
 
     $sync.PriorityGen = $sync.Generation
     $sync.Priority = $i
+    Stop-UselessGroup -Target $i
     [void]$sync.SynthSignal.Set()
     Start-AudioWait -Index $i -Kind 'salto'
 }
@@ -5205,6 +5236,7 @@ function Start-Speaking {
     Stop-Playback -KeepWindow -Reason 'reemplazada'
 
     $sync.Generation = $sync.Generation + 1
+    Stop-UselessGroup
     $generation = $sync.Generation
     $state.Generation = $generation
     $state.Finished = $false
@@ -5592,6 +5624,7 @@ function Start-TranslationRequest {
     Stop-Playback -KeepWindow -Reason 'reemplazada'
 
     $sync.Generation = $sync.Generation + 1
+    Stop-UselessGroup
     $state.Generation = $sync.Generation
     $state.Finished = $false
     $state.AudioWaits = New-AudioWaitCounts -Generation $state.Generation

@@ -745,6 +745,20 @@ function Add-SetupImportedVoice {
         New-Item -ItemType Directory -Path $destino -Force | Out-Null
         # ajuste.json al final: sin el, la carpeta no cuenta como voz.
         foreach ($a in @($voz.Files | Sort-Object { $_.To -eq 'ajuste.json' })) { Copy-Item -LiteralPath $a.From -Destination (Join-Path $destino $a.To) -Force }
+        # Como con Piper: si no lee una frase, no se agrega.
+        Write-Host '    probando la voz con la tarjeta grafica (cerca de un minuto)' -ForegroundColor Gray
+        if (-not (Test-Path -LiteralPath $paths.TmpDir)) { New-Item -ItemType Directory -Path $paths.TmpDir -Force | Out-Null }
+        $prueba = Join-Path $paths.TmpDir 'prueba_voz.wav'
+        $registro = Join-Path $paths.TmpDir 'prueba_voz.log'
+        $argumentos = @('--voz', $destino, '--hf-home', $qwen.HfHome, '--registro', $registro, '--prueba', $prueba)
+        if ($qwen.BusyFile) { $argumentos += @('--marca', $qwen.BusyFile) }
+        $r = Invoke-SetupVoicePython -Qwen $qwen -Script 'servidor_qwen.py' -Arguments $argumentos
+        Remove-Item -LiteralPath $prueba, $registro -Force -ErrorAction SilentlyContinue
+        if ($r.Code -ne 0) {
+            foreach ($a in $voz.Files) { Remove-Item -LiteralPath (Join-Path $destino $a.To) -Force -ErrorAction SilentlyContinue }
+            Remove-Item -LiteralPath $destino -ErrorAction SilentlyContinue
+            throw ('Esa voz no se agrego. {0}' -f [string](@($r.Lines) | Select-Object -Last 1))
+        }
         Write-Host ('    agregada la voz {0}' -f $voz.Id) -ForegroundColor Gray
         return
     }
@@ -847,13 +861,11 @@ function Add-SetupQwenVoice {
     }
 }
 
-function Invoke-SetupQwenVoiceScript {
-    # lib\crear_voz_qwen.py con el Python de la voz.
-    param([hashtable]$Qwen, [string[]]$Arguments)
+function Invoke-SetupVoicePython {
+    # Un guion de lib con el Python de la voz: Code y Lines, lo que escribio.
+    param([hashtable]$Qwen, [string]$Script, [string[]]$Arguments)
 
-    $argumentos = @((Join-Path $paths.LibDir 'crear_voz_qwen.py'), '--hf-home', $Qwen.HfHome) + $Arguments
-    if ($Qwen.BusyFile) { $argumentos += @('--marca', $Qwen.BusyFile) }
-    Write-Host '    calculando la voz con la tarjeta grafica (unos minutos)' -ForegroundColor Gray
+    $argumentos = @(Join-Path $paths.LibDir $Script) + $Arguments
     # Los avisos de las librerias (SoX, flash-attn) van por la salida de error:
     # que no corten, y se ven solo si algo falla.
     $antes = $ErrorActionPreference
@@ -863,10 +875,20 @@ function Invoke-SetupQwenVoiceScript {
                 $(if ($_ -is [Management.Automation.ErrorRecord]) { $_.Exception.Message } else { [string]$_ })
             } | Where-Object { $_.Trim() })
     } finally { $ErrorActionPreference = $antes }
-    $codigo = $LASTEXITCODE
-    $ver = $(if ($codigo -ne 0) { @($lineas | Select-Object -Last 20) } else { @($lineas | Where-Object { $_ -like 'Voz creada*' }) })
+    return @{ Code = $LASTEXITCODE; Lines = $lineas }
+}
+
+function Invoke-SetupQwenVoiceScript {
+    # lib\crear_voz_qwen.py con el Python de la voz.
+    param([hashtable]$Qwen, [string[]]$Arguments)
+
+    $argumentos = @('--hf-home', $Qwen.HfHome) + $Arguments
+    if ($Qwen.BusyFile) { $argumentos += @('--marca', $Qwen.BusyFile) }
+    Write-Host '    calculando la voz con la tarjeta grafica (unos minutos)' -ForegroundColor Gray
+    $r = Invoke-SetupVoicePython -Qwen $Qwen -Script 'crear_voz_qwen.py' -Arguments $argumentos
+    $ver = $(if ($r.Code -ne 0) { @($r.Lines | Select-Object -Last 20) } else { @($r.Lines | Where-Object { $_ -like 'Voz creada*' }) })
     foreach ($l in $ver) { Write-Host ('    ' + $l) -ForegroundColor DarkGray }
-    if ($codigo -ne 0) { throw ("No se pudo crear la voz (codigo {0})." -f $codigo) }
+    if ($r.Code -ne 0) { throw ("No se pudo crear la voz (codigo {0})." -f $r.Code) }
 }
 
 function Get-LanguageStepTitle {

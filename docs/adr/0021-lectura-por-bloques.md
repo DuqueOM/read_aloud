@@ -86,10 +86,44 @@ siguen frase por frase.
 ## Límites
 
 - Quedan saltos, sobre todo entre un bloque y el siguiente.
-- Cada grupo tarda más (de 5 a 9 s, en vez de unos 3). Al saltar lejos hay que
-  esperar a que acabe el que se está generando: en una prueba con ocho saltos
-  seguidos fueron 5,7 s.
+- Cada grupo tarda más (de 5 a 9 s, en vez de unos 3). Desde la 1.10.1, el que ya no
+  hace falta se cancela: ver abajo.
 - Los errores de palabras son los mismos que antes, salvo las que un corte corrido
   deja en la frase vecina.
 - Si otro programa llena la memoria de la tarjeta, todo va de cinco a diez veces
   más lento, como antes.
+
+## Cancelar lo que ya no hace falta (1.10.1)
+
+En la 1.10.0, al saltar a una frase sin audio o al pedir otra lectura había que
+esperar a que acabara el grupo en curso. Ahora el reproductor anota su turno en un
+archivo y el servidor, que lo mira en cada paso del modelo, lo suelta. Lo que faltaba
+vuelve a la cola si la lectura sigue siendo la misma.
+
+| Espera, con la app completa | 1.10.0 | 1.10.1 |
+|---|---|---|
+| Tras nueve saltos seguidos, media de 5 y 6 casos | 8,0 s | 4,7 s |
+| Tras nueve saltos seguidos, la peor | 11,6 s | 5,7 s |
+| Al pedir otra lectura con una en marcha, media de 5 y 6 casos | 6,1 s | 5,1 s |
+
+Lo que queda es lo que tarda el primer grupo.
+
+Se usa un archivo y no la entrada del servidor porque esa la escribe el hilo de voz,
+que está esperando la respuesta. El turno no se repite, ni al reiniciar, así que un
+archivo viejo no cancela nada.
+
+## Propuesta: los demás idiomas
+
+Francés, alemán, italiano y portugués siguen frase por frase. No falta descargar
+nada: falta prepararlos y escucharlos. Para cada uno:
+
+1. Escribir seis frases de ancla en `FRASES_ANCLA` (`lib/qwen_bloques.py`), corrientes
+   y de 10 a 18 palabras, revisadas por alguien que hable el idioma.
+2. Agregar su código a la condición de `$porBloques` en `read_aloud_daemon.ps1`.
+3. Medir como aquí: saltos de tono, errores de lectura y cortes, contra la lectura
+   frase por frase y con un texto largo.
+4. Escucharlo a ciegas con alguien que hable el idioma. Las voces de muestra no son
+   nativas, y un acento raro puede notarse más en un párrafo de corrido.
+
+Conviene empezar por el que alguien use de verdad. Un cambio de idioma a mitad de
+párrafo ya empieza otro bloque.

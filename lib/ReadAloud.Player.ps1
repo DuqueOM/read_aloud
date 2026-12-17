@@ -177,6 +177,17 @@ function Test-BatchFits {
     return $true
 }
 
+function Test-GroupUseless {
+    # Si el grupo que la voz propia esta generando ya no hace falta: es de otra
+    # lectura, o la persona salto a un fragmento que no esta en el. $Group es
+    # @{ Generation; Indexes }; $Target, el fragmento que se espera (-1 = ninguno).
+    param($Group, [int]$Generation, [int]$Target = -1)
+
+    if ($null -eq $Group) { return $false }
+    if ([int]$Group.Generation -ne $Generation) { return $true }
+    return ($Target -ge 0 -and @($Group.Indexes) -notcontains $Target)
+}
+
 function Add-ToVoiceGroup {
     # Lectura por bloques (docs\adr\0021): si otra frase cabe en el grupo que
     # se manda a la voz propia, y en que bloque. Las frases seguidas de un

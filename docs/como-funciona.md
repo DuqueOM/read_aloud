@@ -147,7 +147,10 @@ bloques a la vez, y el audio se corta después en sus pausas: el reproductor sig
 recibiendo un WAV por frase. Todos los bloques parten de la misma **ancla**, una
 frase que la propia voz leyó una vez y que se guarda en `read_aloud_piper/anclas`.
 Mientras no hay ancla, o si un bloque sale raro, se lee frase por frase
-([ADR 0021](adr/0021-lectura-por-bloques.md)). Las medidas están en el
+([ADR 0021](adr/0021-lectura-por-bloques.md)). Si saltas a una frase que no está en
+el grupo que se genera, o pides otra lectura, ese grupo se suelta a medias: el
+reproductor escribe su turno en `runtime/qwen.cancelar`, y el servidor lo mira a
+cada paso, unas 12 veces por segundo de audio. Las medidas están en el
 [ADR 0004](adr/0004-lectura-en-tiempo-real.md) y en
 [configuracion.md](configuracion.md#voz-propia-con-qwen3-tts). Si la tarjeta
 está ocupada, si la voz aún carga o si falla, la frase se lee con Piper.

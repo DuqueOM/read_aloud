@@ -252,6 +252,21 @@ Describe 'Get-JobOrder' {
     }
 }
 
+Describe 'Test-GroupUseless' {
+    BeforeAll { $grupo = @{ Turno = '1'; Generation = 4; Indexes = @(6, 7, 8) } }
+    It 'sin grupo no hay nada que cancelar' {
+        Test-GroupUseless -Group $null -Generation 4 -Target 2 | Should -BeFalse
+    }
+    It 'el de otra lectura sobra' {
+        Test-GroupUseless -Group $grupo -Generation 5 | Should -BeTrue
+    }
+    It 'tras un salto sobra si no trae el fragmento que se espera' {
+        Test-GroupUseless -Group $grupo -Generation 4 -Target 12 | Should -BeTrue
+        Test-GroupUseless -Group $grupo -Generation 4 -Target 7 | Should -BeFalse
+        Test-GroupUseless -Group $grupo -Generation 4 | Should -BeFalse
+    }
+}
+
 Describe 'Add-ToVoiceGroup' {
     BeforeAll {
         function Get-Reparto {

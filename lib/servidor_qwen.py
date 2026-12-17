@@ -78,6 +78,10 @@ argumentos.add_argument(
     default="",
     help="carpeta donde se guarda el ancla de cada voz; sin ella no se lee por bloques",
 )
+argumentos.add_argument("--cancelar", default="", help="archivo con el `turno` del grupo que ya no hace falta")
+argumentos.add_argument(
+    "--prueba", default="", help="lee una frase con --voz, la guarda en este WAV y termina: 0 si la voz sirve"
+)
 opciones = argumentos.parse_args()
 
 registro = open(opciones.registro, "a", encoding="utf-8", buffering=1)
@@ -98,6 +102,7 @@ from qwen_tts.inference.qwen3_tts_model import VoiceClonePromptItem
 from safetensors.torch import load_file
 
 sys.path.insert(0, str(Path(__file__).parent))
+import crear_voz_qwen
 import qwen_bloques
 import qwen_rapido
 
@@ -309,6 +314,21 @@ def diferencia(capa, a, b, escala) -> torch.Tensor:
     return escala * (b.to(destino).float() @ a.to(destino).float())
 
 
+class Cancelado(Exception):
+    """Read Aloud ya no necesita el grupo que se esta generando."""
+
+
+def turno_cancelado(turno: str) -> bool:
+    """Si --cancelar nombra este grupo. Cada grupo lleva un turno que no se
+    repite: lo que quede escrito de otro no cuenta."""
+    if not turno or not opciones.cancelar:
+        return False
+    try:
+        return Path(opciones.cancelar).read_text(encoding="ascii").strip() == turno
+    except (OSError, ValueError):
+        return False
+
+
 class Voces:
     """Las voces cargadas en el modelo, cada una en su hueco.
 
@@ -344,6 +364,16 @@ class Voces:
             return salida
 
         self.modelo.generate = con_codigos
+
+        # Cada 80 ms de audio el modelo grande da un paso; ahi se mira si el
+        # grupo sigue haciendo falta.
+        self.turno = ""
+
+        def revisar(*_):
+            if turno_cancelado(self.turno):
+                raise Cancelado
+
+        self.modelo.talker.register_forward_pre_hook(revisar)
 
     def agregar(self, carpeta: Path) -> str:
         clave = os.path.normcase(str(carpeta))
@@ -715,9 +745,14 @@ def medir_grupo(voces: Voces, ordenes: list[dict]) -> dict:
     cpu_antes = tiempos_cpu()
     muestra = MuestraTarjeta()
     inicio = time.perf_counter()
+    voces.turno = str(ordenes[0].get("turno") or "") if ordenes else ""
     try:
         hecho = generar(voces, ordenes)
+    except Cancelado:
+        log(f"grupo {grupo} cancelado a los {time.perf_counter() - inicio:.1f} s: ya no hacia falta")
+        return {"grupo": grupo, "s": round(time.perf_counter() - inicio, 3), "cancelado": True}
     finally:
+        voces.turno = ""
         gasto = time.perf_counter() - inicio
         tarjeta = muestra.terminar()
     cpu = uso_cpu(cpu_antes, tiempos_cpu())
@@ -772,7 +807,34 @@ def marcar_listo() -> None:
     atexit.register(lambda: Path(opciones.listo).unlink(missing_ok=True))
 
 
+def probar() -> int:
+    """Si la voz de --voz lee una frase (setup.ps1 -ImportVoice): se oye algo y
+    dura lo que deberia."""
+    if not crear_voz_qwen.marcar_tarjeta(opciones.marca):
+        protocolo.write("La tarjeta grafica esta ocupada por otro paso.\n")
+        return 2
+    if opciones.marca:
+        time.sleep(REVISION_S + 2)  # lo que la voz abierta tarda en ver la marca
+    carpeta = Path(opciones.voz)
+    try:
+        idioma = json.loads((carpeta / "ajuste.json").read_text(encoding="utf-8")).get("idioma") or "es"
+        voces = cargar(carpeta)
+        frase = qwen_bloques.FRASES_ANCLA.get(idioma, ["1, 2, 3, 4, 5, 6, 7, 8, 9, 10."])[0]
+        generar(voces, [{"text": frase, "lang": idioma, "output_file": opciones.prueba}])
+        audio, tasa = sf.read(opciones.prueba, dtype="float32")
+    except Exception as error:
+        log(f"la voz no sirve: {error!r}")
+        protocolo.write(f"La voz no pudo leer una frase: {str(error)[:200]}\n")
+        return 1
+    if not razonable(frase, len(audio) / tasa) or float(np.abs(audio).max()) < 0.01:
+        protocolo.write("La voz no leyo bien una frase de prueba.\n")
+        return 1
+    return 0
+
+
 def main() -> int:
+    if opciones.prueba:
+        return probar()
     inicio = time.perf_counter()
     voces = cargar(Path(opciones.voz))
     log(f"pesos listos en {time.perf_counter() - inicio:.1f} s")
