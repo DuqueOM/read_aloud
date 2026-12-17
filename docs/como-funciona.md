@@ -169,6 +169,13 @@ del fragmento anterior, reescribiendo su cabecera. Hacerlo con un archivo
 propio costaba el arranque de ese archivo, y una pausa de 0.18 s acababa
 durando más de medio segundo.
 
+Antes de partirlo, `Select-ReadableText` quita lo que no es texto: los estilos
+CSS que deja un diagrama al copiarse de una página, con sus etiquetas pegadas,
+y los bloques `<svg>`, `<style>` y `<script>`. También salta las tablas (dos
+filas seguidas o más), los árboles y los diagramas, si `ReadTables` está
+apagado. Si sin ellos quedan menos de ocho palabras, se leen: lo que se
+seleccionó era la tabla.
+
 ## El panel de texto
 
 Cada fragmento guarda dos textos: el que se pronuncia y el original. El panel

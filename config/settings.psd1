@@ -170,6 +170,9 @@
     # esta diciendo. Se estima por lo que dura el audio: puede ir una palabra
     # por delante o por detras.
     HighlightWord = $true
+    # Leer tambien las tablas, los arboles y los diagramas de lo seleccionado.
+    # Con $false se saltan, salvo que se seleccione solo la tabla.
+    ReadTables = $false
 
     # Pausas, en segundos, que se agregan donde el texto cambia de bloque.
     # Van encima del silencio normal de fin de frase, asi que valores

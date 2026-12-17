@@ -6446,7 +6446,7 @@ $timer.Add_Tick({
                 if ($request.PSObject.Properties.Name -contains 'lang' -and $request.lang) {
                     $requested = $request.lang
                 }
-                Start-Speaking -Text $request.text -Requested $requested
+                Start-Speaking -Text (Select-ReadableText -Text ([string]$request.text) -ReadTables ([bool]$settings.ReadTables)) -Requested $requested
             }
             'stop'   { Stop-Playback }
             'toggle' { Toggle-Playback }
@@ -6475,7 +6475,7 @@ $timer.Add_Tick({
             }
             # La de uso: traduce, abre el panel y lee la traduccion (el atajo
             # de traducir y read_aloud.ps1 -Translate la mandan).
-            'translate-read' { Start-TranslationRequest -Text ([string]$request.text) }
+            'translate-read' { Start-TranslationRequest -Text (Select-ReadableText -Text ([string]$request.text) -ReadTables ([bool]$settings.ReadTables)) }
             # "Medir este equipo" (ajustes, la tarea del instalador y
             # read_aloud.ps1 -MeasureDevice).
             'measure' { Start-DeviceMeasure }

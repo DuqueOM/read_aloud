@@ -515,3 +515,80 @@ Describe 'Mililitros y unidades con barra' {
         Normalize-ForSpeech -Text $Texto -Lang $Lang | Should -Match $Esperado
     }
 }
+
+Describe 'Select-ReadableText' {
+    BeforeAll {
+        $script:css = '#chart-_r_1_{font-family:-apple-system,"Segoe UI",sans-serif;fill:rgb(255, 255, 255); }@keyframes dash{to{stroke-dashoffset:0;}}#chart-_r_1_ .edge{stroke-dasharray:9,5!important; stroke-width:1px;}#chart-_r_1_ .label text,#chart-_r_1_ span{fill:rgb(0, 0, 0);}#chart-_r_1_ [data-look="neo"].node rect,#chart-_r_1_ .node tspan[font-weight="normal"]{stroke: url(#chart-gradient);filter:drop-shadow( 1px 2px 2px rgba(1,1,1,1));}#chart-_r_1_ :root{--mermaid-font-family: -apple-system,sans-serif;}'
+        $script:prosa = 'El usuario debe sentir que habla siempre con la misma persona en cada tarea.'
+        $script:sigue = 'Empezaria con reglas claras y un catalogo reducido de modelos.'
+    }
+
+    It 'quita los estilos de un diagrama, sus etiquetas pegadas y la tabla, y deja la prosa' {
+        $t = "$prosa $($css)UsuarioEvaluacion de la solicitudTareas complejasRespuesta`nSolicitud    Estrategia`nComo estas    Modelo economico`nAnaliza esto    Modelo avanzado`n$sigue"
+        $r = Select-ReadableText -Text $t
+        ($r -replace '\s+', ' ') | Should -BeExactly "$prosa $sigue"
+    }
+
+    It 'con ReadTables lee la tabla, pero nunca los estilos' {
+        $r = Select-ReadableText -Text "$prosa $css`nPlan`tPrecio`nBasico`t15`n$sigue" -ReadTables $true
+        $r | Should -Match "Basico`t15"
+        $r | Should -Not -Match '[{}]|stroke|chart'
+    }
+
+    It 'la prosa pegada detras de los estilos se conserva si tiene frases' {
+        $r = Select-ReadableText -Text "$prosa $css$sigue"
+        ($r -replace '\s+', ' ').Trim() | Should -BeExactly "$prosa $sigue"
+    }
+
+    It 'quita el CSS en varias lineas, cortado a la mitad y los bloques svg y style' {
+        $r = Select-ReadableText -Text "$prosa`n.caja {`n  color: red;`n  margin: 0;`n}`n$sigue"
+        ($r -replace '\s+', ' ') | Should -BeExactly "$prosa $sigue"
+        (Select-ReadableText -Text "$prosa #a{color:red;}#a .b{stroke:rg").Trim() | Should -BeExactly $prosa
+        (Select-ReadableText -Text "$prosa <svg width='1'><text>AB</text></svg>").Trim() | Should -BeExactly $prosa
+    }
+
+    It 'deja la prosa con llaves, almohadillas, dos puntos o JSON: <T>' -ForEach @(
+        @{ T = 'El conjunto {a, b, c} tiene tres elementos y el otro {x: x > 0} es infinito.' }
+        @{ T = 'Usa #etiqueta y {nombre: valor} en la plantilla, como dice la guia del equipo.' }
+        @{ T = 'La respuesta fue {"estado": "bien", "total": 3} y el programa siguio adelante sin avisar.' }
+        @{ T = 'Escribe C# o .NET con {llaves} y sigue leyendo este parrafo hasta el final.' }
+    ) {
+        Select-ReadableText -Text $T | Should -BeExactly $T
+    }
+
+    It 'quita tablas con tabuladores, con barras y arboles' -ForEach @(
+        @{ Tabla = "Plan`tPrecio`nBasico`t15`nCompleto`t20" }
+        @{ Tabla = "| Plan | Precio |`n|---|---|`n| Basico | 15 |" }
+        @{ Tabla = ("raiz`n{0} uno`n{0} dos" -f [char]0x251C).Substring(5) }
+        @{ Tabla = "flowchart LR`n  A[Usuario] --> B{Evalua}`n  B --> C" }
+    ) {
+        ((Select-ReadableText -Text "$prosa`n$Tabla`n`n$sigue") -replace '\s+', ' ') | Should -BeExactly "$prosa $sigue"
+    }
+
+    It 'no confunde con una tabla una lista de Word, un tabulador suelto ni un texto justificado' -ForEach @(
+        @{ T = "Estas son las razones por las que conviene hacerlo:`n1.`tEs mas barato`n2.`tEs mas rapido" }
+        @{ T = "Estas son las razones por las que conviene hacerlo:`n$([char]0x2022)`tEs mas barato`n$([char]0x2022)`tEs mas rapido" }
+        @{ T = "Una linea con`tun tabulador en medio de la frase que sigue.`nY otra linea normal que cierra el parrafo." }
+        @{ T = "Un texto   justificado que deja huecos`npor   todas   partes   al copiarse`ny sigue   con la frase   hasta el final." }
+    ) {
+        Select-ReadableText -Text $T | Should -BeExactly $T
+    }
+
+    It 'si se selecciona solo la tabla, se lee' {
+        Select-ReadableText -Text "Precios`nPlan`tPrecio`nBasico`t15" | Should -Match 'Basico'
+        Select-ReadableText -Text '#a{color:red;}' | Should -Match 'color'
+    }
+
+    It 'un texto muy largo no lo demora' {
+        $t = (($prosa + ' ' + $css + "`n") * 60)
+        $reloj = [Diagnostics.Stopwatch]::StartNew()
+        $null = Select-ReadableText -Text $t
+        $reloj.ElapsedMilliseconds | Should -BeLessThan 2000
+    }
+
+    It 'las lecturas y las traducciones pasan por el filtro' {
+        $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'))
+        ([regex]::Matches($d, 'Select-ReadableText -Text \(\[string\]\$request\.text\) -ReadTables')).Count | Should -Be 2
+        [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\lib\ReadAloud.Core.ps1')) | Should -Match 'ReadTables\s+= \$false'
+    }
+}

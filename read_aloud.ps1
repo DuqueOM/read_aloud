@@ -240,6 +240,7 @@ if ($ShowPlan) {
 
     Initialize-ReaderLanguages
 
+    $text = Select-ReadableText -Text $text -ReadTables ([bool]$settings.ReadTables)
     $plan = Build-SpeechPlan -Text $text -Requested $Language -MlMode $MlMode `
         -MinChunkChars $settings.MinChunkChars `
         -FirstChunkChars $settings.FirstChunkChars -MaxChunkChars $settings.MaxChunkChars `
@@ -277,6 +278,7 @@ function Invoke-DirectRead {
 
     Initialize-ReaderLanguages
 
+    $Text = Select-ReadableText -Text $Text -ReadTables ([bool]$settings.ReadTables)
     $plan = Build-SpeechPlan -Text $Text -Requested $Language -MlMode $MlMode `
         -MinChunkChars $settings.MinChunkChars `
         -FirstChunkChars $settings.FirstChunkChars -MaxChunkChars $settings.MaxChunkChars `
