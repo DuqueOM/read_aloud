@@ -349,6 +349,11 @@ $xamlAjustes = @'
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- La fila que lleva a otra pagina: se pulsa entera, no solo la flecha
+         (el clic lo pasa Invoke-FilaAbre). -->
+    <Style x:Key="FilaAbre" TargetType="HeaderedContentControl" BasedOn="{StaticResource Fila}">
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
     <!-- Lo que no es un ajuste: explicaciones, listas y formularios. El
          buscador tambien lo esconde con Tag="oculta". -->
     <Style x:Key="Bloque" TargetType="ContentControl">
@@ -599,7 +604,7 @@ $xamlAjustes = @'
                                       AutomationProperties.HelpText="Puedes agregar una voz de Piper (.onnx) o de Qwen3-TTS (ajuste.json) que hayas bajado. Solo se aceptan archivos de datos, que no ejecutan código.">
                 <Button x:Name="BtnAgregarVoz" Content="Elegir..." Padding="12,5" Background="#14FFFFFF"/>
               </HeaderedContentControl>
-              <HeaderedContentControl x:Name="CrearVozFila" Style="{StaticResource Fila}" Header="Crear una voz desde una grabación"
+              <HeaderedContentControl x:Name="CrearVozFila" Style="{StaticResource FilaAbre}" Header="Crear una voz desde una grabación"
                                       AutomationProperties.HelpText="De 10 a 30 segundos, sin entrenar nada. Necesita Qwen3-TTS.">
                 <Button x:Name="BtnCrearVoz" Style="{StaticResource Abre}"/>
               </HeaderedContentControl>
@@ -816,7 +821,7 @@ $xamlAjustes = @'
 
             <StackPanel x:Name="PagEquipo" Visibility="Collapsed">
               <TextBlock Style="{StaticResource Seccion}" Text="Lo instalado"/>
-              <HeaderedContentControl x:Name="DescargasFila" Style="{StaticResource Fila}" Header="Descargas y reparación"
+              <HeaderedContentControl x:Name="DescargasFila" Style="{StaticResource FilaAbre}" Header="Descargas y reparación"
                                       AutomationProperties.HelpText="Qué hay instalado, qué falta y cuánto ocupa.">
                 <Button x:Name="BtnDescargas" Style="{StaticResource Abre}"/>
               </HeaderedContentControl>
@@ -1453,6 +1458,7 @@ function New-AjusteFila {
     $fila.Uid = $Claves
     if ($null -ne $Control) {
         $fila.Content = $Control
+        if ($Control -is [Windows.Controls.Button] -and $Control.Style -eq $ajustesVentana.FindResource('Abre')) { $fila.Style = $ajustesVentana.FindResource('FilaAbre') }
         if ($Control -is [Windows.Controls.Control] -and -not [Windows.Automation.AutomationProperties]::GetName($Control)) {
             [Windows.Automation.AutomationProperties]::SetName($Control, $(if ($Control -is [Windows.Controls.Button] -and $Control.Style -ne $ajustesVentana.FindResource('Abre')) { '{0}: {1}' -f $Nombre, $Control.Content } else { $Nombre }))
         }
@@ -2188,6 +2194,22 @@ foreach ($boton in $aj.Menu.Children) {
     # Desde una subpagina, su categoria ya esta marcada: el clic vuelve a ella.
     $boton.Add_Click({ param($x, $e) if ($script:paginaActual -ne [string]$x.Tag) { Show-Pagina ([string]$x.Tag) } })
 }
+function Invoke-FilaAbre {
+    # Un clic en cualquier parte de una fila con flecha es un clic en la flecha.
+    # El de la propia flecha no llega aqui: el boton ya lo dio por atendido.
+    param($Origen)
+    $abre = $ajustesVentana.FindResource('FilaAbre')
+    while ($Origen -is [Windows.DependencyObject] -and $Origen -ne $aj.Paginas) {
+        if ($Origen -is [Windows.Controls.HeaderedContentControl] -and $Origen.Style -eq $abre) {
+            $boton = $Origen.Content
+            if ($Origen.IsEnabled -and $boton.IsEnabled) { $boton.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
+            return $true
+        }
+        $Origen = [Windows.Media.VisualTreeHelper]::GetParent($Origen)
+    }
+    return $false
+}
+$aj.Paginas.Add_MouseLeftButtonUp({ param($x, $e) if (Invoke-FilaAbre $e.OriginalSource) { $e.Handled = $true } })
 $aj.BtnVolver.Add_Click({ Show-Pagina $script:paginas[$script:paginaActual].Padre })
 $aj.Busqueda.Add_TextChanged({ if ($aj.Busqueda.Text.Trim() -eq '' -and $aj.Busqueda.Text -ne '') { return }; Show-Busqueda })
 

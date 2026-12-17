@@ -150,6 +150,25 @@ Describe 'Paginas y menu' {
         $script:paginaActual | Should -BeExactly 'idiomas'
     }
 
+    It 'una fila con flecha se abre pulsando en cualquier parte, y una normal no hace nada' {
+        function Send-Clic($Elemento) {
+            $e = New-Object Windows.Input.MouseButtonEventArgs([Windows.Input.Mouse]::PrimaryDevice, 0, [Windows.Input.MouseButton]::Left)
+            $e.RoutedEvent = [Windows.Input.Mouse]::MouseUpEvent
+            $Elemento.RaiseEvent($e)
+        }
+        Show-Pagina 'equipo'
+        Send-Clic $aj.MedirFila
+        $script:paginaActual | Should -BeExactly 'equipo'
+        Send-Clic $aj.DescargasFila
+        $script:paginaActual | Should -BeExactly 'descargas'
+        Show-Pagina 'idiomas'
+        $filas = @(Get-NodosAjuste $aj.PagIdiomas | Where-Object { $_ -is [Windows.Controls.HeaderedContentControl] -and $_.Content -is [Windows.Controls.Button] -and $_.Content.Style -eq $ajustesVentana.FindResource('Abre') })
+        $filas.Count | Should -BeGreaterOrEqual 3
+        foreach ($f in $filas) { $f.Style | Should -Be $ajustesVentana.FindResource('FilaAbre') -Because $f.Header }
+        Send-Clic $filas[0]
+        $script:paginaActual | Should -BeExactly 'idioma'
+    }
+
     It 'un titulo sin filas a la vista no se ve' {
         Update-TraduccionPanel
         Show-Pagina 'equipo'
