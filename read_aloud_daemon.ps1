@@ -474,6 +474,7 @@ $synthScript = {
 
     $processes = @{}
     $cacheWatch = @{ Next = [DateTime]::UtcNow.AddSeconds(60) }
+    $basicWatch = @{ Used = [DateTime]::UtcNow }
     # Por que el ultimo fragmento pedido a Qwen se lee con Piper (Get-SynthKey).
     $script:piperReason = ''
 
@@ -551,12 +552,12 @@ $synthScript = {
     function Get-SynthKey {
         param([string]$Lang)
         $script:piperReason = ''
-        if ($cfg.Engines[$Lang] -ne 'qwen') { return $Lang }
+        if ($cfg.Engines[$Lang] -ne 'qwen') { return (Get-BasicKey $Lang) }
         # La voz propia le cede la tarjeta al traductor. Se cierra al empezar
         # la vuelta siguiente del bucle, nunca a mitad de un grupo.
         if ($sync.QwenHold) {
             $script:piperReason = 'cedida_al_traductor'
-            return $Lang
+            return (Get-BasicKey $Lang)
         }
         # Otro paso pesado tiene la tarjeta: se lee con Piper y, si Qwen esta
         # abierto, se le cierra la entrada para que termine y la deje.
@@ -567,7 +568,7 @@ $synthScript = {
                 Write-SynthLog 'La tarjeta grafica esta ocupada por otro paso: se lee con Piper mientras tanto.'
             }
             $script:piperReason = 'tarjeta_ocupada'
-            return $Lang
+            return (Get-BasicKey $Lang)
         }
         if (Test-QwenReady) { return 'qwen' }
 
@@ -587,7 +588,7 @@ $synthScript = {
         if (Test-QwenReady) { return 'qwen' }
         Write-SynthLog 'La voz Qwen aun esta cargando: se lee con Piper hasta que termine.'
         $script:piperReason = 'qwen_cargando'
-        return $Lang
+        return (Get-BasicKey $Lang)
     }
 
     function Test-QwenReady {
@@ -610,6 +611,22 @@ $synthScript = {
         if ($Index -lt 0) { return 1 }
         if ($Index -eq 0) { return [Math]::Min(3, $cfg.Qwen.Batch) }
         return $cfg.Qwen.Batch
+    }
+
+    function New-KokoroProcess {
+        $psi = New-KokoroStartInfo -PiperDir $cfg.PiperDir -ModelDir $cfg.Kokoro.Dir -Script $cfg.Kokoro.Script -SentenceSilence $cfg.SentenceSilence
+        $process = [Diagnostics.Process]::Start($psi)
+        $writer = New-Object IO.StreamWriter($process.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
+        $writer.AutoFlush = $true
+        return @{ Process = $process; Writer = $writer }
+    }
+
+    function Get-BasicKey {
+        # La voz sin tarjeta grafica de un idioma: un solo proceso de Kokoro
+        # para todos los suyos, o el de Piper de ese idioma.
+        param([string]$Lang)
+        if ((Get-SynthAudioEngine -Config $cfg -Engine 'piper' -Lang $Lang) -eq 'kokoro') { return 'kokoro' }
+        return $Lang
     }
 
     function New-PiperProcess {
@@ -693,7 +710,7 @@ $synthScript = {
 
     function Invoke-SynthBatch {
         # Manda el grupo al motor y avisa de cada fragmento que llega. Con
-        # Qwen, lo que falle no se da por perdido: vuelve en Batch, para que
+        # Qwen y con Kokoro, lo que falle no se da por perdido: vuelve en Batch, para que
         # se lea con Piper, y Error dice si fue el proceso entero el que fallo.
         # Con -Final, o con Piper, lo que falle se marca como fallido.
         # Info lleva, para el registro de eventos, el motor pedido, por que se
@@ -701,10 +718,10 @@ $synthScript = {
         # (Jump) y cuanto se espero a que el motor estuviera listo (WaitMs).
         param([string]$Key, $Batch, [switch]$Final, [hashtable]$Info = @{})
 
-        $keep = ($Key -eq 'qwen') -and -not $Final
+        $keep = ($Key -eq 'qwen' -or $Key -eq 'kokoro') -and -not $Final
         $failed = New-Object System.Collections.Generic.List[object]
         $errorText = ''
-        $engineName = $(if ($Key -eq 'qwen') { 'qwen' } else { 'piper' })
+        $engineName = $(if ($Key -eq 'qwen' -or $Key -eq 'kokoro') { $Key } else { 'piper' })
         $group = $Batch.Count
 
         $primero = $Batch[0]
@@ -731,7 +748,8 @@ $synthScript = {
                     $items = @(foreach ($b in $Batch) { @{ text = $b.Text; output_file = $b.Wav; lang = $b.Lang; grupo = $grupoId; voz = [string]$cfg.Qwen.Dirs[$b.Lang] } })
                     $payload = ConvertTo-Json -InputObject $items -Compress
                 } else {
-                    $payload = @{ text = $Batch[0].Text; output_file = $Batch[0].Wav } | ConvertTo-Json -Compress
+                    # Piper no mira el idioma; Kokoro, si.
+                    $payload = @{ text = $Batch[0].Text; output_file = $Batch[0].Wav; lang = $Batch[0].Lang } | ConvertTo-Json -Compress
                 }
                 $engine.Writer.WriteLine($payload)
 
@@ -767,7 +785,7 @@ $synthScript = {
             }
         }
 
-        foreach ($b in @($Batch)) {
+        foreach ($b in $Batch.ToArray()) {
             if ($keep) {
                 $failed.Add($b)
             } else {
@@ -807,6 +825,38 @@ $synthScript = {
         return @{ Batch = $failed; Error = $errorText }
     }
 
+    function Invoke-BasicVoice {
+        # Un fragmento con la voz basica. Lo que Kokoro no pueda lo lee Piper;
+        # si lo que fallo es su proceso, Piper sigue hasta que cambie un
+        # ajuste de voz o se reinicie el lector.
+        param($Job, [hashtable]$Info = @{})
+
+        $uno = New-Object System.Collections.Generic.List[object]
+        $uno.Add($Job)
+        $basicWatch.Used = [DateTime]::UtcNow
+        if ((Get-BasicKey $Job.Lang) -eq 'kokoro') {
+            $r = Invoke-SynthBatch -Key 'kokoro' -Batch $uno -Info $Info
+            if ($r.Batch.Count -eq 0) { return }
+            if ($r.Error) {
+                $cfg.Kokoro.Active = $false
+                Write-SynthLog "La voz Kokoro no responde ($($r.Error)); se sigue con Piper."
+            }
+            $Info.Reason = 'kokoro_fallo'
+            $uno.Clear()
+            $uno.Add($Job)
+        }
+        [void](Invoke-SynthBatch -Key $Job.Lang -Batch $uno -Final -Info $Info)
+    }
+
+    function Close-IdleKokoro {
+        # Con Qwen leyendo, Kokoro solo suple: tras diez minutos sin usarse
+        # devuelve sus 0,8 GB de memoria.
+        if (-not $processes.ContainsKey('kokoro') -or -not ($cfg.Engines.Values -contains 'qwen')) { return }
+        if (([DateTime]::UtcNow - $basicWatch.Used).TotalMinutes -lt 10) { return }
+        try { $processes['kokoro'].Writer.Close() } catch { }
+        $processes.Remove('kokoro')
+    }
+
     function Get-PiperProcess {
         param([string]$Lang, [string]$Key)
 
@@ -821,7 +871,7 @@ $synthScript = {
         # lo que quede del grupo se lee con Piper.
         if ($key -eq 'qwen' -and $sync.QwenHold) { throw 'La voz propia le cedio la tarjeta al traductor.' }
 
-        if ($key -eq 'qwen') { $created = New-QwenProcess } else { $created = New-PiperProcess -Lang $Lang }
+        if ($key -eq 'qwen') { $created = New-QwenProcess } elseif ($key -eq 'kokoro') { $created = New-KokoroProcess } else { $created = New-PiperProcess -Lang $Lang }
         $processes[$key] = $created
         return $created
     }
@@ -932,6 +982,7 @@ $synthScript = {
             if ([DateTime]::UtcNow -ge $qwenWatch.Next) {
                 $qwenWatch.Next = [DateTime]::UtcNow.AddSeconds(30)
                 Restore-QwenProcess
+                Close-IdleKokoro
             }
             # Sin nada que generar, el audio guardado caducado se borra.
             if ([DateTime]::UtcNow -ge $cacheWatch.Next) {
@@ -1006,7 +1057,7 @@ $synthScript = {
         }
 
         # Lo que Qwen no pudo generar se lee con Piper, para no dejar huecos.
-        $leftover = Invoke-SynthBatch -Key $key -Batch $batch -Info $info
+        $leftover = $(if ($key -eq 'qwen') { Invoke-SynthBatch -Key $key -Batch $batch -Info $info } else { Invoke-BasicVoice -Job $job -Info $info })
         if ($key -eq 'qwen' -and $leftover.Batch.Count -gt 0) {
             if ($leftover.Error -and -not $sync.QwenHold) {
                 # El proceso no responde ni al reabrirlo: el resto de la sesion
@@ -1014,11 +1065,9 @@ $synthScript = {
                 foreach ($lang in @($cfg.Engines.Keys)) { $cfg.Engines[$lang] = 'piper' }
                 Write-SynthLog "La voz Qwen no responde ($($leftover.Error)); se sigue con Piper."
             }
-            foreach ($b in @($leftover.Batch)) {
-                $single = New-Object System.Collections.Generic.List[object]
-                $single.Add($b)
+            foreach ($b in $leftover.Batch.ToArray()) {
                 $motivo = $(if ($sync.QwenHold) { 'cedida_al_traductor' } else { 'qwen_fallo' })
-                [void](Invoke-SynthBatch -Key $b.Lang -Batch $single -Final -Info @{ Requested = 'qwen'; Reason = $motivo; Limit = 1 })
+                Invoke-BasicVoice -Job $b -Info @{ Requested = 'qwen'; Reason = $motivo; Limit = 1 }
             }
         }
     }
@@ -1047,6 +1096,13 @@ $synthConfig = @{
         PlayerLib       = (Join-Path $paths.LibDir 'ReadAloud.Player.ps1')
         CacheLib        = (Join-Path $paths.LibDir 'ReadAloud.Cache.ps1')
         VoicesLib       = (Join-Path $paths.LibDir 'ReadAloud.Voices.ps1')
+        # La voz natural sin tarjeta (ADR 0020). Active: Update-BasicVoice.
+        Kokoro          = @{
+            Dir    = $paths.KokoroDir
+            Script = (Join-Path $paths.LibDir 'servidor_kokoro.ps1')
+            Langs  = @('es', 'en')
+            Active = $false
+        }
         AudioCache      = @{
             Dir      = $paths.AudioCacheDir
             Minutes  = [double]$settings.AudioCacheMinutes
@@ -1085,6 +1141,13 @@ $synthConfig = @{
             Smi         = $(if ($vramGB -gt 0) { (Get-Command 'nvidia-smi' -ErrorAction SilentlyContinue).Source } else { '' })
         }
 }
+
+function Update-BasicVoice {
+    # Si lo que no lee Qwen lo lee Kokoro o Piper: el ajuste y lo medido.
+    $synthConfig.Kokoro.Active = Test-KokoroUse -Choice ([string]$settings.BasicVoice) -Dir $paths.KokoroDir -Speeds (Read-VoiceSpeeds -Path $paths.VoiceSpeedFile)
+}
+Update-BasicVoice
+Write-DaemonLog ('Voz sin tarjeta grafica: {0}.' -f $(if ($synthConfig.Kokoro.Active) { 'Kokoro, con Piper de respaldo' } else { 'Piper' }))
 
 Start-BackgroundRunspace -Name 'voz' -Script $synthScript -Variables @{
     sync = $sync
@@ -1884,6 +1947,13 @@ $translateScript = {
             [void]$vocesMedidas.Add(@{ Lang = $lang; Voice = $r.Voice; Factor = $r.Factor })
             if ($null -eq $primerPiper -or $r.First -gt $primerPiper) { $primerPiper = [double]$r.First }
         }
+        if ($tcfg.VoicesLib -and (Test-KokoroInstalled -Dir $tcfg.Kokoro.Dir)) {
+            foreach ($lang in $tcfg.Kokoro.Langs) {
+                $r = Measure-KokoroVoice -PiperExe $tcfg.PiperExe -ModelDir $tcfg.Kokoro.Dir -Script $tcfg.Kokoro.Script -Lang $lang -WorkDir $tcfg.TmpDir
+                if ($r.Ok) { try { Save-VoiceSpeed -Path $tcfg.VoiceSpeedFile -Result $r -Source 'medir' } catch { } }
+                Write-TranslateLog ('Medir este equipo: la voz {0}, {1}.' -f $r.Voice, $(if ($r.Ok) { 'factor {0:N2}; la primera frase, {1:N2} s' -f $r.Factor, $r.First } else { 'fallo: ' + $r.Error }))
+            }
+        }
 
         $instalados = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir)
         if ($instalados.Count -eq 0) { throw 'no hay ningun traductor instalado' }
@@ -2130,6 +2200,7 @@ $translateConfig = [hashtable]::Synchronized(@{
     EspeakData     = $paths.EspeakData
     TmpDir         = $paths.TmpDir
     VoiceSpeedFile = $paths.VoiceSpeedFile
+    Kokoro         = $synthConfig.Kokoro
     DictionaryDir  = $paths.DictionaryDir
     DictCatalog    = $dictCatalog
     DictFormsDir   = (Join-Path $paths.ConfigDir 'idiomas')
@@ -2203,6 +2274,8 @@ function Update-SynthSettings {
     $synthConfig.Qwen.IdleMinutes = $(if ($script:ahorro) { [double]$settings.SaverIdleMinutes } else { [double]$settings.QwenIdleMinutes }).ToString($invariant)
     $synthConfig.Qwen.Reopen = (-not $script:ahorro) -and [bool]$settings.QwenReopen
 
+    Update-BasicVoice
+
     $plan = Get-SynthReloadPlan -Before $antes -After (Get-SynthSnapshot)
     Write-DaemonLog ('Ajustes de voz aplicados: {0}, rendimiento {1}; Piper {2}, Qwen {3}' -f (@((Get-EnginesForLog).GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ', '), $settings.Performance, $(if ($plan.Piper) { 'se recarga' } else { 'sigue' }), $plan.Qwen)
     if (-not $plan.Piper -and $plan.Qwen -eq 'none') { return }
@@ -2223,6 +2296,7 @@ function Get-SynthSnapshot {
         QwenIdle = [string]$synthConfig.Qwen.IdleMinutes
         Engines  = $motores
         QwenBase = [string]$qwenStart.Base
+        Kokoro   = [bool]$synthConfig.Kokoro.Active
     }
 }
 
@@ -5185,7 +5259,7 @@ function Add-ReadingChunk {
     $guardado = $false
     $minutosGuardado = [double]$synthConfig.AudioCache.Minutes
     if ($minutosGuardado -gt 0) {
-        $clave = Get-SynthAudioKey -Config $synthConfig -Engine ([string]$engines[$Item.Lang]) -Lang $Item.Lang -Text $Item.Text
+        $clave = Get-SynthAudioKey -Config $synthConfig -Engine (Get-SynthAudioEngine -Config $synthConfig -Engine ([string]$engines[$Item.Lang]) -Lang $Item.Lang) -Lang $Item.Lang -Text $Item.Text
         if ($clave) {
             $guardado = Copy-AudioFromCache -CacheDir $paths.AudioCacheDir -Key $clave -Destination $wav -Minutes $minutosGuardado
         }

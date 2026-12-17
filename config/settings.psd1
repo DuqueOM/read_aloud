@@ -47,6 +47,11 @@
     # Piper. Si Qwen falla mientras lee, se sigue con Piper.
     EngineEs = 'auto'
     EngineEn = 'auto'
+    # La voz que lee lo que no lee Qwen3-TTS, en espanol e ingles: 'auto'
+    # (Kokoro si esta instalada y este equipo la genera en menos de la mitad
+    # de lo que dura; si no, Piper), 'kokoro' o 'piper'. Piper lee siempre los
+    # demas idiomas y lo que falle.
+    BasicVoice = 'auto'
     # La carpeta de trabajo de la voz propia es de cada equipo: ponla en
     # config\settings.local.psd1, que no se versiona y manda sobre este
     # archivo. Vacia, no hay voz propia.

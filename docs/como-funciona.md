@@ -146,6 +146,15 @@ demás. Las medidas están en el
 [configuracion.md](configuracion.md#voz-propia-con-qwen3-tts). Si la tarjeta
 está ocupada, si la voz aún carga o si falla, la frase se lee con Piper.
 
+Lo que no lee Qwen3-TTS lo lee la voz básica. Es Kokoro si está instalada y en
+la medida del equipo tarda como mucho la mitad de lo que dura su audio; si no,
+Piper. Kokoro corre en `lib/servidor_kokoro.ps1`, un proceso de Windows
+PowerShell para el español y el inglés que habla el protocolo de Piper y usa su
+`onnxruntime.dll` y su `espeak-ng.dll`. Piper está siempre instalado: lee los
+demás idiomas, y las frases que Kokoro no pueda. Con Qwen3-TTS leyendo, Kokoro
+se cierra tras diez minutos sin usarse. Está en el
+[ADR 0020](adr/0020-voz-kokoro-sin-tarjeta.md).
+
 ## Las pausas que marcan la estructura
 
 Leer de corrido un informe con títulos y tablas suena plano: nada distingue el

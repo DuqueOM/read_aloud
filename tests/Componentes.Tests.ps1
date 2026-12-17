@@ -6,7 +6,7 @@
 
 BeforeAll {
     $script:raiz = Split-Path -Parent $PSScriptRoot
-    foreach ($m in 'Core', 'Languages', 'Dictionary', 'Components') { . (Join-Path $raiz "lib\ReadAloud.$m.ps1") }
+    foreach ($m in 'Core', 'Languages', 'Dictionary', 'Voices', 'Components') { . (Join-Path $raiz "lib\ReadAloud.$m.ps1") }
     $script:catalogo = Import-LanguageCatalog -Path (Join-Path $raiz 'config\idiomas.psd1')
     $script:traduccion = Read-PowerShellDataFile -Path (Join-Path $raiz 'config\traduccion.psd1')
     $script:setup = [IO.File]::ReadAllText((Join-Path $raiz 'setup.ps1'), [Text.Encoding]::UTF8)
@@ -77,6 +77,9 @@ Describe 'El estado de cada pieza' {
     It 'la alta pide 12 GB de RAM y AVX2, y el 7B, ademas, una tarjeta de 8 GB' {
         $bueno = @{ RamGB = 31.8; Avx2 = $true; VramGB = 7.996 }
         foreach ($id in 'voices', 'basic', 'high', '7b', 'dictionary') { Get-ComponentBlock -Id $id -Limits $bueno | Should -BeExactly '' -Because $id }
+        Get-ComponentBlock -Id 'kokoro' -Limits @{ RamGB = 7.8; Avx2 = $true; VramGB = 0 } | Should -BeExactly ''
+        Get-ComponentBlock -Id 'kokoro' -Limits @{ RamGB = 3.9; Avx2 = $true; VramGB = 0 } | Should -BeExactly 'ram8'
+        Get-ComponentBlock -Id 'kokoro' -Limits @{ RamGB = 16; Avx2 = $false; VramGB = 0 } | Should -BeExactly 'avx2'
         Get-ComponentBlock -Id 'high' -Limits @{ RamGB = 11.7; Avx2 = $true; VramGB = 0 } | Should -BeExactly ''
         Get-ComponentBlock -Id '7b' -Limits @{ RamGB = 31.8; Avx2 = $true; VramGB = 6 } | Should -BeExactly 'vram'
         Get-ComponentBlock -Id 'high' -Limits @{ RamGB = 7.9; Avx2 = $true; VramGB = 8 } | Should -BeExactly 'ram'
@@ -103,6 +106,7 @@ Describe 'Quitar una pieza' {
 
     It 'las opciones guardadas siguen a lo que hay' {
         Get-SetupOptionsText -Paths $rutas | Should -BeExactly '-SkipBasicTranslation -TranslationHigh -SkipDictionary'
+        Get-SetupOptionsText -Paths $rutas -Wanted @{ kokoro = $true } | Should -BeExactly '-SkipBasicTranslation -TranslationHigh -SkipDictionary -Kokoro'
         Get-SetupOptionsText -Paths $rutas -Wanted @{ high = $false } | Should -BeExactly '-SkipTranslation -SkipDictionary'
         Get-SetupOptionsText -Paths $rutas -Wanted @{ basic = $true; '7b' = $true; dictionary = $true } | Should -BeExactly '-TranslationHigh -Translation7B'
     }
@@ -130,7 +134,7 @@ Describe 'Quitar una pieza' {
     }
 
     It 'las voces no se quitan' {
-        [regex]::Match($setup, '(?s)function Remove-SetupComponent \{.*?\n\}').Value | Should -Match "-notin 'basic', 'high', '7b', 'dictionary'\) \{ throw"
+        [regex]::Match($setup, '(?s)function Remove-SetupComponent \{.*?\n\}').Value | Should -Match "-notin 'basic', 'high', '7b', 'dictionary', 'kokoro'\) \{ throw"
     }
 }
 

@@ -126,6 +126,11 @@ https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-spanish
 python-audio-separator, https://github.com/nomadkaraoke/python-audio-separator
   MIT License. Each separation model keeps the license on its model card.
 
+Kokoro-82M, https://huggingface.co/hexgrad/Kokoro-82M, in the ONNX version of
+https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0
+  Apache-2.0. Optional voice; its pronunciation comes from the espeak-ng that
+  Piper includes.
+
 uv, https://github.com/astral-sh/uv
   MIT License or Apache-2.0.
 

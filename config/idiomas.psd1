@@ -63,9 +63,23 @@
         # en espanol. Las de esta version son piper_version 1.0.0, como las
         # que ya funcionan.
         VocesPiper       = 'https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4'
+        # Kokoro-82M v1.0 (Apache 2.0) en ONNX, como lo publica sherpa-onnx, de
+        # una version fija. La pronunciacion la pone el espeak-ng de Piper.
+        Kokoro           = 'https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0/resolve/f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b'
         # Los modelos de Bergamot de Mozilla (MPL 2.0), los del registro
         # models.json del 1 dic 2026 marcados como "Release".
         Bergamot         = 'https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data'
+    }
+
+    # La voz natural para equipos sin tarjeta grafica (ADR 0020).
+    Kokoro = @{
+        Licencia = 'Apache 2.0'
+        Archivos = @(
+            @{ Nombre = 'model.onnx'; Bytes = 325560556; Sha256 = 'b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11' }
+            @{ Nombre = 'voices.bin'; Bytes = 28200960; Sha256 = '1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29' }
+            @{ Nombre = 'tokens.txt'; Bytes = 687; Sha256 = '6ebb6bb288f20f3ae8d004d3c2ca27697da27c037d75e81a60e2a6a663f95425' }
+            @{ Nombre = 'LICENSE'; Bytes = 11358; Sha256 = 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30' }
+        )
     }
 
     Voces = @{

@@ -128,6 +128,10 @@ es.NoHighAvx2=el procesador no tiene AVX2
 en.NoHighAvx2=the processor does not have AVX2
 es.TaskTrans7B=La mejor para la tarjeta gráfica: Hy-MT2 7B (licencia Apache 2.0, huggingface.co/tencent/Hy-MT2-7B-GGUF), 4,6 GB
 en.TaskTrans7B=The best one for the graphics card: Hy-MT2 7B (Apache 2.0 license, huggingface.co/tencent/Hy-MT2-7B-GGUF), 4.6 GB
+es.GroupKokoro=Voz natural para equipos sin tarjeta gráfica (español e inglés):
+en.GroupKokoro=Natural voice for computers without a graphics card (Spanish and English):
+es.TaskKokoro=Kokoro (licencia Apache 2.0, huggingface.co/csukuangfj/kokoro-multi-lang-v1_0), 354 MB. Se mide este equipo: si no la genera con holgura, se queda Piper
+en.TaskKokoro=Kokoro (Apache 2.0 license, huggingface.co/csukuangfj/kokoro-multi-lang-v1_0), 354 MB. This computer is measured: if it cannot run it comfortably, Piper stays
 es.TaskMeasure=Medir este equipo al terminar, para elegir mejor el traductor (uno o dos minutos)
 en.TaskMeasure=Measure this computer at the end, to choose the translator better (one or two minutes)
 es.TranslationFailed=La lectura quedó lista, pero alguna parte de la traducción o del diccionario no se pudo instalar.%n%nAbre «Instalar o reparar las voces» en el menú Inicio para reintentar. El detalle queda en read_aloud_piper\runtime\setup.log.
@@ -166,6 +170,8 @@ es.Step_vcredist=comprobando Visual C++ (si falta, Windows pide permiso para ins
 en.Step_vcredist=checking Visual C++ (if it is missing, Windows asks for permission to install it)
 es.Step_prueba=probando las voces y midiendo su velocidad en este equipo
 en.Step_prueba=testing the voices and measuring their speed on this computer
+es.Step_kokoro=descargando la voz natural (Kokoro) y midiéndola en este equipo
+en.Step_kokoro=downloading the natural voice (Kokoro) and measuring it on this computer
 es.Step_motor_reparar=la prueba falló: instalando de nuevo el motor de voz
 en.Step_motor_reparar=the test failed: installing the voice engine again
 es.Step_voz_rapida=este equipo genera una voz más despacio de lo que dura su audio: descargando una más rápida
@@ -213,6 +219,9 @@ Name: "lang_it"; Description: "{cm:LangIt}"; ExtraDiskSpaceRequired: 120880814
 [Tasks]
 Name: "autostart"; Description: "{cm:TaskAutostart}"
 Name: "desktopicon"; Description: "{cm:TaskDesktop}"
+; Kokoro (docs\adr\0020-voz-kokoro-sin-tarjeta.md): solo si el equipo tiene AVX2
+; y 8 GB; setup.ps1 mide y decide. Piper se instala siempre.
+Name: "kokoro"; Description: "{cm:TaskKokoro}"; GroupDescription: "{cm:GroupKokoro}"; Check: PuedeKokoro
 ; La traduccion (docs\adr\0016-traduccion-local.md). La alta viene marcada solo si
 ; el equipo puede usarla (12 GB de RAM y AVX2); si no, aparece desmarcada y con la
 ; razon. El 7B se ofrece con una tarjeta NVIDIA de 8 GB o mas. Medir, desmarcado.
@@ -335,6 +344,12 @@ begin
   Result := (RamMB >= 11 * 1024) and TieneAvx2;
 end;
 
+// 8 GB de RAM: Kokoro ocupa 0,8.
+function PuedeKokoro: Boolean;
+begin
+  Result := (RamMB >= 7 * 1024) and TieneAvx2;
+end;
+
 function Puede7B: Boolean;
 begin
   Result := PuedeAlta and (VramMB >= 7500);
@@ -370,6 +385,12 @@ begin
   Result := ExpandConstant('{param:AUTOACTUALIZAR|0}') = '1';
 end;
 
+function ArgumentosKokoro: String;
+begin
+  Result := '';
+  if WizardIsTaskSelected('kokoro') then Result := ' -Kokoro';
+end;
+
 function ArgumentosDiccionario: String;
 begin
   Result := '';
@@ -389,7 +410,7 @@ end;
 function ArgumentosDePiezas: String;
 begin
   Result := '';
-  if not ConOpcionesGuardadas then Result := ArgumentosTraduccion + ArgumentosDiccionario;
+  if not ConOpcionesGuardadas then Result := ArgumentosTraduccion + ArgumentosDiccionario + ArgumentosKokoro;
 end;
 
 // Si en Carpeta no hay una instalacion con ajustes o voces.

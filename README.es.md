@@ -135,7 +135,9 @@ diccionario. Ver
   un archivo de datos, no código, y pasa unas pruebas con límites fijados antes
   de medir: la voz básica en italiano no los pasó y no se ofrece
   ([ADR 0018](docs/adr/0018-paquetes-de-idiomas.md)).
-- **Tres clases de voz por idioma.** La básica (Piper) en cualquier equipo; la
+- **Tres clases de voz por idioma.** La básica en cualquier equipo: Piper
+  y, si el equipo la genera con holgura, Kokoro, más natural en español e
+  inglés y sin tarjeta gráfica; la
   de alta calidad (Qwen3-TTS sin entrenar) en una tarjeta de 8 GB; y las tuyas:
   desde un archivo, desde una grabación de 10 a 30 segundos o entrenada.
 - **Una voz propia, opcional.** Un proceso que saca la voz de una persona de
@@ -392,7 +394,8 @@ config/traduccion.psd1      Lo que se descarga para la traduccion, con su sha256
 lib/ReadAloud.Core.ps1      Rutas, ajustes, audio y comunicacion
 lib/ReadAloud.Text.ps1      Idioma, segmentacion y normalizacion
 lib/ReadAloud.Languages.ps1 Catalogo de idiomas: activos, principal y segundo
-lib/ReadAloud.Voices.ps1    Voces de Piper y la mas rapida para un equipo lento
+lib/ReadAloud.Voices.ps1    Voces de Piper, la mas rapida para un equipo lento y Kokoro
+lib/servidor_kokoro.ps1     La voz Kokoro en el procesador (motor: ReadAloud.Kokoro.cs)
 lib/ReadAloud.VoiceModels.ps1  Voces de alta calidad y propias de cada idioma
 lib/ReadAloud.Player.ps1    Reproductor: duraciones, saltos y velocidad
 lib/ReadAloud.Translate.ps1 Traduccion: troceo, eleccion del traductor y memoria
@@ -438,7 +441,9 @@ personas la vean y la completen, o escríbeme directamente a
 El motor de voz es [Piper](https://github.com/rhasspy/piper), de Rhasspy, con
 licencia MIT. Las voces vienen de
 [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) y cada una
-tiene su propia licencia, indicada en su ficha.
+tiene su propia licencia, indicada en su ficha. La voz natural sin tarjeta
+gráfica es [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), con
+licencia Apache-2.0.
 
 La voz propia usa [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) y
 [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR), de Qwen, con licencia

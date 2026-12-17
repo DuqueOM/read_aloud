@@ -214,6 +214,8 @@ function Get-SynthReloadPlan {
         if ([string]$Before.Models[$lang] -ne [string]$After.Models[$lang]) { $piper = $true }
     }
     if ([string]$Before.Silence -ne [string]$After.Silence) { $piper = $true }
+    # Kokoro y Piper son la misma voz basica: al cambiar de una a otra.
+    if ([bool]$Before.Kokoro -ne [bool]$After.Kokoro) { $piper = $true }
 
     $usedBefore = @($Before.Engines.Values) -contains 'qwen'
     $usedAfter = @($After.Engines.Values) -contains 'qwen'

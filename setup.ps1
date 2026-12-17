@@ -44,6 +44,8 @@
 #   (sin nada)                   Open English WordNet y WikDict en-es y es-en
 #                                (15 MB), con el indice inverso es-en ya armado
 #   .\setup.ps1 -SkipDictionary  Sin diccionario
+#   .\setup.ps1 -Kokoro          Tambien la voz Kokoro (354 MB), si el equipo
+#                                la genera con holgura (docs\adr\0020)
 #   .\setup.ps1 -OnlyDictionary  Solo el diccionario
 #
 #   .\setup.ps1 -LocalSource C:\carpeta   Toma los archivos de esa carpeta (con
@@ -75,6 +77,8 @@ param(
     [switch]$SkipTranslation,
     [switch]$OnlyTranslation,
     [switch]$SkipDictionary,
+    # La voz natural para equipos sin tarjeta grafica (Kokoro, ADR 0020).
+    [switch]$Kokoro,
     [switch]$OnlyDictionary,
     [string]$LocalSource = '',
     # El archivo de avance para el instalador (lib\ReadAloud.Setup.ps1).
@@ -103,7 +107,7 @@ param(
     # la aplicacion si la persona no habia puesto otro.
     [string]$UiLanguage = '',
     # Una sola pieza (la pagina "Descargas y reparacion" de Ajustes): voices,
-    # basic, high, 7b o dictionary. -Repair comprueba todo lo instalado archivo
+    # basic, high, 7b, dictionary o kokoro. -Repair comprueba todo lo instalado archivo
     # por archivo y vuelve a bajar solo lo danado.
     [string]$Component = '',
     [string]$RemoveComponent = '',
@@ -155,7 +159,7 @@ try {
 # reparar las voces", o el aviso del lector cuando faltan las voces): lo que
 # se eligio en el asistente, que el instalador guarda en
 # runtime\opciones_instalacion.txt. Solo se aceptan estas opciones.
-$opcionesElegibles = @('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipBasicTranslation', 'SkipDictionary')
+$opcionesElegibles = @('TranslationHigh', 'Translation7B', 'SkipTranslation', 'SkipBasicTranslation', 'SkipDictionary', 'Kokoro')
 $conOpciones = @($opcionesElegibles + @('OnlyTranslation', 'OnlyDictionary', 'AddVoice', 'Languages', 'AddLanguage', 'RemoveLanguage', 'AddQwenVoice', 'ImportVoice', 'NewVoice', 'Component', 'RemoveComponent', 'Repair') | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0
 $archivoOpciones = Join-Path $paths.RuntimeDir 'opciones_instalacion.txt'
 if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
@@ -170,7 +174,7 @@ if (-not $conOpciones -and (Test-Path -LiteralPath $archivoOpciones)) {
 # nada. El plan sirve para decir "paso 3 de 9".
 $planDePasos = Get-SetupStepPlan -Engine (-not $OnlyTranslation -and -not $OnlyDictionary) -English (-not $SkipEnglish) `
     -Translation (-not $SkipTranslation -and -not $OnlyDictionary) -TranslationHigh ([bool]$TranslationHigh) `
-    -Translation7B ([bool]$Translation7B) -Dictionary (-not $SkipDictionary -and -not $OnlyTranslation) -Languages $planIdiomas.Install
+    -Translation7B ([bool]$Translation7B) -Dictionary (-not $SkipDictionary -and -not $OnlyTranslation) -Kokoro ([bool]$Kokoro) -Languages $planIdiomas.Install
 # -AddVoice instala solo esa voz: ni la traduccion ni el diccionario.
 if ($AddVoice) {
     $planDePasos = @('voz_rapida')
@@ -209,7 +213,7 @@ if ($planIdiomas.Mode -ne 'normal') {
 if ($Component -or $RemoveComponent -or $Repair) {
     $planDePasos = @(if ($Component -eq 'voices') { Get-SetupStepPlan -Translation $false -Dictionary $false -Languages $planIdiomas.Install }
         elseif ($Component -eq 'dictionary') { 'diccionario'; 'indice' }
-        elseif ($Component) { @{ basic = 'trad_basica'; high = 'trad_alta'; '7b' = 'trad_7b' }[$Component] }
+        elseif ($Component) { @{ basic = 'trad_basica'; high = 'trad_alta'; '7b' = 'trad_7b'; kokoro = 'kokoro' }[$Component] }
         elseif ($RemoveComponent) { 'quitar' }
         else { 'comprobar' })
     $SkipTranslation = [switch]$true
@@ -252,7 +256,9 @@ function Get-RemoteFile {
     # instalacion a medias) y respetando el proxy del sistema.
     param(
         [string]$Url,
-        [string]$Destination
+        [string]$Destination,
+        # Lo que debe pesar, si se sabe: hay archivos buenos de menos de 1 KB.
+        [long]$Bytes = 0
     )
 
     $name = Split-Path -Leaf $Destination
@@ -290,7 +296,9 @@ function Get-RemoteFile {
             [void](Save-UrlToFile -Url $Url -Path $temp -OnProgress $alBajar)
             $largo = (Get-Item -LiteralPath $temp).Length
             Set-SetupProgressBytes -Progress $avance -Done $largo -Total $largo -Force
-            if ($largo -lt 1024) { throw 'El archivo descargado esta vacio.' }
+            if ($Bytes -gt 0) {
+                if ($largo -ne $Bytes) { throw ('El archivo descargado pesa {0} bytes y debia pesar {1}.' -f $largo, $Bytes) }
+            } elseif ($largo -lt 1024) { throw 'El archivo descargado esta vacio.' }
             Move-Item -LiteralPath $temp -Destination $Destination -Force
             $last = $null
             break
@@ -442,6 +450,74 @@ function Install-Voice {
     } finally {
         if (Test-Path -LiteralPath $trabajo) { Remove-Item -LiteralPath $trabajo -Recurse -Force -ErrorAction SilentlyContinue }
     }
+}
+
+function Install-Kokoro {
+    # La voz Kokoro, medida en este equipo. Sin -Keep (la instalacion), no se
+    # baja si por lo medido no iria sobrada, y se quita si al medirla no lo va:
+    # quedaria ocupando sitio sin usarse. Con -Keep (la persona la pidio en
+    # Ajustes) se queda, para poder elegirla. Devuelve $false si algo fallo.
+    param([switch]$Keep)
+
+    Write-Step 'Voz natural sin tarjeta grafica (Kokoro)' 'kokoro'
+    $medidas = Read-VoiceSpeeds -Path $paths.VoiceSpeedFile
+    if (-not $Keep) {
+        $piper = [string](Get-SetupVoiceName -Lang 'es')
+        $factor = $(if ($medidas.ContainsKey($piper)) { [double]$medidas[$piper].factor } else { 0.0 })
+        $yaLenta = $medidas.ContainsKey('kokoro-es') -and -not (Test-KokoroFits -Speeds $medidas)
+        if ($factor -gt $script:RA_KokoroPiperFactor -or $yaLenta) {
+            Write-Host '    este equipo no la generaria con holgura: no se descarga y sigue Piper' -ForegroundColor Yellow
+            return $true
+        }
+    }
+    try {
+        $archivos = @(Get-KokoroFiles -Catalog $languageCatalog)
+        $faltan = @($archivos | Where-Object {
+            $f = Join-Path $paths.KokoroDir $_.Name
+            $Force -or -not (Test-Path -LiteralPath $f) -or (Get-Item -LiteralPath $f).Length -ne $_.Bytes -or ($script:comprobar -and (Get-FileSha256 -Path $f) -ne $_.Sha256)
+        })
+        if ($faltan.Count -eq 0) {
+            Write-Host '    ya estaba instalada' -ForegroundColor DarkGray
+        } else {
+            if ($script:comprobar) { $script:reparados++ }
+            Assert-FreeSpace -Bytes ([long]($faltan | ForEach-Object { $_.Bytes } | Measure-Object -Sum).Sum)
+            $trabajo = Join-Path $paths.KokoroDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+            New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
+            try {
+                foreach ($a in $faltan) {
+                    $bajado = Join-Path $trabajo $a.Name
+                    Get-RemoteFile -Url $a.Url -Destination $bajado -Bytes $a.Bytes
+                    $hash = Get-FileSha256 -Path $bajado
+                    if ($hash -ne $a.Sha256) { throw ('{0} no es el archivo esperado (sha256 {1}, se esperaba {2}). No se instala.' -f $a.Name, $hash, $a.Sha256) }
+                    # Cada uno pasa a su sitio ya comprobado: si otro falla, al
+                    # reintentar solo se baja lo que falta.
+                    Move-Item -LiteralPath $bajado -Destination (Join-Path $paths.KokoroDir $a.Name) -Force
+                }
+            } finally {
+                Remove-Item -LiteralPath $trabajo -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        foreach ($lang in $script:RA_KokoroLangs) {
+            $r = Measure-KokoroVoice -PiperExe $paths.PiperExe -ModelDir $paths.KokoroDir -Script (Join-Path $paths.LibDir 'servidor_kokoro.ps1') -Lang $lang -WorkDir $paths.TmpDir
+            if (-not $r.Ok) { throw ('Kokoro no genero audio: {0} {1}' -f $r.Error, $r.Detail) }
+            Write-Host ("    {0}: {1:N1} s de audio en {2:N1} s (factor {3:N2})" -f $r.Voice, $r.Audio, $r.Generate, $r.Factor) -ForegroundColor Green
+            Save-VoiceSpeed -Path $paths.VoiceSpeedFile -Result $r -Source 'instalacion'
+        }
+    } catch {
+        $script:ultimoFallo = $_.Exception.Message
+        Write-Host ("    no se pudo instalar Kokoro: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
+        return $false
+    }
+    if (-not (Test-KokoroFits -Speeds (Read-VoiceSpeeds -Path $paths.VoiceSpeedFile))) {
+        if ($Keep) {
+            Write-Host '    en este equipo no va sobrada: en Automatica sigue Piper' -ForegroundColor Yellow
+        } else {
+            Remove-Item -LiteralPath $paths.KokoroDir -Recurse -Force -ErrorAction SilentlyContinue
+            Write-Host '    en este equipo no va sobrada: se quita y sigue Piper' -ForegroundColor Yellow
+        }
+    }
+    return $true
 }
 
 function Test-VoiceFiles {
@@ -1345,6 +1421,7 @@ function Install-SetupComponent {
         'high'       { Install-HighTranslation }
         '7b'         { Install-7BTranslation }
         'dictionary' { Install-Dictionary -Langs $planIdiomas.Active }
+        'kokoro'     { Install-Kokoro -Keep }
         default      { throw ("No conozco la pieza '{0}'." -f $Id) }
     }
     if (-not $ok) { throw $(if ($script:ultimoFallo) { $script:ultimoFallo } else { 'no se pudo instalar' }) }
@@ -1354,9 +1431,9 @@ function Install-SetupComponent {
 function Remove-SetupComponent {
     # A la Papelera. Las voces no se quitan asi: sin ellas no se lee nada.
     param([string]$Id)
-    if ($Id -notin 'basic', 'high', '7b', 'dictionary') { throw ("La pieza '{0}' no se puede quitar." -f $Id) }
+    if ($Id -notin 'basic', 'high', '7b', 'dictionary', 'kokoro') { throw ("La pieza '{0}' no se puede quitar." -f $Id) }
     Write-Step ('Quitar {0}' -f $Id) 'quitar'
-    if ($Id -ne 'dictionary') { Stop-TranslatorsInUse }
+    if ($Id -notin 'dictionary', 'kokoro') { Stop-TranslatorsInUse }
     Remove-ToRecycleBin -Path (Get-ComponentPaths -Id $Id -Paths $paths)
     Save-SetupOptions -Wanted @{ $Id = $false }
 }
@@ -1385,6 +1462,7 @@ function Repair-SetupComponents {
 
     try { Install-SetupVoices } catch { $fallos.Add($_.Exception.Message) }
     $conModelo = @{ high = (Test-Path -LiteralPath (Join-Path $paths.TranslateDir 'modelos\Hy-MT2-1.8B-Q4_K_M.gguf')); '7b' = (Test-Path -LiteralPath (Join-Path $paths.TranslateDir 'modelos\Hy-MT2-7B-Q4_K_M.gguf')) }
+    if ((Test-KokoroInstalled -Dir $paths.KokoroDir) -and -not (Install-Kokoro -Keep)) { $fallos.Add([string]$script:ultimoFallo) }
     if (& $hay 'basic') {
         # La prueba de Install-BasicTranslation ya dice si funciona: si falla
         # con las sumas sin anotar, se baja entera.
@@ -1486,6 +1564,8 @@ try {
         if ($planIdiomas.Save) { Save-ActiveLanguages -Active $planIdiomas.Active }
 
         Install-SetupVoices
+        # Con Piper ya probado: si Kokoro falla, la lectura funciona igual.
+        if ($Kokoro -and -not (Install-Kokoro)) { $exitCode = 2 }
     }
 
     # La traduccion va despues de las voces: si falla, la lectura funciona.

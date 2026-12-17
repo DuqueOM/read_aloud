@@ -38,6 +38,8 @@ function Get-ReadAloudPaths {
         # El diccionario del panel (ADR 0017): WordNet, WikDict y el indice
         # inverso, segun config\idiomas.psd1.
         DictionaryDir = Join-Path $PiperBaseDir 'diccionario'
+        # La voz Kokoro (ADR 0020), si el equipo puede con ella.
+        KokoroDir   = Join-Path $PiperBaseDir 'kokoro'
         LlamaLog    = Join-Path $runtimeDir 'llama.log'
         LogFile     = Join-Path $runtimeDir 'daemon.log'
         StateFile   = Join-Path $runtimeDir 'player.json'
@@ -124,6 +126,7 @@ function Get-ReadAloudSettings {
         MaxTmpAgeHours      = 6
         EngineEs            = 'auto'
         EngineEn            = 'auto'
+        BasicVoice          = 'auto'
         QwenWorkDir         = ''
         QwenBatch           = 4
         QwenBatchChars      = 320

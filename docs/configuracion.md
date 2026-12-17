@@ -84,6 +84,7 @@ grabación).
 |---|---|---|
 | `EngineEs` | `auto` | Motor del español: `auto`, `piper` o `qwen` |
 | `EngineEn` | `auto` | Motor del inglés |
+| `BasicVoice` | `auto` | La voz que lee lo que no lee Qwen3-TTS, en español e inglés: `auto` (Kokoro si está instalada y el equipo la genera en menos de la mitad de lo que dura; si no, Piper), `kokoro` o `piper` |
 | `Engines` | vacío | Motor de los demás idiomas, por ejemplo `@{ fr = 'qwen' }` |
 | `QwenVoices` | vacío | Voz de Qwen de cada idioma, por ejemplo `@{ fr = 'alta-fr' }`; sin ella, la tuya (`voz_app`) |
 | `VoiceNames` | vacío | Los nombres que pusiste a las voces |
@@ -369,7 +370,8 @@ otras palabras con que se la busca, en la página que sea.
 ### Descargas y reparación
 
 En **Modelos y equipo, Descargas y reparación** está lo que se baja aparte: las
-voces básicas, la traducción básica, la Alta (Hy-MT2 1.8B y 7B) y el
+voces básicas, la voz natural sin tarjeta gráfica (Kokoro, 354 MB), la
+traducción básica, la Alta (Hy-MT2 1.8B y 7B) y el
 diccionario. Cada pieza dice si está en el equipo, cuánto ocupa o cuánto baja, y
 de dónde.
 

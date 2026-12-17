@@ -5,7 +5,7 @@
 # plano (-Component, -RemoveComponent, -Repair); aqui se lee su avance. La
 # ventana la arma lib\ReadAloud.Settings.ps1, que llama a Initialize-Descargas.
 
-$script:idsDePiezas = 'voices', 'basic', 'high', '7b', 'dictionary'
+$script:idsDePiezas = 'voices', 'kokoro', 'basic', 'high', '7b', 'dictionary'
 $script:piezaEnMarcha = $null
 $script:filasDePiezas = @{}
 # Lo que permite el equipo (Get-ComponentLimits): se mira en otro hilo la
@@ -17,6 +17,7 @@ function Get-NombreDePieza {
     param([string]$Id)
     switch ($Id) {
         'voices'     { T 'Voces básicas (Piper)' }
+        'kokoro'     { T 'Voz natural sin tarjeta gráfica (Kokoro)' }
         'basic'      { T 'Traducción básica (Bergamot)' }
         'high'       { T 'Traducción Alta (Hy-MT2 1.8B)' }
         '7b'         { T 'Traducción Alta, modelo grande (Hy-MT2 7B)' }
@@ -45,6 +46,7 @@ function Get-ImpedimentoDePieza {
     switch (Get-ComponentBlock -Id $Id -Limits $script:limitesEquipo) {
         'avx2'  { return T 'El procesador de este equipo no tiene AVX2, que hace falta.' }
         'ram'   { return (T 'Este equipo tiene {0} GB de RAM y hacen falta 12.') -f [int][Math]::Round($script:limitesEquipo.RamGB) }
+        'ram8'  { return (T 'Este equipo tiene {0} GB de RAM y hacen falta 8.') -f [int][Math]::Round($script:limitesEquipo.RamGB) }
         'vram'  { return T 'Pide una tarjeta NVIDIA de 8 GB.' }
     }
     return ''
@@ -131,7 +133,7 @@ function Update-Descargas {
         $f = $script:filasDePiezas[$id]
         Set-FilaAyuda $f.Fila $texto
         # Las que piden un equipo grande esperan a saber si este puede.
-        $sabe = $id -notin 'high', '7b' -or $null -ne $script:limitesEquipo
+        $sabe = $id -notin 'high', '7b', 'kokoro' -or $null -ne $script:limitesEquipo
         Set-BotonDePieza $f.Bajar $nombre $(if ($e.State -eq 'partial') { T 'Completar' } else { T 'Descargar' }) ($e.State -ne 'installed') ($libre -and $sabe -and -not $impide) $texto
         # Sin las voces no se lee nada: se quitan desde su idioma.
         Set-BotonDePieza $f.Quitar $nombre (T 'Quitar') ($id -ne 'voices' -and $e.State -ne 'missing') $libre $texto
@@ -177,7 +179,7 @@ function Start-Pieza {
         'bajar' {
             $e = Get-EstadoDePieza $Id
             $total = $e.Missing
-            $licencia = @{ voices = 'MIT'; basic = 'MPL 2.0'; high = 'Apache 2.0'; '7b' = 'Apache 2.0'; dictionary = 'CC BY 4.0, CC BY-SA 4.0' }[$Id]
+            $licencia = @{ voices = 'MIT'; basic = 'MPL 2.0'; high = 'Apache 2.0'; '7b' = 'Apache 2.0'; dictionary = 'CC BY 4.0, CC BY-SA 4.0'; kokoro = 'Apache 2.0' }[$Id]
             $pregunta = (T '¿Bajar {0}? Son {1} de {2}. Licencia: {3}.') -f $nombre, (Format-ComponentSize $total), ($e.Hosts -join (T ' y ')), $licencia
             $opciones = @('-Component', $Id)
         }
@@ -194,7 +196,7 @@ function Start-Pieza {
     if ($respuesta -ne 'Yes') { return }
 
     # Los traductores abiertos tienen sus archivos en uso.
-    if ($Accion -ne 'bajar' -and $Id -ne 'dictionary') {
+    if ($Accion -ne 'bajar' -and $Id -notin 'dictionary', 'kokoro') {
         $sync.TranslateJobs.Enqueue(@{ Kind = 'unload'; Id = 0 })
         [void]$sync.TranslateSignal.Set()
     }
@@ -280,6 +282,7 @@ function Complete-Pieza {
     if ($null -ne $sync.TranslateStatus) { $sync.TranslateStatus.Installed = [string[]]@(Get-InstalledTranslators -TranslateDir $paths.TranslateDir | ForEach-Object { [string]$_.Id }) }
     $sync.TranslateJobs.Enqueue(@{ Kind = 'reload'; Id = 0; Dictionary = ($m.Id -in '', 'dictionary') })
     [void]$sync.TranslateSignal.Set()
+    if ($m.Id -in '', 'kokoro') { Update-SynthSettings; Update-MotorNota; Update-VozAviso }
     Update-Descargas
     Update-TraduccionPanel
     Update-IdiomasVoces
