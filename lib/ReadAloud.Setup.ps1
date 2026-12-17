@@ -142,6 +142,7 @@ function Get-SetupStepPlan {
         [bool]$TranslationHigh = $false,
         [bool]$Translation7B = $false,
         [bool]$Dictionary = $true,
+        [bool]$Kokoro = $false,
         [string[]]$Languages = @()
     )
 
@@ -155,6 +156,7 @@ function Get-SetupStepPlan {
         foreach ($l in $idiomas) { if (-not $pasos.Contains('voz_' + $l)) { $pasos.Add('voz_' + $l) } }
         $pasos.Add('vcredist')
         $pasos.Add('prueba')
+        if ($Kokoro) { $pasos.Add('kokoro') }
     }
     if ($Translation) {
         $pasos.Add('trad_basica')

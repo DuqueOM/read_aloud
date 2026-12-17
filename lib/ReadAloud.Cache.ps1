@@ -171,6 +171,14 @@ function Copy-AudioFromCache {
     }
 }
 
+function Get-SynthAudioEngine {
+    # El motor con que se busca el audio guardado: donde se pide Piper lee
+    # Kokoro si esta activa (Test-KokoroUse), en espanol e ingles.
+    param([hashtable]$Config, [string]$Engine, [string]$Lang)
+    if ($Engine -ne 'qwen' -and $null -ne $Config.Kokoro -and $Config.Kokoro.Active -and @($Config.Kokoro.Langs) -contains $Lang) { return 'kokoro' }
+    return $Engine
+}
+
 function Get-SynthAudioKey {
     # La clave del audio de un fragmento segun la configuracion de la sintesis
     # del proceso residente ($synthConfig, la misma tabla que lee el hilo de
@@ -188,6 +196,9 @@ function Get-SynthAudioKey {
     if ($Engine -eq 'qwen') {
         $voz = [string]$Config.Qwen.VoiceDir
         if ($null -ne $Config.Qwen.Dirs -and [string]$Config.Qwen.Dirs[$Lang]) { $voz = [string]$Config.Qwen.Dirs[$Lang] }
+        $sonido = @{ SentenceSilence = [string]$Config.SentenceSilence }
+    } elseif ($Engine -eq 'kokoro') {
+        $voz = 'kokoro-' + $Lang
         $sonido = @{ SentenceSilence = [string]$Config.SentenceSilence }
     } else {
         $modelo = [string]$Config.Models[$Lang]

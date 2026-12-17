@@ -32,3 +32,4 @@ Laptop de 8 GB.
 | [0017](0017-diccionario-en-el-panel.md) | Diccionario en el panel con Open English WordNet y WikDict, sin conexión | Aceptada |
 | [0018](0018-paquetes-de-idiomas.md) | Paquetes de idiomas: más idiomas para la voz, la traducción y el diccionario | Aceptada |
 | [0019](0019-preparar-y-entrenar-una-voz-local.md) | Preparar, probar y entrenar una voz local en Windows con CPU o NVIDIA CUDA; tono estable, lectura por bloques y personalidades | Propuesta |
+| [0020](0020-voz-kokoro-sin-tarjeta.md) | Kokoro como voz básica donde el equipo la genera con holgura, con Piper siempre de respaldo | Aceptada |

@@ -194,18 +194,22 @@ function Measure-PiperVoice {
         [string]$Lang,
         [string]$WorkDir,
         [hashtable]$Synth = @{},
-        [int]$TimeoutSeconds = 180
+        [int]$TimeoutSeconds = 180,
+        # Otro programa con el mismo protocolo (Kokoro): su ProcessStartInfo y
+        # el nombre con que se guarda la medida.
+        $StartInfo = $null,
+        [string]$Name = ''
     )
 
-    $nombre = [IO.Path]::GetFileNameWithoutExtension($Model)
+    $nombre = $(if ($Name) { $Name } else { [IO.Path]::GetFileNameWithoutExtension($Model) })
     $r = @{ Ok = $false; Voice = $nombre; First = 0.0; Generate = 0.0; Audio = 0.0; Factor = 0.0; Error = ''; Cause = ''; ExitCode = $null; Detail = '' }
     if (-not (Test-Path -LiteralPath $PiperExe)) { $r.Error = 'no esta piper.exe'; $r.Cause = 'no_piper'; return $r }
-    if (-not (Test-Path -LiteralPath $Model)) { $r.Error = 'no esta la voz'; $r.Cause = 'no_voz'; return $r }
+    if ($null -eq $StartInfo -and -not (Test-Path -LiteralPath $Model)) { $r.Error = 'no esta la voz'; $r.Cause = 'no_voz'; return $r }
 
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $carpetaPiper = Split-Path -Parent $PiperExe
-    $modeloArg = Get-PiperArgPath -Path $Model -From $carpetaPiper
-    $espeakArg = Get-PiperArgPath -Path $EspeakData -From $carpetaPiper
+    $modeloArg = $(if ($null -eq $StartInfo) { Get-PiperArgPath -Path $Model -From $carpetaPiper })
+    $espeakArg = $(if ($null -eq $StartInfo) { Get-PiperArgPath -Path $EspeakData -From $carpetaPiper })
     $argumentos = New-Object System.Collections.Generic.List[string]
     foreach ($a in @('--model', ('"' + $modeloArg + '"'), '--espeak_data', ('"' + $espeakArg + '"'))) { $argumentos.Add($a) }
     foreach ($par in @(@('LengthScale', '--length_scale'), @('SentenceSilence', '--sentence_silence'), @('NoiseScale', '--noise_scale'), @('NoiseW', '--noise_w'))) {
@@ -229,10 +233,13 @@ function Measure-PiperVoice {
     $salidaError = $null
     $arrancado = $false
     try {
-        $psi = New-Object Diagnostics.ProcessStartInfo
-        $psi.FileName = $PiperExe
-        $psi.Arguments = $argumentos.ToArray() -join ' '
-        $psi.WorkingDirectory = $carpetaPiper
+        $psi = $StartInfo
+        if ($null -eq $psi) {
+            $psi = New-Object Diagnostics.ProcessStartInfo
+            $psi.FileName = $PiperExe
+            $psi.Arguments = $argumentos.ToArray() -join ' '
+            $psi.WorkingDirectory = $carpetaPiper
+        }
         $psi.UseShellExecute = $false
         $psi.RedirectStandardInput = $true
         $psi.RedirectStandardOutput = $true
@@ -252,7 +259,7 @@ function Measure-PiperVoice {
         foreach ($k in @('Warm', 'Short', 'Long')) {
             if ($k -eq 'Long' -and $audio -gt 0 -and ($generar / $audio) -gt (2 * $script:RA_SlowVoiceFactor)) { break }
             $texto = $(if ($k -eq 'Warm') { $(if ($Lang -eq 'en') { 'Hello.' } else { 'Hola.' }) } else { $textos[$k] })
-            $linea = @{ text = $texto; output_file = $wavs[$k] } | ConvertTo-Json -Compress
+            $linea = @{ text = $texto; output_file = $wavs[$k]; lang = $Lang } | ConvertTo-Json -Compress
             $reloj = [Diagnostics.Stopwatch]::StartNew()
             $escritor.WriteLine($linea)
             $leer = $proceso.StandardOutput.ReadLineAsync()
@@ -422,4 +429,74 @@ function Get-SlowVoiceAdvice {
         $salida.Add(@{ Lang = $lang; Voice = $voz; Factor = $factor; Faster = $rapida; FasterInstalled = (@($Installed) -contains $rapida); FasterFactor = $factorRapida })
     }
     return $salida.ToArray()
+}
+
+# --------------------------------------------------------------------------
+# Kokoro, la voz natural para equipos sin tarjeta grafica (ADR 0020). Cuesta
+# de 5 a 9 veces lo que Piper, asi que solo lee donde va sobrada: en 'auto',
+# si lo medido en este equipo no pasa de RA_KokoroMaxFactor. Piper queda
+# siempre instalado: lee los demas idiomas y lo que Kokoro no pueda.
+# --------------------------------------------------------------------------
+$script:RA_KokoroMaxFactor = 0.5
+# Con Piper por encima de esto, Kokoro no bajaria de su tope: no se descarga.
+$script:RA_KokoroPiperFactor = 0.1
+$script:RA_KokoroLangs = @('es', 'en')
+
+function Get-KokoroFiles {
+    # Los archivos de Kokoro, del catalogo: Name, Url, Bytes y Sha256.
+    param([hashtable]$Catalog)
+    if ($null -eq $Catalog -or $null -eq $Catalog.Kokoro -or -not $Catalog.Origenes.Kokoro) { return }
+    foreach ($a in @($Catalog.Kokoro.Archivos)) {
+        @{ Name = [string]$a.Nombre; Url = ([string]$Catalog.Origenes.Kokoro).TrimEnd('/') + '/' + $a.Nombre; Bytes = [long]$a.Bytes; Sha256 = [string]$a.Sha256 }
+    }
+}
+
+function Test-KokoroInstalled {
+    param([string]$Dir)
+    if (-not $Dir) { return $false }
+    foreach ($a in 'model.onnx', 'voices.bin', 'tokens.txt') { if (-not [IO.File]::Exists([IO.Path]::Combine($Dir, $a))) { return $false } }
+    return $true
+}
+
+function Test-KokoroFits {
+    # Si Kokoro va sobrada en este equipo, por lo medido. Sin medir, $false.
+    param([hashtable]$Speeds)
+    if ($null -eq $Speeds) { return $false }
+    $medidas = @(foreach ($l in $script:RA_KokoroLangs) { if ($Speeds.ContainsKey("kokoro-$l")) { [double]$Speeds["kokoro-$l"].factor } })
+    return $medidas.Count -gt 0 -and ($medidas | Measure-Object -Maximum).Maximum -le $script:RA_KokoroMaxFactor
+}
+
+function Test-KokoroUse {
+    # Si Kokoro lee lo que no lee Qwen. Choice: el ajuste BasicVoice.
+    param([string]$Choice, [string]$Dir, [hashtable]$Speeds)
+    if ($Choice -eq 'piper' -or -not (Test-KokoroInstalled -Dir $Dir)) { return $false }
+    if ($Choice -eq 'kokoro') { return $true }
+    return (Test-KokoroFits -Speeds $Speeds)
+}
+
+function New-KokoroStartInfo {
+    # El proceso de lib\servidor_kokoro.ps1. La carpeta de trabajo es la de
+    # Piper, que tiene espeak-ng y onnxruntime. Sin el PSModulePath heredado:
+    # el de PowerShell 7 deja a la 5.1 sin Add-Type.
+    param([string]$PiperDir, [string]$ModelDir, [string]$Script, [string]$SentenceSilence = '')
+
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell\v1.0\powershell.exe')
+    $psi.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -ModelDir "{1}"' -f $Script, $ModelDir
+    if ($SentenceSilence) { $psi.Arguments += ' -SentenceSilence ' + $SentenceSilence }
+    $psi.WorkingDirectory = $PiperDir
+    $psi.EnvironmentVariables.Remove('PSModulePath')
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.CreateNoWindow = $true
+    $psi.StandardOutputEncoding = New-Object Text.UTF8Encoding($false)
+    return $psi
+}
+
+function Measure-KokoroVoice {
+    # Como Measure-PiperVoice, con Kokoro; Voice es 'kokoro-<idioma>'.
+    param([string]$PiperExe, [string]$ModelDir, [string]$Script, [string]$Lang, [string]$WorkDir)
+    $psi = New-KokoroStartInfo -PiperDir (Split-Path -Parent $PiperExe) -ModelDir $ModelDir -Script $Script
+    return (Measure-PiperVoice -PiperExe $PiperExe -Lang $Lang -WorkDir $WorkDir -StartInfo $psi -Name "kokoro-$Lang")
 }

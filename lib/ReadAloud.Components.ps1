@@ -6,7 +6,8 @@
 # reparacion" de Ajustes. Solo ASCII.
 #
 # Piezas: voices (Piper y la voz de cada idioma), basic (Bergamot), high
-# (Hy-MT2 1.8B), 7b (Hy-MT2 7B) y dictionary. high y 7b comparten llama.cpp.
+# (Hy-MT2 1.8B), 7b (Hy-MT2 7B), dictionary y kokoro (la voz natural sin
+# tarjeta, ADR 0020). high y 7b comparten llama.cpp.
 
 function Get-ComponentParts {
     # Los archivos de una pieza: File, Bytes (lo que pesa su descarga), Url,
@@ -35,6 +36,11 @@ function Get-ComponentParts {
             @{ File = Join-Path $Paths.VoicesDir ([string]$Voices[$l] + '.onnx.json'); Bytes = 0; Size = 0; Url = $(if ($v) { $v.ModelUrl } else { '' }); Shared = $false }
         }
     }
+    if ($Id -eq 'kokoro') {
+        foreach ($a in @(Get-KokoroFiles -Catalog $Catalog)) {
+            @{ File = Join-Path $Paths.KokoroDir $a.Name; Bytes = $a.Bytes; Size = $a.Bytes; Url = $a.Url; Shared = $false }
+        }
+    }
     if ($Id -eq 'dictionary') {
         foreach ($p in @(Get-DictionaryPieces -Catalog $Catalog -Langs (@(@('es', 'en') + $Langs) | Select-Object -Unique))) {
             foreach ($a in @($p.Archivos)) {
@@ -56,6 +62,7 @@ function Get-ComponentPaths {
         'voices'     { $Paths.PiperDir; $Paths.VoicesDir }
         'basic'      { Join-Path $Paths.TranslateDir 'translateLocally' }
         'dictionary' { $Paths.DictionaryDir }
+        'kokoro'     { $Paths.KokoroDir }
         { $_ -in 'high', '7b' } {
             $mio = Join-Path $modelos $(if ($Id -eq 'high') { 'Hy-MT2-1.8B-Q4_K_M.gguf' } else { 'Hy-MT2-7B-Q4_K_M.gguf' })
             $mio
@@ -120,8 +127,9 @@ function Get-ComponentBlock {
     # equipo de 12 GB informa algo menos (la memoria reservada), y una tarjeta
     # de 8 GB tambien.
     param([string]$Id, [hashtable]$Limits)
-    if ($null -eq $Limits -or $Limits.Unknown -or $Id -notin 'high', '7b') { return '' }
+    if ($null -eq $Limits -or $Limits.Unknown -or $Id -notin 'high', '7b', 'kokoro') { return '' }
     if (-not $Limits.Avx2) { return 'avx2' }
+    if ($Id -eq 'kokoro') { return $(if ($Limits.RamGB -lt 7) { 'ram8' } else { '' }) }
     if ($Limits.RamGB -lt 11) { return 'ram' }
     if ($Id -eq '7b' -and $Limits.VramGB -lt 7.3) { return 'vram' }
     return ''
@@ -194,6 +202,7 @@ function Get-SetupOptionsText {
         high       = Test-Path -LiteralPath (Join-Path $modelos 'Hy-MT2-1.8B-Q4_K_M.gguf')
         '7b'       = Test-Path -LiteralPath (Join-Path $modelos 'Hy-MT2-7B-Q4_K_M.gguf')
         dictionary = Test-Path -LiteralPath (Join-Path $Paths.DictionaryDir 'wikdict-en-es')
+        kokoro     = Test-KokoroInstalled -Dir $Paths.KokoroDir
     }
     foreach ($k in $Wanted.Keys) { $hay[$k] = [bool]$Wanted[$k] }
     $opciones = @(
@@ -202,6 +211,7 @@ function Get-SetupOptionsText {
         if ($hay.high) { '-TranslationHigh' }
         if ($hay['7b']) { '-Translation7B' }
         if (-not $hay.dictionary) { '-SkipDictionary' }
+        if ($hay.kokoro) { '-Kokoro' }
     )
     return ($opciones -join ' ')
 }
@@ -220,7 +230,7 @@ function Remove-ToRecycleBin {
 function Remove-PartialDownloads {
     # Lo que deja una descarga cancelada.
     param([hashtable]$Paths)
-    foreach ($dir in $Paths.TranslateDir, $Paths.DictionaryDir, $Paths.VoicesDir) {
+    foreach ($dir in $Paths.TranslateDir, $Paths.DictionaryDir, $Paths.VoicesDir, $Paths.KokoroDir) {
         foreach ($d in @(Get-ChildItem -LiteralPath $dir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^_(descarga|extraer)_[0-9a-f]{8}$' })) {
             Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction SilentlyContinue
         }

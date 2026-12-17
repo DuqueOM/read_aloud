@@ -854,6 +854,13 @@ $xamlAjustes = @'
               <HeaderedContentControl x:Name="VozLentaFila" Style="{StaticResource Fila}" Header="Usar la voz más rápida" Visibility="Collapsed">
                 <Button x:Name="BtnVozRapida" Content="Usar" Padding="12,5" Background="#333B82F6"/>
               </HeaderedContentControl>
+              <HeaderedContentControl x:Name="VozBasicaFila" Style="{StaticResource Fila}" Header="Voz sin tarjeta gráfica">
+                <ComboBox Tag="VozBasica">
+                  <ComboBoxItem Tag="auto" Content="Automática"/>
+                  <ComboBoxItem Tag="kokoro" Content="Kokoro (más natural)"/>
+                  <ComboBoxItem Tag="piper" Content="Piper (más ligera)"/>
+                </ComboBox>
+              </HeaderedContentControl>
               <HeaderedContentControl x:Name="RendimientoFila" Style="{StaticResource Fila}" Header="Rendimiento">
                 <ComboBox Tag="Rendimiento">
                   <ComboBoxItem Tag="rapido" Content="Rápido"/>
@@ -1044,6 +1051,8 @@ $script:aplicarVoz.Add_Tick({
     Update-SynthSettings
     Update-MotorNota
     Update-RendimientoNota
+    Update-VozBasicaNota
+    Update-IdiomasVoces
 })
 function Request-SynthApply {
     $script:aplicarVoz.Stop()
@@ -1093,8 +1102,27 @@ function Update-MotorNota {
         }
     }
     if ($conQwen.Count -gt 0) { $lineas.Insert(0, ((T 'Ahora con Qwen3-TTS: {0}. Piper lee lo demás y mientras otro paso ocupa la tarjeta gráfica.') -f ($conQwen -join ', '))) }
-    elseif ($lineas.Count -eq 0) { $lineas.Add((T 'Ahora todos los idiomas leen con Piper.')) }
+    elseif ($lineas.Count -eq 0 -and -not (Test-LeeKokoro 'es')) { $lineas.Add((T 'Ahora todos los idiomas leen con Piper.')) }
+    if (Test-LeeKokoro 'es') { $lineas.Add((T 'Donde no lee Qwen3-TTS, Kokoro lee el español y el inglés, y Piper, lo demás (Modelos y equipo).')) }
     $aj.MotorNota.Text = ($lineas -join "`n")
+}
+
+function Test-LeeKokoro {
+    # Si Kokoro lee ese idioma cuando no lo lee Qwen3-TTS.
+    param([string]$Lang)
+    return (Get-SynthAudioEngine -Config $synthConfig -Engine 'piper' -Lang $Lang) -eq 'kokoro'
+}
+
+function Update-VozBasicaNota {
+    $medidas = Read-VoiceSpeeds -Path $paths.VoiceSpeedFile
+    $medida = $(if ($medidas.ContainsKey('kokoro-es')) { (T 'Aquí Kokoro tarda {0:N2} veces lo que dura su audio.') -f [double]$medidas['kokoro-es'].factor } else { '' })
+    Set-FilaAyuda $aj.VozBasicaFila $(if (-not (Test-KokoroInstalled -Dir $paths.KokoroDir)) {
+            T 'Lee Piper. Kokoro suena más natural en español e inglés y va en la mayoría de equipos: está en Descargas y reparación.'
+        } elseif (Test-LeeKokoro 'es') {
+            ((T 'Kokoro lee el español y el inglés cuando no lee Qwen3-TTS; Piper, los demás idiomas y lo que falle.') + ' ' + $medida).Trim()
+        } elseif ([string]$settings.BasicVoice -eq 'auto') {
+            ((T 'Lee Piper: en este equipo Kokoro no va con holgura, o falta medirla.') + ' ' + $medida).Trim()
+        } else { T 'Lee Piper.' })
 }
 
 function Update-RendimientoNota {
@@ -1173,7 +1201,7 @@ function Update-MedirNota {
             'error' { $script:midiendo = $false; $script:medirError = [string]$Evento.Error }
         }
         # Las voces se miden primero: al terminar (bien o mal), el aviso.
-        if ([string]$Evento.State -ne 'start') { try { Update-VozAviso } catch { } }
+        if ([string]$Evento.State -ne 'start') { try { Update-SynthSettings; Update-VozAviso } catch { } }
     }
     $aj.BtnMedir.IsEnabled = -not $script:midiendo
     if ($script:midiendo) {
@@ -1242,6 +1270,7 @@ function Set-PanelSize {
 # --------------------------------------------------------------------------
 $gruposAjustes = @{
     IdiomaUI    = @{ Clave = 'Language'; Aplicar = { param($v) Restart-Lector } }
+    VozBasica   = @{ Clave = 'BasicVoice'; Aplicar = { param($v) Request-SynthApply } }
     Principal   = @{ Clave = 'MainLanguage'; Aplicar = { param($v) Request-SynthApply } }
     Segundo     = @{ Clave = 'SecondLanguage'; Aplicar = { param($v) Request-SynthApply } }
     Tema        = @{ Clave = 'Theme'; Aplicar = { param($v) Set-AppTheme } }
@@ -1570,7 +1599,7 @@ function Update-IdiomasVoces {
         $voz = (Get-VocesDeIdioma -Lang $lang).Elegida
         $abrir = New-AjusteBoton -Estilo 'Abre' -Etiqueta $lang -AlPulsar { param($x, $e) Show-PaginaIdioma -Lang $x.Tag }
         [void]$aj.IdiomasFilas.Children.Add((New-AjusteFila -Nombre (Get-NombreDeIdioma -Lang $lang) -Control $abrir `
-                    -Ayuda $(if ($null -ne $voz) { [string]$voz.Content } else { T 'no está la voz elegida' }) -Claves (T 'voz calidad nombre quitar idioma')))
+                    -Ayuda $(if ($null -ne $voz -and $voz.Tag.Key -like 'piper:*' -and (Test-LeeKokoro $lang)) { (T 'Kokoro; de respaldo, {0}') -f $voz.Content } elseif ($null -ne $voz) { [string]$voz.Content } else { T 'no está la voz elegida' }) -Claves (T 'voz calidad nombre quitar idioma')))
     }
     if ($script:paginaActual -eq 'idioma') { Update-PaginaIdioma }
 }
@@ -1905,6 +1934,7 @@ $script:vozBajandoTimer = New-Object Windows.Threading.DispatcherTimer
 $script:vozBajandoTimer.Interval = [timespan]::FromSeconds(1)
 
 function Update-VozAviso {
+    Update-VozBasicaNota
     if ($null -ne $script:vozBajando) { return }
     $voces = @{ es = [string]$settings.VoiceEs; en = [string]$settings.VoiceEn }
     $nombres = @(Get-ChildItem -LiteralPath $paths.VoicesDir -Filter '*.onnx' -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })

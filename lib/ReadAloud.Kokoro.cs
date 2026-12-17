@@ -50,7 +50,7 @@ namespace ReadAloud
 
         IntPtr api, env, session, memory;
         readonly Dictionary<string, long> tokens = new Dictionary<string, long>(StringComparer.Ordinal);
-        readonly Dictionary<string, float[]> styles = new Dictionary<string, float[]>(StringComparer.Ordinal);
+        readonly Dictionary<int, float[]> styles = new Dictionary<int, float[]>();
         readonly string folder;
         readonly IntPtr[] inputNames, outputNames;
 
@@ -105,7 +105,7 @@ namespace ReadAloud
         // piperDir es tambien la carpeta actual del proceso: espeak-ng lee las
         // rutas en la pagina de codigos de Windows, y con "." no importa como
         // se llame la carpeta del usuario.
-        public Kokoro(string piperDir, string modelDir, string voice, int threads)
+        public Kokoro(string piperDir, string modelDir, int voice, int threads)
         {
             IntPtr esp = Load(Path.Combine(piperDir, "espeak-ng.dll"));
             IntPtr dot = Utf8(".");
@@ -141,14 +141,27 @@ namespace ReadAloud
             outputNames = new[] { Utf8("audio") };
         }
 
-        float[] Style(string voice)
+        // voices.bin: las voces una tras otra, cada una con su estilo segun el
+        // largo de la frase.
+        float[] Style(int voice)
         {
             float[] style;
             if (styles.TryGetValue(voice, out style)) return style;
-            byte[] raw = File.ReadAllBytes(Path.Combine(folder, voice + ".bin"));
-            if (raw.Length != StyleRows * StyleSize * 4) throw new InvalidDataException(voice + ".bin no tiene el tamano esperado.");
-            style = new float[raw.Length / 4];
-            Buffer.BlockCopy(raw, 0, style, 0, raw.Length);
+            int size = StyleRows * StyleSize * 4, got = 0;
+            byte[] raw = new byte[size];
+            using (FileStream f = File.OpenRead(Path.Combine(folder, "voices.bin")))
+            {
+                if (voice < 0 || f.Length < (long)size * (voice + 1)) throw new InvalidDataException("voices.bin no tiene la voz " + voice);
+                f.Position = (long)size * voice;
+                while (got < size)
+                {
+                    int n = f.Read(raw, got, size - got);
+                    if (n <= 0) throw new EndOfStreamException("voices.bin");
+                    got += n;
+                }
+            }
+            style = new float[size / 4];
+            Buffer.BlockCopy(raw, 0, style, 0, size);
             styles[voice] = style;
             return style;
         }
@@ -268,7 +281,7 @@ namespace ReadAloud
 
         // El modelo admite 509 sonidos: lo mas largo se parte en la ultima coma
         // o espacio que quepa.
-        public float[] Say(string text, string voice, string lang, float speed)
+        public float[] Say(string text, int voice, string lang, float speed)
         {
             float[] style = Style(voice);
             string p = Phonemes(text, lang);
@@ -291,8 +304,8 @@ namespace ReadAloud
         }
 
         // Quita el silencio de los bordes (deja edge segundos) y agrega el del
-        // final, como Piper. WAV de 16 bits, mono.
-        public static double Save(string path, float[] wave, double edge, double tail, double peak)
+        // final, como Piper. gain: el volumen, siempre el mismo. WAV de 16 bits, mono.
+        public static double Save(string path, float[] wave, double edge, double tail, double gain)
         {
             int first = 0, last = wave.Length - 1, keep = (int)(edge * SampleRate);
             while (first < wave.Length && Math.Abs(wave[first]) < 0.01f) first++;
@@ -300,13 +313,13 @@ namespace ReadAloud
             first = Math.Max(0, first - keep);
             last = Math.Min(wave.Length - 1, last + keep * 2);
             int n = Math.Max(0, last - first + 1), silence = (int)(tail * SampleRate);
-            float max = 0;
-            for (int i = 0; i < n; i++) max = Math.Max(max, Math.Abs(wave[first + i]));
-            double gain = peak > 0 && max > 0.001 ? peak / max : 1.0;
             byte[] data = new byte[(n + silence) * 2];
             for (int i = 0; i < n; i++)
             {
-                short v = (short)Math.Max(-32768, Math.Min(32767, Math.Round(wave[first + i] * gain * 32767.0)));
+                double y = wave[first + i] * gain, a = Math.Abs(y);
+                // Los picos se doblan con suavidad en vez de cortarse.
+                if (a > 0.8) y = Math.Sign(y) * (0.8 + 0.2 * Math.Tanh((a - 0.8) / 0.2));
+                short v = (short)Math.Round(y * 32767.0);
                 data[2 * i] = (byte)v;
                 data[2 * i + 1] = (byte)(v >> 8);
             }

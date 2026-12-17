@@ -31,6 +31,7 @@ BeforeDiscovery {
         @{ Grupo = 'TradMinutos'; Clave = 'TranslateReturnMinutes'; Valores = @(5.0, 10.0, 15.0, 30.0) }
         @{ Grupo = 'TradPractica'; Clave = 'TranslateSubtitles'; Valores = @($true, $false) }
         @{ Grupo = 'TradMarca'; Clave = 'TranslateMarkOther'; Valores = @('auto', 'always', 'never'); Aplica = 'Update-Highlight' }
+        @{ Grupo = 'VozBasica'; Clave = 'BasicVoice'; Valores = @('auto', 'kokoro', 'piper') }
         @{ Grupo = 'DicPanel'; Clave = 'DictionaryPanel'; Valores = @($true, $false) }
         @{ Grupo = 'DicMostrar'; Clave = 'DictionaryShow'; Valores = @('both', 'definition', 'translation') }
         @{ Grupo = 'DicPropio'; Clave = 'DictionaryOwnLanguage'; Valores = @($true, $false) }
@@ -87,7 +88,7 @@ Describe 'Las opciones de la 1.6.1' {
     # 29 de la 1.6.1 y "Leer tablas y diagramas" (1.7.1).
     It 'no sobra ningun control sin ajuste ni ningun ajuste sin control' {
         foreach ($g in $gruposAjustes.Keys) { $script:controlesAjuste.ContainsKey($g) | Should -BeTrue -Because $g }
-        $gruposAjustes.Count | Should -Be (31 + 1)
+        $gruposAjustes.Count | Should -Be (32 + 1)
     }
 
     It 'leer tablas y diagramas guarda ReadTables' {

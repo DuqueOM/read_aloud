@@ -142,7 +142,9 @@ The detailed documentation in [docs/](docs/) is in Spanish.
   file, not code, and has to pass tests whose limits were set before measuring:
   the basic Italian voice did not pass them and is not offered
   ([ADR 0018](docs/adr/0018-paquetes-de-idiomas.md)).
-- **Three kinds of voice per language.** Basic (Piper) on any computer; high
+- **Three kinds of voice per language.** Basic on any computer: Piper
+  and, where the computer runs it comfortably, Kokoro, more natural in Spanish
+  and English and without a graphics card; high
   quality (untrained Qwen3-TTS) on an 8 GB card; and your own: from a file, from
   a 10 to 30 second recording, or trained.
 - **An optional custom voice.** A pipeline that extracts one speaker from
@@ -401,7 +403,8 @@ config/traduccion.psd1      What is downloaded for the translation, with its sha
 lib/ReadAloud.Core.ps1      Paths, settings, audio and communication
 lib/ReadAloud.Text.ps1      Language, segmentation and normalization
 lib/ReadAloud.Languages.ps1 Language catalog: active, main and second language
-lib/ReadAloud.Voices.ps1    Piper voices and the fastest one for a slow computer
+lib/ReadAloud.Voices.ps1    Piper voices, the fastest one for a slow computer, and Kokoro
+lib/servidor_kokoro.ps1     The Kokoro voice on the processor (engine: ReadAloud.Kokoro.cs)
 lib/ReadAloud.VoiceModels.ps1  High-quality and custom voices of each language
 lib/ReadAloud.Player.ps1    Player: durations, skips and speed
 lib/ReadAloud.Translate.ps1 Translation: splitting, choosing the translator and memory
@@ -448,7 +451,9 @@ everything.
 The voice engine is [Piper](https://github.com/rhasspy/piper), by Rhasspy,
 under the MIT License. The voices come from
 [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) and each
-one has its own license, stated on its model card.
+one has its own license, stated on its model card. The natural voice without a
+graphics card is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), under
+Apache-2.0.
 
 The custom voice uses [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) and
 [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR), by Qwen, under Apache-2.0.
