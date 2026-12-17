@@ -186,11 +186,11 @@ Describe 'Las piezas del frances en el catalogo' {
     It 'sin el frances activo no se instalan' {
         $p = @(Get-DictionaryPieces -Catalog $script:catalogo -Langs @('es', 'en'))
         @($p | Where-Object { $_.Pair -like '*fr*' }).Count | Should -Be 0
-        @($p | ForEach-Object { $_.Id }) | Should -Be @('oewn2025', 'wikdict-en-es', 'wikdict-es-en')
+        @($p | ForEach-Object { $_.Id }) | Should -Be @('oewn2025', 'wikcionario-es', 'wikdict-en-es', 'wikdict-es-en')
     }
 
-    It 'con el, los cuatro, y el indice inverso es-fr desde fr-es' {
-        @(Get-DictionaryPieces -Catalog $script:catalogo -Langs @('es', 'en', 'fr')).Count | Should -Be 7
+    It 'con el, los suyos, y el indice inverso es-fr desde fr-es' {
+        @(Get-DictionaryPieces -Catalog $script:catalogo -Langs @('es', 'en', 'fr')).Count | Should -Be 8
         $inv = @(Get-DictionaryReverseIndexes -Catalog $script:catalogo -DictionaryDir 'C:\x' -Langs @('es', 'en', 'fr'))
         @($inv | ForEach-Object { $_.Pair }) | Should -Be @('es-en', 'es-fr')
         @($inv | Where-Object { $_.Pair -eq 'es-fr' })[0].From | Should -BeExactly 'fr-es'

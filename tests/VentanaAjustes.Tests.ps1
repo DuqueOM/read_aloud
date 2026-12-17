@@ -32,6 +32,8 @@ BeforeDiscovery {
         @{ Grupo = 'TradPractica'; Clave = 'TranslateSubtitles'; Valores = @($true, $false) }
         @{ Grupo = 'TradMarca'; Clave = 'TranslateMarkOther'; Valores = @('auto', 'always', 'never'); Aplica = 'Update-Highlight' }
         @{ Grupo = 'DicPanel'; Clave = 'DictionaryPanel'; Valores = @($true, $false) }
+        @{ Grupo = 'DicMostrar'; Clave = 'DictionaryShow'; Valores = @('both', 'definition', 'translation') }
+        @{ Grupo = 'DicPropio'; Clave = 'DictionaryOwnLanguage'; Valores = @($true, $false) }
         @{ Grupo = 'TradModelo'; Clave = 'TranslateModel'; Valores = @('', 'hymt2-1.8b', 'hymt2-7b') }
         @{ Grupo = 'TradDonde'; Clave = 'TranslateDevice'; Valores = @('auto', 'gpu', 'cpu') }
         @{ Grupo = 'ActualizarSolo'; Clave = 'UpdateAuto'; Valores = @($true, $false) }
@@ -85,7 +87,7 @@ Describe 'Las opciones de la 1.6.1' {
     # 29 de la 1.6.1 y "Leer tablas y diagramas" (1.7.1).
     It 'no sobra ningun control sin ajuste ni ningun ajuste sin control' {
         foreach ($g in $gruposAjustes.Keys) { $script:controlesAjuste.ContainsKey($g) | Should -BeTrue -Because $g }
-        $gruposAjustes.Count | Should -Be (29 + 1)
+        $gruposAjustes.Count | Should -Be (31 + 1)
     }
 
     It 'leer tablas y diagramas guarda ReadTables' {
@@ -279,7 +281,7 @@ Describe 'Descargas y reparacion' {
     It 'cada pieza dice si esta, cuanto baja y de donde' {
         Get-Ayuda 'high' | Should -Match '^Sin instalar . 1[.,]17 GB de github\.com y huggingface\.co$'
         Get-Ayuda '7b' | Should -Match '4[.,]66 GB'
-        Get-Ayuda 'dictionary' | Should -Match '^Sin instalar . 14 MB de '
+        Get-Ayuda 'dictionary' | Should -Match '^Sin instalar . 22 MB de '
         $script:filasDePiezas.high.Bajar.Content | Should -BeExactly 'Descargar'
         $script:filasDePiezas.high.Quitar.Visibility | Should -Be 'Collapsed'
         Get-Ayuda 'qwen' | Should -Match '^Sin instalar'
@@ -390,7 +392,7 @@ Describe 'Descargas y reparacion' {
     }
 
     It 'Ctrl+clic sin el diccionario dice que falta y lleva a las descargas' {
-        Get-AvisoSinDiccionario | Should -Match 'instalado\. Son 14 MB\.$'
+        Get-AvisoSinDiccionario | Should -Match 'instalado\. Son 22 MB\.$'
         $daemon = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
         $vista = [regex]::Match($daemon, '(?s)function Show-DictionaryView \{.*?\n\}').Value
         $vista | Should -Match "DictPopup\.IsOpen = \`$false; Show-SettingsWindow -Mostrar -Pagina 'descargas'"

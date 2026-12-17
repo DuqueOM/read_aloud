@@ -486,6 +486,8 @@ muestra lo que el equipo puede usar.
 |---|---|---|
 | `DictionaryPanel` | `$true` | Ctrl+clic, o clic derecho y «Buscar», en una palabra del panel de texto abre el diccionario, si está instalado |
 | `DictionaryAnkiFile` | vacío | El archivo donde «Guardar» agrega las palabras para Anki. Vacío es `Documentos\Read Aloud\palabras_anki.csv` |
+| `DictionaryShow` | `'both'` | Al leer sin traducir, lo que sale arriba en la ventana de la palabra: la definición y la traducción (`'both'`), solo la definición (`'definition'`) o solo la traducción (`'translation'`). Con una traducción en el panel salen siempre las dos |
+| `DictionaryOwnLanguage` | `$true` | Las palabras en español, con su definición en español (Wikcionario). Con `$false`, la de su traducción al inglés |
 
 Se cambian también en Ajustes, **Traducción**. Cómo se usa, en
 [traduccion.md](traduccion.md#el-diccionario-del-panel).

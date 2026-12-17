@@ -753,6 +753,18 @@ $xamlAjustes = @'
                                       AutomationProperties.HelpText="Ctrl+clic en una palabra del panel, o clic derecho y «Buscar» (también con 2 a 6 palabras seleccionadas, como «give up»).">
                 <CheckBox Style="{StaticResource Interruptor}" Tag="DicPanel"/>
               </HeaderedContentControl>
+              <HeaderedContentControl x:Name="DicMostrarFila" Style="{StaticResource Fila}" Header="Al leer sin traducir, mostrar" Visibility="Collapsed"
+                                      AutomationProperties.HelpText="Qué sale arriba en la ventana de la palabra. Con una traducción en el panel salen siempre las dos.">
+                <ComboBox Tag="DicMostrar">
+                  <ComboBoxItem Tag="both" Content="Definición y traducción"/>
+                  <ComboBoxItem Tag="definition" Content="Solo la definición"/>
+                  <ComboBoxItem Tag="translation" Content="Solo la traducción"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="DicPropioFila" Style="{StaticResource Fila}" Header="Definiciones en español" Visibility="Collapsed"
+                                      AutomationProperties.HelpText="Para las palabras en español, su definición en español (Wikcionario). Apagado, la de su traducción al inglés.">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="DicPropio"/>
+              </HeaderedContentControl>
               <TextBlock Style="{StaticResource Seccion}" Text="Anki"/>
               <HeaderedContentControl x:Name="AnkiFila" Style="{StaticResource Fila}" Header="Archivo para Anki" Visibility="Collapsed">
                 <StackPanel Orientation="Horizontal">
@@ -1266,6 +1278,8 @@ $gruposAjustes = @{
             if ($null -ne $state.Translation -and $null -ne $state.Translation.Pairs) { foreach ($p in $state.Translation.Pairs) { $p.Mark = $null } }
             Update-Highlight -Force } }
     DicPanel      = @{ Clave = 'DictionaryPanel'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.DictEnabled = [bool]$v } }
+    DicMostrar    = @{ Clave = 'DictionaryShow' }
+    DicPropio     = @{ Clave = 'DictionaryOwnLanguage'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.DictOwn = [bool]$v } }
     TradModelo    = @{ Clave = 'TranslateModel'; Aplicar = { param($v) $translateConfig.Model = [string]$v } }
     TradDonde     = @{ Clave = 'TranslateDevice'; Aplicar = { param($v) $translateConfig.Where = [string]$v } }
     DicIdioma   = @{ Clave = ''; Defecto = 'es'; Aplicar = { param($v) $script:dicIdioma = $v; Update-DicLista } }
@@ -1277,7 +1291,10 @@ function Update-DiccionarioAjuste {
     # lleva a las descargas.
     $hay = [bool]$script:dictAvailable
     $aj.DicFaltaBloque.Visibility = Get-Visibilidad (-not $hay)
-    foreach ($n in 'DicPanelFila', 'AnkiFila', 'AnkiNotaBloque') { $aj[$n].Visibility = Get-Visibilidad $hay }
+    foreach ($n in 'DicPanelFila', 'DicMostrarFila', 'AnkiFila', 'AnkiNotaBloque') { $aj[$n].Visibility = Get-Visibilidad $hay }
+    # Quien instalo el diccionario antes de la 1.8.0 no tiene las definiciones
+    # en espanol hasta completarlo en Descargas.
+    $aj.DicPropioFila.Visibility = Get-Visibilidad ($hay -and $script:dictHayPropias)
     Update-Secciones
 }
 

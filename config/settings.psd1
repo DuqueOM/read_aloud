@@ -226,6 +226,13 @@
     # Documentos\Read Aloud\palabras_anki.csv.
     DictionaryPanel = $true
     DictionaryAnkiFile = ''
+    # Al leer sin traducir, lo que sale arriba en la ventana de la palabra:
+    # 'both' (la definicion y debajo la traduccion), 'definition' o
+    # 'translation'. Con una traduccion en el panel salen siempre las dos.
+    DictionaryShow = 'both'
+    # Las palabras en espanol, con su definicion en espanol (Wikcionario). Con
+    # $false, la de su traduccion al ingles, como antes de la 1.8.0.
+    DictionaryOwnLanguage = $true
     # Seccion avanzada. El modelo: '' (automatico), 'hymt2-1.8b', 'hymt2-7b'
     # o 'translategemma-4b', si esta instalado. Donde corre: 'auto', 'gpu' o
     # 'cpu'.

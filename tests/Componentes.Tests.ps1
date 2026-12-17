@@ -38,7 +38,7 @@ Describe 'El estado de cada pieza' {
         (Get-Estado 'high').Missing | Should -Be (39192861 + 1133080448)
         (Get-Estado 'high').Hosts | Should -Be @('github.com', 'huggingface.co')
         (Get-Estado 'basic').Missing | Should -Be (@($traduccion.Basica | ForEach-Object { [long]$_.Bytes }) | Measure-Object -Sum).Sum
-        (Get-Estado 'dictionary').Missing | Should -Be (9616299 + 3673548 + 987049)
+        (Get-Estado 'dictionary').Missing | Should -Be (9616299 + 7322670 + 3673548 + 987049)
     }
 
     It 'con el 7B y llama.cpp, el 7B esta y la alta falta: solo se bajaria su modelo' {

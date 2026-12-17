@@ -31,7 +31,8 @@
 # read_aloud_piper\diccionario\<Destino>. Nada de esto entra en el
 # repositorio. Las piezas tienen el formato de config\traduccion.psd1, mas:
 #
-#   Formato     como se lee: 'wndb' (WordNet) o 'stardict'
+#   Formato     como se lee: 'wndb' (WordNet), 'stardict' o
+#               'tsvdef' (definiciones en el idioma de la palabra)
 #   Archivos    lo que tiene que traer la carpeta para que sirva
 #   Excluir     archivos del zip que no se instalan
 #   Licencia, Atribucion y Fuente: para la ventana, "Acerca de" y NOTICE
@@ -51,6 +52,9 @@
         DatosDiccionarioFr = 'https://github.com/DuqueOM/read_aloud/releases/download/datos-diccionario-2026-12'
         # Los de aleman, portugues e italiano (WikDict del 26 nov 2026).
         DatosDiccionarioDePtIt = 'https://github.com/DuqueOM/read_aloud/releases/download/datos-diccionario-2026-12-de-pt-it'
+        # Las definiciones en espanol, del Wikcionario por kaikki.org (extraccion
+        # del 15 dic 2026), ya filtradas: de 98 MB a 7.
+        DatosDiccionarioPropio = 'https://github.com/DuqueOM/read_aloud/releases/download/datos-diccionario-2026-12-es'
         # Las voces, de una version fija del repositorio oficial de voces de
         # Piper: el commit del 2 nov 2026. Desde el 9 nov ese repositorio
         # reentreno muchas voces medias con fonemas de dos letras en
@@ -93,7 +97,19 @@
             NombreIngles = 'Spanish'
             Voz          = 'es_MX-claude-high'
             VozRapida    = 'es_MX-ald-medium'
-            # Sin definiciones libres en el formato que se lee hoy.
+            Definiciones = @{
+                Id         = 'wikcionario-es'
+                Url        = '{DatosDiccionarioPropio}/wikcionario-es.zip'
+                Bytes      = 7322670
+                Sha256     = '2cc4e0027f8b92c46cf0e88c3b9947c5f7b9914e6fa8319ed2b5faeca3b7c0f1'
+                Destino    = 'wikcionario-es'
+                Tipo       = 'zip'
+                Formato    = 'tsvdef'
+                Archivos   = @('definiciones.tsv', 'formas.tsv', 'LICENCIA.txt')
+                Licencia   = 'CC BY-SA 4.0'
+                Atribucion = 'Wikcionario (es.wiktionary.org) by its contributors, extracted by kaikki.org'
+                Fuente     = 'https://es.wiktionary.org'
+            }
         }
         en = @{
             Estado       = 'estable'

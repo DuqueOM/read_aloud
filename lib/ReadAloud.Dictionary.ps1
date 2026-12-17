@@ -455,6 +455,129 @@ function Get-WordNetIrregularForms {
 }
 
 # --------------------------------------------------------------------------
+# Las definiciones en el idioma de la palabra ('tsvdef': el Wikcionario en
+# espanol). Dos archivos ordenados por bytes, para Find-SortedLine:
+#   definiciones.tsv  clave<TAB>grupo<TAB>grupo...  Un grupo es una categoria:
+#                     "pos US palabra", RS y sus acepciones separadas por RS;
+#                     cada una "definicion US ejemplo US sinonimos US marcas"
+#   formas.tsv        forma<TAB>pos:lema<TAB>pos:lema... ("leido" -> v:leer)
+# --------------------------------------------------------------------------
+
+function Get-OwnDefinitionGroups {
+    # Los grupos de una clave exacta de definiciones.tsv, con la forma de
+    # Find-WordNetEntries (Pos, Base, Senses) y, en cada acepcion, tambien
+    # Synonyms y Marks ("Argentina", "antiguo").
+    param([string]$Dir, [string]$Key, [int]$MaxSenses = 0)
+
+    $salida = New-Object System.Collections.Generic.List[object]
+    $linea = Find-SortedLine -Path (Join-Path $Dir 'definiciones.tsv') -Key $Key -Separator "`t"
+    if (-not $linea) { return $salida.ToArray() }
+    $campos = $linea.Split([char]9)
+    for ($k = 1; $k -lt $campos.Count; $k++) {
+        $partes = $campos[$k].Split([char]0x1E)
+        $cabeza = $partes[0].Split([char]0x1F)
+        $acepciones = New-Object System.Collections.Generic.List[object]
+        for ($i = 1; $i -lt $partes.Count; $i++) {
+            if ($MaxSenses -gt 0 -and $acepciones.Count -ge $MaxSenses) { break }
+            $c = @($partes[$i].Split([char]0x1F)) + @('', '', '')
+            $acepciones.Add(@{ Definition = $c[0]; Examples = @($c[1] | Where-Object { $_ }); Synonyms = $c[2]; Marks = $c[3] })
+        }
+        if ($acepciones.Count) { $salida.Add(@{ Pos = $cabeza[0]; Base = $cabeza[1]; Senses = $acepciones.ToArray() }) }
+    }
+    return $salida.ToArray()
+}
+
+function Get-OwnWordEntries {
+    # Las acepciones de una forma exacta y las de sus lemas (formas.tsv).
+    # "casas" es antes "casa" que una estancia de Argentina: si todo lo suyo
+    # lleva marca o es un nombre propio, van primero los lemas.
+    param([string]$Dir, [string]$Key, [int]$MaxSenses = 0)
+
+    $propias = @(Get-OwnDefinitionGroups -Dir $Dir -Key $Key -MaxSenses $MaxSenses)
+    $delLema = New-Object System.Collections.Generic.List[object]
+    $vistos = @{}
+    $cola = New-Object System.Collections.Generic.Queue[object]
+    $cola.Enqueue(@{ Clave = $Key; Nivel = 0; Pos = '' })
+    while ($cola.Count) {
+        $x = $cola.Dequeue()
+        $linea = Find-SortedLine -Path (Join-Path $Dir 'formas.tsv') -Key $x.Clave -Separator "`t"
+        if (-not $linea) { continue }
+        foreach ($f in @($linea.Split([char]9) | Select-Object -Skip 1)) {
+            $corte = $f.IndexOf(':')
+            if ($corte -lt 1 -or $vistos.ContainsKey($f)) { continue }
+            $vistos[$f] = $true
+            $pos = $f.Substring(0, $corte)
+            $lema = $f.Substring($corte + 1)
+            if ($lema -eq $Key) { continue }
+            $grupos = @(Get-OwnDefinitionGroups -Dir $Dir -Key $lema -MaxSenses $MaxSenses)
+            $deEsa = @($grupos | Where-Object { $_.Pos -eq $pos })
+            if (-not $deEsa.Count) { $deEsa = @($grupos | Where-Object { $_.Pos -ne 'proper noun' }) }
+            foreach ($g in $deEsa) { $delLema.Add($g) }
+            # "leidas" -> "leido" -> "leer": un paso mas.
+            if (-not $deEsa.Count -and $x.Nivel -lt 1) { $cola.Enqueue(@{ Clave = $lema; Nivel = ($x.Nivel + 1); Pos = $pos }) }
+        }
+    }
+    $claras = @($propias | Where-Object { $_.Pos -ne 'proper noun' -and -not $_.Senses[0].Marks })
+    if ($claras.Count) { return @($claras) + @($delLema.ToArray()) + @($propias | Where-Object { $claras -notcontains $_ }) }
+    return @($delLema.ToArray()) + @($propias)
+}
+
+function Get-SpanishRuleForms {
+    # Las formas que el Wikcionario no trae y salen con una regla: el
+    # pronombre pegado al verbo ("leerlo", "dandoselo"), el femenino o el
+    # plural y las conjugaciones regulares. Solo se prueban si la palabra no
+    # esta, y solo cuentan las que den con una que exista. Devuelve @{ Key; Verb }: con Verb solo valen las de un verbo.
+    param([string]$Word)
+
+    $w = $Word.ToLowerInvariant()
+    $salida = New-Object System.Collections.Generic.List[object]
+    $poner = {
+        param($clave, $verbo)
+        if ($clave.Length -ge 2 -and $clave -ne $w -and -not @($salida | Where-Object { $_.Key -eq $clave }).Count) { $salida.Add(@{ Key = $clave; Verb = $verbo }) }
+    }
+    $resto = $w
+    for ($k = 0; $k -lt 2; $k++) {
+        if ($resto -notmatch '^(.{2,}?)(nos|los|las|les|me|te|se|os|lo|la|le)$') { break }
+        $resto = $Matches[1]
+        & $poner $resto $true
+        & $poner (ConvertTo-PlainWord -Text $resto) $true
+    }
+    foreach ($r in @(@('as', 'o'), @('os', 'o'), @('a', 'o'), @('es', ''), @('s', ''))) {
+        if ($w.Length -gt ($r[0].Length + 2) -and $w.EndsWith($r[0], [StringComparison]::Ordinal)) { & $poner ($w.Substring(0, $w.Length - $r[0].Length) + $r[1]) $false }
+    }
+    # Las conjugaciones regulares mas comunes ("detecta" -> "detectar"), de la
+    # terminacion mas larga a la mas corta.
+    $plana = ConvertTo-PlainWord -Text $w
+    $reglas = @(@('ando', 'ar'), @('aron', 'ar'), @('aban', 'ar'), @('aba', 'ar'), @('amos', 'ar'), @('ados', 'ar'), @('adas', 'ar'), @('ado', 'ar'), @('ada', 'ar'),
+        @('iendo', 'er', 'ir'), @('ieron', 'er', 'ir'), @('emos', 'er'), @('imos', 'ir'), @('idos', 'er', 'ir'), @('idas', 'er', 'ir'), @('ido', 'er', 'ir'), @('ida', 'er', 'ir'), @('ian', 'er', 'ir'), @('ia', 'er', 'ir'), @('io', 'er', 'ir'),
+        @('aran', 'ar'), @('ara', 'ar'), @('an', 'ar'), @('as', 'ar'), @('a', 'ar'), @('en', 'er', 'ir', 'ar'), @('es', 'er', 'ir', 'ar'), @('e', 'er', 'ir', 'ar'), @('o', 'ar', 'er', 'ir'))
+    foreach ($r in $reglas) {
+        if ($plana.Length -le ($r[0].Length + 1) -or -not $plana.EndsWith($r[0], [StringComparison]::Ordinal)) { continue }
+        foreach ($fin in @($r | Select-Object -Skip 1)) { & $poner ($plana.Substring(0, $plana.Length - $r[0].Length) + $fin) $true }
+    }
+    return $salida.ToArray()
+}
+
+function Find-OwnDefinitions {
+    # Las acepciones de una palabra en su idioma, por categoria; vacio si no
+    # esta. Primero como viene; si no, por las reglas del idioma.
+    param([string]$Dir, [string]$Word, [string]$Lang = '', [int]$MaxSenses = 0)
+
+    $formas = @(Get-DictionaryLookupForms -Word $Word -Lang $Lang)
+    foreach ($f in $formas) {
+        $e = @(Get-OwnWordEntries -Dir $Dir -Key $f -MaxSenses $MaxSenses)
+        if ($e.Count) { return $e }
+    }
+    if ($Lang -eq 'es' -and $formas.Count) {
+        foreach ($r in @(Get-SpanishRuleForms -Word $formas[0])) {
+            $e = @(Get-OwnWordEntries -Dir $Dir -Key $r.Key -MaxSenses $MaxSenses | Where-Object { -not $r.Verb -or $_.Pos -eq 'v' })
+            if ($e.Count) { return $e }
+        }
+    }
+    return @()
+}
+
+# --------------------------------------------------------------------------
 # StarDict (WikDict).
 # --------------------------------------------------------------------------
 
@@ -1241,7 +1364,8 @@ function Find-DictionaryEntry {
     #   From, To      idiomas de la palabra y de la traduccion ('en', 'es')
     #   Sources       @{ Definitions = @{ en = <Open-WordNet> };
     #                    Bilingual = @{ 'en-es' = <Open-StarDict>; ... };
-    #                    Reverse = @{ 'es-en' = <ruta del indice inverso> } }
+    #                    Reverse = @{ 'es-en' = <ruta del indice inverso> };
+    #                    Own = @{ es = <carpeta de definiciones.tsv> } }
     #   TranslatedSentence  la frase traducida (Bergamot), para elegir
     # Devuelve Word, Lookup, Ipa, Groups (los sentidos del bilingue),
     # InSentence (Select-InSentenceTranslation), Definitions (de WordNet, del
@@ -1266,6 +1390,19 @@ function Find-DictionaryEntry {
     if ($Sources.Bilingual -and $Sources.Bilingual.ContainsKey($par)) {
         $entrada = Find-BilingualEntry -Dict $Sources.Bilingual[$par] -Word $Word -Lang $From -WordNet $defOrigen
     }
+    # Las definiciones en el idioma de la palabra. Sus lemas sirven ademas para
+    # el bilingue, que solo trae la forma basica ("leyeron" -> "leer").
+    $propias = @()
+    if ($Sources.Own -and $Sources.Own.ContainsKey($From)) { $propias = @(Find-OwnDefinitions -Dir $Sources.Own[$From] -Word $Word -Lang $From -MaxSenses $MaxSenses) }
+    $otras = @()
+    if ($null -eq $entrada -and $From -eq 'es' -and $Sources.Bilingual -and $Sources.Bilingual.ContainsKey($par)) {
+        $otras = @($propias | Where-Object { $_.Pos -ne 'proper noun' } | ForEach-Object { $_.Base })
+        if (-not $propias.Count) { $otras = @(Get-SpanishRuleForms -Word $Word | ForEach-Object { $_.Key }) }
+        foreach ($b in @($otras | Select-Object -Unique)) {
+            $entrada = Find-BilingualEntry -Dict $Sources.Bilingual[$par] -Word $b -Lang $From -WordNet $defOrigen
+            if ($null -ne $entrada) { break }
+        }
+    }
     $grupos = @()
     $ipa = @()
     $lookup = ''
@@ -1274,11 +1411,11 @@ function Find-DictionaryEntry {
 
     # Sin entrada directa: el indice inverso (orilla -> bank, shore).
     if (-not $grupos.Count -and $Sources.Reverse -and $Sources.Reverse.ContainsKey($par)) {
-        foreach ($f in (Get-DictionaryLookupForms -Word $Word -Lang $From)) {
-            $otras = @(Find-ReverseTranslations -Path $Sources.Reverse[$par] -Word $f)
-            if ($otras.Count) {
+        foreach ($f in (@(Get-DictionaryLookupForms -Word $Word -Lang $From) + $otras)) {
+            $inversas = @(Find-ReverseTranslations -Path $Sources.Reverse[$par] -Word $f)
+            if ($inversas.Count) {
                 $lookup = $f
-                $grupos = @(@{ Pos = ''; Senses = @(@{ Glosses = @(); Translations = $otras }) })
+                $grupos = @(@{ Pos = ''; Senses = @(@{ Glosses = @(); Translations = $inversas }) })
                 break
             }
         }
@@ -1297,7 +1434,11 @@ function Find-DictionaryEntry {
     $defLang = ''
     $irregulares = @()
     $porElIngles = $false
-    if ($null -ne $defOrigen) {
+    if ($propias.Count) {
+        $definiciones = $propias
+        $defLang = $From
+        if (-not $lookup) { $lookup = ([string]$propias[0].Base).ToLowerInvariant() }
+    } elseif ($null -ne $defOrigen) {
         $definiciones = @(Find-WordNetEntries -WordNet $defOrigen -Word $Word -MaxSenses $MaxSenses)
         if (-not $definiciones.Count) {
             foreach ($f in (Get-DictionaryLookupForms -Word $Word -Lang $From)) {
@@ -1362,6 +1503,7 @@ function Find-DictionaryEntry {
         InSentence      = $elegida
         Definitions     = $definiciones
         DefinitionsLang = $defLang
+        OwnDefinitions  = [bool]$propias.Count
         Irregular       = $irregulares
     }
 }
@@ -1587,7 +1729,7 @@ function ConvertTo-DictionaryView {
             if ($items.Count -ge $MaxDefinitions) { break }
             $ej = ''
             if (@($s.Examples).Count) { $ej = [string]@($s.Examples)[0] }
-            [void]$items.Add(@{ Definition = [string]$s.Definition; Example = $ej })
+            [void]$items.Add(@{ Definition = [string]$s.Definition; Example = $ej; Synonyms = [string]$s.Synonyms; Marks = [string]$s.Marks })
         }
         if ($items.Count) { [void]$defs.Add(@{ Pos = (Get-DictionaryPosLabel -Pos ([string]$d.Pos)); Items = $items.ToArray() }) }
     }
@@ -1605,6 +1747,7 @@ function ConvertTo-DictionaryView {
         Definition      = [string]$Entry.Definition
         DefinitionPos   = Get-DictionaryPosLabel -Pos ([string]$Entry.DefinitionPos)
         DefinitionsLang = [string]$Entry.DefinitionsLang
+        OwnDefinitions  = [bool]$Entry.OwnDefinitions
         More            = $mas.ToArray()
         Definitions     = $defs.ToArray()
     }
@@ -2035,6 +2178,51 @@ function Get-TranslatorDisplayName {
     return [string]$Id
 }
 
+function Select-TopDefinitions {
+    # Las definiciones que se ven arriba sin abrir "Mas significados": hasta
+    # Max, primero la elegida y las de su categoria y luego las demas. Si las
+    # definiciones no son del idioma de la palabra (las de su traduccion al
+    # ingles), solo la elegida.
+    param([hashtable]$View, [int]$Max = 3)
+
+    if ($null -eq $View -or -not $View.Definition) { return @() }
+    $salida = New-Object System.Collections.Generic.List[object]
+    $suya = [string]$View.DefinitionsLang -eq [string]$View.From
+    $grupos = @(@($View.Definitions) | Where-Object { $null -ne $_ })
+    $orden = @($grupos | Where-Object { $_.Pos -eq $View.DefinitionPos }) + @($grupos | Where-Object { $_.Pos -ne $View.DefinitionPos })
+    foreach ($soloElegida in @($true, $false)) {
+        if (-not $soloElegida -and -not $suya) { break }
+        foreach ($g in $orden) {
+            foreach ($it in @($g.Items)) {
+                if ($salida.Count -ge $Max) { break }
+                $es = ($g.Pos -eq $View.DefinitionPos -and $it.Definition -eq $View.Definition)
+                if ($es -ne $soloElegida -or ($es -and $salida.Count)) { continue }
+                $salida.Add(@{ Pos = [string]$g.Pos; Definition = [string]$it.Definition; Example = [string]$it.Example; Synonyms = [string]$it.Synonyms; Marks = [string]$it.Marks })
+            }
+        }
+    }
+    if (-not $salida.Count) { $salida.Add(@{ Pos = [string]$View.DefinitionPos; Definition = [string]$View.Definition; Example = ''; Synonyms = ''; Marks = '' }) }
+    return $salida.ToArray()
+}
+
+function Get-DictionaryLayout {
+    # Que bloques lleva arriba la ventana y en que orden: 'definition' y
+    # 'translation'. Con una traduccion en el panel, la traduccion primero,
+    # como siempre. Al leer (sin traduccion), primero la definicion si es del
+    # idioma del texto; Show (DictionaryShow) puede dejar uno solo: 'both',
+    # 'definition' o 'translation'. Nunca deja la ventana sin nada.
+    param([hashtable]$View, [bool]$Reading, [string]$Show = 'both')
+
+    $hayT = [bool]$View.InSentence
+    $hayD = [bool]$View.Definition
+    if (-not $Reading) { $orden = @('translation', 'definition') }
+    elseif ($Show -eq 'definition' -and $hayD) { $orden = @('definition') }
+    elseif ($Show -eq 'translation' -and $hayT) { $orden = @('translation') }
+    elseif ([string]$View.DefinitionsLang -eq [string]$View.From) { $orden = @('definition', 'translation') }
+    else { $orden = @('translation', 'definition') }
+    return @($orden | Where-Object { ($_ -eq 'translation' -and $hayT) -or ($_ -eq 'definition' -and $hayD) })
+}
+
 function Get-DictionaryHeadingKey {
     # El titulo de la traduccion de arriba: "En esta frase" solo si sale de la
     # frase (de la traduccion que se ve o de la respuesta del modelo); si es
@@ -2232,9 +2420,11 @@ function Open-DictionarySources {
     $inst = Get-InstalledDictionary -Catalog $Catalog -DictionaryDir $DictionaryDir
     if (-not $inst.Definitions.Count -and -not $inst.Bilingual.Count) { return $null }
     $defs = @{}
+    $propias = @{}
     foreach ($k in @($inst.Definitions.Keys)) {
         $i = $inst.Definitions[$k]
         if ($i.Format -eq 'wndb') { $defs[$k] = Open-WordNet -Dir $i.Dir }
+        if ($i.Format -eq 'tsvdef') { $propias[$k] = [string]$i.Dir }
     }
     $bil = @{}
     foreach ($k in @($inst.Bilingual.Keys)) {
@@ -2242,7 +2432,7 @@ function Open-DictionarySources {
         if ($i.Format -eq 'stardict') { $bil[$k] = Open-StarDict -Dir $i.Dir }
     }
     return @{
-        Sources   = @{ Definitions = $defs; Bilingual = $bil; Reverse = $inst.Reverse }
+        Sources   = @{ Definitions = $defs; Bilingual = $bil; Reverse = $inst.Reverse; Own = $propias }
         Installed = $inst
         Seconds   = $reloj.Elapsed.TotalSeconds
     }

@@ -256,7 +256,7 @@ Describe 'config\idiomas.psd1 del repositorio' {
         . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Dictionary.ps1')
         $cat = Read-PowerShellDataFile -Path (Join-Path $PSScriptRoot '..\config\idiomas.psd1')
         $piezas = @(Get-DictionaryPieces -Catalog $cat -Langs @('es', 'en'))
-        @($piezas | ForEach-Object { $_.Id }) | Should -Be @('oewn2025', 'wikdict-en-es', 'wikdict-es-en')
+        @($piezas | ForEach-Object { $_.Id }) | Should -Be @('oewn2025', 'wikcionario-es', 'wikdict-en-es', 'wikdict-es-en')
     }
 
     It 'la voz y la voz rapida de cada idioma estan en Voces, con ese idioma' {

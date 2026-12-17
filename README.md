@@ -127,7 +127,7 @@ The detailed documentation in [docs/](docs/) is in Spanish.
 - **A dictionary in the text panel, offline.** Ctrl+click a word: its
   pronunciation, the translation that fits its sentence, the definition and
   the other meanings with examples, with "Listen" and "Save" (a CSV file for Anki). Open
-  English WordNet and WikDict, about 15 MB
+  English WordNet, the Spanish Wiktionary and WikDict, about 22 MB
   ([ADR 0017](docs/adr/0017-diccionario-en-el-panel.md)).
 - **Made to fit the computer.** The installer measures how fast each voice
   speaks on that computer and uses a lighter one if the high-quality voice
@@ -460,8 +460,9 @@ Translation uses [translateLocally](https://github.com/XapaJIaMnu/translateLocal
 (MPL 2.0), and [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with
 Tencent's Hy-MT2 (Apache-2.0). The dictionary uses
 [Open English WordNet](https://en-word.net) (CC BY 4.0; Open English Wordnet
-is derived from Princeton WordNet by the Open English Wordnet Community) and
-[WikDict](https://www.wikdict.com) by Karl Bartel, from Wiktionary data via
+is derived from Princeton WordNet by the Open English Wordnet Community), the
+[Spanish Wiktionary](https://es.wiktionary.org) (CC BY-SA 4.0, extracted by
+kaikki.org) and [WikDict](https://www.wikdict.com) by Karl Bartel, from Wiktionary data via
 DBnary (CC BY-SA 4.0).
 
 This repository contains only the scripts that orchestrate all of that,
