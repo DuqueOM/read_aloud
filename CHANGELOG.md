@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-17
+
+### Changed
+
+- The high-quality voice (Qwen3-TTS) drops the sentences it was generating when
+  they are no longer needed: after skipping to a sentence without audio, or when
+  another reading starts. In our test the average wait after nine skips in a row
+  went from 8.0 s to 4.7 s, and the longest from 11.6 s to 5.7 s.
+
+### Added
+
+- "Add a voice from a file": a Qwen3-TTS voice now reads a test sentence, as
+  Piper voices already did. If it cannot, it is not added and the app says why.
+- Documentation: what each voice engine can do, and two proposals for later
+  (reading by paragraphs in more languages, and choosing the Kokoro voice).
+
 ## [1.10.0] - 2026-12-17
 
 ### Added
@@ -1077,6 +1093,7 @@ First public version.
   whole history, with every action pinned to a commit.
 
 [Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.8.0...HEAD
+[1.10.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.1
 [1.10.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.0
 [1.9.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.9.0
 [1.8.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.8.0
