@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-17
+
+### Added
+
+- Kokoro, a more natural voice for Spanish and English that needs no graphics
+  card (354 MB, Apache 2.0). The installer offers it on computers with AVX2 and
+  8 GB of RAM, measures it, and keeps it only if it takes at most half as long
+  as its audio. Existing installs can add it in "Downloads and repair".
+- `BasicVoice`, "Voice without a graphics card" in Settings: automatic, Kokoro
+  or Piper.
+
+### Changed
+
+- Where Kokoro is in use, it reads what Qwen3-TTS does not. Piper is always
+  installed: it reads the other languages and takes over if Kokoro fails.
+
+### Fixed
+
+- If the Qwen3-TTS voice stopped in the middle of a group of sentences, those
+  sentences were skipped. Now they are read with the basic voice.
+
 ## [1.8.0] - 2026-12-17
 
 ### Added
@@ -1034,6 +1055,7 @@ First public version.
   whole history, with every action pinned to a commit.
 
 [Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.8.0...HEAD
+[1.9.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.9.0
 [1.8.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.8.0
 [1.7.2]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.2
 [1.7.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.1
