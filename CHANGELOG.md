@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-17
+
+### Added
+
+- Dictionary: definitions in Spanish for Spanish words, from the Spanish
+  Wiktionary (CC BY-SA 4.0, extracted by kaikki.org). Inflected forms lead to
+  their base word. `DictionaryOwnLanguage` turns them off.
+- Dictionary: up to three meanings, with synonyms where available, without
+  opening "More meanings".
+- Dictionary: click a meaning to choose it for "Save".
+- `DictionaryShow`: what the word window shows when reading without
+  translating (definition and translation, or only one of them).
+
+### Changed
+
+- When reading without a translation, the definition goes first.
+- The dictionary download is 22 MB instead of 14. Existing installs can add the
+  Spanish definitions (7 MB) in "Downloads and repair".
+
+### Fixed
+
+- More conjugated Spanish verbs find their translation.
+
 ## [1.7.2] - 2026-12-17
 
 ### Changed
@@ -1010,7 +1033,8 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.7.2...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.8.0
 [1.7.2]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.2
 [1.7.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.1
 [1.7.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.0
