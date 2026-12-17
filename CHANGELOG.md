@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-17
+
+### Changed
+
+- "Download and install" no longer opens the installer's wizard: Read Aloud
+  closes, updates and opens again by itself. If that fails twice for a version,
+  the wizard opens.
+- If an update is already downloaded, "Check for updates" says so and offers
+  "Restart now".
+
+### Fixed
+
+- An update requested by hand is applied right away and Read Aloud opens again
+  on the About page. It used to wait until Settings was closed and nothing had
+  played for a minute, so it looked as if it had failed.
+- With "Read tables and diagrams" on, the labels of a diagram copied from a web
+  page are read one by one. They were always skipped.
+- Translations: each table cell is translated on its own. The cells of a row
+  were translated as one sentence and got mixed up.
+- Selecting only a diagram no longer reads its hidden styles, and a table
+  separated by spaces is read row by row.
+
 ## [1.7.1] - 2026-12-17
 
 ### Added
@@ -988,7 +1010,8 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.7.2...HEAD
+[1.7.2]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.2
 [1.7.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.1
 [1.7.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.0
 [1.6.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.6.1
