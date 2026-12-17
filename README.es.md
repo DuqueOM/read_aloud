@@ -225,7 +225,9 @@ cd read_aloud
 
 `setup.ps1` descarga el motor Piper y los modelos de voz, que no están en el
 repositorio porque pesan demasiado para Git. `install_startup.ps1` deja los
-atajos y el motor activos cada vez que inicias sesión en Windows.
+atajos y el motor activos cada vez que inicias sesión en Windows. Si lo
+cierras, se abre de nuevo con **Read Aloud**, en el escritorio o en el menú
+Inicio.
 
 Si PowerShell se niega a ejecutar los scripts, ábrelos así una sola vez:
 

@@ -233,7 +233,9 @@ cd read_aloud
 
 `setup.ps1` downloads the Piper engine and the voice models, which are not in
 the repository because they are too large for Git. `install_startup.ps1` keeps
-the shortcuts and the engine running every time you sign in to Windows.
+the shortcuts and the engine running every time you sign in to Windows. If you
+close it, open it again with **Read Aloud**, on the desktop or in the Start
+menu.
 
 If PowerShell refuses to run the scripts, run them this way once:
 
