@@ -12,7 +12,7 @@ procesador de sobra para una voz mejor.
 
 En una escucha a ciegas de nueve fragmentos contra Piper y Supertonic 3,
 Kokoro-82M ganó los nueve. Factor es el tiempo de generar entre la duración del
-audio, en un procesador de escritorio de 2024; «modesto» son dos núcleos de bajo
+audio, en un procesador potente de portátil; «modesto» son dos núcleos de bajo
 consumo de ese mismo procesador.
 
 | | Piper | Kokoro |
