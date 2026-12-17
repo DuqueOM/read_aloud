@@ -188,3 +188,25 @@ Describe 'Lo que dice setup.ps1 al crear una voz de Qwen3-TTS' {
         ($dicho -join "`n") | Should -Not -Match 'RemoteException'
     }
 }
+
+Describe 'Lo que copia el instalador' {
+    # La 1.6.0 salio sin config\idiomas: la linea de config no entraba en las
+    # subcarpetas y, sin esos datos, no se reconoce bien el idioma del texto.
+    It 'cada archivo de config y de lib llega a la instalacion' {
+        $reglas = @([IO.File]::ReadAllLines((Join-Path $raiz 'instalador\read_aloud.iss')) | Where-Object { $_ -match '^Source: "\.\.\\([^"]+)"' } | ForEach-Object {
+                [void]($_ -match '^Source: "\.\.\\([^"]+)"'); $origen = $Matches[1]
+                $excluye = @($(if ($_ -match 'Excludes: "([^"]+)"') { $Matches[1] -split ',' }))
+                [pscustomobject]@{ Carpeta = [string](Split-Path $origen); Nombre = (Split-Path $origen -Leaf); Excluye = $excluye; Dentro = $_ -match 'recursesubdirs' }
+            })
+        $faltan = @(foreach ($a in @(Get-ChildItem (Join-Path $raiz 'config'), (Join-Path $raiz 'lib') -Recurse -File)) {
+                $relativo = $a.FullName.Substring($raiz.TrimEnd('\').Length + 1)
+                if ($relativo -match '__pycache__' -or $a.Name -like '*.local.psd1') { continue }
+                $carpeta = Split-Path $relativo
+                $va = @($reglas | Where-Object { $r = $_
+                        $a.Name -like $r.Nombre -and ($carpeta -eq $r.Carpeta -or ($r.Dentro -and $carpeta -like ($r.Carpeta + '\*'))) -and
+                        -not @($r.Excluye | Where-Object { $_ -and $a.Name -like $_ }) })
+                if (-not $va) { $relativo }
+            })
+        $faltan | Should -BeNullOrEmpty
+    }
+}

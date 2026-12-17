@@ -245,7 +245,7 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.es.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\lib\*"; DestDir: "{app}\lib"; Excludes: "__pycache__"; Flags: ignoreversion recursesubdirs
-Source: "..\config\*"; DestDir: "{app}\config"; Excludes: "*.local.psd1,settings.psd1"; Flags: ignoreversion
+Source: "..\config\*"; DestDir: "{app}\config"; Excludes: "*.local.psd1,settings.psd1"; Flags: ignoreversion recursesubdirs
 ; settings.psd1 se edita a mano (esta documentado): solo se instala si no existe, para no
 ; borrar lo que la persona haya cambiado al actualizar.
 Source: "..\config\settings.psd1"; DestDir: "{app}\config"; Flags: onlyifdoesntexist
