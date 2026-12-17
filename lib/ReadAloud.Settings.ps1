@@ -2523,6 +2523,13 @@ function Set-ActualizarNota {
     $aj.ActualizarBloque.Visibility = Get-Visibilidad ([bool]$Texto)
 }
 
+function Set-ActualizarNotaAlDia {
+    # Las usa el proceso residente, que es un archivo sin tildes.
+    param([string]$Version, [switch]$Nueva)
+    if ($Nueva) { Set-ActualizarNota ((T 'Listo: Read Aloud ya está en la versión {0}.') -f $Version) }
+    else { Set-ActualizarNota ((T 'Ya tienes la última versión ({0}).') -f $Version) }
+}
+
 $script:actualizacion = $null
 
 # --------------------------------------------------------------------------
@@ -2731,6 +2738,8 @@ function Search-Updates {
     $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
     $script:actualizacion = $null
     $script:actualizacionRelease = $null
+    $script:faltaReiniciar = $false
+    $aj.BtnInstalarUpdate.Content = T 'Descargar e instalar'
     $ajustesVentana.Cursor = 'Wait'
     Set-ActualizarNota (T 'Consultando GitHub...')
     $ajustesVentana.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Render)
@@ -2749,6 +2758,12 @@ function Search-Updates {
                 Set-ActualizarNota (((T 'Hay una versión nueva: {0} (tú tienes {1}). El instalador pesa {2} MB.') -f $release.tag_name, $actual, $mb) + "`n`n" + $notas)
                 $aj.BtnInstalarUpdate.Visibility = 'Visible'
             }
+        } elseif ($versionActual -and $versionActual -ne $actual) {
+            # "Actualizar solo" ya la bajo, pero sigue abierta la anterior.
+            $script:faltaReiniciar = $true
+            Set-ActualizarNota ((T 'La versión {0} ya está descargada. Falta reiniciar Read Aloud para usarla.') -f $actual)
+            $aj.BtnInstalarUpdate.Content = T 'Reiniciar ahora'
+            $aj.BtnInstalarUpdate.Visibility = 'Visible'
         } else {
             Set-ActualizarNota ((T 'Ya tienes la última versión ({0}).') -f $actual)
         }
@@ -2763,21 +2778,37 @@ function Search-Updates {
 $aj.BtnActualizar.Add_Click({ Search-Updates })
 
 
+$script:faltaReiniciar = $false
 $aj.BtnInstalarUpdate.Add_Click({
+    if ($script:faltaReiniciar) {
+        Set-ActualizacionPedida
+        Restart-Lector -Motivo 'el boton Reiniciar ahora, para usar la version nueva'
+        return
+    }
     if ($null -eq $script:actualizacion) { return }
     # En una copia de git no se corre el instalador: dejaria una segunda
     # instalacion en otra carpeta (1.5.4). Se pone al dia con git y se
-    # reinicia, como "Actualizar solo".
+    # reinicia en cuanto esta lista, sin esperar a cerrar los ajustes.
     if ((Get-AutoUpdateKind -Root $paths.Root) -eq 'git') {
-        Start-AutoUpdate -Release $script:actualizacionRelease
-        Set-ActualizarNota (T 'Esta es una copia del repositorio: se pone al día con git pull y se reinicia cuando cierres los ajustes y no suene nada.')
+        Set-ActualizarNota (T 'Actualizando. Read Aloud se reinicia solo en unos segundos.')
+        Start-AutoUpdate -Release $script:actualizacionRelease -Manual
         $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
         return
     }
     $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana,
-        (T 'Se descargará el instalador, se comprobará su suma SHA-256 y se abrirá. Read Aloud se cerrará para actualizarse. ¿Seguir?'),
+        (T 'Se descargará el instalador y se comprobará su suma SHA-256. Después, Read Aloud se cerrará, se actualizará y volverá a abrirse solo. ¿Seguir?'),
         'Read Aloud', 'YesNo', 'Question') }
     if ($respuesta -ne 'Yes') { return }
+
+    # Sin ventanas, como "Actualizar solo": el instalador vuelve a abrir Read
+    # Aloud al terminar. Si asi ya fallo dos veces con esta version, se abre el
+    # asistente, que muestra que pasa.
+    if (Test-AutoInstallAllowed -State $script:estadoActualizaciones -Version ([string]$script:actualizacionRelease.tag_name)) {
+        Set-ActualizarNota (T 'Descargando. Read Aloud se cierra, se actualiza y vuelve a abrirse solo en un minuto.')
+        $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
+        Start-AutoUpdate -Release $script:actualizacionRelease -Manual
+        return
+    }
 
     $ajustesVentana.Cursor = 'Wait'
     Set-ActualizarNota (T 'Descargando y verificando el instalador...')

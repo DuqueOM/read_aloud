@@ -169,13 +169,24 @@ function Split-TranslationParts {
 
         if ($traducir) {
             $frases = [string[]](Split-IntoSentences -Text $texto).ToArray()
+            # En una fila de tabla cada celda va sola: juntas, el traductor
+            # las toma por una frase y las mezcla ("Plan Price" salia "Precio
+            # del plan").
+            $porCelda = $false
+            if ($b.Kind -eq 'fila') {
+                $celdas = Get-TableCells -Line $texto
+                if ($celdas.Count -ge 2) {
+                    $porCelda = $true
+                    $frases = [string[]]@(foreach ($celda in $celdas.Cells) { (Split-IntoSentences -Text $celda).ToArray() })
+                }
+            }
             if ($frases.Count -eq 0) { $frases = [string[]]@($texto) }
             $fila.Sentences = $frases
             $ultima = $frases.Count - 1
 
             # Los grupos de frases: @(desde, hasta).
             $grupos = New-Object System.Collections.Generic.List[object]
-            if ($Sentences) {
+            if ($Sentences -or $porCelda) {
                 for ($k = 0; $k -le $ultima; $k++) { [void]$grupos.Add(@($k, $k)) }
             } else {
                 $k = 0

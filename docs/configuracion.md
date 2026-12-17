@@ -259,7 +259,7 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | `TextFontSize` | `13` | Tamaño de la letra del panel de texto, de `10` a `22` |
 | `PanelOnShow` | `'recordar'` | Panel de texto al aparecer: `'recordar'` (como lo dejaste), `'abierto'` o `'cerrado'` |
 | `TranslateMarkOther` | `'always'` | Qué se marca, con el color de acento, en el texto pequeño de una traducción (el original, o la traducción en el modo subtítulos) mientras suena su frase, para distinguir los idiomas de un vistazo: `'always'` (de fábrica desde la 1.5.4) las frases cortas enteras y, en las largas, la parte que corresponde a lo que suena (desde la 1.6.0, con la traducción básica instalada; sin ella, por proporción); `'auto'` solo las frases largas y los trozos que no se pudieron separar; `'never'` nada |
-| `ReadTables` | `$false` | Lee también las tablas, los árboles y los diagramas de lo seleccionado. Apagado, se saltan, salvo que casi todo lo seleccionado sea la tabla. El código de estilos que algunas páginas cuelan al copiar un diagrama no se lee nunca |
+| `ReadTables` | `$false` | Lee también las tablas, los árboles y los diagramas de lo seleccionado. Apagado, se saltan, salvo que casi todo lo seleccionado sea la tabla. De un diagrama copiado de una página se leen sus etiquetas, una por una; su código de estilos no se lee nunca |
 | `HighlightWord` | `$true` | Resalta en el panel, dentro de la frase que suena, la palabra que se está diciendo. Piper y la voz propia no dicen cuándo suena cada palabra: se estima por lo que dura el audio, así que puede ir una palabra por delante o por detrás |
 
 Con `PlayerAutoClose = $false` la barra se queda visible al terminar, y el
@@ -424,8 +424,12 @@ Cómo se aplica depende de cómo está instalado:
   instalador, que dejaría una segunda instalación en otra carpeta. Hace
   `git fetch` y avanza `main` con `--ff-only`, solo si la copia está en
   `main`, sin cambios en archivos del repositorio y sin commits propios; si
-  no, lo dice en `daemon.log` y no toca nada. Después se reinicia. El botón
-  «Descargar e instalar» hace lo mismo en una copia.
+  no, lo dice en `daemon.log` y no toca nada. Después se reinicia.
+
+«Descargar e instalar», en Acerca de, hace lo mismo pero sin esperar: se aplica
+en cuanto está lista, aunque algo esté sonando, y al volver Read Aloud abre
+Acerca de con la versión nueva. Si «Actualizar solo» ya la había bajado,
+«Buscar actualizaciones» lo dice y ofrece «Reiniciar ahora».
 
 Al arrancar con una versión distinta de la anterior, un globo lo dice (la
 versión queda en `runtime\actualizaciones.json`). Si algo falla (sin
@@ -433,7 +437,8 @@ internet, una suma que no coincide), se vuelve a intentar a las 6 horas y la
 lectura sigue con la versión que había. El instalador se corre como mucho dos
 veces para una misma versión: si después Read Aloud sigue en la anterior (un
 archivo en uso, un corte de luz), deja de insistir y solo avisa, como con
-«Actualizar solo» apagado. «Descargar e instalar» sigue a mano.
+«Actualizar solo» apagado. «Descargar e instalar» abre entonces el asistente
+del instalador.
 
 La suma SHA-256 asegura que el instalador es el del release, sin cambios en
 el camino; no lo firma nadie (el instalador no tiene firma de código). Si

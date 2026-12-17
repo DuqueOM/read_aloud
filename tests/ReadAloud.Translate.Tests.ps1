@@ -1387,3 +1387,11 @@ Describe '"play" de un audio no es jugar (Repair-PlaySense, 1.6.1)' {
         $r | Should -BeExactly '<span id="0">El mensaje se está reproduciendo ahora,</span> <span id="1">así que espera.</span>'
     }
 }
+
+Describe 'Una tabla se traduce celda por celda' {
+    It 'cada celda es una parte, con Bergamot y con un modelo de lenguaje' -ForEach @(@{ S = $true }, @{ S = $false }) {
+        $r = Split-TranslationParts -Text "Choose one plan.`nPlan`tPrice`tBest for`n| Basic | 15 dollars. Monthly. |" -Sentences:$S
+        @($r.Parts | ForEach-Object { $_.Text }) | Should -Be @('Choose one plan.', 'Plan', 'Price', 'Best for', 'Basic', '15 dollars.', 'Monthly.')
+        @($r.Parts | Where-Object { $_.Closes }).Count | Should -Be 3
+    }
+}

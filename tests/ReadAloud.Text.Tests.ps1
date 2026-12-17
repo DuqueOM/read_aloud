@@ -535,6 +535,26 @@ Describe 'Select-ReadableText' {
         $r | Should -Not -Match '[{}]|stroke|chart'
     }
 
+    It 'con ReadTables lee las etiquetas de un diagrama, una por una' {
+        $r = Select-ReadableText -Text "$prosa`n$($css)Planificacion y requisitosImplementacionRevision en GitHub\u00BFCumple?Si`n$sigue".Replace('\u00BF', [string][char]0xBF) -ReadTables $true
+        $b = Split-IntoBlocks -Text $r -Pauses (Get-DefaultPauses)
+        @($b | Where-Object { $_.Kind -eq 'vineta' } | ForEach-Object { $_.Text }) | Should -Be @('- Planificacion y requisitos', '- Implementacion', '- Revision en GitHub', ('- {0}Cumple?' -f [char]0xBF), '- Si')
+        $b[0].Text | Should -BeExactly $prosa
+        $b[$b.Count - 1].Text | Should -BeExactly $sigue
+        $r | Should -Not -Match '[{}]|stroke'
+    }
+
+    It 'con ReadTables, una tabla separada con espacios se lee fila por fila' {
+        $r = Select-ReadableText -Text "$prosa`nPlan    Precio`nBasico    15 al mes`n$sigue" -ReadTables $true
+        @(Split-IntoBlocks -Text $r -Pauses (Get-DefaultPauses) | ForEach-Object { $_.Kind }) | Should -Be @('parrafo', 'fila', 'fila', 'parrafo')
+    }
+
+    It 'si se selecciona solo el diagrama, se leen sus etiquetas aunque el ajuste este apagado' {
+        $r = Select-ReadableText -Text "$($css)RequisitosPruebasCierre"
+        $r | Should -Match '- Pruebas'
+        $r | Should -Not -Match '[{}]|stroke'
+    }
+
     It 'la prosa pegada detras de los estilos se conserva si tiene frases' {
         $r = Select-ReadableText -Text "$prosa $css$sigue"
         ($r -replace '\s+', ' ').Trim() | Should -BeExactly "$prosa $sigue"
