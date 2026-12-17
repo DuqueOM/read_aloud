@@ -127,6 +127,18 @@ Describe 'La descarga de archivos pequenos' {
     }
 }
 
+Describe 'Lo que se baja no entra en Git' {
+    It 'cada carpeta de read_aloud_piper esta en .gitignore' {
+        # La 1.9.0 salio sin kokoro\: un "git add ." habria incluido el modelo.
+        $ignora = [IO.File]::ReadAllLines((Join-Path $raiz '.gitignore'))
+        $rutas = Get-ReadAloudPaths -PiperBaseDir 'C:\base'
+        $carpetas = @($rutas.Values | Where-Object { $_ -is [string] -and $_ -match '^C:\\base\\([^\\]+)' } | ForEach-Object { ($_ -split '\\')[2] } | Where-Object { $_ -notmatch '\.' } | Sort-Object -Unique)
+        $carpetas | Should -Contain 'kokoro'
+        $carpetas.Count | Should -BeGreaterThan 5
+        foreach ($c in $carpetas) { $ignora | Should -Contain "read_aloud_piper/$c/" -Because $c }
+    }
+}
+
 Describe 'El motor' {
     It 'compila y guarda un WAV sin el silencio de los bordes' {
         if (-not ('ReadAloud.Kokoro' -as [type])) { Add-Type -Path (Join-Path $raiz 'lib\ReadAloud.Kokoro.cs') }

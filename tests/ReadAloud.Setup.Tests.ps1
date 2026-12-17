@@ -249,23 +249,23 @@ Describe 'Get-DesktopPSModulePath' {
     # de modulos y su Expand-Archive falla (30 nov, instalador de prueba).
     It 'quita las carpetas de PowerShell 7 y deja las de Windows PowerShell' {
         $heredado = @(
-            'C:\Users\ana\OneDrive\Documents\PowerShell\Modules'
+            'C:\Users\yo\OneDrive\Documents\PowerShell\Modules'
             'C:\Program Files\PowerShell\Modules'
             'c:\program files\windowsapps\microsoft.powershell_7.7.0.0_x64__8wekyb3d8bbwe\Modules'
             'C:\Program Files\PowerShell\7\Modules'
             'C:\Program Files\WindowsPowerShell\Modules'
             'C:\Windows\system32\WindowsPowerShell\v1.0\Modules'
-            'C:\Users\ana\Documents\WindowsPowerShell\Modules'
+            'C:\Users\yo\Documents\WindowsPowerShell\Modules'
         ) -join ';'
         Get-DesktopPSModulePath -Path $heredado | Should -Be (@(
             'C:\Program Files\WindowsPowerShell\Modules'
             'C:\Windows\system32\WindowsPowerShell\v1.0\Modules'
-            'C:\Users\ana\Documents\WindowsPowerShell\Modules'
+            'C:\Users\yo\Documents\WindowsPowerShell\Modules'
         ) -join ';')
     }
 
     It 'no cambia la de un Windows PowerShell abierto normalmente' {
-        $normal = 'C:\Users\ana\Documents\WindowsPowerShell\Modules;C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules;C:\Program Files\Mi programa\Modules\'
+        $normal = 'C:\Users\yo\Documents\WindowsPowerShell\Modules;C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules;C:\Program Files\Mi programa\Modules\'
         Get-DesktopPSModulePath -Path $normal | Should -Be $normal
     }
 
@@ -278,5 +278,33 @@ Describe 'Get-DesktopPSModulePath' {
         $setup = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\setup.ps1'))
         $setup | Should -Match "if \(\`$PSVersionTable\.PSEdition -ne 'Core'\) \{ \`$env:PSModulePath = Get-DesktopPSModulePath -Path \`$env:PSModulePath \}"
         $setup.IndexOf('Get-DesktopPSModulePath -Path') | Should -BeLessThan $setup.IndexOf('Expand-Archive -LiteralPath')
+    }
+}
+
+Describe 'El acceso directo al instalar desde el repositorio' {
+    # Solo el instalador los creaba: quien lo usaba desde el repositorio y lo
+    # cerraba no tenia como volver a abrirlo.
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Setup.ps1')
+        $script:raizA = Join-Path $TestDrive 'con espacio'
+        $script:uno = Join-Path $TestDrive 'escritorio'; $script:dos = Join-Path $TestDrive 'inicio'
+        foreach ($d in $raizA, $uno, $dos) { [void](New-Item -ItemType Directory -Path $d) }
+    }
+    It 'queda en las dos carpetas y abre el programa con sus ajustes' {
+        $creados = @(New-AppShortcuts -Root $raizA -IconPath 'x:\no.ico' -Folders $uno, $dos, '')
+        $creados.Count | Should -Be 2
+        $a = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dos 'Read Aloud.lnk'))
+        $a.TargetPath | Should -Match 'wscript\.exe$'
+        $a.Arguments | Should -BeExactly ('"' + $raizA + '\abrir_ajustes_read_aloud.vbs"')
+    }
+    It 'no toca uno que ya existe' {
+        $ruta = Join-Path $uno 'Read Aloud.lnk'
+        [IO.File]::WriteAllText($ruta, 'otro')
+        @(New-AppShortcuts -Root $raizA -IconPath '' -Folders $uno).Count | Should -Be 0
+        [IO.File]::ReadAllText($ruta) | Should -BeExactly 'otro'
+    }
+    It 'setup.ps1 lo crea solo al correrlo a mano' {
+        $s = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\setup.ps1'))
+        $s.LastIndexOf('New-AppShortcuts') | Should -BeGreaterThan $s.LastIndexOf('if (-not $NoStartupPrompt)')
     }
 }

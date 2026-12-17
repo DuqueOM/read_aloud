@@ -73,6 +73,11 @@ argumentos.add_argument(
     default="",
     help="archivo donde Read Aloud anota 'pid MiB' de su traductor en la tarjeta, que no cuenta como otro programa",
 )
+argumentos.add_argument(
+    "--anclas",
+    default="",
+    help="carpeta donde se guarda el ancla de cada voz; sin ella no se lee por bloques",
+)
 opciones = argumentos.parse_args()
 
 registro = open(opciones.registro, "a", encoding="utf-8", buffering=1)
@@ -89,15 +94,21 @@ from huggingface_hub import snapshot_download
 from peft import LoraConfig, inject_adapter_in_model, set_peft_model_state_dict
 from peft.tuners.lora import LoraLayer
 from qwen_tts import Qwen3TTSModel
+from qwen_tts.inference.qwen3_tts_model import VoiceClonePromptItem
 from safetensors.torch import load_file
 
 sys.path.insert(0, str(Path(__file__).parent))
+import qwen_bloques
 import qwen_rapido
 
 # Cada voz ocupa un hueco de la tabla de voces del modelo, desde ID_VOZ (el de
 # la receta oficial); su nombre es solo la etiqueta con que se pide al generar.
 ID_VOZ = 3000
 MAX_VOCES = 12
+# Si tantos bloques seguidos salen mal, este proceso sigue frase por frase: cada
+# uno que falla cuesta generarlo dos veces.
+BLOQUES_MALOS = 4
+MAX_BLOQUES = 3  # los que Read Aloud manda juntos (Get-VoiceBlocks)
 IDIOMAS = {"es": "Spanish", "en": "English", "fr": "French", "de": "German", "it": "Italian", "pt": "Portuguese"}
 NIVEL_DB = -19.0  # el de las voces de Piper que usa Read Aloud
 PICO_DB = -1.0
@@ -320,6 +331,19 @@ class Voces:
         self.modelo.config.talker_config.spk_id = {}
         self.modelo.config.talker_config.spk_is_dialect = {}
         self.defecto = ""
+        self.vectores: dict[str, torch.Tensor] = {}
+        self.anclas: dict[tuple[str, str], object] = {}
+        self.sin_ancla: set[tuple[str, str]] = set()  # (carpeta, idioma) por preparar
+        self.codigos: list[torch.Tensor] = []
+        self.malos = 0  # bloques seguidos que salieron mal
+        original = self.modelo.generate
+
+        def con_codigos(*a, **k):
+            salida = original(*a, **k)
+            self.codigos = [c.detach() for c in salida[0]]
+            return salida
+
+        self.modelo.generate = con_codigos
 
     def agregar(self, carpeta: Path) -> str:
         clave = os.path.normcase(str(carpeta))
@@ -346,7 +370,89 @@ class Voces:
         self.modelo.config.talker_config.spk_is_dialect[nombre] = False
         self.modelo.supported_speakers = self.modelo.config.talker_config.spk_id.keys()
         self.por_carpeta[clave] = (nombre, lora)
+        self.vectores[clave] = voz[0].to(self.modelo.dtype).to(self.modelo.device)
         return clave
+
+    def ancla(self, clave: str, idioma: str):
+        """El ancla de esa voz en ese idioma, o None. Si falta, queda anotada
+        para prepararla cuando no haya nada que leer."""
+        if not opciones.anclas or self.malos >= BLOQUES_MALOS or idioma not in qwen_bloques.FRASES_ANCLA:
+            return None
+        par = (clave, idioma)
+        if par not in self.anclas:
+            archivo = Path(opciones.anclas) / f"{qwen_bloques.huella(Path(clave))}_{idioma}.pt"
+            guardada = None
+            if archivo.exists():
+                try:
+                    guardada = torch.load(archivo, weights_only=True)
+                except Exception as error:
+                    log(f"ancla ilegible, se hace de nuevo: {error!r}")
+            if guardada is None:
+                self.sin_ancla.add(par)
+                self.anclas[par] = None
+            else:
+                self.anclas[par] = self._ficha(clave, guardada["codigos"], guardada["texto"])
+        return self.anclas[par]
+
+    def _ficha(self, clave: str, codigos: torch.Tensor, texto: str) -> VoiceClonePromptItem:
+        return VoiceClonePromptItem(
+            ref_code=codigos.to(self.modelo.device),
+            ref_spk_embedding=self.vectores[clave],
+            x_vector_only_mode=False,
+            icl_mode=True,
+            ref_text=texto,
+        )
+
+    def preparar_ancla(self) -> None:
+        """Lee unas frases con una de las voces sin ancla y guarda la mas
+        normal. Se hace una vez por voz e idioma, sin nadie esperando."""
+        par = self.sin_ancla.pop()
+        clave, idioma = par
+        inicio = time.perf_counter()
+        frases = qwen_bloques.FRASES_ANCLA[idioma]
+        self.poner(self.lora(clave))
+        lecturas = []
+        for desde in range(0, len(frases), 2):
+            textos = frases[desde : desde + 2]
+            wavs, tasa = self.qwen.generate_custom_voice(
+                text=textos,
+                language=[IDIOMAS[idioma]] * len(textos),
+                speaker=[self.nombre(clave)] * len(textos),
+                temperature=qwen_bloques.TEMPERATURA,
+                subtalker_temperature=qwen_bloques.TEMPERATURA,
+                non_streaming_mode=True,
+                max_new_tokens=240,
+            )
+            for texto, wav, codigos in zip(textos, wavs, self.codigos):
+                if razonable(texto, len(wav) / tasa):
+                    lecturas.append((texto, codigos.cpu(), qwen_bloques.tono(np.asarray(wav), tasa)))
+        elegida = qwen_bloques.elegir([x[2] for x in lecturas])
+        if elegida is None:
+            log(f"sin ancla para {Path(clave).name} ({idioma}): se lee frase por frase")
+            return
+        texto, codigos, _ = lecturas[elegida]
+        archivo = Path(opciones.anclas) / f"{qwen_bloques.huella(Path(clave))}_{idioma}.pt"
+        archivo.parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"codigos": codigos, "texto": texto}, archivo)
+        self.anclas[par] = self._ficha(clave, codigos, texto)
+        log(f"ancla de {Path(clave).name} ({idioma}) lista en {time.perf_counter() - inicio:.1f} s")
+
+    def leer_bloques(self, textos: list[str], idiomas: list[str], anclas: list, tope: int):
+        """Genera cada texto a partir de su ancla. El modelo queda como estaba."""
+        config = self.modelo.config
+        config.tts_model_type = self.modelo.tts_model_type = "base"
+        try:
+            return self.qwen.generate_voice_clone(
+                text=textos,
+                language=idiomas,
+                voice_clone_prompt=anclas,
+                temperature=qwen_bloques.TEMPERATURA,
+                subtalker_temperature=qwen_bloques.TEMPERATURA,
+                non_streaming_mode=True,
+                max_new_tokens=tope,
+            )
+        finally:
+            config.tts_model_type = self.modelo.tts_model_type = "custom_voice"
 
     def _cargar_lora(self, clave: str, ajuste: dict, archivo: Path) -> None:
         inject_adapter_in_model(
@@ -452,10 +558,24 @@ def acortar_pausas(audio: np.ndarray, niveles: np.ndarray, tasa: int, tope: floa
     return np.concatenate(partes)
 
 
-def pulir(audio: np.ndarray, tasa: int) -> tuple[np.ndarray, float]:
+def ganancia_para(audio: np.ndarray) -> float:
+    """Por cuanto multiplicar para dejar la voz en NIVEL_DB sin pasar de PICO_DB."""
+    habla = audio[np.abs(audio) > 10 ** (UMBRAL_SILENCIO_DB / 20)]
+    if not habla.size:
+        return 1.0
+    ganancia = 10 ** (NIVEL_DB / 20) / (np.sqrt(np.mean(habla**2)) + 1e-9)
+    return float(min(ganancia, 10 ** (PICO_DB / 20) / np.max(np.abs(audio))))
+
+
+def pulir(
+    audio: np.ndarray, tasa: int, ganancia: float | None = None, sigue: tuple[bool, bool] = (False, False)
+) -> tuple[np.ndarray, float]:
     """Quita el silencio de los extremos, acorta los internos largos (con
     --pausa-maxima), iguala el volumen y agrega la pausa final. Devuelve el
-    audio y los segundos que se quitaron de los silencios internos."""
+    audio y los segundos que se quitaron de los silencios internos. Con
+    `ganancia`, el volumen es ese: las frases de un bloque conservan entre si
+    el que les dio la voz. `sigue` dice si el audio continua antes o despues
+    sin una pausa clara: ese extremo se queda como esta."""
     audio = np.asarray(audio, dtype=np.float32)
     cuadro = int(0.01 * tasa)
     niveles = 20 * np.log10(np.sqrt(np.convolve(audio**2, np.ones(cuadro) / cuadro, mode="same")) + 1e-9)
@@ -463,17 +583,16 @@ def pulir(audio: np.ndarray, tasa: int) -> tuple[np.ndarray, float]:
     recortado = 0.0
     if con_voz.size:
         margen = int(MARGEN_S * tasa)
-        desde, hasta = max(0, con_voz[0] - margen), con_voz[-1] + margen
+        desde = 0 if sigue[0] else max(0, con_voz[0] - margen)
+        hasta = len(audio) if sigue[1] else con_voz[-1] + margen
         audio, niveles = audio[desde:hasta], niveles[desde:hasta]
         if opciones.pausa_maxima > 0:
             antes = len(audio)
             audio = acortar_pausas(audio, niveles, tasa, opciones.pausa_maxima)
             recortado = (antes - len(audio)) / tasa
-        habla = audio[np.abs(audio) > 10 ** (UMBRAL_SILENCIO_DB / 20)]
-        audio = audio * (10 ** (NIVEL_DB / 20) / (np.sqrt(np.mean(habla**2)) + 1e-9))
-        pico = np.max(np.abs(audio))
-        if pico > 10 ** (PICO_DB / 20):
-            audio = audio * (10 ** (PICO_DB / 20) / pico)
+        audio = audio * (ganancia_para(audio) if ganancia is None else ganancia)
+    if sigue[1]:
+        return audio, recortado
     return np.concatenate([audio, np.zeros(int(opciones.silencio * tasa), dtype=np.float32)]), recortado
 
 
@@ -482,10 +601,66 @@ def razonable(texto: str, segundos: float) -> bool:
     return 0.35 * esperado <= segundos <= 2.5 * esperado + 1.0
 
 
+def generar_bloques(voces: Voces, ordenes: list[dict], hecho: dict) -> list[int]:
+    """Genera las ordenes que traen `bloque` y tienen ancla, y suma lo hecho en
+    `hecho`. Devuelve los indices de las que faltan: las que no van por
+    bloques y las de un bloque que salio raro o no se pudo cortar."""
+    sueltas = [i for i, o in enumerate(ordenes) if o.get("bloque") is None]
+    por_lora: dict[str, list[tuple[list[int], object]]] = {}
+    con_bloque = [i for i, o in enumerate(ordenes) if o.get("bloque") is not None]
+    for puestos in qwen_bloques.juntar([ordenes[i] for i in con_bloque]):
+        indices = [con_bloque[p] for p in puestos]
+        orden = ordenes[indices[0]]
+        clave = voces.de_la_orden(orden)
+        ancla = voces.ancla(clave, orden.get("lang", "es"))
+        if ancla is None:
+            sueltas += indices
+        else:
+            por_lora.setdefault(voces.lora(clave), []).append((indices, ancla))
+    for lora, bloques in por_lora.items():
+        voces.poner(lora)
+        textos = [" ".join(ordenes[i]["text"].strip() for i in indices) for indices, _ in bloques]
+        idiomas = [IDIOMAS[ordenes[indices[0]].get("lang", "es")] for indices, _ in bloques]
+        tope = int(CODIGOS_POR_SEGUNDO * (2.5 * max(map(len, textos)) * SEGUNDOS_POR_LETRA + 3))
+        wavs, tasa = voces.leer_bloques(textos, idiomas, [a for _, a in bloques], tope)
+        for texto, (indices, _), wav in zip(textos, bloques, wavs):
+            wav = np.asarray(wav, dtype=np.float32)
+            puntos = None
+            if razonable(texto, len(wav) / tasa):
+                puntos = qwen_bloques.cortes(wav, tasa, [ordenes[i]["text"] for i in indices])
+            if puntos is None:
+                log(
+                    f"bloque de {len(indices)} frase(s) raro o sin cortes "
+                    f"({len(wav) / tasa:.1f} s, nivel {np.sqrt(np.mean(wav**2)):.3f}): frase por frase"
+                )
+                sueltas += indices
+                hecho["repetidas"] += len(indices)
+                voces.malos += 1
+                if voces.malos == BLOQUES_MALOS:
+                    log(f"{BLOQUES_MALOS} bloques seguidos mal: desde aqui, frase por frase")
+                continue
+            voces.malos = 0
+            ganancia = ganancia_para(wav)
+            bordes = [0, *(int(p * tasa) for p, _ in puntos), len(wav)]
+            de_largo = [False, *(largo < qwen_bloques.PAUSA_CLARA_S for _, largo in puntos), False]
+            for n, i in enumerate(indices):
+                pulido, quitado = pulir(wav[bordes[n] : bordes[n + 1]], tasa, ganancia, (de_largo[n], de_largo[n + 1]))
+                sf.write(ordenes[i]["output_file"], pulido, tasa, subtype="PCM_16")
+                hecho["audio"] += len(pulido) / tasa
+                hecho["recortado"] += quitado
+            hecho["bloques"] += 1
+    return sorted(sueltas)
+
+
 def generar(voces: Voces, ordenes: list[dict]) -> dict:
     """Genera el grupo y escribe un WAV por orden. Devuelve los segundos de audio
     escritos (lo que dura al sonar, con la pausa final incluida), cuantas
     frases hubo que repetir y los segundos quitados de los silencios internos."""
+    hecho = {"audio": 0.0, "repetidas": 0, "recortado": 0.0, "bloques": 0}
+    sueltas = generar_bloques(voces, ordenes, hecho)
+    if not sueltas:
+        return hecho
+    ordenes = [ordenes[i] for i in sueltas]
     textos = [o["text"] for o in ordenes]
     idiomas = [IDIOMAS.get(o.get("lang", "es"), "Spanish") for o in ordenes]
     claves = [voces.de_la_orden(o) for o in ordenes]
@@ -497,7 +672,13 @@ def generar(voces: Voces, ordenes: list[dict]) -> dict:
     segundos = 0.0
     repetidas = 0
     recortado = 0.0
-    for lora, pendientes in por_lora.items():
+    # Un grupo por bloques trae mas frases que un lote: sueltas, van por partes.
+    partes = [
+        (lora, juntas[n : n + opciones.lote])
+        for lora, juntas in por_lora.items()
+        for n in range(0, len(juntas), opciones.lote)
+    ]
+    for lora, pendientes in partes:
         voces.poner(lora)
         for intento in range(2):
             wavs, tasa = voces.qwen.generate_custom_voice(
@@ -521,7 +702,10 @@ def generar(voces: Voces, ordenes: list[dict]) -> dict:
             pendientes = repetir
             if not pendientes:
                 break
-    return {"audio": segundos, "repetidas": repetidas, "recortado": recortado}
+    hecho["audio"] += segundos
+    hecho["repetidas"] += repetidas
+    hecho["recortado"] += recortado
+    return hecho
 
 
 def medir_grupo(voces: Voces, ordenes: list[dict]) -> dict:
@@ -546,6 +730,8 @@ def medir_grupo(voces: Voces, ordenes: list[dict]) -> dict:
     # La primera parte de la linea no cambia: la lee tools\resumen_esperas.ps1.
     texto_factor = f"{factor:.2f}" if factor else "-"
     partes = [f"{len(ordenes)} frase(s) en {gasto:.1f} s, {audio:.1f} s de audio, factor {texto_factor}"]
+    if hecho["bloques"]:
+        partes.append(f"{hecho['bloques']} bloque(s)")
     if grupo:
         partes.append(f"grupo {grupo}")
     if cpu is not None:
@@ -561,6 +747,7 @@ def medir_grupo(voces: Voces, ordenes: list[dict]) -> dict:
         "audio_s": round(audio, 3),
         "factor": round(factor, 3) if factor else None,
         "repetidas": hecho["repetidas"],
+        "bloques": hecho["bloques"],
         "recorte_s": round(hecho["recortado"], 3),
         "cpu_pct": cpu,
         "otros_gb": round(otros_antes, 2),
@@ -591,14 +778,24 @@ def main() -> int:
     log(f"pesos listos en {time.perf_counter() - inicio:.1f} s")
     # El modelo chico se graba una vez por tamano de grupo; se hace aqui para
     # que ninguna lectura pague esa espera.
-    for lote in sorted({1, min(2, opciones.lote), opciones.lote}):
+    # El grafo depende tambien de la temperatura, y hay que grabarlo con la voz
+    # normal: al grabarlo leyendo con un ancla, CUDA da error.
+    calentar = [(n, {}) for n in sorted({1, min(2, opciones.lote), opciones.lote})]
+    if opciones.anclas:
+        fija = {"temperature": qwen_bloques.TEMPERATURA, "subtalker_temperature": qwen_bloques.TEMPERATURA}
+        calentar += [(n, fija) for n in range(1, MAX_BLOQUES + 1)]
+    for lote, muestreo in calentar:
         voces.qwen.generate_custom_voice(
             text=["Hola."] * lote,
             language=["Spanish"] * lote,
             speaker=[voces.nombre(voces.defecto)] * lote,
             non_streaming_mode=True,
             max_new_tokens=40,
+            **muestreo,
         )
+    torch.cuda.empty_cache()
+    for idioma in qwen_bloques.FRASES_ANCLA:
+        voces.ancla(voces.defecto, idioma)
     log(f"modelo cargado en {time.perf_counter() - inicio:.1f} s")
     marcar_listo()
     otros_al_cargar = memoria_de_otros_gb()
@@ -611,6 +808,13 @@ def main() -> int:
         try:
             linea = cola.get(timeout=REVISION_S)
         except queue.Empty:
+            if voces.sin_ancla:
+                try:
+                    voces.preparar_ancla()
+                except Exception as error:
+                    log(f"no se pudo preparar el ancla: {error!r}")
+                torch.cuda.empty_cache()
+                continue
             quieto = time.monotonic() - ultima
             if opciones.inactivo > 0 and quieto >= opciones.inactivo * 60:
                 log("sin ordenes, termino para liberar la tarjeta grafica")

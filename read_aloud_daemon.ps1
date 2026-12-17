@@ -324,6 +324,7 @@ Write-Event 'inicio' ([ordered]@{
     rendimiento     = [string]$settings.Performance
     qwen_lote       = [int]$settings.QwenBatch
     qwen_caracteres = [int]$settings.QwenBatchChars
+    qwen_bloques    = [bool]$settings.QwenBlocks
     vram_gb         = ConvertTo-EventNumber $vramGB 1
     silencio_s      = ConvertTo-EventNumber $settings.SentenceSilence 2
     escala          = ConvertTo-EventNumber $settings.LengthScale 2
@@ -499,6 +500,7 @@ $synthScript = {
             '--marca', ('"' + $q.BusyFile + '"')
             '--listo', ('"' + $q.ReadyFile + '"')
             '--reserva', ('"' + $q.ReserveFile + '"')
+            $(if ($q.Blocks) { '--anclas'; '"' + $q.AnchorDir + '"' })
         ) -join ' '
 
         $psi = New-Object Diagnostics.ProcessStartInfo
@@ -745,7 +747,7 @@ $synthScript = {
                 $engine = Get-PiperProcess -Lang $Batch[0].Lang -Key $Key
 
                 if ($Key -eq 'qwen') {
-                    $items = @(foreach ($b in $Batch) { @{ text = $b.Text; output_file = $b.Wav; lang = $b.Lang; grupo = $grupoId; voz = [string]$cfg.Qwen.Dirs[$b.Lang] } })
+                    $items = @(foreach ($b in $Batch) { @{ text = $b.Text; output_file = $b.Wav; lang = $b.Lang; grupo = $grupoId; voz = [string]$cfg.Qwen.Dirs[$b.Lang]; bloque = $b.VoiceBlock } })
                     $payload = ConvertTo-Json -InputObject $items -Compress
                 } else {
                     # Piper no mira el idioma; Kokoro, si.
@@ -1040,14 +1042,27 @@ $synthScript = {
         if ($key -eq 'qwen') {
             # Tras un salto, como al empezar una lectura, lo que importa es que
             # el primer audio llegue pronto: un grupo corto.
-            $limit = Get-BatchLimit -Index $job.Index
-            if ($esSalto) { $limit = [Math]::Min(2, $cfg.Qwen.Batch) }
+            $porBloques = $cfg.Qwen.Blocks -and $job.Index -ge 0 -and $job.Lang -in 'es', 'en'
+            if ($porBloques) {
+                if ($esSalto -or $job.Index -eq 0 -or $script:grupoDe -ne $job.Generation) { $script:grupoDe = $job.Generation; $script:grupoNumero = 0 } else { $script:grupoNumero++ }
+                $grupo = @{}
+                $job.VoiceBlock = Add-ToVoiceGroup -Group $grupo -Number $script:grupoNumero -Paragraph $job.Paragraph -Chars $job.Text.Length
+            }
+            $limit = $(if ($porBloques) { 12 } else { Get-BatchLimit -Index $job.Index })
+            if ($porBloques) { } elseif ($esSalto) { $limit = [Math]::Min(2, $cfg.Qwen.Batch) }
             $info.Limit = $limit
             # Solo el primer grupo de una lectura es de dos o, si son cortos, de tres.
             $blando = $(if ($job.Index -eq 0 -and -not $esSalto) { 2 } else { 0 })
             $chars = $job.Text.Length
             $next = $null
-            while ($sync.SynthJobs.TryPeek([ref]$next) -and $next.Generation -eq $job.Generation -and
+            while ($porBloques -and $batch.Count -lt $limit -and $sync.SynthJobs.TryPeek([ref]$next) -and $next.Generation -eq $job.Generation -and
+                   $next.Lang -eq $job.Lang -and (Get-SynthKey -Lang $next.Lang) -eq 'qwen') {
+                $next.VoiceBlock = Add-ToVoiceGroup -Group $grupo -Number $script:grupoNumero -Paragraph $next.Paragraph -Chars $next.Text.Length
+                if ($next.VoiceBlock -lt 0) { break }
+                [void]$sync.SynthJobs.TryDequeue([ref]$next)
+                $batch.Add($next)
+            }
+            while (-not $porBloques -and $sync.SynthJobs.TryPeek([ref]$next) -and $next.Generation -eq $job.Generation -and
                    (Get-SynthKey -Lang $next.Lang) -eq 'qwen' -and
                    (Test-BatchFits -Count $batch.Count -Chars $chars -NextChars $next.Text.Length -MaxCount $limit -Budget $cfg.Qwen.BatchChars -SoftCount $blando -SoftChars 150)) {
                 [void]$sync.SynthJobs.TryDequeue([ref]$next)
@@ -1135,6 +1150,8 @@ $synthConfig = @{
             WaitSeconds = [double]$settings.QwenLoadWaitSeconds
             Batch       = [Math]::Max(1, [int]$settings.QwenBatch)
             BatchChars  = [int]$settings.QwenBatchChars
+            Blocks      = [bool]$settings.QwenBlocks
+            AnchorDir   = $paths.AnchorDir
             IdleMinutes = $(if ($ahorro) { [double]$settings.SaverIdleMinutes } else { [double]$settings.QwenIdleMinutes }).ToString($invariant)
             Reopen      = (-not $ahorro) -and [bool]$settings.QwenReopen
             ReopenFreeGB= [double]$settings.QwenReopenFreeGB
@@ -5281,6 +5298,7 @@ function Add-ReadingChunk {
             Index      = $index
             Lang       = $Item.Lang
             Text       = $Item.Text
+            Paragraph  = $Item.Block
             Wav        = $wav
             Start      = $state.ReadingStart
         })

@@ -1591,6 +1591,12 @@ try {
     Write-Host ''
     Write-Host 'Todo listo.' -ForegroundColor Green
     if (-not $NoStartupPrompt) {
+        # A mano, desde el repositorio: el instalador crea los suyos.
+        try {
+            & (Join-Path $PSScriptRoot 'crear_icono.ps1')
+            $accesos = @(New-AppShortcuts -Root $PSScriptRoot -IconPath (Join-Path $paths.BaseDir 'read_aloud.ico') -Folders ([Environment]::GetFolderPath('Desktop')), ([Environment]::GetFolderPath('Programs')))
+            if ($accesos.Count -gt 0) { Write-Host '    "Read Aloud" quedo en el escritorio y en el menu Inicio.' -ForegroundColor Gray }
+        } catch { Write-Host ('    no se pudo crear el acceso directo: {0}' -f $_.Exception.Message) -ForegroundColor Yellow }
         Write-Host ''
         Write-Host 'Siguiente paso:' -ForegroundColor White
         Write-Host '  .\install_startup.ps1     deja los atajos activos al iniciar Windows'

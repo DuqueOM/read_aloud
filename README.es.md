@@ -225,7 +225,9 @@ cd read_aloud
 
 `setup.ps1` descarga el motor Piper y los modelos de voz, que no están en el
 repositorio porque pesan demasiado para Git. `install_startup.ps1` deja los
-atajos y el motor activos cada vez que inicias sesión en Windows.
+atajos y el motor activos cada vez que inicias sesión en Windows. Si lo
+cierras, se abre de nuevo con **Read Aloud**, en el escritorio o en el menú
+Inicio.
 
 Si PowerShell se niega a ejecutar los scripts, ábrelos así una sola vez:
 
@@ -413,11 +415,12 @@ lib/ReadAloud.Setup.ps1     Avance y errores de la instalacion
 lib/servidor_qwen.py        Proceso de las voces de Qwen3-TTS
 lib/crear_voz_qwen.py       Prepara una voz desde una muestra o una grabacion
 lib/qwen_rapido.py          Generacion en tiempo real de Qwen3-TTS
+lib/qwen_bloques.py         Varias frases de corrido, cortadas despues
 instalador/                 Instalador de Windows (Inno Setup)
 docs/                       Documentacion
 docs/adr/                   Registro de decisiones
 voz_personalizada/          Proceso para crear una voz propia
-tests/                      Pruebas de Pester
+tests/                      Pruebas de Pester y de Python
 tools/                      Revisiones del pre-commit y del CI
 read_aloud_piper/           Motor, voces y traductores (lo crea setup.ps1)
 ```

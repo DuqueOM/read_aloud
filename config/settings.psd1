@@ -66,6 +66,11 @@
     # estar listo y retrasaria a las que esperan detras. 0 = sin tope.
     QwenBatchChars = 320
 
+    # En espanol e ingles, las frases seguidas de un parrafo se generan de
+    # corrido, para que el tono no salte de una a otra (docs\adr\0021). Con
+    # $false, cada frase por su lado, con los dos topes de arriba.
+    QwenBlocks = $true
+
     # Qwen tarda unos 20 s en cargar, asi que se queda abierto (ocupa unos
     # 5 GB de la tarjeta grafica y 2.3 GB de RAM) y se cierra solo cuando otro
     # programa necesita la tarjeta. Con un numero mayor que 0, tambien se
