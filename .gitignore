@@ -6,6 +6,10 @@ read_aloud_piper/tmp/
 read_aloud_piper/traduccion/
 # El diccionario del panel (ADR 0017): tambien lo instala setup.ps1
 read_aloud_piper/diccionario/
+# La voz Kokoro (ADR 0020): tambien la instala setup.ps1
+read_aloud_piper/kokoro/
+# Las anclas salen de la voz de cada quien: nunca al repositorio
+read_aloud_piper/anclas/
 
 # Ajustes propios de este equipo (rutas locales): ver docs/configuracion.md
 config/settings.local.psd1
