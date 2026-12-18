@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Read Aloud · Lectura en voz alta para Windows</title>
+<meta name="description" content="Escucha el texto seleccionado y traduce entre español e inglés en tu PC Windows.">
+<link rel="alternate" hreflang="en" href="index.html">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#home"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#214ed5"/><path d="M12 8v16l12-8z" fill="white"/></svg>Read Aloud</a>
+  <nav><a href="#help">Preguntas</a><a lang="en" hreflang="en" href="index.html">English</a></nav>
+</header>
+<main id="home">
+<section class="intro">
+  <p class="label">Gratis para Windows 10 y 11 · 64-bit</p>
+  <h1>Selecciona. <mark>Escucha.</mark></h1>
+  <p class="lead">Pulsa <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>V</kbd> para oír el texto seleccionado en español o inglés. Tu texto se queda en tu PC.</p>
+  <div class="actions"><a class="download" href="https://github.com/DuqueOM/read_aloud/releases/latest">Descargar para Windows ↓</a>
+  <a href="#start">Cómo instalarlo</a></div>
+</section>
+<figure>
+  <video controls playsinline preload="none" poster="media/panel.png" aria-describedby="caption" src="media/demo.mp4"></video>
+  <figcaption id="caption">Demo en español · Lectura, cambio de idioma y traducción. <a href="media/demo.mp4">Abrir vídeo</a></figcaption>
+</figure>
+<section id="start">
+  <p class="label">01 / Primeros pasos</p>
+  <h2>Del instalador a la primera frase</h2>
+  <ol>
+    <li><strong>Elige el instalador</strong>Busca en Assets el archivo ReadAloud-Setup que termina en .exe. Los ZIP contienen código fuente.</li>
+    <li><strong>Instala las voces</strong>El asistente descarga las voces. Puedes añadir traducción y diccionario.</li>
+    <li><strong>Prueba con un párrafo</strong>Selecciona texto y pulsa Ctrl+Alt+V. Haz clic en cualquier frase del panel para saltar a ella.</li>
+  </ol>
+</section>
+<section>
+  <p class="label">02 / Práctica</p>
+  <h2>Prueba ambos idiomas</h2>
+  <p>Con Read Aloud abierto, selecciona el ejemplo. Usa Ctrl+Alt+V para escucharlo o selecciona una sola frase y pulsa Ctrl+Alt+T para oír la traducción.</p>
+  <blockquote><span lang="en">The next meeting starts at ten.</span> <span lang="es">La próxima reunión empieza a las diez.</span></blockquote>
+  <p><kbd>Ctrl+Alt+P</kbd> Pausar o continuar &nbsp; · &nbsp; <kbd>Ctrl+Alt+X</kbd> Detener</p>
+</section>
+<section id="help">
+  <p class="label">03 / Ayuda</p>
+  <h2>Antes de instalar</h2>
+  <details><summary>¿Necesito tarjeta gráfica?</summary><p>La lectura básica usa el procesador. En la versión 1.10.2 las voces opcionales Qwen requieren una NVIDIA con al menos 8 GB de memoria gráfica.</p></details>
+  <details><summary>¿Qué necesita internet?</summary><p>Tu equipo lee y traduce las selecciones. La app se conecta para descargar componentes y buscar actualizaciones en GitHub. No necesitas cuenta.</p></details>
+  <details><summary>¿Por qué Windows muestra un aviso?</summary><p>El instalador de la versión 1.10.2 no está firmado. Verifica el origen y la suma SHA-256 antes de ejecutarlo. Si tienes dudas, detente.</p></details>
+  <details><summary>¿Cómo desinstalo Read Aloud?</summary><p>En Configuración de Windows, abre Aplicaciones, busca Read Aloud y elige Desinstalar.</p></details>
+</section>
+</main>
+<footer><a href="guia.md">Guía de uso</a><a href="referencia.md">Referencia técnica</a><a href="https://github.com/DuqueOM/read_aloud">GitHub ↗</a></footer>
+</body>
+</html>
