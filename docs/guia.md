@@ -1,5 +1,7 @@
 # Guía de uso
 
+[English](guide.md) · Español · [Página del proyecto](../README.es.md)
+
 Cómo se usa Read Aloud, paso a paso, sin nada técnico. Lo más detallado está
 en [configuracion.md](configuracion.md) (todos los ajustes),
 [traduccion.md](traduccion.md) (la traducción) y
@@ -13,9 +15,7 @@ y ábrelo. Funciona en Windows 10 y 11 de 64 bits, sin permisos de
 administrador. El asistente baja las voces (unos 200 MB), la traducción y el
 diccionario si los marcas, y al terminar abre Read Aloud.
 
-Windows SmartScreen puede avisar la primera vez, porque el instalador no está
-firmado: pulsa «Más información» y después «Ejecutar de todas formas». Junto
-al instalador está su suma `.sha256`, para comprobar la descarga.
+El instalador de la versión 1.10.2 no está firmado y Windows SmartScreen puede mostrar un aviso. Comprueba el origen y compara la suma SHA-256 del archivo con la del `.sha256` de la misma versión. La coincidencia comprueba la integridad de la descarga, pero no certifica quién la publicó. Si desconoces el origen o las sumas difieren, detente.
 
 Read Aloud queda en la bandeja del sistema, junto al reloj. Si marcaste
 «Abrir al iniciar Windows», arranca solo cada vez.
@@ -26,8 +26,7 @@ Read Aloud queda en la bandeja del sistema, junto al reloj. Si marcaste
    correo. No hace falta copiarlo.
 2. Pulsa **Ctrl+Alt+V**.
 
-La primera frase suena en uno o dos segundos y las siguientes se preparan
-mientras tanto. Read Aloud distingue el español del inglés frase por frase y
+La espera inicial depende del equipo, la longitud del texto y la voz elegida. Las frases siguientes se preparan mientras escuchas. Read Aloud distingue el español del inglés frase por frase y
 lee cada una con la voz de su idioma, y dice los términos técnicos como los
 diría una persona («GitHub», «pull request»). También puede leer francés,
 alemán, portugués e italiano, si [los agregas](idiomas.md#más-idiomas-demo).
@@ -114,7 +113,7 @@ idioma: oyes el inglés y lees el español debajo, o al revés. Se activa en
 Ajustes, Traducción, o con el botón de subtítulos del reproductor mientras se
 lee una traducción: la lectura sigue en la misma frase, en el otro modo.
 
-Hay dos niveles: **Básica**, para cualquier equipo, al instante y literal; y
+Hay dos niveles: **Básica**, ligera y más literal; y
 **Alta**, con un modelo de lenguaje, más natural, si el equipo tiene memoria
 para él. Con **Automática** (Ajustes, Traducción, «Calidad de la
 traducción»), Read Aloud elige la mejor que cabe en cada momento. Más detalle
@@ -227,6 +226,8 @@ Si después de actualizar algo se ve como antes, usa «Reiniciar Read Aloud»
 [problemas.md](problemas.md) o abre una incidencia en
 [GitHub](https://github.com/DuqueOM/read_aloud/issues) con «Copiar
 diagnóstico».
+
+Para desinstalar, abre Aplicaciones en la configuración de Windows, busca Read Aloud y elige Desinstalar. El asistente te pregunta si quieres conservar tus ajustes y tu diccionario.
 
 ## 10. Otras voces y tu propia voz
 
