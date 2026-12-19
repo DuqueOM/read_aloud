@@ -67,6 +67,33 @@ class ParaDecir(unittest.TestCase):
                 with self.subTest(texto=texto, lang=lang):
                     self.assertEqual(qb.para_decir(texto, lang), texto)
 
+    def test_intervalos_monetarios(self):
+        for raya in ("-", "–", "—", "‑", " - "):
+            for espacio in (" ", "\u00a0", "\u202f"):
+                numeros = f"10{espacio}000{raya}20{espacio}000"
+                self.assertEqual(qb.para_decir(numeros + " pesos", "es"), "diez mil a veinte mil pesos")
+                self.assertEqual(qb.para_decir(numeros + " dollars", "en"), "ten thousand to twenty thousand dollars")
+            t = f"1.500,20 euros{raya}2.500,30 euros"
+            self.assertEqual(
+                qb.para_decir(t, "es"),
+                "mil quinientos euros y veinte céntimos a dos mil quinientos euros y treinta céntimos",
+            )
+            self.assertEqual(qb.para_decir(t, "en"), t)
+        self.assertEqual(qb.para_decir("21 000-31 000 pesos", "es"), "veintiún mil a treinta y un mil pesos")
+        self.assertEqual(qb.para_decir("10 001-20 001 pesos", "es"), "diez mil uno a veinte mil un pesos")
+
+    def test_rangos_con_unidades_expandidas(self):
+        for unidad in ("metros", "kilómetros", "kilogramos", "centímetros", "km", "kg"):
+            self.assertEqual(qb.para_decir(f"10 000-20 000 {unidad}", "es"), f"diez mil a veinte mil {unidad}")
+        self.assertEqual(qb.para_decir("10 000-20 000 meters", "en"), "ten thousand to twenty thousand meters")
+
+    def test_no_convertir_operaciones_en_intervalos_monetarios(self):
+        for texto in ("10 000-20 000", "10 000 - 20 000 = -10 000", "2026-12-19", "1.10.2-1.10.3", "12:45-13:00"):
+            for idioma in ("es", "en"):
+                self.assertEqual(qb.para_decir(texto, idioma), texto)
+        for texto in ("1.500,20 euros-2.500,30 pesos", "10 000−20 000 pesos", "10 000-20 000-30 000 pesos"):
+            self.assertNotIn(" a ", qb.para_decir(texto, "es"))
+
     def test_cantidades_con_unidad(self):
         for espacio in (" ", "\u00a0", "\u202f"):
             self.assertEqual(qb.para_decir(f"21{espacio}000 pesos.", "es"), "veintiún mil pesos.")

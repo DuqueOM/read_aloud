@@ -256,6 +256,27 @@ Describe 'Get-SynthAudioKey' {
         }
     }
 
+    It 'renueva intervalos monetarios sin invalidar importes simples o fechas' {
+        $c = New-TestSynthConfig
+        foreach ($caso in @(
+            @('10 000-20 000 pesos','es','5'),
+            @('10 000-20 000 meters','en','5'),
+            @('20 000 kilogramos','es','5'),
+            @('10 000 - 20 000 dollars','en','5'),
+            @('1.500,20 euros-2.500,30 euros','es','5'),
+            @('1.500,20 euros-2.500,30 euros','en','2'),
+            @('1.500,20 euros','es','3'),
+            @('2026-12-19','es','2')
+        )) {
+            $t, $lang, $version = $caso
+            $voz = $c.Qwen.VoiceDir
+            if ($c.Qwen.Dirs -and $c.Qwen.Dirs[$lang]) { $voz = $c.Qwen.Dirs[$lang] }
+            $sound = @{ SentenceSilence=[string]$c.SentenceSilence; Numeros=$version }
+            $esperada = Get-AudioCacheKey -Engine qwen -Voice $voz -Lang $lang -Text $t -Sound $sound
+            Get-SynthAudioKey -Config $c -Engine qwen -Lang $lang -Text $t | Should -Be $esperada
+        }
+    }
+
     It 'la voz propia por bloques no usa el audio guardado frase por frase' {
         $c = New-TestSynthConfig
         $antes = Get-SynthAudioKey -Config $c -Engine 'qwen' -Lang 'es' -Text 'Hola.'

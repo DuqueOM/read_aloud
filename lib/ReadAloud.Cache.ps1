@@ -207,6 +207,11 @@ function Get-SynthAudioKey {
             if ($Text -match '%(?:\w|[ \u00a0\u202f]*[+/\-\u2212\u2010-\u2014])') {
                 $sonido.Numeros = '4'
             }
+            if ($Text -match '\d\s\d{3}\s*[-\u2010-\u2014]\s*\d{1,3}\s\d{3}\s+(pesos|euros|d\u00f3lares|dollars|pounds|USD|MXN|EUR|metros|meters|km|kg)\b' -or
+                $Text -match '\d\s\d{3}\s+(kil\u00f3metros|kilometers|kilogramos|kilograms|cent\u00edmetros|centimeters)\b' -or
+                ($Lang -eq 'es' -and $Text -match '\d[.,]\d{3}[.,]\d{2}\s+(euros|pesos)\s*[-\u2010-\u2014]\s*\d')) {
+                $sonido.Numeros = '5'
+            }
         }
     } elseif ($Engine -eq 'kokoro') {
         $voz = 'kokoro-' + $Lang

@@ -98,7 +98,7 @@ def en_palabras(n: int, idioma: str) -> str:
 # Solo convertir cantidades con unidad. Un teléfono o una etiqueta conserva sus grupos.
 CANTIDAD = re.compile(
     r"(?<![\w.,:/+])(?<!\d[ \u00a0\u202f])([1-9][0-9]{0,2}(?:[ \u00a0\u202f][0-9]{3}){1,2})"
-    r"(?=\s+(?:de\s+)?(pesos?|euros?|dólares?|dollars?|pounds?|personas|people|metros|meters|km|kg|km/h|USD|MXN|EUR)\b)",
+    r"(?=\s+(?:de\s+)?(pesos?|euros?|dólares?|dollars?|pounds?|personas|people|metros|meters|kilómetros|kilometers|kilogramos|kilograms|centímetros|centimeters|km|kg|km/h|USD|MXN|EUR)\b)",
     re.IGNORECASE,
 )
 
@@ -155,6 +155,26 @@ IMPORTE_ES = re.compile(
     r"(?<![\w.,:/+\-\u2212])(?<!\d[ \u00a0\u202f])([+\-\u2212]?)"
     r"([1-9][0-9]{0,2})([.,])([0-9]{3})(?!\3)[.,]([0-9]{2})"
     r"[ \u00a0\u202f]+(euros|pesos)\b",
+    re.I,
+)
+
+
+# Solo cantidades con unidad expresa y dos grupos de miles inequívocos.
+# No confundir el signo matemático menos con un intervalo.
+_GRUPO_MIL = r"[1-9][0-9]{0,2}[ \u00a0\u202f][0-9]{3}"
+_GUION = r"[ \u00a0\u202f]*[-\u2010-\u2014][ \u00a0\u202f]*"
+RANGO_MILES = re.compile(
+    rf"(?<![\w.,:/+\-\u2212\u2010-\u2014])(?<!\d[ \u00a0\u202f])({_GRUPO_MIL}){_GUION}({_GRUPO_MIL})"
+    r"(?=[ \u00a0\u202f]+(?:pesos|euros|dólares|dollars|pounds|USD|MXN|EUR|metros|meters|kilómetros|kilometers|kilogramos|kilograms|centímetros|centimeters|km|kg)\b)",
+    re.I,
+)
+# Los dos importes deben usar la misma moneda y los mismos separadores.
+RANGO_CENTAVOS = re.compile(
+    r"(?<![\w.,:/+\-\u2212\u2010-\u2014])(?<!\d[ \u00a0\u202f])"
+    r"(?P<inicio>[1-9][0-9]{0,2}(?P<mil>[.,])[0-9]{3}(?!(?P=mil))(?P<dec>[.,])[0-9]{2}"
+    r"[ \u00a0\u202f]+(?P<moneda>euros|pesos))"
+    + _GUION
+    + r"(?P<fin>[1-9][0-9]{0,2}(?P=mil)[0-9]{3}(?P=dec)[0-9]{2}[ \u00a0\u202f]+(?P=moneda))\b",
     re.I,
 )
 
@@ -249,7 +269,13 @@ def para_decir(texto: str, idioma: str) -> str:
             cifras(c, idioma) if c.startswith("0") else en_palabras(int(c), idioma) for c in m[2].split(".")
         )
 
+    def rango_miles(m: re.Match) -> str:
+        inicio = en_palabras(int("".join(m[1].split())), idioma)
+        return inicio + (" a " if idioma == "es" else " to ") + m[2]
+
+    texto = RANGO_MILES.sub(rango_miles, texto)
     if idioma == "es":
+        texto = RANGO_CENTAVOS.sub(r"\g<inicio> a \g<fin>", texto)
         texto = IMPORTE_ES.sub(importe_es, texto)
     texto = TELEFONO.sub(telefono, texto)
     texto = PORCENTAJE.sub(lambda m: porcentaje(m, idioma), texto)
