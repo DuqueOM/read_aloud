@@ -222,6 +222,25 @@ Describe 'Get-SynthAudioKey' {
         Get-SynthAudioKey -Config $c -Engine 'piper' -Lang 'en' -Text 'Hi.' | Should -Not -Be (Get-SynthAudioKey -Config $c -Engine 'piper' -Lang 'es' -Text 'Hi.')
     }
 
+    It 'solo invalida la receta anterior de Qwen en frases numericas' {
+        $c = New-TestSynthConfig
+        foreach ($frase in 'Hola.', 'Version 1.10.2.') {
+            $anterior = Get-AudioCacheKey -Engine qwen -Voice $c.Qwen.VoiceDir -Lang es -Text $frase -Sound @{ SentenceSilence=[string]$c.SentenceSilence }
+            $actual = Get-SynthAudioKey -Config $c -Engine qwen -Lang es -Text $frase
+            ($anterior -eq $actual) | Should -Be ($frase -eq 'Hola.')
+        }
+    }
+
+    It 'renueva importes de Qwen sin afectar otras cifras de la segunda receta' {
+        $c = New-TestSynthConfig
+        foreach ($frase in '1.234,56 euros', '1,234.56 pesos', 'Version 1.10.2.') {
+            $sound = @{ SentenceSilence=[string]$c.SentenceSilence; Numeros='2' }
+            $old = Get-AudioCacheKey -Engine qwen -Voice $c.Qwen.VoiceDir -Lang es -Text $frase -Sound $sound
+            $new = Get-SynthAudioKey -Config $c -Engine qwen -Lang es -Text $frase
+            ($old -eq $new) | Should -Be ($frase -eq 'Version 1.10.2.')
+        }
+    }
+
     It 'la voz propia por bloques no usa el audio guardado frase por frase' {
         $c = New-TestSynthConfig
         $antes = Get-SynthAudioKey -Config $c -Engine 'qwen' -Lang 'es' -Text 'Hola.'

@@ -198,6 +198,13 @@ function Get-SynthAudioKey {
         if ($null -ne $Config.Qwen.Dirs -and [string]$Config.Qwen.Dirs[$Lang]) { $voz = [string]$Config.Qwen.Dirs[$Lang] }
         $sonido = @{ SentenceSilence = [string]$Config.SentenceSilence }
         if ($Config.Qwen.Blocks) { $sonido.Bloques = '1' }
+        # Cambia al revisar para_decir. No reutilizar numeros pronunciados con la receta anterior.
+        if ($Text -match '[0-9]' -and $Lang -in 'es','en') {
+            $sonido.Numeros = '2'
+            if ($Lang -eq 'es' -and $Text -match '\d[.,]\d{3}[.,]\d{2}\s+(euros|pesos)\b') {
+                $sonido.Numeros = '3'
+            }
+        }
     } elseif ($Engine -eq 'kokoro') {
         $voz = 'kokoro-' + $Lang
         $sonido = @{ SentenceSilence = [string]$Config.SentenceSilence }

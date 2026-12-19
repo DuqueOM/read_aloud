@@ -95,17 +95,101 @@ def en_palabras(n: int, idioma: str) -> str:
     return miles + (f" {en_palabras(n % 1000, idioma)}" if n % 1000 else "")
 
 
+# Solo convertir cantidades con unidad. Un teléfono o una etiqueta conserva sus grupos.
+CANTIDAD = re.compile(
+    r"(?<![\w.,:/+])(?<!\d[ \u00a0\u202f])([1-9][0-9]{0,2}(?:[ \u00a0\u202f][0-9]{3}){1,2})"
+    r"(?=\s+(?:de\s+)?(pesos?|euros?|dólares?|dollars?|pounds?|personas|people|metros|meters|km|kg|km/h|USD|MXN|EUR)\b)",
+    re.IGNORECASE,
+)
+
+
+def cantidad(m: re.Match, idioma: str) -> str:
+    valor = int("".join(m[1].split()))
+    millones, resto = divmod(valor, 1_000_000)
+    partes = []
+    if millones:
+        if idioma == "en":
+            partes.append(en_palabras(millones, idioma) + " million")
+        elif millones == 1:
+            partes.append("un millón")
+        else:
+            prefijo = re.sub("veintiuno$", "veintiún", en_palabras(millones, idioma))
+            partes.append(re.sub("uno$", "un", prefijo) + " millones")
+        if idioma == "es" and not resto and not re.match(r"\s+de\b", m.string[m.end() :], re.I):
+            partes.append("de")
+    if resto:
+        palabra = en_palabras(resto, idioma)
+        if idioma == "es":
+            femenino = m[2].lower() == "personas"
+            palabra = re.sub("veintiuno$", "veintiuna" if femenino else "veintiún", palabra)
+            palabra = re.sub("uno$", "una" if femenino else "un", palabra)
+            if femenino:
+                palabra = re.sub(r"cientos(?= (?!.*\bmil\b)|$)", "cientas", palabra)
+        partes.append(palabra)
+    return " ".join(partes)
+
+
+# Solo con contexto explicito. No inferir telefonos a partir de importes.
+TELEFONO = re.compile(
+    r"(\b(?:llama al|llame al|tel[e\u00e9]fono|celular|call|phone(?: number)?|mobile)\b:?[ \t]+)"
+    r"(\+?[0-9](?:[ \t\u00a0\u202f-]?[0-9]){6,14})(?!\w|[ \t\u00a0\u202f-][0-9]|[.,:/][0-9])"
+    r"(?!\s+(?:personas|people|pesos|euros|dollars|USD|MXN|EUR)\b)", re.I,
+)
+PORCENTAJE = re.compile(
+    r"(?<!\d[ \u00a0\u202f])(?<![\w.,:+/\-\u2212])([+\-\u2212]?)(0|[1-9][0-9]{0,5})(?:([.,])([0-9]{1,6}))?[ \u00a0\u202f]*%"
+)
+VERSION = re.compile(r"(\bversi[o\u00f3]n\s+)([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})(?![\w-]|\.\d)", re.I)
+
+
+# Exigir separadores distintos, dos decimales y moneda explícita.
+IMPORTE_ES = re.compile(
+    r"(?<![\w.,:/+\-\u2212])(?<!\d[ \u00a0\u202f])([+\-\u2212]?)"
+    r"([1-9][0-9]{0,2})([.,])([0-9]{3})(?!\3)[.,]([0-9]{2})"
+    r"[ \u00a0\u202f]+(euros|pesos)\b", re.I,
+)
+
+
+def importe_es(m: re.Match) -> str:
+    def masculino(n: int) -> str:
+        return re.sub("uno$", "un", re.sub("veintiuno$", "veintiún", en_palabras(n, "es")))
+
+    signo = "más " if m[1] == "+" else "menos " if m[1] else ""
+    entero = masculino(int(m[2] + m[4]))
+    moneda = m[6].lower()
+    unidad = "céntimo" if moneda == "euros" else "centavo"
+    resto = int(m[5])
+    return f"{signo}{entero} {moneda} y {masculino(resto)} {unidad}{'' if resto == 1 else 's'}"
+
+
+def cifras(texto: str, idioma: str) -> str:
+    return " ".join(UNIDADES[idioma][int(c)] for c in texto if c.isdigit())
+
+
+def porcentaje(m: re.Match, idioma: str) -> str:
+    # 1.234% puede ser un decimal o millares. Conservar la cifra ambigua.
+    if m[2] != "0" and m[4] and len(m[4]) == 3:
+        return m[0]
+    es = idioma == "es"
+    signo = ("m\u00e1s " if es else "plus ") if m[1] == "+" else ("menos " if es else "minus ") if m[1] else ""
+    parte = en_palabras(int(m[2]), idioma)
+    if m[4]:
+        parte += (" coma " if es else " point ") + cifras(m[4], idioma)
+    return signo + parte + (" por ciento" if es else " percent")
+
+
 def para_decir(texto: str, idioma: str) -> str:
     """El texto, con los numeros que la voz confunde escritos en palabras.
 
     "0027, Perfiles" salia "Top 27", "D 27" o un balbuceo, y "27, Perfiles"
-    a veces sin el numero; en palabras sale bien. Los demas, con cifras, los
-    dice bien. Solo en los idiomas medidos."""
+    a veces sin el numero. Solo se expanden los formatos identificados
+    y los idiomas medidos."""
     if idioma not in UNIDADES:
         return texto
 
     def ceros(m: re.Match) -> str:
         cifras = m.group()
+        if len(cifras) == 3 and re.search(r"\d[ \u00a0\u202f]$", m.string[:m.start()]):
+            return cifras
         resto = cifras.lstrip("0")
         dichos = [UNIDADES[idioma][0]] * (len(cifras) - len(resto))
         if len(resto) > 6:
@@ -114,6 +198,32 @@ def para_decir(texto: str, idioma: str) -> str:
             dichos.append(en_palabras(int(resto), idioma))
         return " ".join(dichos)
 
+    def telefono(m: re.Match) -> str:
+        prefijo = ("m\u00e1s " if idioma == "es" else "plus ") if m[2].startswith("+") else ""
+        # En la escucha, seis ceros seguidos se redujeron a cinco incluso
+        # con comas. Dar la cuenta evita que se pierda una cifra al repetir.
+        digitos = re.sub(r"[^0-9]", "", m[2])
+        grupos = []
+        for parte in re.split(r"(0{4,})", digitos):
+            if not parte:
+                continue
+            if len(parte) >= 4 and not parte.strip("0"):
+                grupos.append(en_palabras(len(parte), idioma) + (" ceros" if idioma == "es" else " zeros"))
+            else:
+                grupos.extend(cifras(parte[i:i + 2], idioma) for i in range(0, len(parte), 2))
+        return m[1] + prefijo + ", ".join(grupos)
+
+    def version(m: re.Match) -> str:
+        separador = " punto " if idioma == "es" else " point "
+        return m[1] + separador.join(cifras(c, idioma) if c.startswith("0") else en_palabras(int(c), idioma)
+                                     for c in m[2].split("."))
+
+    if idioma == "es":
+        texto = IMPORTE_ES.sub(importe_es, texto)
+    texto = TELEFONO.sub(telefono, texto)
+    texto = PORCENTAJE.sub(lambda m: porcentaje(m, idioma), texto)
+    texto = VERSION.sub(version, texto)
+    texto = CANTIDAD.sub(lambda m: cantidad(m, idioma), texto)
     texto = CON_CEROS.sub(ceros, texto)
     return ETIQUETA.sub(lambda m: m.group(1) + en_palabras(int(m.group(2)), idioma), texto)
 
@@ -192,7 +302,10 @@ def cortes(audio: np.ndarray, tasa: int, textos: list[str]) -> list[tuple[float,
     bordes = [0.0, *(p for p, _ in puntos), total]
     for texto, desde, hasta in zip(textos, bordes, bordes[1:]):
         esperable = len(texto) / letras[-1] * total
-        if not 0.4 * esperable - 0.3 <= hasta - desde <= 2.0 * esperable + 0.6:
+        # En frases de varias palabras, descontar 300 ms puede aceptar
+        # la pausa de la primera sílaba como fin de toda la frase.
+        margen = 0.3 if len(texto.split()) < 3 else 0.0
+        if not 0.4 * esperable - margen <= hasta - desde <= 2.0 * esperable + 0.6:
             return None
     return puntos
 

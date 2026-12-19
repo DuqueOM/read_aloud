@@ -222,6 +222,9 @@ Describe 'Diccionario de términos' {
 }
 
 Describe 'Expand-Units' {
+    It 'aplica varias unidades con plurales distintos en el mismo fragmento' {
+        Expand-Units '1 MB y 2 GB en 1 s y 30 ms' -Lang es | Should -BeExactly '1 megabyte y 2 gigabytes en 1 segundo y 30 milisegundos'
+    }
     It 'en español: <Texto> -> <Esperado>' -ForEach @(
         @{ Texto = 'tardó 45 s'; Esperado = 'tardó 45 segundos' }
         @{ Texto = 'tardó 1 s'; Esperado = 'tardó 1 segundo' }
