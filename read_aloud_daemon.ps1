@@ -6687,7 +6687,14 @@ $timer.Add_Tick({
     $done = $null
     $changed = $false
 
-    while ($sync.SynthDone.TryDequeue([ref]$done)) {
+    # Con muchos aciertos de cache, preparar todos los WAV antes de abrir
+    # el primero deja la interfaz ocupada varios segundos. Atender al menos
+    # uno por pulso y ceder en cuanto este listo el audio esperado.
+    $turnoAudio = [Diagnostics.Stopwatch]::StartNew()
+    $procesados = 0
+    while (($procesados -eq 0 -or $turnoAudio.ElapsedMilliseconds -lt 12) -and
+        $sync.SynthDone.TryDequeue([ref]$done)) {
+        $procesados++
         # Un audio que ya no se va a oir se borra: el de otra lectura, el del
         # calentamiento (indices negativos) y el de una lectura detenida, que
         # el hilo de voz termina de generar aunque ya no haya frases. Lo que
@@ -6725,7 +6732,7 @@ $timer.Add_Tick({
         $chunk.Ready = $true
         $changed = $true
         Write-ChunkEvent -Chunk $chunk -Done $done
-        if ($esperado) { Complete-AudioWait }
+        if ($esperado) { Complete-AudioWait; break }
     }
 
     # Con audio real, el ritmo de esta voz se mide y lo que falta se estima con

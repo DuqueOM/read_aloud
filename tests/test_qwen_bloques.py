@@ -1,6 +1,6 @@
 """Pruebas de lib/qwen_bloques.py: no cargan el modelo ni usan la tarjeta.
 
-    python -m unittest discover -s tests
+python -m unittest discover -s tests
 """
 
 import sys
@@ -26,6 +26,34 @@ def callado(segundos: float) -> np.ndarray:
 
 
 class ParaDecir(unittest.TestCase):
+    def test_cantidades_con_unidad(self):
+        for espacio in (" ", "\u00a0", "\u202f"):
+            self.assertEqual(qb.para_decir(f"21{espacio}000 pesos.", "es"), "veintiún mil pesos.")
+            self.assertEqual(qb.para_decir(f"21{espacio}000 dollars.", "en"), "twenty-one thousand dollars.")
+        self.assertEqual(qb.para_decir("1 000 000 de pesos", "es"), "un millón de pesos")
+        self.assertEqual(qb.para_decir("1 000 000 dollars", "en"), "one million dollars")
+        self.assertEqual(qb.para_decir("12 005 personas", "es"), "doce mil cinco personas")
+        self.assertEqual(qb.para_decir("31 021 euros", "es"), "treinta y un mil veintiún euros")
+
+    def test_importes_con_dos_separadores(self):
+        for texto, dicho in (
+            ("1.234,56 euros", "mil doscientos treinta y cuatro euros y cincuenta y seis céntimos"),
+            ("1,234.56 pesos", "mil doscientos treinta y cuatro pesos y cincuenta y seis centavos"),
+            ("−1.021,01 euros", "menos mil veintiún euros y un céntimo"),
+            ("+31,001.00 pesos", "más treinta y un mil un pesos y cero centavos"),
+        ):
+            self.assertEqual(qb.para_decir(texto, "es"), dicho)
+            self.assertEqual(qb.para_decir(texto, "en"), texto)
+        for texto in ("1.234.56 euros", "1,234 pesos", "1.234,56", "1.234.567,89 euros",
+                      "1,234.567 pesos", "1 234,56 pesos", "v1.234,56 euros"):
+            self.assertEqual(qb.para_decir(texto, "es"), texto)
+
+    def test_no_unir_identificadores(self):
+        for texto in ("Referencia 21 345.", "Tel. 55 1234 5678", "1.10.2", "12:34", "21 123 pesos"):
+            self.assertEqual(qb.para_decir(texto, "fr"), texto)
+        self.assertNotIn("mil", qb.para_decir("Código 21 000", "es"))
+        self.assertEqual(qb.para_decir("21 123,45 pesos", "es"), "21 123,45 pesos")
+
     def test_ceros_delante_en_palabras(self):
         for texto, idioma, dicho in (
             ("0027, Perfiles de personalidad.", "es", "cero cero veintisiete, Perfiles de personalidad."),
@@ -41,6 +69,22 @@ class ParaDecir(unittest.TestCase):
         self.assertEqual(qb.para_decir("27, Perfiles.", "es"), "veintisiete, Perfiles.")
         self.assertEqual(qb.para_decir("3. Problemas.", "es"), "tres. Problemas.")
         self.assertEqual(qb.para_decir("(12) Anexo.", "en"), "(twelve) Anexo.")
+
+    def test_numeros_con_contexto(self):
+        for text, lang, expected in (
+            ("Llame al 55 0000 0027.", "es", "Llame al cinco cinco, seis ceros, dos siete."),
+            ("Call 55 0000 0027.", "en", "Call five five, six zeros, two seven."),
+            ("Call 55 1234 0287.", "en", "Call five five, one two, three four, zero two, eight seven."),
+            ("Llame al 55 1234 0287.", "es", "Llame al cinco cinco, uno dos, tres cuatro, cero dos, ocho siete."),
+            ("Call +1-555-1234.", "en", "Call plus one five, five five, one two, three four."),
+            ("La tasa es de -0,05%.", "es", "La tasa es de menos cero coma cero cinco por ciento."),
+            ("Rate -0.05 %.", "en", "Rate minus zero point zero five percent."),
+            ("Version 1.10.02", "en", "Version one point ten point zero two"),
+            ("Versi\u00f3n 1.10.2.", "es", "Versi\u00f3n uno punto diez punto dos."),
+        ):
+            self.assertEqual(qb.para_decir(text, lang), expected)
+        for text in ("1.234%", "1.10.2", "Version 1.2.3.4", "Call 1234567890123456", "21 000", "21 000%", "v1.2.3"):
+            self.assertEqual(qb.para_decir(text, "en"), text)
 
     def test_lo_demas_queda_igual(self):
         for texto in (
@@ -68,8 +112,11 @@ class ParaDecir(unittest.TestCase):
             (1027, "mil veintisiete", "one thousand twenty-seven"),
             (21001, "veintiún mil uno", "twenty-one thousand one"),
             (31000, "treinta y un mil", "thirty-one thousand"),
-            (999999, "novecientos noventa y nueve mil novecientos noventa y nueve",
-             "nine hundred ninety-nine thousand nine hundred ninety-nine"),
+            (
+                999999,
+                "novecientos noventa y nueve mil novecientos noventa y nueve",
+                "nine hundred ninety-nine thousand nine hundred ninety-nine",
+            ),
         ):
             self.assertEqual((qb.en_palabras(n, "es"), qb.en_palabras(n, "en")), (es, en))
 
@@ -108,6 +155,13 @@ class Cortes(unittest.TestCase):
 
     def test_sin_pausas_para_todas_no_corta(self):
         self.assertIsNone(qb.cortes(voz(5), TASA, ["a" * 30, "b" * 45]))
+
+    def test_no_partir_report_por_una_pausa_temprana(self):
+        audio = np.concatenate([voz(0.22), callado(0.08), voz(2.93)])
+        textos = ["The report is ready.", "The budget is twenty-one thousand dollars."]
+        self.assertIsNone(qb.cortes(audio, TASA, textos))
+        # Una palabra realmente corta puede tener esa duración.
+        self.assertIsNotNone(qb.cortes(audio, TASA, ["OK.", textos[1]]))
 
     def test_una_frase_imposible_no_se_acepta(self):
         # La unica pausa deja dos palabras largas en tres segundos y pico.

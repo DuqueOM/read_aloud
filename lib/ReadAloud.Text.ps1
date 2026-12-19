@@ -144,7 +144,16 @@ function ConvertTo-SpeechWords {
         if (-not $patron -or -not $palabra) { continue }
         $plural = [string](Get-DataValue $u 'Plural')
         if (-not $plural) { $plural = $palabra + 's' }
-        $unidades.Add(@{ Pattern = $patron; Word = $palabra; Plural = $plural; NumberOnly = [bool](Get-DataValue $u 'SoloConNumero') })
+        # Preparar los patrones una vez por idioma. La cache global de Regex
+        # no alcanza para todas las unidades y las reglas de normalizacion.
+        $soloNumero = [bool](Get-DataValue $u 'SoloConNumero')
+        $conNumero = [regex]::new("(?<![\p{L}\p{N}.,])(\d+(?:[.,]\d+)?)\s?$patron(?![\p{L}\p{N}])")
+        $sinNumero = $null
+        if (-not $soloNumero) { $sinNumero = [regex]::new("(?<![\p{L}\p{N}])$patron(?![\p{L}\p{N}])") }
+        $unidades.Add(@{
+            Pattern = $patron; Word = $palabra; Plural = $plural; NumberOnly = $soloNumero
+            WithNumber = $conNumero; Standalone = $sinNumero
+        })
     }
     $flechas = @{}
     $f = Get-DataValue $Data 'Flechas'
@@ -869,28 +878,33 @@ function Expand-Units {
     $plurales = $script:RA_PluralWordsRegex
 
     $t = $Text
+    # Replace invoca el evaluador antes de pasar a la siguiente unidad.
+    # No hace falta copiar el ambito en un modulo por patron y fragmento.
     foreach ($unit in $palabras.Units) {
         $word = $unit.Word
         $wordPlural = $unit.Plural
 
         # Con numero delante: singular solo si el numero es exactamente 1.
-        $t = [regex]::Replace($t, "(?<![\p{L}\p{N}.,])(\d+(?:[.,]\d+)?)\s?$($unit.Pattern)(?![\p{L}\p{N}])", {
-            param($m)
-            $number = $m.Groups[1].Value
-            if ($number -eq '1') { return "$number $word" }
-            return "$number $wordPlural"
-        }.GetNewClosure())
+        # Evitar crear un delegado PowerShell para cada patron ausente.
+        if ($unit.WithNumber.IsMatch($t)) {
+            $t = $unit.WithNumber.Replace($t, [Text.RegularExpressions.MatchEvaluator]{
+                param($m)
+                $number = $m.Groups[1].Value
+                if ($number -eq '1') { return "$number $word" }
+                return "$number $wordPlural"
+            })
+        }
 
         # Sin numero: en singular ("el MB"), salvo detras de una palabra que
         # pide plural ("los MB", "many GB": PalabrasDePlural de los idiomas
         # activos).
-        if (-not $unit.NumberOnly) {
-            $t = [regex]::Replace($t, "(?<![\p{L}\p{N}])$($unit.Pattern)(?![\p{L}\p{N}])", {
+        if (-not $unit.NumberOnly -and $unit.Standalone.IsMatch($t)) {
+            $t = $unit.Standalone.Replace($t, [Text.RegularExpressions.MatchEvaluator]{
                 param($m)
                 $before = $t.Substring(0, $m.Index)
                 if ($null -ne $plurales -and $plurales.IsMatch($before)) { return $wordPlural }
                 return $word
-            }.GetNewClosure())
+            })
         }
     }
 
