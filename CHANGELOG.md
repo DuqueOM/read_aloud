@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.3] - 2026-12-19
+
+### Changed
+
+- When rereading a long document, playback can start as soon as the next audio clip is ready, even if many more clips are cached.
+- Preparing text with units takes less work.
+
+### Fixed
+
+- Qwen3-TTS now spells out supported percentages, phone numbers with an explicit label, version numbers and grouped quantities with units in Spanish and English. It also handles Spanish amounts such as "1.234,56 euros". Previously cached Qwen audio for numbers is regenerated when needed.
+- Qwen3-TTS is less likely to cut a multiword sentence after its first syllable when generating several sentences together.
+
 ## [1.10.2] - 2026-12-17
 
 ### Fixed
@@ -1102,7 +1114,8 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.10.3...HEAD
+[1.10.3]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.3
 [1.10.2]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.2
 [1.10.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.1
 [1.10.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.0
