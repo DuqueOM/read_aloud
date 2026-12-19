@@ -136,8 +136,16 @@ TELEFONO = re.compile(
     r"(?!\s+(?:personas|people|pesos|euros|dollars|USD|MXN|EUR)\b)",
     re.I,
 )
+# Leer el par completo antes de interpretar signos sueltos. Un guion
+# pegado solo al segundo valor ("5% -10%") conserva su signo negativo.
+_VALOR_PCT = r"([+\-\u2212]?)(0|[1-9][0-9]{0,5})(?:[.,]([0-9]{1,6}))?[ \u00a0\u202f]*%"
+_SEPARADOR_PCT = (
+    r"([ \u00a0\u202f]*[+/\u2212\u2010-\u2014][ \u00a0\u202f]*"
+    r"|-[ \u00a0\u202f]*|[ \u00a0\u202f]+-[ \u00a0\u202f]+)"
+)
+_SEGUNDO_PCT = re.compile(_SEPARADOR_PCT + _VALOR_PCT)
 PORCENTAJE = re.compile(
-    r"(?<!\d[ \u00a0\u202f])(?<![\w.,:+/\-\u2212])([+\-\u2212]?)(0|[1-9][0-9]{0,5})(?:([.,])([0-9]{1,6}))?[ \u00a0\u202f]*%"
+    r"(?<!\d[ \u00a0\u202f])(?<![\w%.,:+/\-\u2212])" + _VALOR_PCT + r"((?:" + _SEGUNDO_PCT.pattern + r")*)(?!\w)"
 )
 VERSION = re.compile(r"(\bversi[o\u00f3]n\s+)([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})(?![\w-]|\.\d)", re.I)
 
@@ -168,15 +176,35 @@ def cifras(texto: str, idioma: str) -> str:
 
 
 def porcentaje(m: re.Match, idioma: str) -> str:
-    # 1.234% puede ser un decimal o millares. Conservar la cifra ambigua.
-    if m[2] != "0" and m[4] and len(m[4]) == 3:
-        return m[0]
+    # No expandir medio intervalo si una cifra puede indicar millares.
     es = idioma == "es"
-    signo = ("m\u00e1s " if es else "plus ") if m[1] == "+" else ("menos " if es else "minus ") if m[1] else ""
-    parte = en_palabras(int(m[2]), idioma)
-    if m[4]:
-        parte += (" coma " if es else " point ") + cifras(m[4], idioma)
-    return signo + parte + (" por ciento" if es else " percent")
+    signos = {"+": "más" if es else "plus", "-": "menos" if es else "minus", "−": "menos" if es else "minus"}
+
+    def valor(signo: str, entero: str, decimal: str | None) -> str:
+        parte = en_palabras(int(entero), idioma)
+        if decimal:
+            parte += (" coma " if es else " point ") + cifras(decimal, idioma)
+        return (signos[signo] + " " if signo else "") + parte + (" por ciento" if es else " percent")
+
+    def ambiguo(entero: str, decimal: str | None) -> bool:
+        return entero != "0" and decimal is not None and len(decimal) == 3
+
+    signo, entero, decimal, resto = m[1], m[2], m[3], m[4]
+    if ambiguo(entero, decimal):
+        return m[0]
+    primero = valor(signo, entero, decimal)
+    if not resto:
+        return primero
+    # Una barra o una cadena de tres valores no especifica un intervalo simple.
+    segundo = _SEGUNDO_PCT.fullmatch(resto)
+    if not segundo:
+        return m[0]
+    separador, signo, entero, decimal = segundo.groups()
+    operador = separador.strip()
+    if operador == "/" or ambiguo(entero, decimal):
+        return m[0]
+    enlace = signos[operador] if operador in ("+", "−") else ("a" if es else "to")
+    return f"{primero} {enlace} {valor(signo, entero, decimal)}"
 
 
 def para_decir(texto: str, idioma: str) -> str:

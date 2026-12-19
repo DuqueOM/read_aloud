@@ -204,6 +204,9 @@ function Get-SynthAudioKey {
             if ($Lang -eq 'es' -and $Text -match '\d[.,]\d{3}[.,]\d{2}\s+(euros|pesos)\b') {
                 $sonido.Numeros = '3'
             }
+            if ($Text -match '%(?:\w|[ \u00a0\u202f]*[+/\-\u2212\u2010-\u2014])') {
+                $sonido.Numeros = '4'
+            }
         }
     } elseif ($Engine -eq 'kokoro') {
         $voz = 'kokoro-' + $Lang

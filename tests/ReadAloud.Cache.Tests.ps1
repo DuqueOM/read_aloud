@@ -241,6 +241,21 @@ Describe 'Get-SynthAudioKey' {
         }
     }
 
+    It 'invalida los porcentajes contiguos de Qwen pero conserva los aislados' {
+        $c = New-TestSynthConfig
+        foreach ($lang in 'es','en') {
+            foreach ($t in '5%-10%', '5% + 10%', '5%abc', '5%/10%', '5%10%', '5% y 10%', '-10%') {
+                $prev = @{ SentenceSilence=[string]$c.SentenceSilence; Numeros='2' }
+                $actual = $prev.Clone()
+                if ($t -notin '5% y 10%', '-10%') { $actual.Numeros = '4' }
+                $voz = $c.Qwen.VoiceDir
+                if ($c.Qwen.Dirs -and $c.Qwen.Dirs[$lang]) { $voz = $c.Qwen.Dirs[$lang] }
+                $esperada = Get-AudioCacheKey -Engine qwen -Voice $voz -Lang $lang -Text $t -Sound $actual
+                Get-SynthAudioKey -Config $c -Engine qwen -Lang $lang -Text $t | Should -Be $esperada
+            }
+        }
+    }
+
     It 'la voz propia por bloques no usa el audio guardado frase por frase' {
         $c = New-TestSynthConfig
         $antes = Get-SynthAudioKey -Config $c -Engine 'qwen' -Lang 'es' -Text 'Hola.'
