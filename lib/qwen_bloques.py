@@ -133,7 +133,8 @@ def cantidad(m: re.Match, idioma: str) -> str:
 TELEFONO = re.compile(
     r"(\b(?:llama al|llame al|tel[e\u00e9]fono|celular|call|phone(?: number)?|mobile)\b:?[ \t]+)"
     r"(\+?[0-9](?:[ \t\u00a0\u202f-]?[0-9]){6,14})(?!\w|[ \t\u00a0\u202f-][0-9]|[.,:/][0-9])"
-    r"(?!\s+(?:personas|people|pesos|euros|dollars|USD|MXN|EUR)\b)", re.I,
+    r"(?!\s+(?:personas|people|pesos|euros|dollars|USD|MXN|EUR)\b)",
+    re.I,
 )
 PORCENTAJE = re.compile(
     r"(?<!\d[ \u00a0\u202f])(?<![\w.,:+/\-\u2212])([+\-\u2212]?)(0|[1-9][0-9]{0,5})(?:([.,])([0-9]{1,6}))?[ \u00a0\u202f]*%"
@@ -145,7 +146,8 @@ VERSION = re.compile(r"(\bversi[o\u00f3]n\s+)([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}
 IMPORTE_ES = re.compile(
     r"(?<![\w.,:/+\-\u2212])(?<!\d[ \u00a0\u202f])([+\-\u2212]?)"
     r"([1-9][0-9]{0,2})([.,])([0-9]{3})(?!\3)[.,]([0-9]{2})"
-    r"[ \u00a0\u202f]+(euros|pesos)\b", re.I,
+    r"[ \u00a0\u202f]+(euros|pesos)\b",
+    re.I,
 )
 
 
@@ -188,7 +190,7 @@ def para_decir(texto: str, idioma: str) -> str:
 
     def ceros(m: re.Match) -> str:
         cifras = m.group()
-        if len(cifras) == 3 and re.search(r"\d[ \u00a0\u202f]$", m.string[:m.start()]):
+        if len(cifras) == 3 and re.search(r"\d[ \u00a0\u202f]$", m.string[: m.start()]):
             return cifras
         resto = cifras.lstrip("0")
         dichos = [UNIDADES[idioma][0]] * (len(cifras) - len(resto))
@@ -210,13 +212,14 @@ def para_decir(texto: str, idioma: str) -> str:
             if len(parte) >= 4 and not parte.strip("0"):
                 grupos.append(en_palabras(len(parte), idioma) + (" ceros" if idioma == "es" else " zeros"))
             else:
-                grupos.extend(cifras(parte[i:i + 2], idioma) for i in range(0, len(parte), 2))
+                grupos.extend(cifras(parte[i : i + 2], idioma) for i in range(0, len(parte), 2))
         return m[1] + prefijo + ", ".join(grupos)
 
     def version(m: re.Match) -> str:
         separador = " punto " if idioma == "es" else " point "
-        return m[1] + separador.join(cifras(c, idioma) if c.startswith("0") else en_palabras(int(c), idioma)
-                                     for c in m[2].split("."))
+        return m[1] + separador.join(
+            cifras(c, idioma) if c.startswith("0") else en_palabras(int(c), idioma) for c in m[2].split(".")
+        )
 
     if idioma == "es":
         texto = IMPORTE_ES.sub(importe_es, texto)
