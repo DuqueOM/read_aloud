@@ -280,6 +280,6 @@ Describe 'El ancho del reproductor en el daemon y en los ajustes' {
     }
 
     It 'la barra de lo ya generado mide lo que la de posicion' {
-        $d | Should -Match '\$ui\.BufferBar\.Width = \$ui\.SeekArea\.ActualWidth'
+        $d | Should -Match '\$ui\.BufferBar\.Width = if \(\$state\.Total -gt 0\) \{\s+\$ui\.SeekArea\.ActualWidth \* '
     }
 }

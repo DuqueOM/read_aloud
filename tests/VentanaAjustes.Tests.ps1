@@ -85,10 +85,11 @@ Describe 'Las opciones de la 1.6.1' {
         if ($Aplica) { ($script:llamadas -join "`n") | Should -Match $Aplica }
     }
 
-    # 29 de la 1.6.1 y "Leer tablas y diagramas" (1.7.1).
+    # 29 de la 1.6.1, "Leer tablas y diagramas" (1.7.1) y los dos de la
+    # revision de la traduccion (1.11.0).
     It 'no sobra ningun control sin ajuste ni ningun ajuste sin control' {
         foreach ($g in $gruposAjustes.Keys) { $script:controlesAjuste.ContainsKey($g) | Should -BeTrue -Because $g }
-        $gruposAjustes.Count | Should -Be (32 + 1)
+        $gruposAjustes.Count | Should -Be (34 + 1)
     }
 
     It 'leer tablas y diagramas guarda ReadTables' {

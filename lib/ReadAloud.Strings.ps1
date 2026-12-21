@@ -613,7 +613,8 @@ function Convert-XamlLanguage {
     # cerraban el atributo y el XAML entero dejaba de cargar.
     return [regex]::Replace($Xaml, '\b(Text|Content|ToolTip|Header|Title|AutomationProperties\.Name|AutomationProperties\.HelpText)="([^"{][^"]*)"', [Text.RegularExpressions.MatchEvaluator]{
         param($m)
-        $value = $m.Groups[2].Value
+        # El residente es ASCII: sus acentos llegan como entidad (&#225;).
+        $value = [Net.WebUtility]::HtmlDecode($m.Groups[2].Value)
         if ($script:RA_En.ContainsKey($value)) { return $m.Groups[1].Value + '="' + [Security.SecurityElement]::Escape([string]$script:RA_En[$value]) + '"' }
         return $m.Value
     })

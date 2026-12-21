@@ -37,6 +37,12 @@ Describe 'T y Convert-XamlLanguage' {
         Convert-XamlLanguage '<Button Content="Guardar" ToolTip="Texto nuevo"/>' | Should -BeExactly '<Button Content="Save" ToolTip="Texto nuevo"/>'
     }
 
+    It 'traduce tambien los acentos escritos como entidad (el residente es ASCII)' {
+        Set-UiLanguage 'en'
+        Convert-XamlLanguage '<TextBlock Text="Se est&#225; usando otra voz"/>' | Should -BeExactly '<TextBlock Text="Using a different voice"/>'
+        Convert-XamlLanguage '<Button Content="&#xE769;"/>' | Should -BeExactly '<Button Content="&#xE769;"/>'
+    }
+
     It 'no toca las expresiones de enlace ni los textos sin traduccion' {
         Set-UiLanguage 'en'
         $x = '<TextBlock Text="{Binding Foo}"/><TextBlock Text="Read Aloud"/>'
@@ -83,7 +89,8 @@ Describe 'Cobertura de la traduccion' {
         foreach ($f in $fuentes) {
             $t = [IO.File]::ReadAllText((Join-Path $script:raiz $f), [Text.Encoding]::UTF8)
             foreach ($m in [regex]::Matches($t, '\b(?:Text|Content|ToolTip|Header|Title|AutomationProperties\.Name|AutomationProperties\.HelpText)="([^"{][^"]*)"')) {
-                $v = $m.Groups[1].Value
+                if ($m.Groups[1].Value -match '^&#') { continue }
+                $v = [Net.WebUtility]::HtmlDecode($m.Groups[1].Value)
                 if ($v -notmatch '\p{L}{2}' -or $v -match '^&#' -or $v -match '^\d+ (min|s|%)$' -or $v -match '^[+\-]?\d+$') { continue }
                 if (($iguales -contains $v) -or $v -like '*(ES)') { continue }
                 [void]$script:textos.Add($v)
