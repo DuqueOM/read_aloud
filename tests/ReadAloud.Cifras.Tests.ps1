@@ -55,6 +55,36 @@ Describe 'Format-SpokenNumbers' {
         Normalize-ForSpeech -Text '10 000-20 000 metros' -Lang 'es' -Engine 'qwen' | Should -BeExactly '10 000-20 000 metros'
     }
 
+    It 'Qwen recibe el nexo del rango en <Lang>: <De>' -ForEach @(
+        @{ Lang = 'es'; De = 'mide entre 5^8 km y cuesta $20^$30'; A = 'mide entre 5 y 8 kil~metros y cuesta 20 d~lares a 30 d~lares' }
+        @{ Lang = 'es'; De = 'tarda 2-3 horas, del 10^15 %'; A = 'tarda 2 a 3 horas, del 10 - 15 %' }
+        @{ Lang = 'en'; De = 'it is 5^8 km and costs $20^$30'; A = 'it is 5 to 8 km and costs $20 to $30' }
+        @{ Lang = 'en'; De = 'on 2026-12-19, 10-2=8'; A = 'on 2026-12-19, 10-2=8' }
+    ) {
+        $texto = $De.Replace('^', [string][char]0x2013)
+        Normalize-ForSpeech -Text $texto -Lang $Lang -Engine 'qwen' | Should -BeExactly $A.Replace('~', [string][char]0xF3)
+    }
+
+    It 'la voz de respaldo dice bien lo preparado para Qwen en <Lang>: <De>' -ForEach @(
+        @{ Lang = 'es'; De = 'Son 10 000 metros, 10,000 pesos, 5^8 km y del 10^15 %.' }
+        @{ Lang = 'es'; De = 'Pagan $20^$30 en 2-3 horas, 1,234,567 personas.' }
+        @{ Lang = 'en'; De = 'It is 10 000 meters, 5^8 km, $20^$30 or 10^15%.' }
+        @{ Lang = 'en'; De = 'On 2026-12-19, 10-2=8 and $1,250.50.' }
+    ) {
+        $texto = $De.Replace('^', [string][char]0x2013)
+        $piper = Normalize-ForSpeech -Text $texto -Lang $Lang -Engine 'piper'
+        $qwen = Normalize-ForSpeech -Text $texto -Lang $Lang -Engine 'qwen'
+        Get-EngineText -Engine 'piper' -Lang $Lang -Text $qwen | Should -BeExactly $piper
+        Get-EngineText -Engine 'piper' -Lang $Lang -Text $piper | Should -BeExactly $piper
+        Get-EngineText -Engine 'qwen' -Lang $Lang -Text $qwen | Should -BeExactly $qwen
+    }
+
+    It 'el residente pide y guarda el texto del motor que lee' {
+        $codigo = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'))
+        [regex]::Matches($codigo, 'Get-EngineText ').Count | Should -Be 3
+        $codigo | Should -Not -Match 'Get-SynthAudioKey -Config \S+ -Engine \S+ -Lang \S+ -Text \$'
+    }
+
     It 'un texto largo sin medidas no se atasca' {
         $t = ('1 234 567 ' * 400)
         $r = [Diagnostics.Stopwatch]::StartNew()

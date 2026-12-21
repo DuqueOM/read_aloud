@@ -909,9 +909,10 @@ function Format-SpokenNumbers {
     # Piper y Kokoro leen las cifras con su propio diccionario, que falla en
     # estas formas (medido en espanol y en ingles): "10 000 metros" sale "diez
     # cero cero cero", "5-8 km" pierde la "a", y "1,234,567" en espanol es un
-    # decimal. Qwen las resuelve en lib\qwen_bloques.py. Solo lo inequivoco: una
-    # fecha, un telefono, un marcador con guion o una resta quedan como estan.
-    param([string]$Text, [string]$Lang)
+    # decimal. Qwen las resuelve en lib\qwen_bloques.py, salvo el nexo de los
+    # rangos con medida o moneda (-SoloNexo): "5 - 8 km" lo decia sin la "a" en
+    # espanol y con "minus" en ingles. Solo lo inequivoco: una fecha, un telefono, un marcador con guion o una resta quedan como estan.
+    param([string]$Text, [string]$Lang, [switch]$SoloNexo)
 
     if ($Lang -notin 'es', 'en' -or $Text -notmatch '\d') { return $Text }
     $hueco = '[ \u00A0\u202F]'
@@ -936,8 +937,15 @@ function Format-SpokenNumbers {
         if ($m.Groups['g'].Value -notmatch '\u2013' -and -not $m.Groups['u'].Success -and -not $m.Groups['m'].Success -and -not $horas) { return $m.Value }
         # "Entre 5-8" es "entre 5 y 8".
         $union = $(if ($Text.Substring(0, $m.Index) -match '(?i)\b(?:entre|between)\s+$') { $y } else { $a })
+        if ($SoloNexo) {
+            # Los porcentajes, los millares con espacio y los importes con
+            # centavos los escribe en palabras qwen_bloques.py, ya medido.
+            if ($m.Value -match "%|\d${hueco}\d{3}|\d[.,]\d{3}[.,]\d") { return $m.Value }
+            return $m.Groups['a'].Value + $union + $m.Groups['b'].Value + $m.Groups['u'].Value
+        }
         return (& $juntar $m.Groups['a'].Value) + $union + (& $juntar $m.Groups['b'].Value) + $m.Groups['u'].Value
     }, 'IgnoreCase')
+    if ($SoloNexo) { return $t }
 
     # Millares con espacio delante de una medida, o con un espacio que no parte.
     $t = [regex]::Replace($t, "(?<![\p{L}\p{N}_.,:/+])(?<!\d$hueco)[1-9]\d{0,2}(?:${hueco}\d{3})+(?=${hueco}?(?:de\s+)?$medida)", { param($m) & $juntar $m.Value }, 'IgnoreCase')
@@ -962,6 +970,16 @@ function Format-SpokenNumbers {
     return $t
 }
 
+function Get-EngineText {
+    # El texto que recibe el motor que de verdad lee. El plan se escribe para el
+    # motor previsto; si Qwen aun carga o cede la tarjeta, lee Piper, y con las
+    # cifras preparadas para Qwen decia "diez cero cero cero metros".
+    # Repetirlo sobre un texto ya preparado no lo cambia.
+    param([string]$Engine, [string]$Lang, [string]$Text)
+    if ($Engine -eq 'qwen') { return $Text }
+    return Format-SpokenNumbers -Text $Text -Lang $Lang
+}
+
 function Normalize-ForSpeech {
     param(
         [string]$Text,
@@ -975,7 +993,7 @@ function Normalize-ForSpeech {
     # Lo que se dice en este idioma (las flechas, la barra, ML), de su .json.
     $palabras = Get-SpeechWords -Lang $Lang
 
-    if ($Engine -ne 'qwen') { $t = Format-SpokenNumbers -Text $t -Lang $Lang }
+    $t = Format-SpokenNumbers -Text $t -Lang $Lang -SoloNexo:($Engine -eq 'qwen')
 
     $t = $t -replace ([string][char]0x201C), '"'
     $t = $t -replace ([string][char]0x201D), '"'

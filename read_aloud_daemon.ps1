@@ -487,6 +487,7 @@ $synthScript = {
     # Add-LogLine: el registro compartido con los demas hilos.
     . $cfg.CoreLib
     . $cfg.PlayerLib
+    . $cfg.TextLib
     . $cfg.CacheLib
     . $cfg.EventsLib
     # Get-PiperArgPath: las rutas que se le pasan a piper.exe.
@@ -712,7 +713,7 @@ $synthScript = {
         }
         if ($Cacheable -and !$Substituted -and $Ok -and $Job.Index -ge 0 -and [double]$c.Minutes -gt 0) {
             try {
-                $clave = Get-SynthAudioKey -Config $cfg -Engine $Engine -Lang $Job.Lang -Text $Job.Text -SentVoice $SentVoice
+                $clave = Get-SynthAudioKey -Config $cfg -Engine $Engine -Lang $Job.Lang -Text (Get-EngineText -Engine $Engine -Lang $Job.Lang -Text $Job.Text) -SentVoice $SentVoice
                 if ($clave) { [void](Save-AudioToCache -Wav $Job.Wav -CacheDir $c.Dir -Key $clave) }
             } catch { }
         }
@@ -780,7 +781,7 @@ $synthScript = {
                     $payload = ConvertTo-Json -InputObject $items -Compress
                 } else {
                     # Piper no mira el idioma; Kokoro, si.
-                    $payload = @{ text = $Batch[0].Text; output_file = $Batch[0].Wav; lang = $Batch[0].Lang } | ConvertTo-Json -Compress
+                    $payload = @{ text = (Get-EngineText -Engine $engineName -Lang $Batch[0].Lang -Text $Batch[0].Text); output_file = $Batch[0].Wav; lang = $Batch[0].Lang } | ConvertTo-Json -Compress
                 }
                 if ($turno -and $primero.Index -ge 0) { $sync.SynthGroup = @{ Turno = $turno; Generation = $primero.Generation; Indexes = $fragmentos } }
                 $engine.Writer.WriteLine($payload)
@@ -1167,6 +1168,7 @@ $synthConfig = @{
         EspeakData      = $paths.EspeakData
         CoreLib         = (Join-Path $paths.LibDir 'ReadAloud.Core.ps1')
         PlayerLib       = (Join-Path $paths.LibDir 'ReadAloud.Player.ps1')
+        TextLib         = (Join-Path $paths.LibDir 'ReadAloud.Text.ps1')
         CacheLib        = (Join-Path $paths.LibDir 'ReadAloud.Cache.ps1')
         VoicesLib       = (Join-Path $paths.LibDir 'ReadAloud.Voices.ps1')
         # La voz natural sin tarjeta (ADR 0020). Active: Update-BasicVoice.
@@ -5776,7 +5778,7 @@ function Add-ReadingChunk {
     $guardado = $false
     $minutosGuardado = [double]$synthConfig.AudioCache.Minutes
     if (!$Fresh -and $minutosGuardado -gt 0) {
-        $clave = Get-SynthAudioKey -Config $synthConfig -Engine $plannedEngine -Lang $Item.Lang -Text $Item.Text
+        $clave = Get-SynthAudioKey -Config $synthConfig -Engine $plannedEngine -Lang $Item.Lang -Text (Get-EngineText -Engine $plannedEngine -Lang $Item.Lang -Text $Item.Text)
         if ($clave) {
             $guardado = Copy-AudioFromCache -CacheDir $paths.AudioCacheDir -Key $clave -Destination $wav -Minutes $minutosGuardado
         }

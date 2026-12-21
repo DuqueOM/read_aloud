@@ -30,6 +30,15 @@ Tarjeta de 8 GB sin otro lector abierto. Los traductores y la voz propia no cabe
 
 En estos casos no hubo esperas a mitad de lectura, salvo al rehacer a propósito una frase con otra voz (0,9 s).
 
+## Cifras con la voz propia
+
+Leídas en el lector y transcritas con un reconocedor local. No es una escucha.
+
+| Defecto | Causa | Después |
+|---|---|---|
+| «5–8 km» y «$20–$30» sin la «a» en español (tres tomas de tres), y con «minus» en inglés | Qwen recibía «5 - 8 kilómetros» | «entre cinco y ocho kilómetros», «twenty dollars to thirty dollars» |
+| «10 000 metros» cifra a cifra si Qwen aún cargaba | Piper leía el texto preparado para Qwen | «diez mil metros» |
+
 ## Ventana
 
 `ventana-uia.ps1` maneja la ventana real por UI Automation, sin mover el ratón. Tres pasadas sin fallos: ancho mínimo, ancho normal y tamaño al 160 %. Cubre el menú «…» (15 pulsaciones seguidas), Ajustes (8 vueltas, X y cambio a otra ventana), cambio de ancho en vivo, 20 pulsaciones de reproducir, saltos, ocho lecturas encadenadas, cierre automático y X durante la lectura.

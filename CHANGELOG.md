@@ -19,6 +19,8 @@ Local release candidate. The evaluation copy enables `ContinuousAudio` in place 
 ### Fixed
 
 - Piper and Kokoro read space-separated thousands ("10 000 meters"), hyphen and dash ranges ("5-8 km"), "10,000 pesos" in Spanish and "$20" or "8 km" in English correctly. The earlier number fixes covered Qwen only.
+- When a custom voice is still loading or has released the GPU, the fallback voice receives numbers written for its own engine. "10 000 meters" was read digit by digit.
+- Custom Qwen voices say the connecting word in unit and currency ranges. "5-8 km" and "$20-$30" lost it in Spanish and became "minus" in English.
 - Translate the "Using a different voice" notice in the English interface.
 
 ## [1.11.0-rc.4] - 2026-12-21
