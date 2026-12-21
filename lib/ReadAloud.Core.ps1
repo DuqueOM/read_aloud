@@ -670,7 +670,7 @@ function Get-WavDuration {
         $reader = New-Object IO.BinaryReader($stream)
 
         if ([Text.Encoding]::ASCII.GetString($reader.ReadBytes(4)) -ne 'RIFF') { return 0.0 }
-        [void]$reader.ReadUInt32()
+        if ($reader.ReadUInt32() -ne ($stream.Length - 8)) { return 0.0 }
         if ([Text.Encoding]::ASCII.GetString($reader.ReadBytes(4)) -ne 'WAVE') { return 0.0 }
 
         $byteRate = 0
@@ -683,11 +683,18 @@ function Get-WavDuration {
 
             if ($chunkId -eq 'fmt ') {
                 if ($chunkSize -lt 16) { return 0.0 }
-                [void]$reader.ReadUInt16()   # formato
-                [void]$reader.ReadUInt16()   # canales
-                [void]$reader.ReadUInt32()   # frecuencia de muestreo
+                $format = $reader.ReadUInt16()
+                $channels = $reader.ReadUInt16()
+                $rate = $reader.ReadUInt32()
                 $byteRate = $reader.ReadUInt32()
-                $remaining = $chunkSize - 12
+                $frame = $reader.ReadUInt16()
+                $bits = $reader.ReadUInt16()
+                if ($channels -lt 1 -or $rate -lt 1 -or $frame -lt 1) { return 0.0 }
+                if ($format -in 1,3,65534) {
+                    if ($bits -lt 1 -or ($frame -ne ($channels * [Math]::Ceiling($bits / 8.0))) -or
+                        ($byteRate -ne ([long]$rate * $frame))) { return 0.0 }
+                }
+                $remaining = $chunkSize - 16
                 if ($remaining -gt 0) { $stream.Position += $remaining }
             } elseif ($chunkId -eq 'data') {
                 $dataSize = $chunkSize
@@ -699,7 +706,7 @@ function Get-WavDuration {
             if ($chunkSize % 2 -eq 1) { [void]$reader.ReadBytes(1) }
         }
 
-        if ($byteRate -le 0) { return 0.0 }
+        if ($byteRate -le 0 -or ($dataSize % $frame) -ne 0) { return 0.0 }
         return [double]$dataSize / [double]$byteRate
     } catch {
         return 0.0
@@ -735,7 +742,7 @@ function Add-WavSilence {
         $lector = New-Object IO.BinaryReader($stream)
 
         if ([Text.Encoding]::ASCII.GetString($lector.ReadBytes(4)) -ne 'RIFF') { return 0.0 }
-        [void]$lector.ReadUInt32()
+        if ($lector.ReadUInt32() -ne ($stream.Length - 8)) { return 0.0 }
         if ([Text.Encoding]::ASCII.GetString($lector.ReadBytes(4)) -ne 'WAVE') { return 0.0 }
 
         $byteRate = 0
@@ -775,7 +782,7 @@ function Add-WavSilence {
         # cualquier otra cosa detras, anadir al final lo corromperia.
         if (($stream.Position + $tamanoDatos) -ne $stream.Length) { return 0.0 }
 
-        if ($alineacion -lt 1) { $alineacion = 2 }
+        if ($alineacion -lt 1 -or $tamanoDatos -le 0 -or ($tamanoDatos % $alineacion) -ne 0) { return 0.0 }
         $aAnadir = [int]([Math]::Round($Seconds * $byteRate))
         $aAnadir = $aAnadir - ($aAnadir % $alineacion)
         if ($aAnadir -lt $alineacion) { return 0.0 }

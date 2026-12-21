@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0-rc.2] - 2026-12-21
+
+### Fixed
+
+- Keep automatic updates pending while a reading is paused, including pauses over one minute.
+- Reject inconsistent RIFF lengths, partial audio frames and invalid PCM headers.
+- Replace cached audio atomically and retain the previous copy if replacement fails.
+
 ## [1.11.0-rc.1] - 2026-12-21
 
 Local release candidate based on 1.10.3. Includes both pending 1.10.4 fixes.

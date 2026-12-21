@@ -141,11 +141,15 @@ function Save-AudioToCache {
         $destino = Get-AudioCachePath -CacheDir $CacheDir -Key $Key
         # Se copia con otro nombre y se renombra: quien lo lea a la vez nunca
         # ve un WAV a medias.
-        $parcial = $destino + '.part'
+        $parcial = $destino + '.' + [Guid]::NewGuid().ToString('N') + '.part'
         [IO.File]::Copy($Wav, $parcial, $true)
         [IO.File]::SetLastWriteTime($parcial, $Now)
-        if ([IO.File]::Exists($destino)) { [IO.File]::Delete($destino) }
-        [IO.File]::Move($parcial, $destino)
+        # Nunca eliminar la copia buena antes de publicar la nueva.
+        if ([IO.File]::Exists($destino)) {
+            [IO.File]::Replace($parcial, $destino, [NullString]::Value)
+        } else {
+            [IO.File]::Move($parcial, $destino)
+        }
         return $true
     } catch {
         if ($parcial) { try { [IO.File]::Delete($parcial) } catch { } }

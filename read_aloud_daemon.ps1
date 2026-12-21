@@ -7731,7 +7731,9 @@ function Set-ActualizacionPedida {
 
 function Step-AutoUpdate {
     # En cada pulso: recoge lo preparado y, cuando se puede, lo aplica.
-    if ($state.IsPlaying) { $script:ultimaActividad = [DateTime]::UtcNow }
+    # Una pausa conserva la sesion. No reiniciar el lector tras 60 s en pausa.
+    $lecturaPendiente = !$state.Finished -and ($state.Chunks.Count -gt 0 -or $null -ne $state.Translation)
+    if ($state.IsPlaying -or $lecturaPendiente) { $script:ultimaActividad = [DateTime]::UtcNow }
     $u = $script:autoActualizacion
     if ($null -eq $u) { return }
 
@@ -7762,7 +7764,7 @@ function Step-AutoUpdate {
     $ajustesAbiertos = $false
     try { $ajustesAbiertos = [bool]$ajustesVentana.IsVisible } catch { }
     $inactivo = ([DateTime]::UtcNow - $script:ultimaActividad).TotalSeconds
-    if (-not (Test-ReadyToApplyUpdate -IsPlaying ([bool]$state.IsPlaying) -TranslationBusy $traduciendo -SettingsOpen ($ajustesAbiertos -or $null -ne $script:idiomaEnMarcha) -IdleSeconds $inactivo -Manual ([bool]$u.Manual) -Installing ($null -ne $script:idiomaEnMarcha))) { return }
+    if (-not (Test-ReadyToApplyUpdate -IsPlaying ($state.IsPlaying -or $lecturaPendiente) -TranslationBusy $traduciendo -SettingsOpen ($ajustesAbiertos -or $null -ne $script:idiomaEnMarcha) -IdleSeconds $inactivo -Manual ([bool]$u.Manual) -Installing ($null -ne $script:idiomaEnMarcha))) { return }
 
     $script:autoActualizacion = $null
     if ($u.Manual) { Set-ActualizacionPedida }
