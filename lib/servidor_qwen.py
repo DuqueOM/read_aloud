@@ -100,6 +100,7 @@ from huggingface_hub import snapshot_download
 from peft import LoraConfig, inject_adapter_in_model, set_peft_model_state_dict
 from peft.tuners.lora import LoraLayer
 from qwen_tts import Qwen3TTSModel
+from qwen_tts.core.models.modeling_qwen3_tts import mel_spectrogram
 from qwen_tts.inference.qwen3_tts_model import VoiceClonePromptItem
 from safetensors.torch import load_file
 
@@ -333,6 +334,9 @@ def diferencia(capa, a, b, escala) -> torch.Tensor:
 
 class Cancelado(Exception):
     """Read Aloud ya no necesita el grupo que se esta generando."""
+
+
+TASA_HABLANTE = 24000  # la del codificador de hablante
 
 
 def turno_cancelado(turno: str) -> bool:
@@ -837,18 +841,26 @@ def medir_identidad(voces: Voces, ordenes: list[dict]) -> list[float | None]:
     return resultado
 
 
-def parecido_a(voces: Voces, clave: str, audio: np.ndarray, tasa: int) -> float:
-    """Coseno entre la referencia de la voz y este audio."""
+@torch.inference_mode()
+def parecidos(voces: Voces, clave: str, trozos: list[np.ndarray], tasa: int) -> list[float]:
+    """Coseno entre la referencia de la voz y cada trozo, todos del mismo largo
+    y en una sola pasada."""
+    if tasa != TASA_HABLANTE:
+        raise ValueError("tasa")
     modelo = voces.modelo
-    anterior = modelo.tts_model_type, modelo.config.tts_model_type
-    try:
-        modelo.tts_model_type = modelo.config.tts_model_type = "base"
-        ficha = voces.qwen.create_voice_clone_prompt(ref_audio=(audio, tasa), x_vector_only_mode=True)[0]
-    finally:
-        modelo.tts_model_type, modelo.config.tts_model_type = anterior
-    a = voces.vectores[clave].detach().float().flatten()
-    b = ficha.ref_spk_embedding.detach().float().flatten().to(a.device)
-    return float(torch.nn.functional.cosine_similarity(a, b, dim=0))
+    mel = mel_spectrogram(
+        torch.from_numpy(np.stack(trozos).astype(np.float32)),
+        n_fft=1024,
+        num_mels=128,
+        sampling_rate=tasa,
+        hop_size=256,
+        win_size=1024,
+        fmin=0,
+        fmax=12000,
+    ).transpose(1, 2)
+    vectores = modelo.speaker_encoder(mel.to(modelo.device).to(modelo.dtype)).float()
+    referencia = voces.vectores[clave].detach().float().reshape(1, -1).to(vectores.device)
+    return torch.nn.functional.cosine_similarity(vectores, referencia, dim=1).tolist()
 
 
 def vigilar_voz(voces: Voces, ordenes: list[dict]) -> tuple[list[int], int]:
@@ -869,7 +881,7 @@ def vigilar_voz(voces: Voces, ordenes: list[dict]) -> tuple[list[int], int]:
         if turno_cancelado(voces.turno):
             raise Cancelado
         audio, tasa = sf.read(archivo or ordenes[i]["output_file"], dtype="float32")
-        return identidad_voz.peor_parecido(audio, tasa, lambda x, t: parecido_a(voces, clave_de(i), x, t))
+        return identidad_voz.peor_parecido(audio, tasa, lambda x, t: parecidos(voces, clave_de(i), x, t))
 
     def repetir(i: int) -> float | None:
         archivo = Path(ordenes[i]["output_file"])
@@ -1032,6 +1044,14 @@ def main() -> int:
             max_new_tokens=40,
             **muestreo,
         )
+    if voces.defecto in voces.umbrales:
+        # La primera medida tarda segundos: que no la pague una lectura.
+        try:
+            ruido = np.random.default_rng(1).normal(0, 0.1, 2 * TASA_HABLANTE)
+            for cuantos in (1, 4):
+                parecidos(voces, voces.defecto, [ruido] * cuantos, TASA_HABLANTE)
+        except Exception as error:
+            log(f"vigilancia de la voz no disponible ({type(error).__name__})")
     torch.cuda.empty_cache()
     for idioma in qwen_bloques.FRASES_ANCLA:
         voces.ancla(voces.defecto, idioma)

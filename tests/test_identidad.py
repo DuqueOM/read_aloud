@@ -37,8 +37,8 @@ class Reglas(unittest.TestCase):
 
     def test_la_peor_ventana_ve_un_cambio_al_final(self):
         audio = np.concatenate([tono(6, 0.9), tono(2, 0.3)])
-        self.assertAlmostEqual(identidad_voz.peor_parecido(audio, TASA, lambda x, t: float(x.mean())), 0.3, 5)
-        self.assertIsNone(identidad_voz.peor_parecido(audio, TASA, lambda x, t: float("nan")))
+        self.assertAlmostEqual(identidad_voz.peor_parecido(audio, TASA, lambda xs, t: [float(x.mean()) for x in xs]), 0.3, 5)
+        self.assertIsNone(identidad_voz.peor_parecido(audio, TASA, lambda xs, t: [float("nan")] * len(xs)))
 
     def test_umbral_solo_si_es_valido(self):
         with tempfile.TemporaryDirectory() as d:
@@ -77,7 +77,7 @@ class Servidor(unittest.TestCase):
         self.e = {
             "Path": Path, "os": os, "time": time, "np": np, "identidad_voz": identidad_voz, "log": Mock(),
             "sf": NS(read=lambda p, dtype: (np.full(3 * TASA, float(Path(p).read_text()), dtype=np.float32), TASA)),
-            "parecido_a": lambda voces, clave, x, t: float(x[0]), "generar": self.generar,
+            "parecidos": lambda voces, clave, xs, t: [float(x[0]) for x in xs], "generar": self.generar,
             "turno_cancelado": lambda turno: self.cancelar, "opciones": NS(medir_identidad=False),
             "tiempos_cpu": Mock(), "uso_cpu": lambda *a: 0, "memoria_de_otros_gb": lambda: 0,
             "MuestraTarjeta": lambda: NS(terminar=lambda: None),
@@ -130,7 +130,7 @@ class Servidor(unittest.TestCase):
 
     def test_un_fallo_de_la_medida_no_quita_el_audio(self):
         self.tomas = [0.95, 0.5, 0.96]
-        self.e["parecido_a"] = Mock(side_effect=RuntimeError)
+        self.e["parecidos"] = Mock(side_effect=RuntimeError)
         r = self.e["medir_grupo"](self.voces, self.ordenes)
         self.assertEqual((r["voz_dudosa"], self.leer(1)), ([], 0.5))
 

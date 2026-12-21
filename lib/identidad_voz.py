@@ -42,9 +42,12 @@ def ventanas(audio: np.ndarray, tasa: int) -> list[np.ndarray]:
     return [audio[i : i + largo] for i in [*range(0, len(audio) - largo, paso), len(audio) - largo]]
 
 
-def peor_parecido(audio: np.ndarray, tasa: int, parecido: Callable[[np.ndarray, int], float]) -> float | None:
+def peor_parecido(
+    audio: np.ndarray, tasa: int, parecidos: Callable[[list[np.ndarray], int], list[float]]
+) -> float | None:
     """El parecido de la peor ventana. None es que no se pudo saber."""
-    valores = [parecido(trozo, tasa) for trozo in ventanas(audio, tasa)]
+    trozos = ventanas(audio, tasa)
+    valores = parecidos(trozos, tasa) if trozos else []
     return min(valores) if valores and all(np.isfinite(valores)) else None
 
 

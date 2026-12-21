@@ -3,7 +3,7 @@
 # Windows; el lector va como hijo directo, porque a un nieto no lo oye.
 param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][string]$Keep,
     [ValidateSet('seguido', 'pausa', 'salto', 'velocidad', 'traduce', 'traduce-pausa', 'rapido')][string]$Case = 'seguido',
-    [double]$Speed = 1.0, [double]$Volume = 0.15, [double]$Hold = 62, [int]$Limit = 150, [int]$Times = 1, [double]$Gap = 4, [switch]$Wpf, [string]$Capture)
+    [double]$Speed = 1.0, [double]$Volume = 0.15, [double]$Hold = 62, [int]$Limit = 150, [int]$Times = 1, [int]$Warm = 6, [double]$Gap = 4, [switch]$Wpf, [string]$Capture)
 $ErrorActionPreference = 'Stop'
 $run = Join-Path $App 'read_aloud_piper\runtime'; $tmp = Join-Path $App 'read_aloud_piper\tmp'
 . (Join-Path $App 'lib\ReadAloud.Core.ps1')
@@ -31,7 +31,7 @@ $d = [Diagnostics.Process]::Start($info)
 $clock = [Diagnostics.Stopwatch]::StartNew(); $done = $false; $step = 0; $mark = 0.0; $sent = 1
 try {
     while (!(Test-Path "\\.\pipe\$pipe") -and $clock.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 200 }
-    Start-Sleep 6 # calentamiento de las voces
+    Start-Sleep $Warm # carga de las voces (Qwen, unos 40 s)
     $body = [IO.File]::ReadAllText($Text, [Text.Encoding]::UTF8)
     Send @{ cmd = $(if ($Case -like 'traduce*') { 'translate-read' } else { 'speak' }); text = $body }
     "orden_ms=$($clock.ElapsedMilliseconds)"; $clock.Restart()

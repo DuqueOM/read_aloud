@@ -50,10 +50,10 @@ referencia = load_file(o.voz)["voz"][0].float()
 
 
 @torch.inference_mode()
-def parecido(audio: np.ndarray, tasa: int) -> float:
-    mel = mel_spectrogram(torch.from_numpy(audio.astype(np.float32))[None], n_fft=1024, num_mels=128, sampling_rate=tasa,
+def parecidos(trozos: list[np.ndarray], tasa: int) -> list[float]:
+    mel = mel_spectrogram(torch.from_numpy(np.stack(trozos).astype(np.float32)), n_fft=1024, num_mels=128, sampling_rate=tasa,
                           hop_size=256, win_size=1024, fmin=0, fmax=12000).transpose(1, 2)
-    return float(torch.nn.functional.cosine_similarity(codificador(mel)[0].float(), referencia, dim=0))
+    return torch.nn.functional.cosine_similarity(codificador(mel).float(), referencia[None], dim=1).tolist()
 
 
 def medir(patrones: list[str]) -> np.ndarray:
@@ -63,7 +63,7 @@ def medir(patrones: list[str]) -> np.ndarray:
         for archivo in azar.permutation(archivos)[: o.maximo]:
             audio, tasa = sf.read(archivo, dtype="float32")
             audio = audio.mean(1) if audio.ndim > 1 else audio
-            valor = identidad_voz.peor_parecido(resample_poly(audio, TASA, tasa) if tasa != TASA else audio, TASA, parecido)
+            valor = identidad_voz.peor_parecido(resample_poly(audio, TASA, tasa) if tasa != TASA else audio, TASA, parecidos)
             if valor is not None:
                 valores.append(valor)
     return azar.permutation(np.array(valores))
