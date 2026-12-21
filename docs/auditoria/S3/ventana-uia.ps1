@@ -70,6 +70,8 @@ try {
     } else { Press 'BtnSettings'; Check 'Ajustes se abre con la tuerca' (Wait { El 'Cerrar' }) }
     Shot 'ajustes'
     # El control de ancho de Ajustes cambia la barra en vivo, de un extremo a otro.
+    # Con el equipo cargado, los controles tardan algo mas que el marco.
+    $r0 = [Diagnostics.Stopwatch]::StartNew(); Check 'el control de ancho aparece' (Wait { El 'PanelAncho' } 10) ('{0} ms' -f $r0.ElapsedMilliseconds)
     $r = (El 'PanelAncho').GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern); $lim = $r.Current
     $antes = $lim.Value; $mide = @()
     foreach ($v in $lim.Minimum, $lim.Maximum, $lim.Minimum, $antes) { $r.SetValue($v); Start-Sleep -Milliseconds 250
