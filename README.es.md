@@ -15,8 +15,9 @@ con la traducción).
 https://github.com/user-attachments/assets/59986ab1-2789-42c1-a016-11651bd9fa13
 
 Lee en voz alta el texto que tengas seleccionado, con un atajo de teclado y
-voces neuronales que corren en tu propia máquina. Sin internet, sin cuentas y
-sin enviar nada a ningún servidor.
+voces neuronales que corren en tu propia máquina. Con las voces instaladas,
+puedes leer sin conexión y sin cuenta. La instalación y la búsqueda de
+actualizaciones sí usan Internet. [Privacidad y conexiones](docs/privacidad.md).
 
 Está pensado para leer mientras trabajas: distingue el español del inglés
 dentro de un mismo texto y pronuncia los términos técnicos como los dirías tú,
@@ -211,8 +212,9 @@ ajustes, tu diccionario de pronunciación, `config/settings.psd1` y
 (`config/terms_*.tsv`) se reemplazan por los nuevos; los anteriores quedan en
 `copia_de_config_anterior`. Read Aloud consulta GitHub al abrirse y una vez al
 día; si hay una versión nueva, la baja, comprueba su SHA-256 y la instala cuando
-no estás leyendo. No envía ningún dato tuyo. Si prefieres decidir tú, apaga
-«Actualizar solo» en Ajustes > Acerca de: entonces solo avisa.
+no estás leyendo. La consulta no incluye tu texto ni el audio. Para evitar
+consultas automáticas, abre Ajustes > Acerca de y apaga «Actualizar solo»
+y después «Avisarme cuando haya una versión nueva».
 
 **Desde el repositorio (para desarrolladores):**
 

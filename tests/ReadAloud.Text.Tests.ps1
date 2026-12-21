@@ -538,6 +538,32 @@ Describe 'Select-ReadableText' {
         $r | Should -Not -Match '[{}]|stroke|chart'
     }
 
+    It 'separa las doce etiquetas de ChatGPT en el orden copiado sin leer CSS' {
+        $esperadas = @(
+            'Interfaz Read Aloud · WPF', 'Controlador de lectura', 'Planificador inteligente',
+            'Qwen3-TTS', 'Piper', 'CosyVoice u otros', 'Reserva de audio PCM',
+            'Velocidad y procesamiento', 'NAudio · WASAPI', 'Altavoces o auriculares',
+            'Reloj de reproducción', 'Palabras, subtítulos y progreso'
+        )
+        foreach ($id in '#chatgpt-mermaid-_r_4v0_', '\#chatgpt-mermaid-\_r_4v0\_') {
+            $estilos = $css.Replace('#chart-_r_1_', $id)
+            $entrada = @($prosa, ($estilos + ($esperadas -join '')), $sigue) -join [char]10
+            $r = Select-ReadableText -Text $entrada -ReadTables $true
+            $r | Should -Not -Match 'mermaid|stroke|[{}\\]'
+            $b = Split-IntoBlocks -Text $r -Pauses (Get-DefaultPauses)
+            @($b | Where-Object { $_.Kind -eq 'vineta' } | ForEach-Object { $_.Text }) | Should -Be @($esperadas | ForEach-Object { '- ' + $_ })
+            $b[0].Text | Should -BeExactly $prosa
+            $b[-1].Text | Should -BeExactly $sigue
+            $plan = Build-SpeechPlan -Text $r -Requested es -Engine qwen
+            @($plan.Chunks | Where-Object { $_.Kind -eq 'vineta' } | ForEach-Object { $_.Text.TrimEnd('.') }) | Should -BeExactly $esperadas
+            ((Select-ReadableText -Text $entrada) -replace '\s+', ' ') | Should -BeExactly "$prosa $sigue"
+        }
+    }
+
+    It 'conserva plurales de siglas y marcas pegadas al texto' {
+        (Split-GluedLabels 'APIs y IDsPrueba con GitHubPowerShellCosyVoice') -join '|' | Should -BeExactly 'APIs y IDs|Prueba con GitHub|PowerShell|CosyVoice'
+    }
+
     It 'con ReadTables lee las etiquetas de un diagrama, una por una' {
         $r = Select-ReadableText -Text "$prosa`n$($css)Planificacion y requisitosImplementacionRevision en GitHub\u00BFCumple?Si`n$sigue".Replace('\u00BF', [string][char]0xBF) -ReadTables $true
         $b = Split-IntoBlocks -Text $r -Pauses (Get-DefaultPauses)

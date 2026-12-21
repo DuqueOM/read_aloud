@@ -80,13 +80,23 @@ function Update-ChunkEstimates {
 }
 
 function Update-ChunkOffsets {
-    # Donde empieza cada fragmento en la linea de tiempo. Devuelve el total.
-    param($Chunks)
+    # La primera pieza pendiente limita la barra aunque haya audio posterior.
+    # Aprovechar el recorrido de offsets cuando cambian las duraciones.
+    param($Chunks, [ref]$ReadyDuration)
 
     $offset = 0.0
+    $pending = $null
+    $measure = $null -ne $ReadyDuration
     foreach ($c in $Chunks) {
         $c.Offset = $offset
+        if ($measure -and !$c.Ready) {
+            $pending = $offset
+            $measure = $false
+        }
         $offset += $c.Duration
+    }
+    if ($null -ne $ReadyDuration) {
+        $ReadyDuration.Value = if ($null -eq $pending) { $offset } else { $pending }
     }
     return $offset
 }

@@ -56,6 +56,14 @@ param(
 $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Core.ps1')
+# El acceso del escritorio no necesita cargar voces ni analizar texto.
+if ($ShowSettings) {
+    $ok = Request-ReaderSettings -Paths (Get-ReadAloudPaths -PiperBaseDir $PiperBaseDir)
+    if ($ok) { exit 0 }
+    Add-Type -AssemblyName System.Windows.Forms
+    [void][Windows.Forms.MessageBox]::Show('No se pudo abrir Ajustes. Revisa read_aloud_piper\runtime\daemon.log.', 'Read Aloud')
+    exit 1
+}
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Languages.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')
 # Get-PiperArgPath, para la lectura directa sin el proceso residente.
@@ -89,30 +97,11 @@ if ($Stop) {
     $answer = Send-ReadAloudCommand -PipeName $paths.PipeName -Command @{ cmd = 'stop' }
 
     if ($null -eq $answer) {
-        # Sin proceso residente, queda la via dura: matar lo que este sonando.
-        Get-CimInstance Win32_Process |
-            Where-Object {
-                $_.Name -eq 'powershell.exe' -and
-                $_.ProcessId -ne $PID -and
-                $_.CommandLine -like ('*-File*' + $paths.Root + '\read_aloud*.ps1*')
-            } |
-            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-        Get-Process -Name 'piper' -ErrorAction SilentlyContinue | Stop-Process -Force
+        # Sin canal no se puede demostrar que un proceso pertenezca a esta lectura.
+        Write-Warning 'No se pudo contactar con el lector. No se han cerrado otros procesos.'
+        exit 1
     }
 
-    exit 0
-}
-
-if ($ShowSettings) {
-    # Abre la ventana de ajustes sin leer nada. Si el programa no esta abierto,
-    # se arranca primero (oculto) y se espera a que atienda.
-    if (-not (Test-DaemonRunning -PipeName $paths.PipeName)) {
-        if (-not (Start-ReadAloudDaemon -Paths $paths)) {
-            Write-Host 'No pude arrancar Read Aloud. Revisa read_aloud_piper\runtime\daemon.log' -ForegroundColor Yellow
-            exit 1
-        }
-    }
-    [void](Send-ReadAloudCommand -PipeName $paths.PipeName -Command @{ cmd = 'settings' })
     exit 0
 }
 

@@ -83,6 +83,7 @@ param(
     [string]$LocalSource = '',
     # El archivo de avance para el instalador (lib\ReadAloud.Setup.ps1).
     [string]$ProgressFile = '',
+    [ValidatePattern('^[a-f0-9]{32}$')][string]$DownloadId = [Guid]::NewGuid().ToString('N'),
     # Solo esta voz del catalogo, y la mide (el boton "Usar la voz mas
     # rapida" de Ajustes, si no esta instalada).
     [string]$AddVoice = '',
@@ -430,7 +431,7 @@ function Install-Voice {
     }
 
     # Se baja aparte y se comprueba antes de reemplazar nada.
-    $trabajo = Join-Path $paths.VoicesDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $trabajo = Join-Path $paths.VoicesDir ('_descarga_' + $DownloadId + '_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
     try {
         $nuevoModelo = Join-Path $trabajo ($Name + '.onnx')
@@ -481,7 +482,7 @@ function Install-Kokoro {
         } else {
             if ($script:comprobar) { $script:reparados++ }
             Assert-FreeSpace -Bytes ([long]($faltan | ForEach-Object { $_.Bytes } | Measure-Object -Sum).Sum)
-            $trabajo = Join-Path $paths.KokoroDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+            $trabajo = Join-Path $paths.KokoroDir ('_descarga_' + $DownloadId + '_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
             New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
             try {
                 foreach ($a in $faltan) {
@@ -741,15 +742,18 @@ function Add-SetupImportedVoice {
     if ($voz.Error) { throw $voz.Error }
 
     if ($voz.Kind -eq 'qwen') {
-        $destino = Join-Path $carpetaVoces $voz.Id
+        $final = Join-Path $carpetaVoces $voz.Id
+        $idPrueba = [guid]::NewGuid().ToString('N')
+        $destino = Join-Path (Split-Path -Parent $carpetaVoces) ("prueba_$idPrueba")
+        [void][IO.Directory]::CreateDirectory($carpetaVoces)
         New-Item -ItemType Directory -Path $destino -Force | Out-Null
         # ajuste.json al final: sin el, la carpeta no cuenta como voz.
         foreach ($a in @($voz.Files | Sort-Object { $_.To -eq 'ajuste.json' })) { Copy-Item -LiteralPath $a.From -Destination (Join-Path $destino $a.To) -Force }
         # Como con Piper: si no lee una frase, no se agrega.
         Write-Host '    probando la voz con la tarjeta grafica (cerca de un minuto)' -ForegroundColor Gray
         if (-not (Test-Path -LiteralPath $paths.TmpDir)) { New-Item -ItemType Directory -Path $paths.TmpDir -Force | Out-Null }
-        $prueba = Join-Path $paths.TmpDir 'prueba_voz.wav'
-        $registro = Join-Path $paths.TmpDir 'prueba_voz.log'
+        $prueba = Join-Path $paths.TmpDir "prueba_$idPrueba.wav"
+        $registro = Join-Path $paths.TmpDir "prueba_$idPrueba.log"
         $argumentos = @('--voz', $destino, '--hf-home', $qwen.HfHome, '--registro', $registro, '--prueba', $prueba)
         if ($qwen.BusyFile) { $argumentos += @('--marca', $qwen.BusyFile) }
         $r = Invoke-SetupVoicePython -Qwen $qwen -Script 'servidor_qwen.py' -Arguments $argumentos
@@ -759,6 +763,7 @@ function Add-SetupImportedVoice {
             Remove-Item -LiteralPath $destino -ErrorAction SilentlyContinue
             throw ('Esa voz no se agrego. {0}' -f [string](@($r.Lines) | Select-Object -Last 1))
         }
+        [IO.Directory]::Move($destino, $final)
         Write-Host ('    agregada la voz {0}' -f $voz.Id) -ForegroundColor Gray
         return
     }
@@ -1034,7 +1039,7 @@ function Install-TranslationItem {
 
     if ($script:comprobar) { $script:reparados++ }
     Assert-FreeSpace -Bytes ([long]$Item.Bytes)
-    $trabajo = Join-Path $paths.TranslateDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $trabajo = Join-Path $paths.TranslateDir ('_descarga_' + $DownloadId + '_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
     try {
         $bajado = Join-Path $trabajo $nombre
@@ -1291,13 +1296,13 @@ function Install-DictionaryItem {
 
     if ($script:comprobar) { $script:reparados++ }
     Assert-FreeSpace -Bytes ([long]$Item.Bytes)
-    $trabajo = Join-Path $paths.DictionaryDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $trabajo = Join-Path $paths.DictionaryDir ('_descarga_' + $DownloadId + '_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
     try {
         $bajado = Join-Path $trabajo $nombre
         Get-RemoteFile -Url $Item.Url -Destination $bajado
         Write-Host '    comprobando el sha256 y descomprimiendo' -ForegroundColor Gray
-        Install-DictionaryPiece -ZipPath $bajado -Piece $Item -DictionaryDir $paths.DictionaryDir
+        Install-DictionaryPiece -ZipPath $bajado -Piece $Item -DictionaryDir $paths.DictionaryDir -DownloadId $DownloadId
         Save-ComponentSums -Dir $paths.DictionaryDir -Item $Item.Destino
         Write-Host ("    {0} instalado en diccionario\{1}" -f $nombre, $Item.Destino) -ForegroundColor DarkGray
     } finally {
@@ -1393,7 +1398,7 @@ function Install-DictionaryReverseDownload {
     param([hashtable]$Index, [hashtable]$Source)
 
     $nombre = ([Uri]$Index.Prebuilt.Url).Segments[-1]
-    $trabajo = Join-Path $paths.DictionaryDir ('_descarga_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $trabajo = Join-Path $paths.DictionaryDir ('_descarga_' + $DownloadId + '_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
     try {
         $bajado = Join-Path $trabajo $nombre

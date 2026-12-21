@@ -228,11 +228,31 @@ function Remove-ToRecycleBin {
 }
 
 function Remove-PartialDownloads {
-    # Lo que deja una descarga cancelada.
-    param([hashtable]$Paths)
+    # Solo carpetas temporales de esta operacion. No seguir enlaces y no
+    # adivinar la propiedad de restos antiguos ni de otros instaladores.
+    param([hashtable]$Paths, [string]$DownloadId)
+    if ($DownloadId -cnotmatch '\A[0-9a-f]{32}\z') { return }
+    $pattern = '\A_(descarga|extraer)_' + $DownloadId + '_[0-9a-f]{8}\z'
     foreach ($dir in $Paths.TranslateDir, $Paths.DictionaryDir, $Paths.VoicesDir, $Paths.KokoroDir) {
-        foreach ($d in @(Get-ChildItem -LiteralPath $dir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^_(descarga|extraer)_[0-9a-f]{8}$' })) {
-            Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction SilentlyContinue
-        }
+        if (!$dir -or ![IO.Path]::IsPathRooted($dir)) { continue }
+        try {
+            $root = Get-Item -LiteralPath $dir -Force -ErrorAction Stop
+            if (!$root.PSIsContainer -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+            foreach ($d in $root.EnumerateDirectories()) {
+                if ($d.Name -cnotmatch $pattern -or $d.Parent.FullName -ne $root.FullName) { continue }
+                $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+                $pending.Push($d)
+                $safe = $true
+                while ($pending.Count -and $safe) {
+                    $next = $pending.Pop()
+                    if ($next.Attributes -band [IO.FileAttributes]::ReparsePoint) { $safe = $false; break }
+                    foreach ($item in $next.EnumerateFileSystemInfos()) {
+                        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { $safe = $false; break }
+                        if ($item -is [IO.DirectoryInfo]) { $pending.Push($item) }
+                    }
+                }
+                if ($safe) { Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction Stop }
+            }
+        } catch { continue }
     }
 }

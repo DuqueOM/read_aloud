@@ -144,6 +144,9 @@ function Get-ReadAloudSettings {
         AudioCacheMB        = 300
         Translate           = $true
         TranslateQuality    = 'auto'
+        TranslateReview     = 'A2'
+        TranslateReviewSound = $false
+        TranslateGlossary = @()
         TranslatePriority   = 'auto'
         TranslateAutoReturn = $true
         TranslateReturnMinutes = 15
@@ -212,6 +215,10 @@ function Get-ReadAloudSettings {
         foreach ($linea in $cambiados) { [void]$Migrados.Add($linea) }
     }
 
+    if ($defaults.TranslateReview -isnot [string] -or $defaults.TranslateReview -notin 'A1','A2','B') {
+        $defaults.TranslateReview = 'A2'
+    }
+    if ($defaults.TranslateReviewSound -isnot [bool]) { $defaults.TranslateReviewSound = $false }
     $defaults.Voices = $voces
     $defaults.VoiceEs = [string]$voces['es']
     $defaults.VoiceEn = [string]$voces['en']
@@ -672,19 +679,21 @@ function Get-WavDuration {
         while ($stream.Position -lt ($stream.Length - 8)) {
             $chunkId = [Text.Encoding]::ASCII.GetString($reader.ReadBytes(4))
             $chunkSize = $reader.ReadUInt32()
+            if ($chunkSize -gt ($stream.Length - $stream.Position)) { return 0.0 }
 
             if ($chunkId -eq 'fmt ') {
+                if ($chunkSize -lt 16) { return 0.0 }
                 [void]$reader.ReadUInt16()   # formato
                 [void]$reader.ReadUInt16()   # canales
                 [void]$reader.ReadUInt32()   # frecuencia de muestreo
                 $byteRate = $reader.ReadUInt32()
                 $remaining = $chunkSize - 12
-                if ($remaining -gt 0) { [void]$reader.ReadBytes($remaining) }
+                if ($remaining -gt 0) { $stream.Position += $remaining }
             } elseif ($chunkId -eq 'data') {
                 $dataSize = $chunkSize
                 break
             } else {
-                [void]$reader.ReadBytes($chunkSize)
+                $stream.Position += $chunkSize
             }
 
             if ($chunkSize % 2 -eq 1) { [void]$reader.ReadBytes(1) }
@@ -738,21 +747,23 @@ function Add-WavSilence {
             $id = [Text.Encoding]::ASCII.GetString($lector.ReadBytes(4))
             $posTamano = $stream.Position
             $tamano = $lector.ReadUInt32()
+            if ($tamano -gt ($stream.Length - $stream.Position)) { return 0.0 }
 
             if ($id -eq 'fmt ') {
+                if ($tamano -lt 16) { return 0.0 }
                 [void]$lector.ReadUInt16()
                 [void]$lector.ReadUInt16()
                 [void]$lector.ReadUInt32()
                 $byteRate = $lector.ReadUInt32()
                 $alineacion = $lector.ReadUInt16()
                 $resto = $tamano - 14
-                if ($resto -gt 0) { [void]$lector.ReadBytes($resto) }
+                if ($resto -gt 0) { $stream.Position += $resto }
             } elseif ($id -eq 'data') {
                 $posTamanoDatos = $posTamano
                 $tamanoDatos = $tamano
                 break
             } else {
-                [void]$lector.ReadBytes($tamano)
+                $stream.Position += $tamano
             }
 
             if ($tamano % 2 -eq 1) { [void]$lector.ReadBytes(1) }
@@ -914,6 +925,69 @@ function Stop-BackgroundRunspace {
         }
     }
     return $siguen.ToArray()
+}
+
+function Request-ReaderSettings {
+    param([hashtable]$Paths, [int]$TimeoutMs = 25000, [switch]$Silent)
+    $id = [guid]::NewGuid().ToString('N')
+    $evento = [Threading.EventWaitHandle]::new($false, 'ManualReset', "Local\ReadAloudSettings_$id")
+    $reloj = [Diagnostics.Stopwatch]::StartNew()
+    $aviso = $null
+    $proceso = $null
+    $intentos = 0
+    $proximo = 0
+    try {
+        while ($reloj.ElapsedMilliseconds -lt $TimeoutMs) {
+            if ($evento.WaitOne(0)) { return $true }
+            if ($aviso) { [Windows.Forms.Application]::DoEvents() }
+            if ($reloj.ElapsedMilliseconds -ge $proximo) {
+                $enviado = Send-ReadAloudCommand -PipeName $Paths.PipeName -Command @{cmd='settings'; confirm=$id} -TimeoutMs 100
+                if ($enviado) {
+                    $proximo = $reloj.ElapsedMilliseconds + 3000
+                } else {
+                    $proximo = $reloj.ElapsedMilliseconds + 200
+                    if ($intentos -lt 2 -and (!$proceso -or ($proceso.HasExited -and $reloj.ElapsedMilliseconds -gt 4500))) {
+                        $argsInicio = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Paths.DaemonScript + '"'
+                        $proceso = Start-Process powershell.exe -ArgumentList $argsInicio -WindowStyle Hidden -PassThru
+                        $intentos++
+                    }
+                }
+            }
+            if (!$Silent -and !$aviso -and $reloj.ElapsedMilliseconds -ge 120) {
+                Add-Type -AssemblyName System.Windows.Forms
+                if ($evento.WaitOne(0)) { return $true }
+                $aviso = New-Object Windows.Forms.Form
+                $aviso.StartPosition = 'CenterScreen'
+                $aviso.FormBorderStyle = 'FixedToolWindow'
+                $aviso.ControlBox = $false
+                $aviso.ShowInTaskbar = $false
+                $aviso.Text = 'Read Aloud'
+                $aviso.ClientSize = [Drawing.Size]::new(260,55)
+                $etiqueta = New-Object Windows.Forms.Label
+                $etiqueta.Text = $(if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'es') {'Abriendo Ajustes...'} else {'Opening settings...'})
+                $etiqueta.Dock = 'Fill'
+                $etiqueta.TextAlign = 'MiddleCenter'
+                $aviso.Controls.Add($etiqueta)
+                $aviso.Show()
+            }
+            if ($evento.WaitOne(40)) { return $true }
+        }
+        return $false
+    } catch { Write-Verbose $_.Exception.Message; return $false }
+    finally {
+        if ($aviso) { $aviso.Dispose() }
+        if ($proceso) { $proceso.Dispose() }
+        $evento.Dispose()
+    }
+}
+
+function Confirm-ReaderSettings {
+    param([string]$Id)
+    if ($Id -cnotmatch '^[0-9a-f]{32}$') { return }
+    try {
+        $evento = [Threading.EventWaitHandle]::OpenExisting("Local\ReadAloudSettings_$Id")
+        try { [void]$evento.Set() } finally { $evento.Dispose() }
+    } catch { Write-Verbose $_.Exception.Message }
 }
 
 function Start-ReadAloudDaemon {

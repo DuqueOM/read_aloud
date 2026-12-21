@@ -138,7 +138,7 @@
 
     # Avisar cuando haya una version nueva: una consulta a GitHub al dia (y al
     # abrir Read Aloud), que solo muestra un aviso en la bandeja; no instala nada
-    # sin que lo confirmes. No envia ningun dato tuyo. $false lo apaga.
+    # sin que lo confirmes. La consulta no incluye texto ni audio de lectura. $false lo apaga.
     UpdateCheck = $true
     # Actualizar solo: al abrir Read Aloud (y una vez al dia) busca una
     # version nueva; si la hay, la baja, comprueba su SHA-256 y la instala
@@ -209,6 +209,13 @@
     # Calidad: 'auto' (la mejor que el equipo puede usar), 'basic' (Bergamot)
     # o 'high' (un modelo de lenguaje).
     TranslateQuality = 'auto'
+
+    # A2: mejor opcion admisible; A1: original; B: preguntar.
+    TranslateReview = 'A2'
+    TranslateReviewSound = $false
+    # Nombres literales que deben conservarse, incluidas las mayusculas.
+    # Ejemplo: @('Read Aloud', 'Qwen3-TTS'). Hasta 32 de 100 caracteres.
+    TranslateGlossary = @()
     # Prioridad de la tarjeta grafica, cuando la voz propia y el mejor
     # traductor no caben juntos: 'auto', 'voice' (la voz propia se queda) o
     # 'translation' (la voz propia cede la tarjeta y se lee con Piper).

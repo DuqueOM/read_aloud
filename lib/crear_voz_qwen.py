@@ -16,7 +16,7 @@ lee con el modelo base, como las demas: los dos modelos no caben a la vez.
 """
 
 import argparse
-import atexit
+import reserva_gpu
 import ctypes
 import json
 import os
@@ -42,17 +42,7 @@ def marcar_tarjeta(archivo: str) -> bool:
     """Mientras exista, Read Aloud lee con Piper y la voz le deja la tarjeta
     grafica a este paso (lib\\servidor_qwen.py, --marca). False si otro paso
     vivo ya la tiene marcada."""
-    if not archivo:
-        return True
-    marca = Path(archivo)
-    try:
-        if proceso_vivo(int(marca.read_text(encoding="ascii").strip())):
-            return False
-    except (OSError, ValueError):
-        pass
-    marca.write_text(str(os.getpid()), encoding="ascii")
-    atexit.register(lambda: marca.unlink(missing_ok=True))
-    return True
+    return reserva_gpu.reservar(Path(archivo) if archivo else None, proceso_vivo)
 
 
 def main() -> int:

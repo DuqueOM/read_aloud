@@ -384,7 +384,7 @@ $xamlAjustes = @'
             <Border x:Name="Fondo" Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="6" Padding="6,6">
               <Grid>
                 <TextBlock x:Name="Pista" Text="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
-                           Foreground="#8A8A94" Margin="2,0,0,0" Visibility="Collapsed" IsHitTestVisible="False"/>
+                           Foreground="#B8B8BF" Margin="2,0,0,0" Visibility="Collapsed" IsHitTestVisible="False"/>
                 <ScrollViewer x:Name="PART_ContentHost" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
               </Grid>
             </Border>
@@ -446,7 +446,7 @@ $xamlAjustes = @'
             <TextBlock Text="Ajustes" Foreground="#E6E6EA" FontFamily="Segoe UI" FontSize="16" FontWeight="SemiBold"/>
           </Border>
           <TextBox x:Name="Busqueda" DockPanel.Dock="Top" Style="{StaticResource Buscador}" AutomationProperties.Name="Buscar un ajuste" Margin="0,0,0,10"/>
-          <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Nota}" Text="Los cambios se guardan solos." Margin="10,8,0,0"/>
+          <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Nota}" Foreground="#B8B8BF" Text="Los cambios se guardan solos." Margin="10,8,0,0"/>
           <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel x:Name="Menu">
               <RadioButton Style="{StaticResource Categoria}" GroupName="Paginas" Tag="apariencia" Content="Apariencia"/>
@@ -721,6 +721,26 @@ $xamlAjustes = @'
                 <Button x:Name="BtnAgregarAlta" Content="Descargar" Padding="12,5" Background="#333B82F6"/>
               </HeaderedContentControl>
               <TextBlock Style="{StaticResource Seccion}" Text="En el reproductor"/>
+              <HeaderedContentControl x:Name="TradRevisionFila" Style="{StaticResource Fila}" Header="Si la traducción es dudosa"
+                                      AutomationProperties.HelpText="Si cambian cifras o unidades se conserva el original. Se aplica en la próxima lectura.">
+                <ComboBox Tag="TradRevision">
+                  <ComboBoxItem Tag="A2" Content="Mejor traducción con aviso"/>
+                  <ComboBoxItem Tag="A1" Content="Original con aviso"/>
+                  <ComboBoxItem Tag="B" Content="Pausar y preguntar"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="TradAvisoFila" Style="{StaticResource Fila}" Header="Aviso sonoro de traducción dudosa">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="TradAviso"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="TradGlosarioFila" Style="{StaticResource Fila}" Header="Nombres que se conservan"
+                                      AutomationProperties.HelpText="Uno por línea, hasta 32. Se guardan en este equipo y se aplican en la próxima lectura. Vacía la lista y guarda para borrarla.">
+                <StackPanel Width="220">
+                  <TextBox x:Name="TradGlosario" AutomationProperties.Name="Nombres que se conservan" Style="{StaticResource Campo}"
+                           AcceptsReturn="True" MinLines="2" MaxLines="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                  <Button x:Name="TradGuardar" Content="Guardar" HorizontalAlignment="Right" Padding="12,5" Background="#333B82F6"/>
+                  <TextBlock x:Name="TradGlosarioEstado" TextWrapping="Wrap" Foreground="#E6E6EA" FontSize="12" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+              </HeaderedContentControl>
               <HeaderedContentControl x:Name="TradSubtitulosFila" Style="{StaticResource Fila}" Header="Modo subtítulos"
                                       AutomationProperties.HelpText="Lee el original con la voz de su idioma y pone la traducción debajo de cada frase. También se cambia con el botón de subtítulos del reproductor.">
                 <CheckBox Style="{StaticResource Interruptor}" Tag="TradPractica"/>
@@ -958,11 +978,11 @@ $xamlAjustes = @'
               <!-- Actualizar solo (1.5.4): UpdateAuto. Con No, el aviso de antes
                    (UpdateCheck); Update-ActualizarFila lo muestra u oculta. -->
               <HeaderedContentControl Style="{StaticResource Fila}" Header="Actualizar solo"
-                                      AutomationProperties.HelpText="Al abrir Read Aloud (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Read Aloud se cierra y vuelve a abrirse solo. Tus ajustes se conservan y no se envía ningún dato tuyo.">
+                                      AutomationProperties.HelpText="Al abrir Read Aloud (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Read Aloud se cierra y vuelve a abrirse solo. Tus ajustes se conservan. La consulta no incluye tu texto ni el audio.">
                 <CheckBox Style="{StaticResource Interruptor}" Tag="ActualizarSolo"/>
               </HeaderedContentControl>
               <HeaderedContentControl x:Name="AvisoUpdateFila" Style="{StaticResource Fila}" Header="Avisarme cuando haya una versión nueva"
-                                      AutomationProperties.HelpText="Una consulta a GitHub al día; solo muestra un aviso, no instala nada sin que lo confirmes y no envía ningún dato tuyo.">
+                                      AutomationProperties.HelpText="Consulta GitHub una vez al día sin enviar tu texto ni el audio. Solo avisa. Desactiva este aviso para detener las consultas automáticas.">
                 <CheckBox Style="{StaticResource Interruptor}" Tag="AvisoUpdate"/>
               </HeaderedContentControl>
 
@@ -1028,6 +1048,27 @@ function Save-Ajuste {
         Write-DaemonLog "No pude guardar el ajuste ${Nombre}: $($_.Exception.Message)"
     }
 }
+
+$aj.TradGlosario.Add_TextChanged({
+    if (!$script:cargandoAjustes) { $aj.TradGlosarioEstado.Text = T 'Cambios sin guardar' }
+})
+$aj.TradGuardar.Add_Click({
+    $lines = @($aj.TradGlosario.Text -split '[\r\n]+' | Where-Object { $_.Trim() })
+    try {
+        $names = [string[]]@(Get-TranslationGlossary -Value $lines)
+    } catch {
+        $aj.TradGlosarioEstado.Text = T 'Usa hasta 32 nombres de 100 caracteres como máximo.'
+        return
+    }
+    try {
+        Save-UserSetting -Paths $paths -Name 'TranslateGlossary' -Value $names
+        $settings.TranslateGlossary = $names
+        $aj.TradGlosario.Text = $names -join [Environment]::NewLine
+        $aj.TradGlosarioEstado.Text = T 'Glosario guardado'
+    } catch {
+        $aj.TradGlosarioEstado.Text = T 'No se pudo guardar el glosario.'
+    }
+})
 
 function Save-VozIdioma {
     # La voz de Piper de un idioma (ADR 0018): en Voices, y en VoiceEs o
@@ -1171,6 +1212,9 @@ function Update-TraduccionPanel {
         $aj.BtnAgregarAlta.IsEnabled = $null -eq $script:idiomaEnMarcha
     }
     $aj.AgregarAltaFila.Visibility = Get-Visibilidad $puedeAlta
+    $aj.TradRevisionFila.Visibility = Get-Visibilidad $activa
+    $aj.TradAvisoFila.Visibility = Get-Visibilidad $activa
+    $aj.TradGlosarioFila.Visibility = Get-Visibilidad $activa
     $aj.TradSubtitulosFila.Visibility = Get-Visibilidad $activa
     $aj.TradMarcaFila.Visibility = Get-Visibilidad $activa
     $prioridad = $activa -and $null -ne $s -and [bool]$s.PriorityNeeded
@@ -1300,6 +1344,8 @@ $gruposAjustes = @{
     TradMinutos   = @{ Clave = 'TranslateReturnMinutes'; Tipo = 'double'; Aplicar = { param($v) $translateConfig.ReturnMinutes = [double]$v } }
     # El modo subtitulos guarda tambien el ajuste viejo (modo practica), con
     # el mismo valor, para que una version anterior lo lea igual.
+    TradRevision  = @{ Clave = 'TranslateReview' }
+    TradAviso     = @{ Clave = 'TranslateReviewSound'; Tipo = 'bool' }
     TradPractica  = @{ Clave = 'TranslateSubtitles'; Tipo = 'bool'; Tambien = 'TranslatePractice' }
     # La marca del texto pequeno de una traduccion (1.5.3): se vuelve a pintar
     # al momento.
@@ -2285,6 +2331,8 @@ function Show-SettingsWindow {
 
     $script:cargandoAjustes = $true
     try {
+        $aj.TradGlosario.Text = $settings.TranslateGlossary -join [Environment]::NewLine
+        $aj.TradGlosarioEstado.Text = ''
         $aj.Opacidad.Value = $script:opacidadReposo
         $aj.Fuente.Value = $script:fuente
         $aj.PanelAncho.Minimum = $script:barLayout.MinWidth

@@ -410,5 +410,7 @@ def huella(carpeta: Path) -> str:
         archivo = carpeta / nombre
         if archivo.exists():
             suma.update(nombre.encode("ascii"))
-            suma.update(archivo.read_bytes())
+            with archivo.open("rb") as origen:
+                while bloque := origen.read(1024 * 1024):
+                    suma.update(bloque)
     return suma.hexdigest()[:16]

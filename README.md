@@ -15,8 +15,9 @@ translation).
 https://github.com/user-attachments/assets/59986ab1-2789-42c1-a016-11651bd9fa13
 
 Reads the selected text aloud with a keyboard shortcut, using neural voices
-that run on your own machine. No internet connection, no accounts, and nothing
-is sent to any server.
+that run on your own machine. Once the voices are installed, you can read
+offline without an account. Installation and update checks use the internet.
+[Privacy and connections](docs/privacy.md).
 
 It is built for reading while you work: it tells Spanish from English within
 the same text and pronounces technical terms the way you would say them, not
@@ -218,9 +219,9 @@ your pronunciation dictionary, `config/settings.psd1` and
 are replaced by the new ones; the previous ones are kept in
 `copia_de_config_anterior`. Read Aloud checks GitHub when it opens and once a
 day; if there is a new version, it downloads it, checks its SHA-256 and installs
-it when you are not reading. It sends none of your data. If you would rather
-decide yourself, turn off "Update automatically" in Settings > About: then it
-only shows a notice.
+it when you are not reading. The update check does not include your text
+or audio. To stop automatic checks, open Settings > About, turn off "Update
+automatically" and then turn off "Tell me when there is a new version".
 
 **From the repository (for developers):**
 

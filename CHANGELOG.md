@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0-rc.1] - 2026-12-21
+
+Local release candidate based on 1.10.3. Includes both pending 1.10.4 fixes.
+
+### Fixed
+
+- Read both ends of currency, unit and percentage ranges and refresh affected audio.
+- Keep related text together at chunk boundaries and distinguish cached audio by voice.
+- Improve pause handling and queued playback when text arrives in batches.
+
+### Changed
+
+- Queue translation units in reading order and preserve the original for review.
+- Improve fallback voice selection and GPU memory reservation.
+- Provide a separate local Piper and Bergamot evaluation profile with its own controls.
+
 ## [1.10.3] - 2026-12-19
 
 ### Changed

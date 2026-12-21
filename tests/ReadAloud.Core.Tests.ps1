@@ -565,6 +565,16 @@ Describe 'Resolve-VoiceEngine' {
 }
 
 Describe 'Get-WavDuration' {
+    It 'no anuncia audio cuando el WAV esta truncado' {
+        $f = Join-Path $TestDrive 'truncado.wav'
+        New-TestWav -Path $f -Seconds 1
+        $file = [IO.File]::OpenWrite($f)
+        try { $file.SetLength(48) } finally { $file.Dispose() }
+        Get-WavDuration -Path $f | Should -Be 0
+        Add-WavSilence -Path $f -Seconds 1 | Should -Be 0
+        (Get-Item -LiteralPath $f).Length | Should -Be 48
+    }
+
     It 'lee la duración de la cabecera' {
         $f = Join-Path $TestDrive 'uno.wav'
         New-TestWav -Path $f -Seconds 1.5

@@ -17,16 +17,10 @@ function Remove-Diacritics {
 
     if ([string]::IsNullOrEmpty($Text)) { return $Text }
 
+    # ASCII no necesita descomposicion ni recomposicion Unicode.
+    if ($Text -cnotmatch '[^\x00-\x7F]') { return $Text }
     $normalized = $Text.Normalize([Text.NormalizationForm]::FormD)
-    $builder = New-Object Text.StringBuilder
-
-    foreach ($ch in $normalized.ToCharArray()) {
-        if ([Globalization.CharUnicodeInfo]::GetUnicodeCategory($ch) -ne [Globalization.UnicodeCategory]::NonSpacingMark) {
-            [void]$builder.Append($ch)
-        }
-    }
-
-    return $builder.ToString().Normalize([Text.NormalizationForm]::FormC)
+    return [regex]::Replace($normalized, '\p{Mn}', '').Normalize([Text.NormalizationForm]::FormC)
 }
 
 # --------------------------------------------------------------------------
@@ -356,11 +350,11 @@ function Get-LanguageProfile {
     foreach ($l in $tablas.Langs) { $puntajes[$l] = 0.0 }
     $salida = @{ Lang = 'unknown'; Scores = $puntajes; EsScore = 0.0; EnScore = 0.0; Tokens = 0 }
 
-    $tokens = @(
-        ($Text -split '[^\p{L}\p{N}]+') |
-            Where-Object { $_ -ne '' } |
-            ForEach-Object { (Remove-Diacritics $_).ToLowerInvariant() }
-    )
+    $tokens = @(foreach ($word in ($Text -split '[^\p{L}\p{N}]+')) {
+        if (!$word.Length) { continue }
+        if ($word -cmatch '[^\x00-\x7F]') { $word = Remove-Diacritics $word }
+        $word.ToLowerInvariant()
+    })
     $tokenCount = $tokens.Count
     $salida.Tokens = $tokenCount
     if ($tokenCount -eq 0 -or $tablas.Langs.Count -eq 0) { return $salida }
@@ -985,7 +979,7 @@ function Normalize-ForSpeech {
 function Prepare-TextForPiper {
     # Piper corta por frases. Los encabezados y vinetas sin puntuacion suenan
     # atropellados, asi que se les agrega un punto.
-    param([string]$Text)
+    param([string]$Text, [switch]$Continues)
 
     $t = $Text -replace "`r`n", "`n"
     $t = $t -replace "`r", "`n"
@@ -1005,7 +999,7 @@ function Prepare-TextForPiper {
 
         $trimmed = $trimmed -replace '^\s*[-*]\s+', ''
 
-        if (($trimmed.Length -lt 140) -and ($trimmed -notmatch '[\.\!\?\:\;\,]$')) {
+        if (!$Continues -and ($trimmed.Length -lt 140) -and ($trimmed -notmatch '[\.\!\?\:\;\,]$')) {
             $trimmed = "$trimmed."
         }
 
@@ -1257,7 +1251,7 @@ function Get-CssSelectorStart {
 }
 
 # Nombres que llevan una mayuscula adentro: no son dos etiquetas pegadas.
-$script:RA_NombresConMayuscula = 'GitHub|GitLab|ChatGPT|OpenAI|JavaScript|TypeScript|YouTube|PowerShell|PowerPoint|LinkedIn|WhatsApp|DevOps|MLOps|OneDrive|PostgreSQL|MySQL|NoSQL|DeepSeek|LangChain|FastAPI|macOS|iOS|iPhone|iPad|eBay'
+$script:RA_NombresConMayuscula = 'GitHub|GitLab|ChatGPT|OpenAI|JavaScript|TypeScript|YouTube|PowerShell|PowerPoint|LinkedIn|WhatsApp|DevOps|MLOps|OneDrive|PostgreSQL|MySQL|NoSQL|DeepSeek|LangChain|FastAPI|CosyVoice|NAudio|SoVITS|OpenGL|WebSocket'
 
 function Split-GluedLabels {
     # Las etiquetas de un diagrama llegan pegadas, sin nada entre ellas
@@ -1265,8 +1259,12 @@ function Split-GluedLabels {
     # minuscula, un numero o un cierre.
     param([string]$Text)
 
-    $marcado = [regex]::Replace($Text, '(?<!\p{L})(' + $script:RA_NombresConMayuscula + ')', { param($m) $m.Value.Substring(0, 1) + [regex]::Replace($m.Value.Substring(1), '(?=\p{Lu})', [string][char]1) })
-    $partes = [regex]::Split($marcado, '(?<=[\p{Ll}\d)\]?!%"\u00BB])(?=[\p{Lu}\u00BF\u00A1\u00AB])')
+    # Una marca tambien puede estar pegada a la etiqueta anterior.
+    # Los nombres que empiezan en minuscula requieren un limite izquierdo.
+    $nombres = '(?:(?<!\p{L})(?:macOS|iOS|iPhone|iPad|eBay)|(?=\p{Lu})(?:' + $script:RA_NombresConMayuscula + '))'
+    $marcado = [regex]::Replace($Text, $nombres, { param($m) $m.Value.Substring(0, 1) + [regex]::Replace($m.Value.Substring(1), '(?=\p{Lu})', [string][char]1) })
+    # WPFControlador -> WPF / Controlador. No partir APIs o IDs.
+    $partes = [regex]::Split($marcado, '(?<=\p{Lu}{2})(?=\p{Lu}\p{Ll}{2})|(?<=[\p{Ll}\d)\]?!%"\u00BB])(?=[\p{Lu}\u00BF\u00A1\u00AB])')
     return ,([string[]]@($partes | ForEach-Object { $_.Replace([string][char]1, '').Trim() } | Where-Object { $_ -ne '' }))
 }
 
@@ -1283,6 +1281,8 @@ function Remove-CopiedCode {
     $t = [regex]::Replace($Text, '(?is)<(style|script|svg)\b[^>]*>.*?</\1\s*>', ' ')
     if (-not $t.Contains('{')) { return $t }
 
+    # Algunas copias Markdown escapan el selector del diagrama.
+    $t = [regex]::Replace($t, '\\(?=#chatgpt-mermaid-[\w\\-]+[^{}\r\n]*\{)', '')
     $sale = New-Object Text.StringBuilder
     $llaves = [char[]]@('{', '}')
     $pos = 0          # hasta donde esta ya copiado o quitado
@@ -1477,11 +1477,18 @@ function Split-LongText {
         if ($rest.Length -le $max) { break }
 
         $minimo = [int][Math]::Floor($max * 0.4)
+        # Antes de forzar un corte por espacio, admitir una pausa algo
+        # anterior. Mantener la prioridad del intervalo normal.
+        $desde = $minimo
+        if ($rest.Length -gt [int]($max * 1.5)) {
+            $desde = [Math]::Min($minimo, [Math]::Max(19, [int]($max * 0.3)))
+        }
         $fuerte = -1
         $coma = -1
         $espacio = -1
 
-        for ($i = $max - 1; $i -ge $minimo; $i--) {
+        for ($i = $max - 1; $i -ge $desde; $i--) {
+            if ($i -lt $minimo -and $coma -ge 0) { break }
             $c = $rest[$i]
             $entreCifras = ($i + 1 -lt $rest.Length) -and [char]::IsDigit($rest[$i - 1]) -and [char]::IsDigit($rest[$i + 1])
             if ($c -eq ';' -or $c -eq ':') {
@@ -1493,7 +1500,7 @@ function Split-LongText {
                 if ((-not $entreCifras) -and $coma -lt 0) { $coma = $i }
             } elseif ($c -eq [char]0x2014 -or $c -eq [char]0x2013) {
                 if ((-not $entreCifras) -and $coma -lt 0) { $coma = $i }
-            } elseif ($c -eq ' ') {
+            } elseif ($c -eq ' ' -and $i -ge $minimo) {
                 if ($espacio -lt 0) { $espacio = $i }
             }
         }
@@ -1510,6 +1517,36 @@ function Split-LongText {
             $pieza = $rest.Substring(0, $coma + 1)
             $rest = $rest.Substring($coma + 1)
         } elseif ($espacio -ge 0) {
+            # Evitar dejar un enlace al final de una pieza forzada.
+            # Retroceso acotado, sin analizar todo el documento.
+            $cola = $rest.Substring($minimo, $espacio - $minimo)
+            if ($cola -match ' (?:para que|a pesar de|que|para|de|sin|con|el|la|los|las|un|una|y|o|no|the|to|of|and)$') {
+                $espacio -= $Matches[0].Length
+            }
+            # Conservar importes, rangos y operaciones en la misma llamada
+            # al normalizador. Examinar solo el entorno del corte candidato.
+            $base = [Math]::Max(0, $espacio - 96)
+            $zona = $rest.Substring($base, [Math]::Min($rest.Length - $base, $espacio - $base + 96))
+            if ($zona -match '\d') {
+                $cantidad = '(?:[$\u20ac\u00a3]\s*)?\d+(?:[.,:/]\d+|[ \u00a0\u202f]\d{3}\b)*(?:\s*%)?'
+                $escala = '(?:\s+(?:mil|millones|mill\u00f3n|million|thousand|billion)(?:\s+de)?\b)?'
+                $unidad = '(?:\s*(?:km/h|[kmc]?m|k?g|mg|ml|l|ms|s|min|h|[kmgt]?b(?:/s)?|[kmg]?hz|[kmg]?wh|USD|EUR|MXN|pesos?|euros?|dollars?|d\u00f3lar(?:es)?|meters?|metros?|kilogramos?|kilograms?|horas?|hours?|\u00b0[CF])\b)?'
+                $fecha = '(?:\s+de\s+\p{L}{3,10}\s+de\s+\d{4}\b)?'
+                $valor = $cantidad + $escala + $unidad + $fecha
+                $expr = $valor + '(?:\s*[-+=x/\u00d7\u00f7\u2212\u2013\u2014]\s*' + $valor + '){0,6}'
+                foreach ($span in [regex]::Matches($zona,$expr,'IgnoreCase',[timespan]::FromMilliseconds(100))) {
+                    $left = $base + $span.Index
+                    $right = $left + $span.Length
+                    if ($left -ge $espacio) { break }
+                    if ($right -le $espacio) { continue }
+                    if ($left -gt $minimo -and $rest[$left-1] -eq ' ') {
+                        $espacio = $left - 1
+                    } elseif ($right -lt $rest.Length -and $rest[$right] -eq ' ' -and $right -le $max + 48) {
+                        $espacio = $right
+                    }
+                    break
+                }
+            }
             $pieza = $rest.Substring(0, $espacio)
             $rest = $rest.Substring($espacio + 1)
         } else {
@@ -1550,7 +1587,9 @@ function Build-SpeechPlan {
         # El motor de cada idioma (@{ es = 'qwen'; en = 'piper'; fr = 'piper' }).
         # Sin el, Engine es el del espanol y EngineEn el del ingles; los demas
         # idiomas van con Piper: la voz propia solo existe en es y en.
-        [hashtable]$Engines = $null
+        [hashtable]$Engines = $null,
+        # Tras resolver el idioma del documento y las pausas del primer lote.
+        [scriptblock]$OnFirstBatch = $null
     )
 
     if ($EngineEn -eq '') { $EngineEn = $Engine }
@@ -1561,13 +1600,23 @@ function Build-SpeechPlan {
 
     $plan = New-Object System.Collections.Generic.List[object]
     $numeroBloque = 0
+    # Reutilizar solo resultados inmutables de esta lectura. El motor, el
+    # idioma y las mayusculas importan. El corte y la pausa se deciden despues.
+    $normalizedPieces = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    $languageBlocks = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
 
     foreach ($block in $blocks) {
         $textoBloque = $block.Text
         if ($block.Kind -eq 'titulo') { $textoBloque = $textoBloque -replace '^#{1,6}\s+', '' }
 
         $delBloque = New-Object System.Collections.Generic.List[object]
-        $segments = Split-IntoLanguageSegments -Text $textoBloque -DocumentLang $docLang -Requested $Requested
+        $segments = $null
+        if (!$languageBlocks.TryGetValue($textoBloque, [ref]$segments)) {
+            $segments = Split-IntoLanguageSegments -Text $textoBloque -DocumentLang $docLang -Requested $Requested
+            if ($languageBlocks.Count -lt 128 -and $textoBloque.Length -le 1024) {
+                $languageBlocks[$textoBloque] = $segments
+            }
+        }
 
         foreach ($segment in $segments) {
             $frases = @($segment.Sentences)
@@ -1584,13 +1633,25 @@ function Build-SpeechPlan {
                     (Get-ChunkLimit -Index ($siguiente + 2) -First $FirstChunkChars -Max $MaxChunkChars)
                 )
 
-                foreach ($pieza in @(Split-LongText -Text $unidad -Limits $limites)) {
+                $piezas = @(Split-LongText -Text $unidad -Limits $limites)
+                for ($p = 0; $p -lt $piezas.Count; $p++) {
+                    $pieza = $piezas[$p]
                     $motor = 'piper'
                     if ($null -ne $Engines -and $Engines.ContainsKey([string]$segment.Lang)) { $motor = [string]$Engines[[string]$segment.Lang] }
                     elseif ($segment.Lang -eq 'en') { $motor = $EngineEn }
                     elseif ($segment.Lang -eq 'es') { $motor = $Engine }
-                    $normalized = Normalize-ForSpeech -Text $pieza -Lang $segment.Lang -MlMode $MlMode -Engine $motor
-                    $prepared = (Prepare-TextForPiper -Text $normalized).Trim()
+                    $key = $motor + '|' + $segment.Lang + '|' + $pieza
+                    $normalized = $null
+                    if (!$normalizedPieces.TryGetValue($key, [ref]$normalized)) {
+                        $normalized = Normalize-ForSpeech -Text $pieza -Lang $segment.Lang -MlMode $MlMode -Engine $motor
+                        if ($normalizedPieces.Count -lt 256 -and $pieza.Length -le 512) {
+                            $normalizedPieces[$key] = $normalized
+                        }
+                    }
+                    # Un limite tecnico no termina la oracion, incluso si
+                    # el motor envia cada pieza en un bloque distinto.
+                    $continua = $p -lt ($piezas.Count - 1)
+                    $prepared = (Prepare-TextForPiper -Text $normalized -Continues:$continua).Trim()
                     if ($prepared -eq '') { continue }
 
                     [void]$delBloque.Add(@{
@@ -1609,6 +1670,12 @@ function Build-SpeechPlan {
             # La pausa va despues del ultimo fragmento del bloque.
             $delBloque[$delBloque.Count - 1].PauseAfter = [double]$block.PauseAfter
             foreach ($c in $delBloque) { [void]$plan.Add($c) }
+            if ($OnFirstBatch -and $plan.Count -ge 12) {
+                # Una sola entrega. Nunca exponer la lista que sigue creciendo.
+                $firstBatch = $plan.GetRange(0, 12).ToArray()
+                [void](& $OnFirstBatch $firstBatch)
+                $OnFirstBatch = $null
+            }
         }
 
         $numeroBloque++

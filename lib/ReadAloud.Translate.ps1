@@ -222,6 +222,33 @@ function Split-TranslationParts {
     return @{ Blocks = $bloques; Parts = $partes }
 }
 
+function Get-TranslationPanelRange {
+    # Las posiciones son relativas al bloque, aunque Pairs sea una lista global.
+    param([hashtable]$Panel, [hashtable]$EventData, [switch]$Alignment)
+
+    if (!$Panel -or $null -eq $Panel.Pairs -or $null -eq $Panel.FirstPair -or
+        $EventData.Id -isnot [int] -or $EventData.Id -ne $Panel.Id) { return }
+    $block = $EventData.Block
+    $from = $EventData.SentenceFrom
+    $to = $EventData.SentenceTo
+    if ($block -isnot [int] -or $from -isnot [int] -or $to -isnot [int] -or
+        $from -lt 0 -or $to -lt $from -or !$Panel.FirstPair.ContainsKey($block)) { return }
+    $base = $Panel.FirstPair[$block]
+    if ($to -ge ($Panel.Pairs.Count - $base)) { return }
+    $first = $base + $from
+    $last = $base + $to
+    for ($i = $first; $i -le $last; $i++) {
+        $row = $Panel.Pairs[$i]
+        if ($null -eq $row -or $row.Block -ne $block) { return }
+        if (!$Alignment -and $null -ne $row.PartFirst) { return }
+        if ($Alignment -and ($null -eq $row.PartFirst -or $row.PartFirst -ne $first -or
+            $row.PartLast -ne $last)) { return }
+    }
+    if ($Alignment -and ($EventData.Pairs -isnot [array] -or
+        $EventData.Pairs.Count -ne $Panel.Pairs[$first].AlignmentCount)) { return }
+    return @{ First=$first; Last=$last }
+}
+
 function Get-PartSentences {
     # La traduccion de una parte de varias frases (Split-TranslationParts sin
     # -Sentences), partida en Count frases para ponerlas debajo de las
@@ -304,6 +331,20 @@ function Get-TranslationRequest {
     }
 }
 
+function Get-TranslationGlossary {
+    param($Value)
+    if ($null -eq $Value) { return }
+    if (@($Value).Count -gt 32) { throw 'TranslateGlossary: maximo 32 terminos' }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($item in $Value) {
+        if ($item -isnot [string] -or [string]::IsNullOrWhiteSpace($item) -or
+            $item.Length -gt 100 -or $item -match '[\x00-\x1f]') {
+            throw 'TranslateGlossary: use nombres de 1 a 100 caracteres en una sola linea'
+        }
+        if ($seen.Add($item.Trim())) { $item.Trim() }
+    }
+}
+
 function ConvertFrom-TranslationStreamLine {
     # Una linea del streaming de llama-server ("data: {...}"). Devuelve el
     # texto nuevo, si es el final y los tiempos que informa el servidor, o
@@ -322,17 +363,22 @@ function ConvertFrom-TranslationStreamLine {
 
     $texto = ''
     $fin = $false
+    $incomplete = $null -ne $d.error
     if ($Family -eq 'tgemma') {
+        if ($d.stopped_limit -eq $true -or $d.stop_type -eq 'limit' -or $d.truncated -eq $true) { $incomplete = $true }
         if ($null -ne $d.content) { $texto = [string]$d.content }
         if ($d.stop -eq $true) { $fin = $true }
     } else {
         foreach ($c in @($d.choices)) {
             if ($null -eq $c) { continue }
             if ($null -ne $c.delta -and $null -ne $c.delta.content) { $texto += [string]$c.delta.content }
-            if ($c.finish_reason) { $fin = $true }
+            if ($c.finish_reason) {
+                $fin = $true
+                if ($c.finish_reason -ne 'stop') { $incomplete = $true }
+            }
         }
     }
-    return @{ Text = $texto; Done = $fin; Timings = $d.timings }
+    return @{ Text = $texto; Done = $fin; Timings = $d.timings; Incomplete = $incomplete }
 }
 
 function ConvertTo-BergamotMessage {

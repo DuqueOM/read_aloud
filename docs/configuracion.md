@@ -525,14 +525,16 @@ arranque escribe un `inicio`: para unir eventos, cuenta los `inicio` que van.
 | Tipo | Cuándo | Campos principales |
 |---|---|---|
 | `inicio` | Al arrancar el lector | `version`, `motores`, `rendimiento`, `qwen_lote`, `energia` |
-| `lectura` | Al empezar una lectura | `lectura`, `via` (`atajo`, `tuberia` o `ajustes`), `traduccion`, `idioma`, `idiomas`, `fragmentos`, `guardados` (frases con audio guardado), `estimado_s`, `plan_ms`, `qwen_listo`, `velocidad`, rasgos del texto, `energia` |
+| `lectura` | Al empezar una lectura | `lectura`, `via` (`atajo`, `tuberia` o `ajustes`), `traduccion`, `idioma`, `idiomas`, `fragmentos`, `guardados` (frases con audio guardado), `estimado_s`, `plan_ms`, `primer_lote_ms`, `qwen_listo`, `velocidad`, rasgos del texto, `energia` |
 | `fragmento` | Al llegar el audio de una frase | `i`, `motor` (`guardado` si se copió del audio guardado), `grupo`, `audio_s` frente a `estimado_s`, `margen_s` (audio que quedaba antes de necesitarla; 0 si se la esperaba, negativo si quedó atrás tras un salto), `cambiado`, rasgos del texto |
 | `grupo` | Al terminar de generar un grupo | `grupo`, `ms` (cuándo se mandó), `motor` y `pedido`, `motivo` (por qué Piper en vez de Qwen: `qwen_cargando`, `tarjeta_ocupada`, `cedida_al_traductor`, `qwen_fallo`), `tamano`, `tope`, `salto`, `espera_motor_ms`, `gen_ms`, `descartado` (su lectura ya se había reemplazado), `cancelado` (se soltó a medias porque ya no hacía falta), `servidor`, `energia` |
 | `espera` | Al llegar el audio que se esperaba, o al cortarse la espera | `i`, `clase` (`arranque`, `frase` o `salto`), `s`, `cortada`, `motor`, `grupo`, `tamano` |
 | `accion` | Pausa, sigue, salto, velocidad, panel | `accion`, `via` (`raton`, `atajo`, `tuberia`), `posicion_s`; en un salto, `origen` (`atras`, `adelante`, `barra`, `texto`, `frase_anterior`, `frase_siguiente`, `inicio`), `hasta_s` y `listo` |
-| `fin` | Al terminar, detener, reemplazar o cerrar | `motivo`, `posicion_s`, `total_s`, `listos`, `esperas`, `espera_max_s`, `arranque_s`, `saltos`, `velocidad` |
+| `fin` | Al terminar, detener, reemplazar o cerrar | `motivo`, `posicion_s`, `total_s`, `listos`, `esperas`, `espera_max_s`, `arranque_s`, `primer_avance_ms`, `saltos`, `velocidad` |
 | `traduccion` | Al terminar o fallar una traducción | `origen`, `destino`, `traductor`, `practica`, `bloques`, `fragmentos`, `guardados`, `caracteres`, `ok`, `error` |
 | `error` | Un error no controlado de la ventana | `donde`, `mensaje` |
+
+En una lectura normal, `primer_lote_ms` indica cuándo se avisó por adelantado al sintetizador. Queda vacío si no hubo envío anticipado. `arranque_s` mide la espera del primer fragmento y excluye el tiempo en pausa. `primer_avance_ms` mide el tiempo desde la orden hasta el primer avance observado en el reloj del reproductor activo, con la precisión del refresco de la interfaz. Se deja vacío si antes se pausa, se salta, se pide una decisión o no se llega a observar avance en la primera frase. El reloj puede avanzar durante un silencio del archivo. Para medir el primer sonido hace falta observar la señal del dispositivo.
 
 `energia` dice si el equipo estaba enchufado (`ac`) o con batería, el
 porcentaje de la batería y el modo de energía de Windows (`eficiencia`,

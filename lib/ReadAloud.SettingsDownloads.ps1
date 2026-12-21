@@ -161,9 +161,9 @@ function Set-AvanceDePieza {
 }
 
 function Start-SetupDePieza {
-    param([string[]]$Arguments, [string]$Avance)
+    param([string[]]$Arguments, [string]$Avance, [string]$DownloadId)
     return Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList (@(
-            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $paths.Root 'setup.ps1') + '"'), '-NoStartupPrompt', '-ProgressFile', ('"' + $Avance + '"')) + $Arguments)
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $paths.Root 'setup.ps1') + '"'), '-NoStartupPrompt', '-DownloadId', $DownloadId, '-ProgressFile', ('"' + $Avance + '"')) + $Arguments)
 }
 
 function Start-Pieza {
@@ -203,12 +203,13 @@ function Start-Pieza {
     $avance = Join-Path $paths.RuntimeDir 'avance_pieza.txt'
     try {
         if (Test-Path -LiteralPath $avance) { Remove-Item -LiteralPath $avance -Force }
-        $proceso = Start-SetupDePieza -Arguments $opciones -Avance $avance
+        $downloadId = [Guid]::NewGuid().ToString('N')
+        $proceso = Start-SetupDePieza -Arguments $opciones -Avance $avance -DownloadId $downloadId
     } catch {
         Set-AvanceDePieza ((T 'No se pudo: {0}') -f $_.Exception.Message)
         return
     }
-    $script:piezaEnMarcha = @{ Proceso = $proceso; Id = $Id; Accion = $Accion; Nombre = $nombre; Avance = $avance; TotalKB = $total / 1KB
+    $script:piezaEnMarcha = @{ DownloadId = $downloadId; Proceso = $proceso; Id = $Id; Accion = $Accion; Nombre = $nombre; Avance = $avance; TotalKB = $total / 1KB
         HechoKB = 0.0; Detalle = ''; UltimoKB = 0.0; Cancelada = $false }
     $script:idiomaEnMarcha = $script:piezaEnMarcha
     foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $false }
@@ -222,9 +223,19 @@ function Stop-Pieza {
     # setup.ps1 y lo que tenga abierto (curl, la prueba). Lo ya instalado se
     # queda; lo que estaba a medias se borra al terminar.
     $m = $script:piezaEnMarcha
-    if ($null -eq $m -or $m.Cancelada) { return }
-    $m.Cancelada = $true
-    try { & taskkill.exe /PID $m.Proceso.Id /T /F 2>&1 | Out-Null } catch { }
+    if ($null -eq $m -or $m.Cancelada -or $m.Accion -eq 'quitar') { return }
+    if ($m.Proceso.HasExited) { return }
+    try {
+        if ($PSVersionTable.PSVersion.Major -ge 7) {
+            $m.Proceso.Kill($true)
+        } else {
+            & (Join-Path ([Environment]::SystemDirectory) 'taskkill.exe') /PID $m.Proceso.Id /T /F 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'taskkill' }
+        }
+        $m.Cancelada = $true
+    } catch {
+        if (!$m.Proceso.HasExited) { Set-AvanceDePieza (T 'No se pudo cancelar. El proceso sigue activo.') }
+    }
 }
 
 function Read-AvanceDePieza {
@@ -266,7 +277,7 @@ function Complete-Pieza {
     foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $true }
     # Sin "fin" en el archivo, setup.ps1 no llego a terminar.
     $bien = $Campos.estado -eq 'fin' -and $Campos.codigo -eq '0'
-    if ($m.Cancelada) { Remove-PartialDownloads -Paths $paths }
+    if ($m.Cancelada) { Remove-PartialDownloads -Paths $paths -DownloadId $m.DownloadId }
     $texto = $(if ($m.Cancelada) { T 'Cancelado. Lo que ya se había completado se queda.' }
         elseif (-not $bien) { (T 'No se pudo: {0}') -f $(if ($Campos.error) { $Campos.error } else { T 'el detalle queda en read_aloud_piper\runtime\setup.log.' }) }
         elseif ($m.Accion -eq 'quitar') { (T 'En la Papelera de reciclaje: {0}.') -f $m.Nombre }

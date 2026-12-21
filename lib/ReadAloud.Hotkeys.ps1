@@ -370,11 +370,179 @@ function Unregister-ReadAloudHotkeys {
     }
 }
 
+function Get-SelectionRows {
+    param([string]$Markup, [bool]$English)
+    $settings = [Xml.XmlReaderSettings]::new()
+    $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+    $settings.XmlResolver = $null
+    $settings.MaxCharactersInDocument = 131072
+    $inputText = [IO.StringReader]::new(($Markup -replace '&nbsp;', ' ' -replace '<br\s*/?>',' '))
+    $reader = [Xml.XmlReader]::Create($inputText, $settings)
+    $doc = [Xml.XmlDocument]::new()
+    $doc.XmlResolver = $null
+    try {
+        while ($reader.Read()) { if ($reader.Depth -gt 32) { return } }
+        $reader.Dispose()
+        $inputText.Dispose()
+        $inputText = [IO.StringReader]::new(($Markup -replace '&nbsp;', ' ' -replace '<br\s*/?>',' '))
+        $reader = [Xml.XmlReader]::Create($inputText, $settings)
+        $doc.Load($reader)
+    } finally { $reader.Dispose(); $inputText.Dispose() }
+
+    $root = $doc.DocumentElement
+    if ($root.SelectSingleNode(".//*[local-name()='script' or local-name()='table' or local-name()='svg' or @hidden or @aria-hidden='true']")) { return }
+    $labels = [Collections.Generic.List[string]]::new()
+    $rows = [Collections.Generic.List[string]]::new()
+    if ($root.LocalName -eq 'table') {
+        foreach ($row in $root.SelectNodes(".//*[local-name()='tr']")) {
+            $cells = @(
+                foreach ($cell in $row.SelectNodes("./*[local-name()='td' or local-name()='th']")) {
+                    $name = ($cell.InnerText -replace '\s+', ' ').Trim()
+                    if ($name) { $labels.Add($name); $name }
+                }
+            )
+            if ($cells.Count) { $rows.Add(($cells -join "`t")) }
+        }
+    } else {
+        $nodes = @()
+        $ids = @{}
+        $positioned = $true
+        foreach ($g in $root.SelectNodes(".//*[local-name()='g' and contains(concat(' ',normalize-space(@class),' '),' node ')]")) {
+            if ($nodes.Count -ge 64) { return }
+            $name = ($g.InnerText -replace '\s+', ' ').Trim()
+            if (!$name) { return }
+            $labels.Add($name)
+            $x = $y = 0
+            if ($g.GetAttribute('transform') -match '^translate\(\s*(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)\s*\)$') {
+                $x = [double]$Matches[1]
+                $y = [double]$Matches[2]
+            } else { $positioned = $false }
+            if ($nodes.Count -and !$g.ParentNode.Equals($nodes[0].Parent)) { $positioned = $false }
+            $id = $g.GetAttribute('id') -creplace '^flowchart-(.+)-\d+$','$1'
+            $node = @{ Name=$name; X=$x; Y=$y; Parent=$g.ParentNode; Targets=@(); Index=$nodes.Count }
+            if ($id) {
+                if ($ids.ContainsKey($id)) { return }
+                $ids[$id] = $node
+            }
+            $nodes += $node
+        }
+        if ($positioned) { $nodes = @($nodes | Sort-Object { $_.Y }, { $_.X }, { $_.Index }) }
+        for ($i=0; $i -lt $nodes.Count; $i++) { $nodes[$i].Index = $i }
+        foreach ($edge in $root.SelectNodes(".//*[local-name()='path']")) {
+            $src = $edge.GetAttribute('data-source')
+            $dst = $edge.GetAttribute('data-target')
+            if (!$src -and $edge.GetAttribute('id') -cmatch '^L_([^_]+)_([^_]+)_\d+$') {
+                $src = $Matches[1]; $dst = $Matches[2]
+            }
+            if ($ids.ContainsKey($src) -and $ids.ContainsKey($dst) -and $ids[$src].Targets -notcontains $ids[$dst].Index) {
+                $ids[$src].Targets += $ids[$dst].Index
+                if ($ids[$src].Targets.Count -gt 16) { return }
+            }
+        }
+        foreach ($node in $nodes) {
+            $line = '- ' + $node.Name
+            $forward = @($node.Targets | Where-Object { $_ -gt $node.Index } | Sort-Object -Unique)
+            if ($forward.Count -gt 1) {
+                $joiner = if ($English) { ' or ' } else { ' o ' }
+                $line += ' (' + (($forward | ForEach-Object { $nodes[$_].Name }) -join $joiner) + ')'
+            }
+            foreach ($back in $node.Targets) {
+                if ($back -gt $node.Index) { continue }
+                $pending = [Collections.Generic.Queue[int]]::new()
+                $pending.Enqueue($back)
+                $seen = @{}
+                while ($pending.Count) {
+                    $next = $pending.Dequeue()
+                    if ($next -eq $node.Index) {
+                        $verb = if ($English) { ', returns to ' } else { ', vuelve a ' }
+                        $line += $verb + $nodes[$back].Name
+                        break
+                    }
+                    if ($seen[$next]) { continue }
+                    $seen[$next] = $true
+                    foreach ($target in $nodes[$next].Targets) { $pending.Enqueue($target) }
+                }
+            }
+            $rows.Add($line)
+        }
+    }
+    if ($labels.Count -ge 2 -and $labels.Count -le 512) {
+        return @{ Key=(($labels -join '') -replace '\s',''); Rows=($rows -join "`n") }
+    }
+}
+
+function ConvertFrom-StructuredSelection {
+    # El HTML aporta el orden, nunca texto que no estuviera en la seleccion.
+    param([string]$Text, [string]$Html, [bool]$ReadTables = $false)
+    if (!$Html -or $Html.Length -gt 524288 -or $Text.Length -gt 65536) { return $Text }
+    # Sin coordenadas nunca reordenar. Solo considerar una seleccion breve,
+    # con varias uniones y una etiqueta de varias palabras.
+    $flatOnly = $Html -notmatch '<(svg|table)\b'
+    if ($flatOnly -and ($Text.Length -gt 512 -or $Html.Length -gt 8192 -or
+        $Text -cnotmatch '^\p{Lu}[\p{L}\d ,\u00B7-]+ [\p{L}\d ,\u00B7-]+\z' -or
+        [regex]::Matches($Text,'\p{Ll}\p{Lu}').Count -lt 4)) { return $Text }
+    try {
+        $start = $Html.IndexOf('<!--StartFragment-->',[StringComparison]::Ordinal)
+        if ($start -ge 0) {
+            $start += '<!--StartFragment-->'.Length
+            $end = $Html.IndexOf('<!--EndFragment-->',$start,[StringComparison]::Ordinal)
+            if ($end -lt $start) { return $Text }
+            $Html = $Html.Substring($start,$end-$start)
+        } elseif ($Html -match '(?s)^Version:.*?StartFragment:\s*(\d+).*?EndFragment:\s*(\d+)') {
+            $bytes = [Text.Encoding]::UTF8.GetBytes($Html)
+            $Html = [Text.Encoding]::UTF8.GetString($bytes,[int]$Matches[1],([int]$Matches[2]-[int]$Matches[1]))
+        } elseif ($Html -match '^Version:') { return $Text }
+        if ($flatOnly) {
+            # El HTML debe confirmar el texto. Nunca incorporar etiquetas ocultas.
+            $visible = [regex]::Replace($Html,'(?i)</?(?:span|div|p|html|body|b|strong|em|i)\b[^>]*>', '')
+            if ([Net.WebUtility]::HtmlDecode($visible).Trim() -cne $Text) { return $Text }
+            $labels = Split-GluedLabels -Text $Text
+            if ($labels.Count -lt 5 -or $labels.Count -gt 20 -or ($labels -join '') -cne $Text) { return $Text }
+            if ($labels -cnotmatch '^\p{Lu}\p{Ll}{2,}(?: \p{Ll}+)*$') {
+                # En diagramas tecnicos, exigir varias siglas junto a titulos
+                # y al menos cuatro filas de varias palabras. No asumir aristas.
+                if ($labels.Count -lt 8 -or @($labels -cmatch ' \p{Ll}+').Count -lt 4 -or
+                    @($labels -cmatch '\p{Lu}{2,}$').Count -lt 2 -or
+                    ($labels -cnotmatch '^\p{Lu}[\p{L}\d]*(?:-[\p{L}\d]+)*(?:(?:,? | \u00B7 )[\p{L}\d]+)*$')) {
+                    return $Text
+                }
+            }
+            return '- ' + ($labels -join ("`n- "))
+        }
+        $blocks = [regex]::Matches($Html,'(?is)<(svg|table)\b[^>]*>.*?</\1\s*>','None',[timespan]::FromMilliseconds(60))
+        if (!$blocks.Count -or $blocks.Count -gt 8) { return $Text }
+        $english = (Get-DocumentLanguage -Text (Remove-CopiedCode -Text $Text -KeepLabels $true) -Fallback 'es') -eq 'en'
+        $flat = $Text -replace '\s',''
+        $positions = [regex]::Matches($Text,'\S')
+        $all = $prose = ''
+        $cursor = 0
+        foreach ($block in $blocks) {
+            $data = Get-SelectionRows $block.Value $english
+            if (!$data) { continue }
+            $at = $flat.IndexOf($data.Key,[StringComparison]::Ordinal)
+            if ($at -lt 0 -or $at -ne $flat.LastIndexOf($data.Key,[StringComparison]::Ordinal)) { continue }
+            $left = $positions[$at].Index
+            $right = $positions[$at+$data.Key.Length-1].Index + 1
+            if (($left -gt 0 -and [char]::IsLetterOrDigit($Text[$left-1])) -or
+                ($right -lt $Text.Length -and [char]::IsLetterOrDigit($Text[$right]))) { continue }
+            if ($left -lt $cursor) { return $Text }
+            $before = $Text.Substring($cursor,$left-$cursor) + "`n`n"
+            $all += $before + $data.Rows + "`n`n"
+            $prose += $before
+            $cursor = $right
+        }
+        if (!$cursor) { return $Text }
+        $prose += $Text.Substring($cursor)
+        if (!$ReadTables -and [regex]::Matches((Remove-CopiedCode -Text $prose),'\p{L}+').Count -ge 8) { return $prose }
+        return $all + $Text.Substring($cursor)
+    } catch { return $Text }
+}
+
 function Get-SelectedText {
     # Copia lo seleccionado en la ventana que tiene el foco: espera a que se
     # suelten las teclas del atajo (con Alt pulsado, Ctrl+C no copiaria), manda
     # Ctrl+C y devuelve el texto, dejando el portapapeles como estaba.
-    param([int]$TimeoutMs = 700)
+    param([int]$TimeoutMs = 700, [bool]$ReadTables = $false)
 
     Initialize-HotkeyNative
 
@@ -412,14 +580,23 @@ function Get-SelectedText {
     [ReadAloud.NativeKeys]::keybd_event(0x43, 0, 2, [UIntPtr]::Zero)
     [ReadAloud.NativeKeys]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
 
+    $html = ''
     $text = ''
     $limit = [DateTime]::Now.AddMilliseconds($TimeoutMs)
     while ([DateTime]::Now -lt $limit) {
         Start-Sleep -Milliseconds 20
         try {
             if ([Windows.Clipboard]::ContainsText()) {
-                $now = [Windows.Clipboard]::GetText()
-                if ($now -ne $marker) { $text = $now; break }
+                $copy = [Windows.Clipboard]::GetDataObject()
+                $now = $copy.GetData([Windows.DataFormats]::UnicodeText,$true)
+                if ($now -is [string] -and $now -ne $marker) {
+                    $text = $now
+                    try {
+                        $hint = $copy.GetData([Windows.DataFormats]::Html,$false)
+                        if ($hint -is [string]) { $html = $hint }
+                    } catch { }
+                    break
+                }
             }
         } catch { }
     }
@@ -428,7 +605,7 @@ function Get-SelectedText {
         if ($null -ne $saved) { [Windows.Clipboard]::SetDataObject($saved, $true) } else { [Windows.Clipboard]::Clear() }
     } catch { }
 
-    return $text
+    return (ConvertFrom-StructuredSelection $text $html $ReadTables)
 }
 
 function ConvertTo-HotkeyText {

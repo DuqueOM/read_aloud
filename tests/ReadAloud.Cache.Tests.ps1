@@ -329,3 +329,25 @@ Describe 'read_aloud_daemon.ps1 y el audio guardado' {
         $texto | Should -Not -Match 'Add-WavSilence -Path [^\r\n]*AudioCache'
     }
 }
+
+Describe 'Cache por voz efectiva de cada intento' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '../lib/ReadAloud.Events.ps1')
+    }
+    It 'omite solo las posiciones de voz sustituida y acepta un intento nuevo' {
+        $first = ConvertFrom-SynthOutput ("uno.wav" + [char]9 + '{"voz_sustituida":[1]}')
+        Test-QwenCacheAdmission $first.Metrics 0 'a' 'a' | Should -BeTrue
+        Test-QwenCacheAdmission $first.Metrics 1 'a' 'a' | Should -BeFalse
+        Test-QwenCacheAdmission $first.Metrics 2 'a' 'a' | Should -BeTrue
+        $next = ConvertFrom-SynthOutput ("dos.wav" + [char]9 + '{"voz_sustituida":[]}')
+        Test-QwenCacheAdmission $next.Metrics 0 'a' 'a' | Should -BeTrue
+        Test-QwenCacheAdmission $next.Metrics 0 'a' 'b' | Should -BeFalse
+    }
+    It 'no reutiliza voces sin confirmacion o tras cancelacion y errores' {
+        Test-QwenCacheAdmission $null 0 'a' 'a' | Should -BeFalse
+        Test-QwenCacheAdmission @{} 0 'a' 'a' | Should -BeFalse
+        Test-QwenCacheAdmission @{voz_sustituida=@('1')} 0 'a' 'a' | Should -BeFalse
+        Test-QwenCacheAdmission @{voz_sustituida=@();cancelado=$true} 0 'a' 'a' | Should -BeFalse
+        Test-QwenCacheAdmission @{voz_sustituida=@();error='x'} 0 'a' 'a' | Should -BeFalse
+    }
+}

@@ -237,7 +237,9 @@ if (-not $voiceEn.Ready) {
 $qwenVoice = Get-QwenVoice -Paths $paths -Settings $settings
 $vramGB = 0.0
 $engines = [hashtable]::Synchronized(@{})
+$preferredQwen = @{}
 $qwenDirs = [hashtable]::Synchronized(@{})
+$qwenRevisions = [hashtable]::Synchronized(@{})
 # Con que voz arranca el servidor de Qwen y que modelo base carga: en la
 # tarjeta cabe uno solo, el de la voz del idioma principal.
 $qwenStart = [hashtable]::Synchronized(@{ Dir = ''; Base = '' })
@@ -262,8 +264,15 @@ function Set-LanguageEngines {
         $r = Resolve-LanguageVoice -Settings $settings -Lang $l -Voices $voces -Runtime $conQwen `
             -VramGB $script:vramGB -MinVramGB ([double]$settings.QwenMinVramGB) -Base $base
         if ($Log -and $r.Reason) { Write-DaemonLog "Voz Qwen no disponible para '$l' ($($r.Reason)): se lee con Piper." }
+        $preferredQwen[$l] = ($r.Engine -eq 'qwen' -or [bool]$r.Reason)
         $engines[$l] = $r.Engine
-        if ($r.VoiceDir) { $qwenDirs[$l] = $r.VoiceDir } else { $qwenDirs.Remove($l) }
+        if ($r.VoiceDir) {
+            # El servidor conserva voces cargadas hasta el reinicio.
+            if (!$qwenRevisions.ContainsKey($r.VoiceDir)) {
+                $qwenRevisions[$r.VoiceDir] = Get-QwenVoiceRevision $r.VoiceDir
+            }
+            $qwenDirs[$l] = $r.VoiceDir
+        } else { $qwenDirs.Remove($l) }
         if ($r.Engine -eq 'qwen' -and -not $base) { $base = $r.Base; $inicio = $r.VoiceDir }
     }
     $qwenStart.Base = $base
@@ -353,6 +362,7 @@ $sync.PriorityGen = 0
 # $null. Si deja de hacer falta, se cancela (Stop-UselessGroup).
 $sync.SynthGroup = $null
 $sync.Stopping = $false
+$sync.PipeStop = New-Object Threading.ManualResetEvent($false)
 $sync.ReloadSynth = $null
 # Eventos del hilo de sintesis para el registro (los escribe el pulso) y la
 # velocidad del reproductor, que ese hilo anota en cada grupo.
@@ -418,16 +428,22 @@ $pipeScript = {
             # El resultado era que las ordenes se perdian de forma intermitente.
             $server = New-Object IO.Pipes.NamedPipeServerStream(
                 $pipeName, [IO.Pipes.PipeDirection]::In, 4,
-                [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::None, 4096, 4096)
+                [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::Asynchronous, 4096, 4096)
 
-            # Espera sin limite y sin mirar Stopping: al salir, el proceso
-            # residente la suelta con un cliente vacio (Send-PipeWakeUp).
-            $server.WaitForConnection()
+            # La salida tiene su propia senal. No necesita conectar otra vez
+            # ni que un cliente con una orden incompleta cierre la tuberia.
+            $conexion = $server.WaitForConnectionAsync()
+            if ([Threading.WaitHandle]::WaitAny([Threading.WaitHandle[]]@(
+                $sync.PipeStop, ([IAsyncResult]$conexion).AsyncWaitHandle)) -eq 0) { break }
+            $conexion.GetAwaiter().GetResult() | Out-Null
 
             $reader = New-Object IO.StreamReader($server, (New-Object Text.UTF8Encoding($false)))
-
-            # Un cliente puede mandar varias ordenes seguidas antes de cerrar.
-            while ($null -ne ($line = $reader.ReadLine())) {
+            while (-not $sync.Stopping) {
+                $lectura = $reader.ReadLineAsync()
+                if ([Threading.WaitHandle]::WaitAny([Threading.WaitHandle[]]@(
+                    $sync.PipeStop, ([IAsyncResult]$lectura).AsyncWaitHandle)) -eq 0) { break }
+                $line = $lectura.GetAwaiter().GetResult()
+                if ($null -eq $line) { break }
                 if ($line.Trim() -ne '') {
                     $sync.Requests.Enqueue($line)
                     # El pulso de la ventana puede estar en su ritmo de reposo.
@@ -665,6 +681,7 @@ $synthScript = {
 
         $process = [Diagnostics.Process]::Start($psi)
 
+        $sync.PiperProcesses[$Lang] = $process
         # Piper lee stdin como UTF-8; sin esto los acentos llegan rotos.
         $writer = New-Object IO.StreamWriter($process.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
         $writer.AutoFlush = $true
@@ -681,16 +698,21 @@ $synthScript = {
         # Engine ('qwen' o 'piper'), Group (cuantas frases iban en el grupo) y
         # GroupId (su nombre en el registro de eventos) los usan los registros
         # del reproductor.
-        param($Job, [bool]$Ok, [string]$ErrorText, [string]$Engine = '', [int]$Group = 0, [string]$GroupId = '')
+        param($Job, [bool]$Ok, [string]$ErrorText, [string]$Engine = '', [int]$Group = 0, [string]$GroupId = '',
+              [bool]$Cacheable = $true, [bool]$Substituted = $false, [string]$SentVoice = '')
 
         # El audio se guarda antes de avisar: despues el reproductor le pega
         # la pausa del final del bloque, que depende del lugar de la frase.
         # Va con el motor que de verdad lo genero (Qwen puede ceder a Piper).
         # Los de calentamiento (indices negativos) no se guardan.
         $c = $cfg.AudioCache
-        if ($Ok -and $Job.Index -ge 0 -and [double]$c.Minutes -gt 0) {
+        if ($Ok -and $Job.Index -ge 0 -and (Get-WavDuration -Path $Job.Wav) -le 0) {
+            $Ok = $false
+            $ErrorText = 'WAV vacio o incompleto'
+        }
+        if ($Cacheable -and !$Substituted -and $Ok -and $Job.Index -ge 0 -and [double]$c.Minutes -gt 0) {
             try {
-                $clave = Get-SynthAudioKey -Config $cfg -Engine $Engine -Lang $Job.Lang -Text $Job.Text
+                $clave = Get-SynthAudioKey -Config $cfg -Engine $Engine -Lang $Job.Lang -Text $Job.Text -SentVoice $SentVoice
                 if ($clave) { [void](Save-AudioToCache -Wav $Job.Wav -CacheDir $c.Dir -Key $clave) }
             } catch { }
         }
@@ -702,6 +724,7 @@ $synthScript = {
             Ok         = $Ok
             Error      = $ErrorText
             Engine     = $Engine
+            Substituted = $Substituted
             Group      = $Group
             GroupId    = $GroupId
         })
@@ -761,6 +784,8 @@ $synthScript = {
                 }
                 if ($turno -and $primero.Index -ge 0) { $sync.SynthGroup = @{ Turno = $turno; Generation = $primero.Generation; Indexes = $fragmentos } }
                 $engine.Writer.WriteLine($payload)
+                $attemptMetrics = $null
+                $attemptIndex = 0
 
                 # Piper imprime la ruta del WAV cuando termina el fragmento;
                 # el servidor de Qwen, una ruta por fragmento del grupo, y en
@@ -773,9 +798,23 @@ $synthScript = {
                     if ($null -eq $primeroMs) { $primeroMs = $reloj.ElapsedMilliseconds }
                     $salida = ConvertFrom-SynthOutput $produced
                     if ($null -ne $salida.Metrics) { $medidas = $salida.Metrics }
+                    if ($attemptIndex -eq 0) { $attemptMetrics = $salida.Metrics }
+                    $cacheable = $true
+                    $substituted = $false
+                    $sentVoice = ''
+                    if ($Key -eq 'qwen') {
+                        $sentVoice = [string]$items[$attemptIndex].voz
+                        $substituted = $attemptMetrics.voz_sustituida -contains $attemptIndex
+                        $cacheable = Test-QwenCacheAdmission $attemptMetrics $attemptIndex $items[$attemptIndex].voz ([string]$cfg.Qwen.Dirs[$b.Lang])
+                    }
+                    $attemptIndex++
+                    if ($Key -eq 'qwen' -and $salida.Path -ne $b.Wav) {
+                        throw 'Qwen respondio fuera de orden.'
+                    }
                     $ok = (-not [string]::IsNullOrWhiteSpace($produced)) -and (Test-Path -LiteralPath $b.Wav)
+                    if ($Key -eq 'qwen' -and ($attemptMetrics.cancelado -or $attemptMetrics.error)) { $ok = $false }
                     if ($ok) {
-                        Send-SynthDone -Job $b -Ok $true -ErrorText '' -Engine $engineName -Group $group -GroupId $grupoId
+                        Send-SynthDone -Job $b -Ok $true -ErrorText '' -Engine $engineName -Group $group -GroupId $grupoId -Cacheable $cacheable -Substituted $substituted -SentVoice $sentVoice
                     } elseif ($keep) {
                         $failed.Add($b)
                     } else {
@@ -1158,6 +1197,7 @@ $synthConfig = @{
             # La carpeta de la voz de cada idioma que se lee con Qwen: va en
             # cada orden al servidor.
             Dirs        = $qwenDirs
+            Revisions   = $qwenRevisions
             Start       = $qwenStart
             HfHome      = $qwenVoice.HfHome
             Log         = $qwenVoice.Log
@@ -1182,6 +1222,7 @@ $synthConfig = @{
 function Update-BasicVoice {
     # Si lo que no lee Qwen lo lee Kokoro o Piper: el ajuste y lo medido.
     $synthConfig.Kokoro.Active = Test-KokoroUse -Choice ([string]$settings.BasicVoice) -Dir $paths.KokoroDir -Speeds (Read-VoiceSpeeds -Path $paths.VoiceSpeedFile)
+    $script:preferredKokoro = $synthConfig.Kokoro.Active -or $settings.BasicVoice -eq 'kokoro'
 }
 Update-BasicVoice
 Write-DaemonLog ('Voz sin tarjeta grafica: {0}.' -f $(if ($synthConfig.Kokoro.Active) { 'Kokoro, con Piper de respaldo' } else { 'Piper' }))
@@ -1205,6 +1246,7 @@ $translateScript = {
     . $tcfg.CoreLib
     . $tcfg.TextLib
     . $tcfg.TranslateLib
+    . $tcfg.QueueLib
     . $tcfg.CacheLib
     . $tcfg.TranslatorsLib
     if ($tcfg.DictionaryLib) { . $tcfg.DictionaryLib }
@@ -1385,6 +1427,19 @@ $translateScript = {
         Write-TranslateLog "Traductor basico (Bergamot) cerrado: $Why."
     }
 
+    function Reset-BergamotIfNeeded {
+        # Solo entre peticiones del mismo hilo, nunca a mitad de una ruta.
+        param([hashtable]$Translator)
+        if ($sync.Stopping -or $null -eq $t.Bergamot) { return }
+        $p = $t.Bergamot.Process
+        try {
+            $p.Refresh()
+            if ($p.HasExited -or $p.PrivateMemorySize64 -lt 2GB) { return }
+        } catch { return }
+        Stop-Bergamot -Why 'limite de memoria privada'
+        if (-not $sync.Stopping) { Open-Bergamot -Translator $Translator }
+    }
+
     function Request-VoiceYield {
         # La voz propia le cede la tarjeta: el hilo de voz la cierra entre dos
         # grupos. Se espera a que el proceso termine (hasta 30 s) para que su
@@ -1489,12 +1544,13 @@ $translateScript = {
     function Invoke-PartTranslation {
         # Un traductor que falla a mitad se cierra: la siguiente traduccion
         # lo abre de nuevo en vez de usar un proceso roto.
-        param([hashtable]$Combo, [string]$Text, [string]$Source, [string]$Target)
+        param([hashtable]$Combo, [string]$Text, [string]$Source, [string]$Target, [int]$TimeoutSeconds = 300)
         if ($Combo.Translator.Engine -eq 'bergamot') {
             $ruta = Get-BergamotRoute -Source $Source -Target $Target -Pairs ([string[]]@($Combo.Translator.Pairs))
             if ($ruta.Count -eq 0) { throw ('Bergamot no tiene el modelo para traducir de {0} a {1}' -f $Source, $Target) }
             try {
-                $texto = Invoke-BergamotRoute -Client $t.Bergamot -Text $Text -Route $ruta
+                Reset-BergamotIfNeeded -Translator $Combo.Translator
+                $texto = Invoke-BergamotRoute -Client $t.Bergamot -Text $Text -Route $ruta -TimeoutMs ([Math]::Min(30000, $TimeoutSeconds * 1000))
             } catch {
                 Stop-Bergamot -Why ('fallo: {0}' -f $_.Exception.Message)
                 throw
@@ -1503,7 +1559,7 @@ $translateScript = {
             return $texto
         }
         try {
-            $r = Invoke-LlamaTranslate -Port $t.Server.Port -Family $Combo.Translator.Family -Text $Text -Source $Source -Target $Target
+            $r = Invoke-LlamaTranslate -Port $t.Server.Port -Family $Combo.Translator.Family -Text $Text -Source $Source -Target $Target -TimeoutSeconds $TimeoutSeconds
         } catch {
             Stop-TranslateServer -Why ('fallo: {0}' -f $_.Exception.Message)
             throw
@@ -1526,14 +1582,18 @@ $translateScript = {
 
     function Get-CachedParts {
         # La traduccion guardada de cada parte, o $null donde no hay.
-        param($Parts, [string]$Model, [hashtable]$Direction)
+        param($Parts, [string]$Model, [hashtable]$Direction, [string[]]$Glossary = @())
         $minutos = [double]$tcfg.CacheMinutes
         $lista = New-Object System.Collections.Generic.List[object]
         foreach ($p in $Parts) {
             $guardada = $null
             if ($minutos -gt 0) {
-                $clave = Get-TranslationCacheKey -Text $p.Text -Source $Direction.Source -Target $Direction.Target -Model $Model
+                $clave = Get-TranslationCacheKey -Text $p.Text -Source $Direction.Source -Target $Direction.Target -Model $Model -Glossary $Glossary
                 $guardada = Get-CachedTranslation -Memory $memoria -Key $clave -Minutes $minutos
+            }
+            if ($null -ne $guardada -and (Get-TranslationPartCheck $p.Text $guardada $Direction.Target $Glossary)) {
+                $memoria.Remove($clave)
+                $guardada = $null
             }
             [void]$lista.Add($guardada)
         }
@@ -1566,7 +1626,12 @@ $translateScript = {
         }
         try {
             if (-not (Test-BergamotAlive)) { Open-Bergamot -Translator $b[0] }
-            $traducir = { param($etiquetado) Invoke-BergamotRoute -Client $t.Bergamot -Text $etiquetado -Route $ruta -Html }
+            $traductorMarca = $b[0]
+            $traducir = {
+                param($etiquetado)
+                Reset-BergamotIfNeeded -Translator $traductorMarca
+                Invoke-BergamotRoute -Client $t.Bergamot -Text $etiquetado -Route $ruta -Html
+            }
             $pares = New-Object object[] $originales.Count
             $hay = $false
             for ($k = 0; $k -lt $originales.Count; $k++) {
@@ -1585,6 +1650,51 @@ $translateScript = {
         return @($pares | Where-Object { $null -ne $_ }).Count
     }
 
+    # Un ticket por parte. Mantener el modo de decision en la interfaz:
+    # el productor solo devuelve opciones validadas y nunca espera a WPF.
+    function Complete-WorkerPart {
+        param($Queue, $Ticket, $Part, $Combo, $Direction, $Job, $Clock, [string]$Result, [bool]$Cached)
+        $target = $Direction.Target
+        $entry = $Queue.Pending[$Ticket.Index]
+        $reason = Get-TranslationPartCheck $Part.Text $Result $target $entry.Glossary
+        $remaining = $entry.Timeout - $Clock.ElapsedMilliseconds
+        if ($reason -and !$Cached -and $Combo.Translator.Engine -eq 'llama' -and
+            !$Job.LogText -and [int]$sync.TranslateWanted -eq $Job.Id -and $remaining -ge 1000) {
+            try {
+                $seconds = [int][Math]::Floor($remaining / 1000.0)
+                $retry = Invoke-PartTranslation -Combo $Combo -Text $Part.Text -Source $Direction.Source -Target $target -TimeoutSeconds $seconds
+                $retry = Format-PartTranslation -Text $retry
+                $nextReason = Get-TranslationPartCheck $Part.Text $retry $target $entry.Glossary
+                if (!$nextReason -or $reason -ne 'style') {
+                    $Result = $retry
+                    $reason = $nextReason
+                }
+            } catch {
+                Write-TranslateLog ('Traduccion {0}: fallo el reintento de la parte {1}.' -f $Job.Id, $Ticket.Index)
+            }
+        }
+        if (!$Job.LogText -and [int]$sync.TranslateWanted -ne $Job.Id) {
+            Reset-TranslationQueue $Queue -Forget
+            return
+        }
+        if ($reason) {
+            $candidate = @{Original=$Part.Text;Text=$Result;Reason=$reason;Complete=($reason -eq 'style')}
+            $status = Submit-TranslationReview $Queue $Ticket @($candidate) $Clock.ElapsedMilliseconds
+        } else {
+            $status = Update-TranslationAttempt $Queue $Ticket $Clock.ElapsedMilliseconds $Result
+        }
+        if ($status.Status -notin 'ready','review') { throw 'Estado de traduccion no entregable' }
+        $row = Receive-TranslationUnit $Queue
+        if (!$row -or $row.Index -ne $Ticket.Index) { throw 'Parte fuera de orden' }
+        # La cache persistente de la sesion pertenece al productor.
+        $Queue.Cache.Clear()
+        if ($status.Status -eq 'ready') {
+            return @{Text=$row.Text;Warning='';Action='translation';Cacheable=$true}
+        }
+        if ($Job.Subtitles) { return @{Text=$null;Warning=$row.Warning;Action='hide-subtitle';Cacheable=$false} }
+        return $row
+    }
+
     function Invoke-TranslateJob {
         param([hashtable]$Job)
 
@@ -1595,6 +1705,7 @@ $translateScript = {
         if ([string]::IsNullOrWhiteSpace($texto)) { throw 'no hay texto que traducir' }
 
         $dir = Get-TranslationDirection -Text $texto -Fallback ([string]$tcfg.Fallback) -Main ([string]$tcfg.Main) -Second ([string]$tcfg.Second)
+        $terms = [string[]]@(Get-TranslationGlossary $Job.Glossary)
         $opciones = Get-TranslateOptions -Overrides $Job.Options
         $instalados = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir)
         # Sin el modelo de Bergamot de esa direccion (un idioma sin su
@@ -1634,7 +1745,7 @@ $translateScript = {
         # de las partes: cada una dice que frases de su bloque trae.
         $porFrases = ($combo.Translator.Engine -ne 'llama')
         $partes = Split-TranslationParts -Text $texto -Sentences:$porFrases -FirstSentence:(-not $porFrases)
-        $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir
+        $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir -Glossary $terms
         $faltan = 0
         foreach ($g in $guardadas) { if ($null -eq $g) { $faltan++ } }
         if ($temprano) {
@@ -1656,7 +1767,7 @@ $translateScript = {
                 # Otro traductor: sus partes y lo guardado de ese modelo.
                 $porFrases = ($combo.Translator.Engine -ne 'llama')
                 $partes = Split-TranslationParts -Text $texto -Sentences:$porFrases -FirstSentence:(-not $porFrases)
-                $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir
+                $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir -Glossary $terms
             }
         }
 
@@ -1666,6 +1777,8 @@ $translateScript = {
             Send-TranslateEvent @{ Kind = 'start'; Id = $n; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id; Blocks = $partes.Blocks.ToArray() }
         }
 
+        $reviewPolicy = if ($Job.ReviewMode -eq 'A1') { 'A1' } else { 'A2' }
+        $delivery = New-TranslationQueue -ReviewMode $reviewPolicy -Capacity 1
         $porBloque = @{}
         $primera = -1.0
         $deGuardado = 0
@@ -1679,33 +1792,73 @@ $translateScript = {
                 return
             }
             $p = $partes.Parts[$i]
+            $partClock = [Diagnostics.Stopwatch]::StartNew()
+            $modelProfile = @{From=$dir.Source;To=$dir.Target;Engine=$combo.Translator.Engine
+                              Model=$combo.Translator.Id;Revision='serial';Normalizer='T2'}
+            $ticket = $null
+            if ($p.Text.Length -le 4096) {
+                $ticket = Start-TranslationUnit $delivery $i $p.Text $modelProfile -Glossary $terms -Stable -TimeoutMs 300000
+            }
             $traducida = $guardadas[$i]
             $esGuardada = $null -ne $traducida
-            if ($esGuardada) {
+            if ($null -eq $ticket) {
+                $traducida = ''
+                $esGuardada = $false
+            } elseif ($esGuardada) {
                 $deGuardado++
             } else {
                 try {
                     $traducida = Invoke-PartTranslation -Combo $combo -Text $p.Text -Source $dir.Source -Target $dir.Target
                 } catch {
                     # El modelo de lenguaje fallo a mitad: lo que falta, con el basico.
+                    if (!$Job.LogText -and [int]$sync.TranslateWanted -ne $n) { return }
                     $basico = New-BasicCombo -Translators $instalados
                     if ($null -eq $basico -or $combo.Translator.Engine -eq 'bergamot') { throw }
-                    Write-TranslateLog ('Traduccion {0}: {1} fallo en la parte {2} ({3}); el resto con el basico.' -f $n, $combo.Translator.Id, ($i + 1), $_.Exception.Message)
+                    Write-TranslateLog ('Traduccion {0}: {1} fallo en la parte {2}; el resto con el basico.' -f $n, $combo.Translator.Id, ($i + 1))
                     $combo = Use-Combo -Combo $basico -Options $opciones -Translators $instalados -Number $n
-                    $traducida = Invoke-PartTranslation -Combo $combo -Text $p.Text -Source $dir.Source -Target $dir.Target
+                    if (!$Job.LogText -and [int]$sync.TranslateWanted -ne $n) { return }
+                    # Mantener los limites del panel y el reloj. No mezclar
+                    # aciertos del modelo anterior ni renovar el plazo original.
+                    $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir -Glossary $terms
+                    Reset-TranslationQueue $delivery -Index $i -Forget
+                    $modelProfile.Engine = $combo.Translator.Engine
+                    $modelProfile.Model = $combo.Translator.Id
+                    $ticket = Start-TranslationUnit $delivery $i $p.Text $modelProfile -Glossary $terms -Stable -TimeoutMs 300000
+                    $seconds = [int][Math]::Floor((300000 - $partClock.ElapsedMilliseconds) / 1000.0)
+                    if ($null -ne $guardadas[$i]) {
+                        $traducida = $guardadas[$i]
+                        $esGuardada = $true
+                        $deGuardado++
+                    } elseif ($seconds -gt 0) {
+                        $traducida = Invoke-PartTranslation -Combo $combo -Text $p.Text -Source $dir.Source -Target $dir.Target -TimeoutSeconds $seconds
+                    } else {
+                        $traducida = ''
+                    }
                 }
                 $traducida = Format-PartTranslation -Text $traducida
+            }
+            if ($null -eq $ticket) {
+                # Fuera de la ventana de validacion, no aceptar una respuesta parcial.
+                $decision = Resolve-TranslationReview -Original $p.Text -Mode A1 -Subtitles:([bool]$Job.Subtitles)
+                Reset-TranslationQueue $delivery -Index ($i + 1)
+            } else {
+                $decision = Complete-WorkerPart $delivery $ticket $p $combo $dir $Job $partClock $traducida $esGuardada
+            }
+            if (!$decision -or (!$Job.LogText -and [int]$sync.TranslateWanted -ne $n)) { return }
+            $traducida = if ($decision.Action -eq 'hide-subtitle') { $p.Text } else { $decision.Text }
+            if (!$esGuardada -and $decision.Cacheable) {
                 if ([double]$tcfg.CacheMinutes -gt 0) {
-                    $clave = Get-TranslationCacheKey -Text $p.Text -Source $dir.Source -Target $dir.Target -Model $combo.Translator.Id
+                    $clave = Get-TranslationCacheKey -Text $p.Text -Source $dir.Source -Target $dir.Target -Model $combo.Translator.Id -Glossary $terms
                     Set-CachedTranslation -Memory $memoria -Key $clave -Text $traducida
                 }
             }
             if ($primera -lt 0) { $primera = $reloj.Elapsed.TotalSeconds }
             $b = [int]$p.Block
             if ($porBloque.ContainsKey($b)) { $porBloque[$b] = ($porBloque[$b] + ' ' + $traducida).Trim() } else { $porBloque[$b] = $traducida }
-            Send-TranslateEvent @{ Kind = 'part'; Id = $n; Index = $i; Block = $b; Text = $traducida; First = [bool]$p.First; Cached = $esGuardada
+            Send-TranslateEvent @{ Kind = 'part'; Id = $n; Index = $i; Block = $b; Text = $traducida
+                                   Review = $decision.Warning; Action = $decision.Action; Original = $p.Text; First = [bool]$p.First; Cached = $esGuardada
                                    SentenceFrom = [int]$p.SentenceFrom; SentenceTo = [int]$p.SentenceTo; Closes = [bool]$p.Closes }
-            if ($Job.Mark -and [string]$Job.Mark -ne 'never') {
+            if (!$decision.Warning -and $Job.Mark -and [string]$Job.Mark -ne 'never') {
                 $marcadas += [int](Send-PartAlignment -Number $n -Part $p -Block $partes.Blocks[$b] -Translation $traducida -Direction $dir -Translators $instalados)
             }
         }
@@ -1760,6 +1913,7 @@ $translateScript = {
         if ($null -ne $guardada) { return [string]$guardada }
         if (-not (Test-BergamotAlive)) { Open-Bergamot -Translator $b[0] }
         try {
+            Reset-BergamotIfNeeded -Translator $b[0]
             $texto = Format-PartTranslation -Text (Invoke-BergamotRoute -Client $t.Bergamot -Text $Text -Route $ruta)
         } catch {
             Stop-Bergamot -Why ('fallo: {0}' -f $_.Exception.Message)
@@ -2214,6 +2368,7 @@ $translateScript = {
     Stop-Bergamot -Why 'el lector se cierra'
 }
 
+$sync.PiperProcesses = [hashtable]::Synchronized(@{})
 $sync.TranslatorProcesses = [hashtable]::Synchronized(@{})
 [void](Invoke-LogRotation -Path $paths.LlamaLog -MaxBytes 2097152)
 
@@ -2228,6 +2383,7 @@ $translateConfig = [hashtable]::Synchronized(@{
     CoreLib        = (Join-Path $paths.LibDir 'ReadAloud.Core.ps1')
     TextLib        = (Join-Path $paths.LibDir 'ReadAloud.Text.ps1')
     TranslateLib   = (Join-Path $paths.LibDir 'ReadAloud.Translate.ps1')
+    QueueLib       = (Join-Path $paths.LibDir 'ReadAloud.TranslationQueue.ps1')
     CacheLib       = (Join-Path $paths.LibDir 'ReadAloud.Cache.ps1')
     TranslatorsLib = (Join-Path $paths.LibDir 'ReadAloud.Translators.ps1')
     DictionaryLib  = (Join-Path $paths.LibDir 'ReadAloud.Dictionary.ps1')
@@ -2576,6 +2732,19 @@ $xaml = @'
       </RichTextBox>
     </Border>
     </Grid>
+    <Grid x:Name="AlternateVoice" Visibility="Collapsed" Margin="0,0,0,6" HorizontalAlignment="Right"
+          Width="{Binding ActualWidth, ElementName=Bar}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock Grid.Column="0" Text="Se est&#225; usando otra voz" AutomationProperties.LiveSetting="Polite"
+                 Foreground="#E6E6EA" FontFamily="Segoe UI" FontSize="12" VerticalAlignment="Center"
+                 TextWrapping="Wrap" Margin="2,0,6,0"/>
+      <Button x:Name="BtnRetryVoice" Grid.Column="1" Content="Regenerar" FontSize="12"
+              Foreground="#9AE6B4" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="6,2"
+              ToolTip="Volver a generar solo este fragmento con la voz disponible"/>
+    </Grid>
     <!-- Aviso de la traduccion: la voz propia le cedio la tarjeta grafica al
          traductor, cuando vuelve y un boton para volver ya (ADR 0016). -->
     <Grid x:Name="VoiceNotice" Visibility="Collapsed" Margin="0,0,0,6" HorizontalAlignment="Right"
@@ -2614,7 +2783,7 @@ $xaml = @'
                 Width="28" Height="26" Foreground="White" Background="Transparent"
                 BorderThickness="0" Cursor="Hand" ToolTip="Retroceder 10 segundos"/>
         <Button x:Name="BtnPlay" Content="&#xE769;" FontFamily="Segoe MDL2 Assets" FontSize="14"
-                Width="30" Height="30" Foreground="White" Background="Transparent"
+                Width="30" Height="30" Foreground="#9AE6B4" Background="#14FFFFFF"
                 BorderThickness="0" Cursor="Hand" ToolTip="Pausar o continuar"/>
         <Button x:Name="BtnFwd" Content="+10" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
                 Width="28" Height="26" Foreground="White" Background="Transparent"
@@ -2822,7 +2991,7 @@ $ui = @{}
 foreach ($name in @('Root','LangBadge','BtnBack','BtnPlay','BtnFwd','BtnSpeed','BufferBar','Seek','TimeLabel','BtnText','BtnClose','TextPanel','TextView','Bar','Bordes',
                     'Asa','Zoom','BtnSettings','SpeedPopup','SpeedList','Escala',
                     'BtnVolume','VolumePopup','VolumeLabel','VolumeFader',
-                    'BtnTranslate','BtnCopyTranslation','BtnSubtitles','VoiceNotice','VoiceNoticeText','BtnVoiceBack',
+                    'BtnTranslate','BtnCopyTranslation','BtnSubtitles','VoiceNotice','VoiceNoticeText','BtnVoiceBack','AlternateVoice','BtnRetryVoice',
                     'BtnPin','DictPopup','DictScroll','DictBody','PrepNotice','SeekTrack',
                     'BarLeft','BarPosition','BarRight','SeekArea','ExtrasTranslation','ExtrasWindow',
                     'BordesAlto','BtnMore','MorePopup','MoreCopy','MoreCopyIcon','MoreSubtitles',
@@ -3368,6 +3537,7 @@ $state = [pscustomobject]@{
     PendingSlider = $null
     PendingSeek   = $null
     Total         = 0.0
+    ReadyDuration = 0.0
     LastText      = ''
     LastTextAt    = [datetime]::MinValue
     # El idioma pedido para la lectura ('Auto', o el forzado), para la
@@ -3435,6 +3605,9 @@ function Start-AudioWait {
 
     if ($null -ne $state.AudioWait) { Complete-AudioWait -Cut }
     if ($null -eq $Clock) { $Clock = [Diagnostics.Stopwatch]::StartNew() }
+    # El arranque empieza antes de Reset-ReadingBar. Para un salto o una
+    # reparacion solicitada en pausa, medir solo el tiempo que el lector espera.
+    if ($Kind -ne 'arranque' -and !$state.IsPlaying) { $Clock.Stop() }
     $state.AudioWait = @{ Index = $Index; Kind = $Kind; Clock = $Clock }
 }
 
@@ -3501,8 +3674,11 @@ function Update-PrepNotice {
     # atajo. En la beta.1, en un equipo lento, se leyo tres veces seguidas el
     # mismo texto. Una traduccion que aun no empezo dice "Traduciendo...".
     $w = $state.AudioWait
-    $ver = ($null -ne $w) -and ($w.Kind -eq 'arranque') -and (Test-PrepNoticeDue -Elapsed $w.Clock.Elapsed)
-    if ($ver) {
+    $failed = $state.WaitTarget -ge 0 -and $state.WaitTarget -lt $state.Chunks.Count -and $state.Chunks[$state.WaitTarget].AudioFailed
+    $ver = $failed -or (($null -ne $w) -and ($w.Kind -eq 'arranque') -and (Test-PrepNoticeDue -Elapsed $w.Clock.Elapsed))
+    if ($failed) {
+        $ui.PrepNotice.Text = T 'Fallo el audio. Pulsa reproducir para reintentar.'
+    } elseif ($ver) {
         $t = $state.Translation
         $texto = $(if ($null -ne $t -and -not $t.Started) { T 'Traduciendo...' } else { T 'Preparando el audio...' })
         if ($ui.PrepNotice.Text -ne $texto) { $ui.PrepNotice.Text = $texto }
@@ -3522,12 +3698,27 @@ function New-AudioWaitCounts {
     return [pscustomobject]@{
         Generation  = $Generation
         Start       = $null
+        FirstProgressMs = $null
+        SkipProgress = $false
         Waits       = 0
         Seconds     = 0.0
         Longest     = 0.0
         Jumps       = 0
         JumpSeconds = 0.0
     }
+}
+
+function Measure-FirstProgress {
+    # Primer avance observado en el reloj activo, no salida acustica.
+    $c = $state.AudioWaits
+    if ($null -eq $c -or $c.SkipProgress -or $null -ne $c.FirstProgressMs -or
+        $state.Generation -ne $c.Generation -or !$state.IsPlaying -or $state.Finished -or
+        $state.PlayIndex -ne 0 -or $state.WaitingForNext -or $state.IsSeeking -or
+        $null -ne $state.PendingSeek -or $state.Chunks.Count -eq 0) { return }
+    if ($null -ne (Find-Settle -Slot $state.Active)) { return }
+    $player = Get-ActivePlayer
+    if (!$player.Source -or $player.Source.LocalPath -ne $state.Chunks[0].Wav) { return }
+    if ($player.Position.Ticks -gt 0) { $c.FirstProgressMs = Get-ReadingMs }
 }
 
 function Write-AudioWaitSummary {
@@ -3565,6 +3756,7 @@ function Write-AudioWaitSummary {
             esperas_s    = ConvertTo-EventNumber $c.Seconds 3
             espera_max_s = ConvertTo-EventNumber $c.Longest 3
             arranque_s   = ConvertTo-EventNumber $c.Start 3
+            primer_avance_ms = $c.FirstProgressMs
             saltos       = $c.Jumps
             saltos_s     = ConvertTo-EventNumber $c.JumpSeconds 3
             velocidad    = $script:speed
@@ -3580,7 +3772,9 @@ function Write-PendingWaitLog {
 }
 
 function Update-Offsets {
-    $state.Total = Update-ChunkOffsets -Chunks $state.Chunks
+    $ready = 0.0
+    $state.Total = Update-ChunkOffsets -Chunks $state.Chunks -ReadyDuration ([ref]$ready)
+    $state.ReadyDuration = $ready
 }
 
 function Get-GlobalPosition {
@@ -3593,7 +3787,7 @@ function Get-GlobalPosition {
 
 function Open-NextChunk {
     # Deja listo el fragmento siguiente en el reproductor que no esta sonando.
-    if ($state.PlayIndex -lt 0) { return }
+    if ($state.PlayIndex -lt 0 -or $state.WaitingForNext) { return }
 
     $siguiente = $state.PlayIndex + 1
     if ($siguiente -ge $state.Chunks.Count) { return }
@@ -3690,6 +3884,9 @@ function Stop-Playback {
     Set-PlayIcon -Playing $false
 
     foreach ($chunk in $state.Chunks) {
+        foreach ($oldWav in $chunk.Retired) {
+            Remove-Item -LiteralPath $oldWav -Force -ErrorAction SilentlyContinue
+        }
         if ($chunk.Wav -and (Test-Path -LiteralPath $chunk.Wav)) {
             Remove-Item -LiteralPath $chunk.Wav -Force -ErrorAction SilentlyContinue
         }
@@ -3701,6 +3898,7 @@ function Stop-Playback {
     $script:runs.Clear(); $script:wordMark = @{ Chunk = -1; Word = -1 }
     $state.HighlightIndex = -1
     $state.Total = 0.0
+    $state.ReadyDuration = 0.0
 
     # Una traduccion a medias deja de interesar: el hilo de traduccion la
     # corta en la parte siguiente.
@@ -3836,6 +4034,7 @@ function Invoke-Seek {
     $destino = Get-SeekTarget -Chunks $state.Chunks -Seconds $TargetSeconds
     if ($null -eq $destino) { return }
 
+    if ($state.AudioWaits) { $state.AudioWaits.SkipProgress = $true }
     Write-DaemonLog ('Salto a {0:N1} s de {1:N1} s, fragmento {2} de {3} (comienza en {4:N1} s){5}' -f `
         $destino.Seconds, $state.Total, ($destino.Index + 1), $state.Chunks.Count, $state.Chunks[$destino.Index].Offset,
         $(if ($destino.Ready) { '' } else { ', sin audio todavia' }))
@@ -3852,7 +4051,7 @@ function Invoke-Seek {
         $state.WaitTarget = -1
         $activo = Get-ActivePlayer
 
-        if ($i -eq $state.PlayIndex -and $null -eq $state.PendingSeek) {
+        if (!$state.WaitingForNext -and $i -eq $state.PlayIndex -and $null -eq $state.PendingSeek) {
             # Misma frase: se mueve el punto sin reabrir nada. Si aun arranca
             # callado, sonara desde el punto nuevo.
             $preparando = Find-Settle -Slot $state.Active
@@ -4965,7 +5164,35 @@ $script:dictMenuSep = New-Object Windows.Controls.Separator
 $script:dictMenuSep.Visibility = 'Collapsed'
 [void]$ui.TextView.ContextMenu.Items.Insert(0, $script:dictMenuSep)
 [void]$ui.TextView.ContextMenu.Items.Insert(0, $script:dictMenuItem)
+# El destino se captura al abrir el menu. Un cambio de lectura lo invalida.
+$script:redoVoiceItem = New-Object Windows.Controls.MenuItem
+$script:redoVoiceItem.Header = Get-RedoVoiceLabel
+$script:redoVoiceItem.Visibility = 'Collapsed'
+$script:redoVoiceItem.Add_Click({
+    $target = $script:redoVoiceItem.Tag
+    $script:redoVoiceItem.Tag = $null
+    if (!$target -or $target.Generation -ne $state.Generation -or $state.Translation -or
+        $target.Index -ge $state.Chunks.Count) { return }
+    $chunk = $state.Chunks[$target.Index]
+    if (!$chunk.Ready -or !$state.LastText) { return }
+    Start-Speaking -Text $state.LastText -Requested $state.Requested -RedoChunk $chunk
+})
+[void]$ui.TextView.ContextMenu.Items.Insert(0, $script:redoVoiceItem)
 $ui.TextView.Add_ContextMenuOpening({
+    $script:redoVoiceItem.Visibility = 'Collapsed'
+    $script:redoVoiceItem.Tag = $null
+    if (!$state.Translation -and $state.LastText -and $state.Chunks.Count -gt 0) {
+        $point = [Windows.Input.Mouse]::GetPosition($ui.TextView)
+        $pos = $ui.TextView.GetPositionFromPoint($point, $false)
+        if ($pos -and $pos.Parent -is [Windows.Documents.Run] -and
+            $pos.Parent.Parent -is [Windows.Documents.Span] -and $pos.Parent.Tag -is [int]) {
+            $index = $pos.Parent.Tag
+            if ($index -ge 0 -and $index -lt $state.Chunks.Count -and $state.Chunks[$index].Ready) {
+                $script:redoVoiceItem.Tag = @{Generation=$state.Generation;Index=$index}
+                $script:redoVoiceItem.Visibility = 'Visible'
+            }
+        }
+    }
     $script:dictMenuInfo = $null
     $script:dictPeekId++
     $ver = 'Collapsed'
@@ -5207,7 +5434,8 @@ foreach ($nombre in $lados.Keys) {
 function Start-Speaking {
     param(
         [string]$Text,
-        [string]$Requested = 'Auto'
+        [string]$Requested = 'Auto',
+        $RedoChunk = $null
     )
 
     if ([string]::IsNullOrWhiteSpace($Text)) { return }
@@ -5215,13 +5443,13 @@ function Start-Speaking {
     # Doble pulsacion del atajo sobre el mismo texto: se ignora en vez de
     # reiniciar, para que no parezca que "sono dos veces".
     $sinceLast = (Get-Date) - $state.LastTextAt
-    if (($Text -eq $state.LastText) -and ($sinceLast.TotalMilliseconds -lt 1500)) {
+    if (!$RedoChunk -and ($Text -eq $state.LastText) -and ($sinceLast.TotalMilliseconds -lt 1500)) {
         return
     }
     # Tampoco mientras su primera frase se prepara: el reproductor ya dice
     # "Preparando el audio..." y empezar de nuevo solo haria esperar mas.
     $espera = $(if ($null -ne $state.AudioWait) { [string]$state.AudioWait.Kind } else { '' })
-    if (Test-RepeatWhilePreparing -Text $Text -CurrentText $state.LastText -WaitKind $espera -SameKind ($null -eq $state.Translation)) {
+    if (!$RedoChunk -and (Test-RepeatWhilePreparing -Text $Text -CurrentText $state.LastText -WaitKind $espera -SameKind ($null -eq $state.Translation))) {
         Write-DaemonLog 'Lectura: el mismo texto otra vez mientras se prepara su audio; sigue la que estaba.'
         return
     }
@@ -5243,20 +5471,52 @@ function Start-Speaking {
     $state.AudioWaits = New-AudioWaitCounts -Generation $generation
     $state.ReadingStart = $inicio
 
-    $plan = Build-SpeechPlan -Text $Text -Requested $Requested `
-        -MinChunkChars $settings.MinChunkChars `
-        -FirstChunkChars $settings.FirstChunkChars -MaxChunkChars $settings.MaxChunkChars `
-        -Fallback $settings.FallbackLanguage -Pauses (Get-ConfiguredPauses) -Engine $engines['es'] -EngineEn $engines['en'] -Engines $engines
-    $planMs = Get-ReadingMs
-
-    $pausas = 0.0
-    $reutilizados = 0
-
-    foreach ($item in $plan.Chunks) {
-        $pausas += [double]$item.PauseAfter
-        if (Add-ReadingChunk -Item $item) { $reutilizados++ }
+    $early = @{Count=0;Cached=0;Ms=$null}
+    $sendFirst = $null
+    # Dejar que el hilo de voz prepare el primer grupo mientras WPF termina
+    # el plan. La regeneracion selectiva mantiene su ruta y su orden originales.
+    if (!$RedoChunk) {
+        $sendFirst = {
+            param($Items)
+            foreach ($entry in $Items) {
+                if (Add-ReadingChunk -Item $entry) { $early.Cached++ }
+                $early.Count++
+            }
+            if ($early.Count -gt $early.Cached) {
+                $early.Ms = Get-ReadingMs
+                [void]$sync.SynthSignal.Set()
+            }
+        }
     }
-    [void]$sync.SynthSignal.Set()
+    try {
+        # El trabajador puede cambiar de motor durante una lectura. Conservar
+        # la misma receta de pronunciacion para todo el documento.
+        $planEngines = $engines.Clone()
+        $plan = Build-SpeechPlan -Text $Text -Requested $Requested `
+            -MinChunkChars $settings.MinChunkChars `
+            -FirstChunkChars $settings.FirstChunkChars -MaxChunkChars $settings.MaxChunkChars `
+            -Fallback $settings.FallbackLanguage -Pauses (Get-ConfiguredPauses) `
+            -Engine $planEngines['es'] -EngineEn $planEngines['en'] -Engines $planEngines -OnFirstBatch $sendFirst
+        $planMs = Get-ReadingMs
+        $pausas = 0.0
+        $reutilizados = $early.Cached
+        $position = 0
+        foreach ($item in $plan.Chunks) {
+            $pausas += [double]$item.PauseAfter
+            if ($position++ -lt $early.Count) { continue }
+            $fresh = $RedoChunk -and $state.Chunks.Count -eq $RedoChunk.Index -and
+                $item.Lang -eq $RedoChunk.Lang -and $item.Text -ceq $RedoChunk.Text
+            if (Add-ReadingChunk -Item $item -Fresh:$fresh) { $reutilizados++ }
+        }
+        [void]$sync.SynthSignal.Set()
+    } catch {
+        # Un prefijo sin documento completo no debe sobrevivir al error.
+        $sync.Generation++
+        $state.Generation = $sync.Generation
+        Stop-UselessGroup
+        Stop-Playback
+        throw
+    }
     if ($state.Chunks.Count -gt 0) { Start-AudioWait -Index 0 -Kind 'arranque' -Clock $relojArranque }
 
     Update-Offsets
@@ -5268,7 +5528,56 @@ function Start-Speaking {
     Show-ReadingWindow
 
     Write-DaemonLog ("Lectura {0}: {1} fragmentos, {2:N1} s de pausas, idioma {3}, {4} con audio guardado" -f $generation, $state.Chunks.Count, $pausas, $plan.DocumentLang, $reutilizados)
-    Write-ReadingEvent -Text $Text -Requested $Requested -Lang $plan.DocumentLang -Pauses $pausas -PlanMs $planMs -Reused $reutilizados
+    Write-ReadingEvent -Text $Text -Requested $Requested -Lang $plan.DocumentLang -Pauses $pausas -PlanMs $planMs -Reused $reutilizados -FirstBatchMs $early.Ms
+}
+
+function Request-ChunkRepair {
+    param($Chunk)
+    $Chunk.AudioFailed = $false
+    # La regeneracion manual puede invalidar una pieza que ya estaba lista.
+    if ($Chunk.Ready) { $state.ReadyDuration = [Math]::Min([double]$state.ReadyDuration, [double]$Chunk.Offset) }
+    $Chunk.Ready = $false
+    $Chunk.RepairCount++
+    $Chunk.Retired.Add($Chunk.Wav)
+    $Chunk.Wav = Join-Path $paths.TmpDir ('ra_{0}_{1}_{2:d4}_r{3}.wav' -f $PID, $state.Generation, $Chunk.Index, $Chunk.RepairCount)
+    $sync.SynthJobs.Enqueue(@{
+        Generation = $state.Generation
+        Index = $Chunk.Index
+        Lang = $Chunk.Lang
+        Text = $Chunk.Text
+        Paragraph = $Chunk.Block
+        Wav = $Chunk.Wav
+        Start = $state.ReadingStart
+    })
+    if ($state.AudioWait -and $state.AudioWait.Index -eq $Chunk.Index) {
+        $sync.PriorityGen = $state.Generation
+        $sync.Priority = $Chunk.Index
+    }
+    [void]$sync.SynthSignal.Set()
+}
+
+function Set-ChunkFailure {
+    param($Chunk)
+    if ($Chunk.Ready) { $state.ReadyDuration = [Math]::Min([double]$state.ReadyDuration, [double]$Chunk.Offset) }
+    $Chunk.Ready = $false
+    if ($Chunk.RepairCount -eq 0) {
+        Request-ChunkRepair $Chunk
+    } else {
+        # Una precarga fallida no interrumpe el audio que sigue sonando.
+        $Chunk.AudioFailed = $true
+    }
+}
+
+function Step-ChunkFailure {
+    if ($state.Finished -or !$state.IsPlaying -or $state.Chunks.Count -eq 0) { return }
+    if ($state.PlayIndex -ge 0 -and !$state.WaitingForNext) { return }
+    $index = $state.PlayIndex + 1
+    if ($index -lt 0 -or $index -ge $state.Chunks.Count -or !$state.Chunks[$index].AudioFailed) { return }
+    if ($null -ne $state.AudioWait) { Complete-AudioWait -Cut }
+    $state.IsPlaying = $false
+    $state.WaitTarget = $index
+    $state.WaitingForNext = $true
+    Set-PlayIcon -Playing $false
 }
 
 function Add-ReadingChunk {
@@ -5277,7 +5586,7 @@ function Add-ReadingChunk {
     # ajustes tiene su audio guardado: se copia y no se vuelve a generar, y
     # llega al reproductor por el mismo camino que lo recien generado, que le
     # pega la pausa y lo marca listo. Devuelve $true si tenia audio guardado.
-    param($Item)
+    param($Item, [switch]$Fresh)
 
     $generation = $state.Generation
     $index = $state.Chunks.Count
@@ -5285,6 +5594,10 @@ function Add-ReadingChunk {
     $pausa = [double]$Item.PauseAfter
     $estimado = Get-EstimatedDuration -Text $Item.Text
 
+    $plannedEngine = Get-SynthAudioEngine -Config $synthConfig -Engine ([string]$engines[$Item.Lang]) -Lang $Item.Lang
+    $expected = if ($preferredQwen -and $preferredQwen[$Item.Lang]) { 'qwen' }
+        elseif ($script:preferredKokoro -and $Item.Lang -in $synthConfig.Kokoro.Langs) { 'kokoro' }
+        else { $plannedEngine }
     $state.Chunks.Add([pscustomobject]@{
         Index      = $index
         Lang       = $Item.Lang
@@ -5297,6 +5610,12 @@ function Add-ReadingChunk {
         Kind       = $Item.Kind
         Offset     = 0.0
         Ready      = $false
+        AudioFailed = $false
+        ExpectedEngine = $expected
+        AlternateVoice = $false
+        AppliedPause = 0.0
+        RepairCount = 0
+        Retired = [Collections.Generic.List[string]]::new()
         # Quien lo genero, en un grupo de cuantas frases y con que nombre
         # en el registro de eventos; y la duracion que se estimo antes.
         Engine     = ''
@@ -5307,8 +5626,8 @@ function Add-ReadingChunk {
 
     $guardado = $false
     $minutosGuardado = [double]$synthConfig.AudioCache.Minutes
-    if ($minutosGuardado -gt 0) {
-        $clave = Get-SynthAudioKey -Config $synthConfig -Engine (Get-SynthAudioEngine -Config $synthConfig -Engine ([string]$engines[$Item.Lang]) -Lang $Item.Lang) -Lang $Item.Lang -Text $Item.Text
+    if (!$Fresh -and $minutosGuardado -gt 0) {
+        $clave = Get-SynthAudioKey -Config $synthConfig -Engine $plannedEngine -Lang $Item.Lang -Text $Item.Text
         if ($clave) {
             $guardado = Copy-AudioFromCache -CacheDir $paths.AudioCacheDir -Key $clave -Destination $wav -Minutes $minutosGuardado
         }
@@ -5322,6 +5641,7 @@ function Add-ReadingChunk {
             Ok         = $true
             Error      = ''
             Engine     = 'guardado'
+            CachedEngine = $plannedEngine
             Group      = 0
         })
     } else {
@@ -5491,10 +5811,9 @@ function Add-TranslationAlignment {
     param([hashtable]$Evento)
 
     $t = $state.Translation
-    $b = [int]$Evento.Block
-    if ($null -eq $t.Pairs -or $null -eq $t.FirstPair -or -not $t.FirstPair.ContainsKey($b)) { return }
-    $primero = [int]$t.FirstPair[$b] + [int]$Evento.SentenceFrom
-    $k = $primero
+    $range = Get-TranslationPanelRange -Panel $t -EventData $Evento -Alignment
+    if ($null -eq $range) { return }
+    $k = $range.First
     foreach ($a in $Evento.Pairs) {
         $indice = $k
         $k++
@@ -5651,9 +5970,13 @@ function Start-TranslationRequest {
         Text         = ''
         Reused       = 0
         Clock        = $reloj
+        ReviewMode   = [string]$settings.TranslateReview
+        ReviewSound  = [bool]$settings.TranslateReviewSound
+        ReviewAlerts = @{}
+        Deferred = [Collections.Generic.Queue[object]]::new()
     }
     $sync.TranslateWanted = $id
-    $sync.TranslateJobs.Enqueue(@{ Kind = 'translate'; Id = $id; Text = $Text; Options = @{}; LogText = $false; Subtitles = (Test-SubtitlesMode -Settings $settings); Mark = [string]$settings.TranslateMarkOther })
+    $sync.TranslateJobs.Enqueue(@{ Kind = 'translate'; Id = $id; Text = $Text; Options = @{}; LogText = $false; Subtitles = (Test-SubtitlesMode -Settings $settings); Mark = [string]$settings.TranslateMarkOther; ReviewMode = $state.Translation.ReviewMode; Glossary = $settings.TranslateGlossary })
     [void]$sync.TranslateSignal.Set()
     Start-AudioWait -Index 0 -Kind 'arranque' -Clock $reloj
 
@@ -5787,6 +6110,47 @@ function Start-TranslationPanel {
     Restore-PlayerCorner
 }
 
+$script:translationPromptOpen = $false
+function Confirm-PanelTranslation {
+    param([hashtable]$Panel, [hashtable]$EventData)
+    # El dialogo WPF permite reentrada. No consumir mas partes hasta resolverlo.
+    # Solo se entra al principio o al terminar el audio anterior. No volver
+    # a dar Play al archivo ya terminado ni cobrar al motor la decision humana.
+    $wait = $state.AudioWait
+    $resumeClock = $null -ne $wait -and $wait.Clock.IsRunning
+    $script:translationPromptOpen = $true
+    if ($state.AudioWaits) { $state.AudioWaits.SkipProgress = $true }
+    try {
+        if ($resumeClock) { $wait.Clock.Stop() }
+        # Limitar el tamano del dialogo. El texto completo sigue en el panel.
+        $body = [string]$EventData.Original
+        if ($body.Length -gt 360) { $body = $body.Substring(0, 360) + '...' }
+        if ($EventData.Action -eq 'translation') {
+            $preview = [string]$EventData.Text
+            if ($preview.Length -gt 360) { $preview = $preview.Substring(0, 360) + '...' }
+            $body += "`n`n" + $preview + "`n`n" + (Get-TranslationNotice 'AskTranslation')
+            $answer = [Windows.MessageBox]::Show($window, $body, 'Read Aloud', 'YesNoCancel', 'Warning', 'No')
+            $stop = $answer -eq 'Cancel'
+            $original = $answer -eq 'No'
+        } else {
+            $body += "`n`n" + (Get-TranslationNotice 'AskOriginal')
+            $answer = [Windows.MessageBox]::Show($window, $body, 'Read Aloud', 'YesNo', 'Warning', 'Yes')
+            $stop = $answer -ne 'Yes'
+            $original = $true
+        }
+        if (![object]::ReferenceEquals($Panel, $state.Translation)) { return $false }
+        if ($stop) { Stop-Playback; return $false }
+        if ($original) {
+            $EventData.Action = 'original'
+            $EventData.Text = $EventData.Original
+        }
+        return $true
+    } finally {
+        $script:translationPromptOpen = $false
+        if ($wait -and $state.IsPlaying -and [object]::ReferenceEquals($wait, $state.AudioWait)) { $wait.Clock.Start() }
+    }
+}
+
 function Add-TranslationPart {
     # Llega una parte traducida: una frase (Bergamot) o varias de un mismo
     # bloque (un modelo de lenguaje, que traduce por parrafos para tener el
@@ -5797,28 +6161,70 @@ function Add-TranslationPart {
     param([hashtable]$Evento)
 
     $t = $state.Translation
-    $b = [int]$Evento.Block
-    $texto = [string]$Evento.Text
-    if ($t.ByBlock.ContainsKey($b)) { $t.ByBlock[$b] = ($t.ByBlock[$b] + ' ' + $texto).Trim() } else { $t.ByBlock[$b] = $texto }
-
-    if ($null -eq $t.Pairs -or $null -eq $t.FirstPair -or -not $t.FirstPair.ContainsKey($b)) { return }
-    $desde = [int]$Evento.SentenceFrom
-    $hasta = [int]$Evento.SentenceTo
-    if ($desde -lt 0 -or $hasta -lt $desde) { return }
-    $primero = [int]$t.FirstPair[$b] + $desde
-    $ultimo = [int]$t.FirstPair[$b] + $hasta
-    if ($ultimo -ge $t.Pairs.Count) { return }
-    $cierra = [bool]$Evento.Closes
-
-    $frases = Get-PartSentences -Translation $texto -Count ($hasta - $desde + 1)
-    if ($null -ne $frases) {
-        $frases = [string[]]@($frases)
-        for ($j = 0; $j -le ($ultimo - $primero); $j++) {
-            Set-PairTranslation -Index ($primero + $j) -Text ([string]$frases[$j]) -Closes ($cierra -and ($primero + $j) -eq $ultimo)
+    $range = Get-TranslationPanelRange -Panel $t -EventData $Evento
+    if ($null -eq $range -or [string]::IsNullOrWhiteSpace($Evento.Text)) { return }
+    $primero = $range.First
+    $ultimo = $range.Last
+    $b = $Evento.Block
+    $review = [string]$Evento['Review']
+    $originalRequest = $t['Requested']
+    $firstNewChunk = if ($review) { $state.Chunks.Count } else { -1 }
+    if ($review) {
+        if (!$t.ReadOriginal -and $t.ReviewMode -eq 'B' -and $ultimo -ge $t.StartAt) {
+            if (!(Confirm-PanelTranslation $t $Evento)) { return }
         }
-    } else {
-        Join-PairTranslation -First $primero -Last $ultimo -Text $texto -Closes $cierra
+        $t.HasReview = $true
+        $notice = if ($Evento.Action -eq 'translation') {
+            Get-TranslationNotice 'Style'
+        } else { Get-TranslationNotice 'Original' }
+        $warning = [Windows.Documents.Run]::new(([string][char]0x26A0 + ' '))
+        $warning.Foreground = [Windows.Media.Brushes]::DarkOrange
+        $warning.ToolTip = $notice
+        [Windows.Automation.AutomationProperties]::SetName($warning, $notice)
+        [void]$t.Pairs[$primero].Main.Inlines.Add($warning)
+        if ($t.ReadOriginal) {
+            if ($t.ReviewSound -and $ultimo -ge $t.StartAt) {
+                $alertIndex = $t.Pairs[[Math]::Max([int]$primero,[int]$t.StartAt)].ChunkFrom
+                if ($alertIndex -ge 0 -and $alertIndex -ge $state.PlayIndex) { $t.ReviewAlerts[$alertIndex] = $true }
+            }
+            for ($k = $primero; $k -le $ultimo; $k++) {
+                $par = $t.Pairs[$k]
+                Set-PairSecondary -Par $par -Text $(if ($k -eq $primero) { $notice } else { '' })
+                $par.PartFirst = $primero
+                $par.PartLast = $ultimo
+            }
+            $t.ByBlock[$b] = ([string]$t.ByBlock[$b] + ' ' + $Evento.Original).Trim()
+            return
+        }
     }
+    $texto = [string]$Evento.Text
+    $cierra = [bool]$Evento.Closes
+    try {
+        if ($review -and $Evento.Action -eq 'original') {
+            $t.Requested = ConvertTo-ReadingRequest -Lang $t.Source
+        }
+        $frases = Get-PartSentences -Translation $texto -Count ($ultimo - $primero + 1)
+        if ($null -ne $frases) {
+            $frases = [string[]]@($frases)
+            for ($j = 0; $j -le ($ultimo - $primero); $j++) {
+                Set-PairTranslation -Index ($primero + $j) -Text ([string]$frases[$j]) -Closes ($cierra -and ($primero + $j) -eq $ultimo)
+            }
+        } else {
+            Join-PairTranslation -First $primero -Last $ultimo -Text $texto -Closes $cierra
+        }
+    } finally {
+        if ($review) { $t.Requested = $originalRequest }
+    }
+    if ($review -and $t.ReviewSound -and $state.Chunks.Count -gt $firstNewChunk) {
+        $t.ReviewAlerts[$firstNewChunk] = $true
+    }
+    # Aceptar marcas solo para la misma agrupacion que se acaba de mostrar.
+    for ($k = $primero; $k -le $ultimo; $k++) {
+        $t.Pairs[$k].PartFirst = $primero
+        $t.Pairs[$k].PartLast = $ultimo
+    }
+    $t.Pairs[$primero].AlignmentCount = $(if ($null -eq $frases) { 1 } else { $frases.Count })
+    if ($t.ByBlock.ContainsKey($b)) { $t.ByBlock[$b] = ($t.ByBlock[$b] + ' ' + $texto).Trim() } else { $t.ByBlock[$b] = $texto }
     Update-Highlight -Force
 }
 
@@ -5943,13 +6349,16 @@ function Complete-TranslationReading {
 
     $t = $state.Translation
     $t.Done = $true
-    $t.Text = [string]$Evento.Text
+    $t.Text = if ($t['HasReview']) {
+        Join-TranslatedBlocks -Blocks $t.Blocks -Translations $t.ByBlock
+    } else { [string]$Evento.Text }
     Update-TranslateButtons
     Restore-PlayerCorner
 
     $alFinal = $state.WaitingForNext -and (($state.PlayIndex + 1) -ge $state.Chunks.Count)
     $cerrar = $false
     if ($state.Chunks.Count -eq 0 -or $alFinal) {
+        $autoCloseAllowed = $state.IsPlaying
         $state.WaitingForNext = $false
         $state.Finished = $true
         $state.IsPlaying = $false
@@ -5957,7 +6366,7 @@ function Complete-TranslationReading {
         Write-AudioWaitSummary -Reason 'terminada'
         # Si ya se habia oido todo, se cierra al final de esta funcion (con el
         # ajuste de las traducciones), despues de anotar la traduccion.
-        $cerrar = ($state.Chunks.Count -gt 0) -and (Test-PlayerAutoClose -Settings $settings -Translation $true)
+        $cerrar = $autoCloseAllowed -and ($state.Chunks.Count -gt 0) -and (Test-PlayerAutoClose -Settings $settings -Translation $true)
     }
     Write-DaemonLog ('Traduccion {0}: {1} -> {2} con {3}; se lee {4}, {5} fragmentos, {6} con audio guardado.' -f
         $t.Id, $t.Source, $t.Target, $Evento.Combo, $(if ($t.ReadOriginal) { 'el original (modo subtitulos)' } else { 'la traduccion' }),
@@ -5999,7 +6408,8 @@ function Show-TranslationError {
     $r.Foreground = $colores.Leido
     $p.Inlines.Add($r)
     $ui.TextView.Document.Blocks.Add($p)
-    if ($state.Chunks.Count -eq 0) {
+    if ($state.Chunks.Count -eq 0 -or ($state.WaitingForNext -and ($state.PlayIndex + 1) -ge $state.Chunks.Count)) {
+        $state.WaitingForNext = $false
         $state.Finished = $true
         $state.IsPlaying = $false
         Set-PlayIcon -Playing $false
@@ -6027,11 +6437,13 @@ function Write-ChunkEvent {
         motor      = $(if ($Chunk.Engine) { $Chunk.Engine } else { $null })
         grupo      = $(if ($Chunk.GroupId) { $Chunk.GroupId } else { $null })
         ok         = [bool]$Done.Ok
-        audio_s    = $(if ($Done.Ok) { ConvertTo-EventNumber ($Chunk.Duration - $Chunk.PauseAfter) 3 } else { $null })
+        audio_s    = $(if ($Done.Ok) { ConvertTo-EventNumber ($Chunk.Duration - $Chunk.AppliedPause) 3 } else { $null })
         estimado_s = ConvertTo-EventNumber $Chunk.Estimate 3
-        pausa_s    = ConvertTo-EventNumber $Chunk.PauseAfter 2
+        pausa_s    = ConvertTo-EventNumber $Chunk.AppliedPause 2
         margen_s   = $(if ($state.PlayIndex -ge 0 -or $state.WaitTarget -ge 0) { ConvertTo-EventNumber ($Chunk.Offset - (Get-GlobalPosition)) 2 } else { ConvertTo-EventNumber $Chunk.Offset 2 })
         cambiado   = ($Chunk.Text -ne $Chunk.Display)
+        voz_alternativa = [bool]$Chunk.AlternateVoice
+        regeneraciones = [int]$Chunk.RepairCount
     }
     # Los rasgos son los del texto que recibe la voz (con el diccionario ya
     # aplicado): es el que pesa en lo que tarda en generarse.
@@ -6049,7 +6461,7 @@ function Write-ChunkEvent {
 function Write-ReadingEvent {
     # El comienzo de una lectura. En una traduccion aun no hay fragmentos ni
     # idioma: los da despues el evento 'traduccion'.
-    param([string]$Text, [string]$Requested, [string]$Lang = '', [double]$Pauses = 0, $PlanMs = $null, [int]$Reused = 0, [switch]$Translation)
+    param([string]$Text, [string]$Requested, [string]$Lang = '', [double]$Pauses = 0, $PlanMs = $null, [int]$Reused = 0, [switch]$Translation, $FirstBatchMs = $null)
 
     if (-not $script:eventLog) { return }
     $idiomas = [ordered]@{}
@@ -6071,6 +6483,7 @@ function Write-ReadingEvent {
         estimado_s = ConvertTo-EventNumber $state.Total 2
         pausas_s   = ConvertTo-EventNumber $Pauses 2
         plan_ms    = $PlanMs
+        primer_lote_ms = $FirstBatchMs
         motores    = [ordered]@{ es = $engines['es']; en = $engines['en'] }
         qwen_listo = $(if ($engines.Values -contains 'qwen') { Test-Path -LiteralPath $synthConfig.Qwen.ReadyFile } else { $null })
         velocidad  = $script:speed
@@ -6085,10 +6498,39 @@ function Write-ReadingEvent {
 # Eventos del reproductor.
 # --------------------------------------------------------------------------
 foreach ($instancia in $players) {
+    $instancia.add_MediaFailed({
+        param($sender, $e)
+        $slot = Get-PlayerSlot $sender
+        $active = $slot -eq $state.Active
+        $index = if ($active) { $state.PlayIndex } else { $state.PreloadIndex }
+        if ($index -lt 0 -or $index -ge $state.Chunks.Count) { return }
+        $chunk = $state.Chunks[$index]
+        if (!$chunk.Ready -or !$sender.Source -or $sender.Source.LocalPath -ne $chunk.Wav) { return }
+        if ($active -and $state.WaitingForNext) { return }
+        Stop-Settle -Slot $slot
+        $script:settled[$slot] = $null
+        $sender.Close()
+        if ($active) {
+            $state.PlayIndex = $index - 1
+            $state.WaitTarget = $index
+            $state.WaitingForNext = $true
+            $state.PendingSeek = $null
+            Start-AudioWait -Index $index -Kind 'frase'
+        } else {
+            $state.PreloadIndex = -1
+        }
+        Write-DaemonLog ("WPF no pudo abrir el fragmento {0}." -f $index)
+        Set-ChunkFailure $chunk
+    })
+
     $instancia.add_MediaOpened({
         param($sender, $e)
 
         $slot = Get-PlayerSlot $sender
+        $expected = if ($slot -eq $state.Active) { $state.PlayIndex } else { $state.PreloadIndex }
+        if ($expected -lt 0 -or $expected -ge $state.Chunks.Count -or !$sender.Source -or
+            $sender.Source.LocalPath -ne $state.Chunks[$expected].Wav) { return }
+        if ($slot -eq $state.Active -and $state.WaitingForNext) { return }
 
         # El que no esta sonando solo se esta precargando. A otra velocidad se
         # prepara callado y queda pausado al principio (Start-Settle).
@@ -6133,6 +6575,8 @@ foreach ($instancia in $players) {
 
         if (-not [object]::ReferenceEquals($sender, (Get-ActivePlayer))) { return }
 
+        if ($state.WaitingForNext -or $state.Finished -or $state.PlayIndex -lt 0) { return }
+        if (!$sender.Source -or $sender.Source.LocalPath -ne $state.Chunks[$state.PlayIndex].Wav) { return }
         # Mientras arranca callado, el salto puede llegar al final de un audio
         # muy corto: no cuenta, porque vuelve a sonar desde el punto pedido.
         if ($null -ne (Find-Settle -Slot $state.Active)) { return }
@@ -6151,6 +6595,7 @@ foreach ($instancia in $players) {
                 return
             }
 
+            $autoCloseAllowed = $state.IsPlaying
             $state.Finished = $true
             $state.IsPlaying = $false
             Set-PlayIcon -Playing $false
@@ -6158,9 +6603,18 @@ foreach ($instancia in $players) {
 
             # El panel de una traduccion queda a la vista para leerlo, salvo
             # que se haya pedido cerrarlo tambien al terminar una traduccion.
-            if (Test-PlayerAutoClose -Settings $settings -Translation ($null -ne $t)) {
+            if ($autoCloseAllowed -and (Test-PlayerAutoClose -Settings $settings -Translation ($null -ne $t))) {
                 Stop-Playback
             }
+            return
+        }
+
+        # MediaEnded puede llegar despues de pulsar pausa. Conservar el
+        # relevo sin reproducir ni reabrir la frase anterior al reanudar.
+        if (!$state.IsPlaying) {
+            $state.WaitingForNext = $true
+            $state.WaitTarget = $next
+            if (!$state.Chunks[$next].Ready) { Start-AudioWait -Index $next -Kind 'frase' }
             return
         }
 
@@ -6185,18 +6639,27 @@ foreach ($instancia in $players) {
 # Controles.
 # --------------------------------------------------------------------------
 function Toggle-Playback {
-    if ($state.Chunks.Count -eq 0) { return }
+    if ($state.Chunks.Count -eq 0 -and (!$state.Translation -or $state.Translation.Done)) { return }
 
     if ($state.IsPlaying) {
+        $state.IsPlaying = $false
+        if ($state.AudioWaits) { $state.AudioWaits.SkipProgress = $true }
+        if ($state.AudioWait) { $state.AudioWait.Clock.Stop() }
         Suspend-Settle -Slot $state.Active
         (Get-ActivePlayer).Pause()
-        $state.IsPlaying = $false
         Set-PlayIcon -Playing $false
         Write-ActionEvent 'pausa'
         return
     }
 
     Write-ActionEvent 'sigue' ([ordered]@{ terminada = [bool]$state.Finished })
+    if ($state.AudioWait -and !$script:translationPromptOpen) { $state.AudioWait.Clock.Start() }
+    if ($state.Chunks.Count -eq 0) {
+        # Sigue traduciendose la primera parte, aun sin destino de salto.
+        $state.IsPlaying = $true
+        Set-PlayIcon -Playing $true
+        return
+    }
 
     # Se salto a un fragmento sin audio y se estaba en pausa: al reanudar se
     # sigue esperando a ese fragmento (o suena, si ya llego), no el sonido
@@ -6204,19 +6667,36 @@ function Toggle-Playback {
     if ($state.WaitTarget -ge 0) {
         $state.IsPlaying = $true
         $destino = $state.WaitTarget
-        if ($state.Chunks[$destino].Ready) { Start-Chunk -Index $destino -Offset 0 -AutoPlay $true }
+        if ($state.Chunks[$destino].AudioFailed) {
+            Start-AudioWait -Index $destino -Kind 'salto'
+            Request-ChunkRepair $state.Chunks[$destino]
+        }
+        if ($state.Chunks[$destino].Ready) {
+            if ($state.PreloadIndex -eq $destino -and $destino -eq ($state.PlayIndex + 1)) {
+                Switch-ToPreloaded -Offset 0
+            } else {
+                Start-Chunk -Index $destino -Offset 0 -AutoPlay $true
+            }
+        }
         Set-PlayIcon -Playing $true
         return
     }
 
+    # Al esperar otra parte no reanudar el archivo que ya acabo.
+    if ($state.WaitingForNext -and !$state.Finished) {
+        $state.IsPlaying = $true
+        Set-PlayIcon -Playing $true
+        return
+    }
     # Si ya termino, el boton vuelve a leer desde el principio.
     if ($state.Finished) {
         $state.Finished = $false
         $state.IsPlaying = $true
         Invoke-Seek -TargetSeconds 0 -Origen 'inicio'
     } elseif ($state.PlayIndex -lt 0) {
+        # Antes de la primera frase el pulso ya atiende el arranque.
+        # No convertir una reanudacion en un salto ni reiniciar su reloj.
         $state.IsPlaying = $true
-        Invoke-Seek -TargetSeconds 0 -Origen 'inicio'
     } else {
         $state.IsPlaying = $true
         Resume-ActivePlayer
@@ -6278,6 +6758,59 @@ $ui.BtnCopyTranslation.Add_Click({
     }
 })
 $ui.BtnSubtitles.Add_Click({ Switch-SubtitlesMode })
+function Test-AlternateVoice {
+    param([string]$Expected, $Result)
+    $actual = if ($Result.Engine -eq 'guardado') { $Result.CachedEngine } else { $Result.Engine }
+    return [bool]$Result.Substituted -or ($Expected -and $actual -and $Expected -ne $actual)
+}
+
+function Update-AlternateVoice {
+    $index = $state.PlayIndex
+    $visible = $index -ge 0 -and $index -lt $state.Chunks.Count -and
+        !$state.Finished -and !$state.WaitingForNext -and $state.Chunks[$index].AlternateVoice
+    $row = $ui.AlternateVoice
+    $button = $ui.BtnRetryVoice
+    if ($visible) {
+        if (!$button.Tag -or $button.Tag.Generation -ne $state.Generation -or $button.Tag.Index -ne $index) {
+            $button.Tag = @{Generation=$state.Generation;Index=$index}
+        }
+    } else { $button.Tag = $null }
+    $next = if ($visible) { 'Visible' } else { 'Collapsed' }
+    if ([string]$row.Visibility -ne $next) {
+        $row.Visibility = $next
+        Restore-PlayerCorner
+    }
+}
+
+function Restart-AlternateVoice {
+    param($Target)
+    if (!$Target -or $Target.Generation -ne $state.Generation -or
+        $Target.Index -ne $state.PlayIndex -or $Target.Index -lt 0 -or
+        $Target.Index -ge $state.Chunks.Count -or $state.WaitingForNext -or $state.Finished) { return }
+    $chunk = $state.Chunks[$Target.Index]
+    if (!$chunk.Ready -or !$chunk.AlternateVoice) { return }
+    # Una caida del motor puede haber cambiado el motor efectivo a Piper.
+    # Releer la configuracion solo al pedirlo y sin quitar GPU al traductor.
+    if (!$sync.QwenHold -and (($chunk.ExpectedEngine -eq 'qwen' -and $engines[$chunk.Lang] -ne 'qwen') -or
+        ($chunk.ExpectedEngine -eq 'kokoro' -and !$synthConfig.Kokoro.Active))) {
+        Update-SynthSettings
+    }
+    # Reintento explicito del audio actual. Conservar el panel, la traduccion,
+    # los otros fragmentos y la pausa manual. El anterior no vuelve a sonar.
+    Stop-Settle
+    $script:settled = @($null, $null)
+    $state.PreloadIndex = -1
+    $state.PendingSeek = $null
+    $state.WaitTarget = $chunk.Index
+    $state.WaitingForNext = $true
+    $state.PlayIndex = $chunk.Index - 1
+    foreach ($player in $players) { $player.Close() }
+    Start-AudioWait -Index $chunk.Index -Kind 'salto'
+    Request-ChunkRepair $chunk
+    Update-AlternateVoice
+}
+
+$ui.BtnRetryVoice.Add_Click({ Restart-AlternateVoice $ui.BtnRetryVoice.Tag })
 $ui.BtnVoiceBack.Add_Click({ Request-VoiceReturn })
 
 # El menu "..." de la barra angosta. Se coloca con su borde derecho en el del
@@ -6477,6 +7010,45 @@ $window.Add_Closing({
 # 16 veces por segundo en vano; la tuberia lo vuelve a 60 ms en cuanto llega
 # una orden, asi que la lectura no espera ese cuarto de segundo.
 # --------------------------------------------------------------------------
+function Test-TranslationBoundary {
+    param($Playback)
+    if ($Playback.Chunks.Count -eq 0) { return $true }
+    return ($Playback.IsPlaying -and $Playback.WaitingForNext -and
+        !$Playback.IsSeeking -and ($Playback.PlayIndex + 1) -ge $Playback.Chunks.Count)
+}
+
+function Step-TranslationDelivery {
+    # En B solo se retienen los eventos ordenados de la lectura actual.
+    # Diccionario, medidas y notificaciones de otros servicios siguen vivos.
+    if ($script:translationPromptOpen) { return }
+    # Un lote completo de cache puede traer centenares de partes juntas.
+    # Ceder al reloj de WPF sin adelantar el final de la traduccion.
+    $left = 16
+    $panel = $state.Translation
+    while ($left -gt 0 -and $null -ne $panel -and $panel.Deferred.Count -gt 0) {
+        $head = $panel.Deferred.Peek()
+        if ($head.Kind -eq 'part' -and $head.Review -and !(Test-TranslationBoundary $state)) { break }
+        $left--
+        Receive-TranslateEvent -Evento ($panel.Deferred.Dequeue())
+        if (![object]::ReferenceEquals($panel, $state.Translation)) { break }
+    }
+    $eventData = $null
+    while ($left -gt 0 -and !$script:translationPromptOpen -and $sync.TranslateDone.TryDequeue([ref]$eventData)) {
+        $left--
+        $panel = $state.Translation
+        if ($null -ne $panel -and $panel.Id -eq $eventData.Id -and
+            $panel.ReviewMode -eq 'B' -and !$panel.ReadOriginal -and
+            $eventData.Kind -in 'part','align','done','error') {
+            if ($panel.Deferred.Count -gt 0 -or
+                ($eventData.Kind -eq 'part' -and $eventData.Review -and !(Test-TranslationBoundary $state))) {
+                $panel.Deferred.Enqueue($eventData)
+                continue
+            }
+        }
+        Receive-TranslateEvent -Evento $eventData
+    }
+}
+
 function Receive-TranslateEvent {
     # Lo que va saliendo de una traduccion: el comienzo (con los bloques), cada
     # parte, el final, los errores y los cambios de voz. Lo de la traduccion
@@ -6640,7 +7212,12 @@ $timer.Add_Tick({
             'louder' { Set-PlaybackVolume -Direction 1 }
             'quieter'{ Set-PlaybackVolume -Direction -1 }
             'panel'  { Set-TextPanel -Visible (-not $script:panelVisible) }
-            'settings' { Show-SettingsWindow -Mostrar }
+            'settings' {
+                Show-SettingsWindow -Mostrar
+                if ($ajustesVentana.IsVisible -and $request.PSObject.Properties['confirm']) {
+                    Confirm-ReaderSettings -Id ([string]$request.confirm)
+                }
+            }
             'slower' { Set-PlaybackSpeed -Direction -1 }
             # Traduccion rapida. "translate" traduce y anota el resultado en
             # daemon.log; acepta quality, priority, model y where para
@@ -6707,28 +7284,37 @@ $timer.Add_Tick({
         }
 
         $chunk = $state.Chunks[$done.Index]
+        if ($chunk.Wav -ne $done.Wav -or $chunk.Ready) { continue }
+        $chunk.AlternateVoice = Test-AlternateVoice -Expected $chunk.ExpectedEngine -Result $done
         $chunk.Engine = [string]$done.Engine
         $chunk.Group = [int]$done.Group
         $chunk.GroupId = [string]$done.GroupId
         $esperado = ($null -ne $state.AudioWait) -and ($state.AudioWait.Index -eq $done.Index)
 
-        if (-not $done.Ok) {
-            Write-DaemonLog ("Fallo el fragmento {0}: {1}" -f $done.Index, $done.Error)
-            $chunk.Duration = 0.0
-            $chunk.Ready = $true
-            $changed = $true
+        $duration = if ($done.Ok) { Get-WavDuration -Path $done.Wav } else { 0.0 }
+        if ($duration -le 0) {
+            if ($done.Ok) { $done.Ok = $false; $done.Error = 'WAV vacio o incompleto' }
+            Write-DaemonLog ("Fallo el fragmento {0}, intento {1}." -f $done.Index, ($chunk.RepairCount + 1))
             Write-ChunkEvent -Chunk $chunk -Done $done
-            if ($esperado) { Complete-AudioWait }
+            Set-ChunkFailure $chunk
             continue
         }
 
-        # El silencio del final del bloque se pega al propio audio, para no
-        # pagar el arranque de un archivo mas en cada pausa.
+        # No alargar una cabecera truncada ni contar una pausa que no se pudo pegar.
+        $chunk.AppliedPause = 0.0
         if ($chunk.PauseAfter -gt 0) {
-            [void](Add-WavSilence -Path $done.Wav -Seconds $chunk.PauseAfter)
+            try {
+                $chunk.AppliedPause = Add-WavSilence -Path $done.Wav -Seconds $chunk.PauseAfter
+                $duration += $chunk.AppliedPause
+            }
+            catch {
+                Write-DaemonLog ("Fallo al preparar la pausa del fragmento {0}." -f $done.Index)
+                Set-ChunkFailure $chunk
+                continue
+            }
         }
-
-        $chunk.Duration = Get-WavDuration -Path $done.Wav
+        $chunk.Duration = $duration
+        $chunk.PauseAfter = $chunk.AppliedPause
         $chunk.Ready = $true
         $changed = $true
         Write-ChunkEvent -Chunk $chunk -Done $done
@@ -6744,12 +7330,12 @@ $timer.Add_Tick({
 
     # 2b. Lo que sale del hilo de traduccion. La voz propia no vuelve a mitad
     # de una lectura: el hilo lo sabe por Reading.
-    $evento = $null
-    while ($sync.TranslateDone.TryDequeue([ref]$evento)) { Receive-TranslateEvent -Evento $evento }
+    Step-ChunkFailure
+    Step-TranslationDelivery
     # Una traduccion pedida cuenta como lectura aunque aun no tenga frases.
     $sync.Reading = (($state.Chunks.Count -gt 0) -and (-not $state.Finished)) -or
         (($null -ne $state.Translation) -and (-not $state.Translation.Done))
-    if ($window.IsVisible) { Update-VoiceNotice }
+    if ($window.IsVisible) { Update-VoiceNotice; Update-AlternateVoice }
 
     # 3. Arranque del audio y salto al siguiente fragmento cuando ya esta listo.
     if ($state.Chunks.Count -gt 0 -and -not $state.Finished) {
@@ -6773,6 +7359,17 @@ $timer.Add_Tick({
     Write-PendingWaitLog
     Write-PendingEventLog
 
+    if ($state.Translation -and $state.Translation.ReviewSound -and
+        $state.Translation.ReviewAlerts.ContainsKey($state.PlayIndex) -and
+        $state.IsPlaying -and !$state.Finished -and !$state.IsSeeking -and !$state.WaitingForNext -and
+        $state.WaitTarget -lt 0 -and (Get-ActivePosition) -gt 0) {
+        $state.Translation.ReviewAlerts.Remove($state.PlayIndex)
+        try { [System.Media.SystemSounds]::Exclamation.Play() } catch { }
+    }
+
+    if ($script:eventLog -and $state.AudioWaits -and !$state.AudioWaits.SkipProgress -and
+        $null -eq $state.AudioWaits.FirstProgressMs) { Measure-FirstProgress }
+
     # 4. Barra de progreso, reloj, frase y palabra resaltadas.
     if ($window.IsVisible -and $state.Chunks.Count -gt 0) {
         Update-Highlight
@@ -6790,15 +7387,9 @@ $timer.Add_Tick({
 
         $ui.TimeLabel.Text = '{0} / {1}' -f (Format-Time $position), (Format-Time $state.Total)
 
-        $readyDuration = 0.0
-        foreach ($chunk in $state.Chunks) {
-            if (-not $chunk.Ready) { break }
-            $readyDuration += $chunk.Duration
-        }
-
-        if ($state.Total -gt 0) {
-            $ui.BufferBar.Width = $ui.SeekArea.ActualWidth * [Math]::Min(1.0, $readyDuration / $state.Total)
-        }
+        $ui.BufferBar.Width = if ($state.Total -gt 0) {
+            $ui.SeekArea.ActualWidth * [Math]::Min(1.0, $state.ReadyDuration / $state.Total)
+        } else { 0.0 }
     }
 
     # 4b. "Preparando el audio..." si la primera frase se hace esperar.
@@ -6841,14 +7432,14 @@ $script:hotkeyDrain = {
         $nombre = $null
         while ($script:hotkeyQueue.TryDequeue([ref]$nombre)) {
             if ($nombre -eq 'read') {
-                $texto = Get-SelectedText
+                $texto = Get-SelectedText -ReadTables ([bool]$settings.ReadTables)
                 if (-not [string]::IsNullOrWhiteSpace($texto)) {
                     $sync.Requests.Enqueue((@{ cmd = 'speak'; lang = 'Auto'; text = $texto; src = 'atajo' } | ConvertTo-Json -Compress))
                 } else {
                     Write-DaemonLog 'Atajo de leer: no habia texto seleccionado.'
                 }
             } elseif ($nombre -eq 'translate') {
-                $texto = Get-SelectedText
+                $texto = Get-SelectedText -ReadTables ([bool]$settings.ReadTables)
                 if (-not [string]::IsNullOrWhiteSpace($texto)) {
                     $sync.Requests.Enqueue((@{ cmd = 'translate-read'; text = $texto; src = 'atajo' } | ConvertTo-Json -Compress))
                 } else {
@@ -7184,7 +7775,7 @@ function Step-AutoUpdate {
     try {
         Save-PlayerState
         Add-AutoInstallAttempt -State $script:estadoActualizaciones -Version $u.Version
-        Write-UpdateState -Path $paths.UpdateStateFile -State $script:estadoActualizaciones
+        Write-UpdateState -Path $paths.UpdateStateFile -State $script:estadoActualizaciones -Required
         Start-Process -FilePath ([string]$u.Result.Path) -ArgumentList (Get-SilentInstallArguments)
     } catch {
         Write-DaemonLog ('Actualizar solo: no se pudo abrir el instalador ({0}).' -f $_.Exception.Message)
@@ -7250,10 +7841,7 @@ try {
     $sync.Stopping = $true
     [void]$sync.SynthSignal.Set()
     [void]$sync.TranslateSignal.Set()
-    # El hilo de la tuberia espera al siguiente cliente y no ve Stopping hasta
-    # que llega uno: se le manda uno vacio, para que salga mientras se
-    # termina lo demas.
-    [void](Send-PipeWakeUp -PipeName $paths.PipeName)
+    [void]$sync.PipeStop.Set()
 
     try { Write-PendingEventLog } catch { }
     Save-PlayerState
@@ -7295,7 +7883,10 @@ try {
         if ($tarea -and $tarea.Handle -and -not $tarea.Handle.IsCompleted) { $quedanHilos = $true }
     }
 
-    Get-Process -Name 'piper' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    # Solo manejadores que abrio este proceso. Nunca buscar por nombre.
+    foreach ($propio in @($sync.PiperProcesses.Values)) {
+        try { if (-not $propio.HasExited) { $propio.Kill() } } catch { Write-Verbose $_.Exception.Message }
+    }
 
     try { $mutex.ReleaseMutex() } catch { }
     $mutex.Dispose()

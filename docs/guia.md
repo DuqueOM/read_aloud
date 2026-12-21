@@ -217,7 +217,9 @@ la instala cuando no estás leyendo. Read Aloud se cierra, se actualiza sin
 ventanas y vuelve a abrirse solo; al volver, un globo junto al reloj dice la
 versión nueva. Tus ajustes y tus cambios de pronunciación se conservan.
 
-Si lo apagas, aparece «Avisarme cuando haya una versión nueva»: solo un aviso.
+Si lo apagas, aparece «Avisarme cuando haya una versión nueva». Mientras
+esté activo, el lector seguirá consultando GitHub. Apaga ambos para detener
+las consultas automáticas. Consulta [Privacidad y conexiones](privacidad.md).
 Y siempre está «Buscar actualizaciones»: si hay una versión nueva,
 «Descargar e instalar» lo baja, comprueba su suma, actualiza y vuelve a abrir
 Read Aloud en Acerca de, para que veas la versión nueva.

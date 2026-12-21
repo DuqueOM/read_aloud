@@ -135,11 +135,30 @@ $script:RA_En = @{
     'Voz propia en pausa: vuelve en menos de un minuto' = 'Own voice paused: back in less than a minute'
     'Voz propia en pausa: vuelve en {0} min' = 'Own voice paused: back in {0} min'
     'Voz propia en pausa mientras traduces' = 'Own voice paused while you translate'
+    'Se está usando otra voz' = 'Using a different voice'
+    'Regenerar' = 'Regenerate'
+    'Volver a generar solo este fragmento con la voz disponible' = 'Regenerate only this passage with the available voice'
     'Volver ahora' = 'Back now'
     'Volver a la voz propia' = 'Back to my own voice'
     'Vuelve la voz propia: tarda unos segundos en cargar' = 'Your own voice is coming back: it takes a few seconds to load'
     'Traducción rápida' = 'Quick translation'
     'Calidad de la traducción' = 'Translation quality'
+    'Si la traducción es dudosa' = 'If the translation is uncertain'
+    'Si cambian cifras o unidades se conserva el original. Se aplica en la próxima lectura.' = 'If numbers or units change, the original is kept. Applies to the next reading.'
+    'Mejor traducción con aviso' = 'Best eligible translation with a warning'
+    'Original con aviso' = 'Original with a warning'
+    'Pausar y preguntar' = 'Pause and ask'
+    'Nombres que se conservan' = 'Names to preserve'
+    'Uno por línea, hasta 32. Se guardan en este equipo y se aplican en la próxima lectura. Vacía la lista y guarda para borrarla.' = 'One per line, up to 32. Saved on this computer and applied to the next reading. Clear the list and save to remove it.'
+    'Cambios sin guardar' = 'Unsaved changes'
+    'Usa hasta 32 nombres de 100 caracteres como máximo.' = 'Use up to 32 names of at most 100 characters each.'
+    'Glosario guardado' = 'Glossary saved'
+    'No se pudo guardar el glosario.' = 'Could not save the glossary.'
+    'Aviso sonoro de traducción dudosa' = 'Sound for uncertain translations'
+    'No se pudo verificar la traducción. Se conserva el original.' = 'The translation could not be verified. Keeping the original.'
+    'Revisa la puntuación de la traducción.' = 'Check the punctuation of the translation.'
+    '¿Continuar en el idioma original para este fragmento? Elige No para detener la lectura.' = 'Continue in the original language for this passage? Choose No to stop reading.'
+    '¿Leer la traducción propuesta? Elige No para leer el original o Cancelar para detener la lectura.' = 'Read the suggested translation? Choose No for the original or Cancel to stop reading.'
     'Automática' = 'Automatic'
     'La mejor que cabe en el equipo en ese momento' = 'The best one that fits in this computer at that moment'
     'Básica' = 'Basic'
@@ -161,7 +180,7 @@ $script:RA_En = @{
     'Marcar en la otra versión lo que se lee' = 'Mark what is being read in the other version'
     'Siempre' = 'Always'
     'Actualizar solo' = 'Update automatically'
-    'Al abrir Read Aloud (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Read Aloud se cierra y vuelve a abrirse solo. Tus ajustes se conservan y no se envía ningún dato tuyo.' = 'When Read Aloud opens (and once a day) it looks for a new version on GitHub; if there is one, it downloads it, checks its SHA-256 sum and installs it while you are not reading: Read Aloud closes and reopens on its own. Your settings are kept and no data about you is sent.'
+    'Al abrir Read Aloud (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Read Aloud se cierra y vuelve a abrirse solo. Tus ajustes se conservan. La consulta no incluye tu texto ni el audio.' = 'When Read Aloud opens (and once a day) it looks for a new version on GitHub; if there is one, it downloads it, checks its SHA-256 sum and installs it while you are not reading: Read Aloud closes and reopens on its own. Your settings are kept. The check does not include your text or audio.'
     'Actualizando. Read Aloud se reinicia solo en unos segundos.' = 'Updating. Read Aloud restarts by itself in a few seconds.'
     'Read Aloud se actualiza a la {0}: se cierra y vuelve a abrirse solo en un minuto.' = 'Read Aloud is updating to {0}: it closes and reopens on its own in a minute.'
     'Read Aloud se actualizó a la {0}. Las novedades, en GitHub.' = 'Read Aloud was updated to {0}. What is new is on GitHub.'
@@ -313,6 +332,7 @@ $script:RA_En = @{
     'Prueba de uno o dos minutos que mide cuánto tardan las voces de Piper frente a lo que dura su audio, y cada traductor que cabe en este equipo, para que Automática elija mejor. Usa el procesador y la tarjeta mientras tanto.' = 'A one or two minute test that measures how long the Piper voices take compared with how long their audio lasts, and each translator that fits in this computer, so Automatic can choose better. It uses the processor and the graphics card meanwhile.'
     'Usar la voz más rápida' = 'Use the faster voice'
     'Preparando el audio...' = 'Preparing the audio...'
+    'Fallo el audio. Pulsa reproducir para reintentar.' = 'Audio failed. Press play to retry.'
     'No cerrar al terminar' = 'Keep open when it ends'
     '¿Te sirve Read Aloud? Si quieres apoyarlo, haz clic aquí y dale una estrella en GitHub. Este aviso no vuelve a salir.' = 'Is Read Aloud useful to you? To support it, click here and give it a star on GitHub. This notice will not appear again.'
     'No cerrar al terminar ({0}): {1}. Clic para cambiarlo.' = 'Keep open when it ends ({0}): {1}. Click to change it.'
@@ -377,7 +397,7 @@ $script:RA_En = @{
     'mío' = 'mine'
     'muy baja' = 'very low'
     'Avisarme cuando haya una versión nueva' = 'Tell me when there is a new version'
-    'Una consulta a GitHub al día; solo muestra un aviso, no instala nada sin que lo confirmes y no envía ningún dato tuyo.' = 'One query to GitHub a day; it only shows a notice, installs nothing without your confirmation and sends none of your data.'
+    'Consulta GitHub una vez al día sin enviar tu texto ni el audio. Solo avisa. Desactiva este aviso para detener las consultas automáticas.' = 'Checks GitHub once a day without sending your text or audio. Only shows a notice. Turn off this notice to stop automatic checks.'
     'Ya hay otro Read Aloud abierto, de otra carpeta: {0}. Por eso se sigue viendo esa version. Cierralo (su icono junto al reloj, Salir de Read Aloud) y vuelve a abrir Read Aloud.' = 'Another Read Aloud is already open, from another folder: {0}. That is why you still see that version. Close it (its icon by the clock, Quit Read Aloud) and open Read Aloud again.'
     'Hay una version nueva de Read Aloud: {0}. Haz clic para verla e instalarla.' ='There is a new version of Read Aloud: {0}. Click to see it and install it.'
     'Read Aloud no encontro el motor de voz o la voz en espanol (unos 200 MB). Descargarlos ahora? Se abrira una ventana que muestra el avance.' = 'Read Aloud could not find the voice engine or the Spanish voice (about 200 MB). Download them now? A window will open showing the progress.'
@@ -439,6 +459,7 @@ $script:RA_En = @{
     'Bajando {0}...' = 'Downloading {0}...'
     'Bajando {0}: {1} de {2}' = 'Downloading {0}: {1} of {2}'
     'Bajando lo dañado: {0}' = 'Downloading what was damaged: {0}'
+    'No se pudo cancelar. El proceso sigue activo.' = 'Could not cancel. The process is still running.'
     'Cancelado. Lo que ya se había completado se queda.' = 'Canceled. Anything already completed is kept.'
     'Completar' = 'Complete'
     'Comprobando lo instalado...' = 'Checking what is installed...'
@@ -564,6 +585,21 @@ function T {
 
     if ($script:RA_UiLang -eq 'en' -and $script:RA_En.ContainsKey($Es)) { return $script:RA_En[$Es] }
     return $Es
+}
+
+function Get-RedoVoiceLabel {
+    if ($script:RA_UiLang -eq 'en') { return 'Regenerate this passage and restart reading' }
+    return 'Regenerar este fragmento y reiniciar la lectura'
+}
+
+function Get-TranslationNotice {
+    param([string]$Kind)
+    switch ($Kind) {
+        'AskTranslation' { return (T '¿Leer la traducción propuesta? Elige No para leer el original o Cancelar para detener la lectura.') }
+        'AskOriginal' { return (T '¿Continuar en el idioma original para este fragmento? Elige No para detener la lectura.') }
+        'Style' { return (T 'Revisa la puntuación de la traducción.') }
+        'Original' { return (T 'No se pudo verificar la traducción. Se conserva el original.') }
+    }
 }
 
 function Convert-XamlLanguage {

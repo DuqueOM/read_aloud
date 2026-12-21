@@ -261,7 +261,7 @@ Describe 'Descargas y reparacion' {
     BeforeAll {
         # Sin preguntas ni setup.ps1 de verdad: se anota lo que pediria.
         function Invoke-SettingsDialog { param($Show) $script:preguntas.Add($pregunta); return $script:contesta }
-        function Start-SetupDePieza { param([string[]]$Arguments, [string]$Avance) $script:pedidos.Add($Arguments -join ' '); return $script:proceso }
+        function Start-SetupDePieza { param([string[]]$Arguments, [string]$Avance, [string]$DownloadId) $script:pedidos.Add($Arguments -join ' '); return $script:proceso }
         function Set-Avance { param([string[]]$Lineas) [IO.File]::WriteAllLines((Join-Path $paths.RuntimeDir 'avance_pieza.txt'), $Lineas) }
         function Get-Ayuda { param([string]$Id) return [Windows.Automation.AutomationProperties]::GetHelpText($script:filasDePiezas[$Id].Fila) }
         $script:buenEquipo = @{ RamGB = 31.8; Avx2 = $true; VramGB = 8.0; FolderBytes = [long]0 }
@@ -354,9 +354,9 @@ Describe 'Descargas y reparacion' {
 
     It 'cancelar cierra setup.ps1 y borra lo que estaba a medias' {
         $script:proceso = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 60'
-        $medias = Join-Path $paths.TranslateDir '_descarga_0a1b2c3d'
-        [void](New-Item -ItemType Directory -Path $medias -Force)
         Start-Pieza -Id 'high' -Accion 'bajar'
+        $medias = Join-Path $paths.TranslateDir ('_descarga_' + $script:piezaEnMarcha.DownloadId + '_0a1b2c3d')
+        [void](New-Item -ItemType Directory -Path $medias -Force)
         Stop-Pieza
         $script:proceso.WaitForExit(10000) | Should -BeTrue
         Update-AvanceDePieza

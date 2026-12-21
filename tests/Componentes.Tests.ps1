@@ -155,9 +155,20 @@ Describe 'Las sumas de lo extraido' {
     }
 
     It 'lo que deja una descarga cancelada se borra, y nada mas' {
-        New-Archivo (Join-Path $rutas.TranslateDir '_descarga_0a1b2c3d\x.part'); New-Archivo (Join-Path $rutas.TranslateDir '_descarga_mia\y')
+        $id = [Guid]::NewGuid().ToString('N')
+        $another = [Guid]::NewGuid().ToString('N')
+        $own = Join-Path $rutas.TranslateDir "_descarga_${id}_0a1b2c3d\x.part"
+        $other = Join-Path $rutas.TranslateDir "_descarga_${another}_0a1b2c3d\x.part"
+        $legacy = Join-Path $rutas.TranslateDir '_descarga_0a1b2c3d\x.part'
+        $personal = Join-Path $rutas.TranslateDir '_descarga_mia\y'
+        foreach ($file in $own,$other,$legacy,$personal) { New-Archivo $file }
         Remove-PartialDownloads -Paths $rutas
-        @(Get-ChildItem -LiteralPath $rutas.TranslateDir -Directory | ForEach-Object { $_.Name } | Sort-Object) | Should -Be @('_descarga_mia', 'llama', 'm')
+        Test-Path -LiteralPath $own | Should -BeTrue
+        Remove-PartialDownloads -Paths $rutas -DownloadId $id
+        Test-Path -LiteralPath $own | Should -BeFalse
+        foreach ($file in $other,$legacy,$personal) { Test-Path -LiteralPath $file | Should -BeTrue }
+        Test-Path -LiteralPath (Join-Path $rutas.TranslateDir 'llama') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $rutas.TranslateDir 'm') | Should -BeTrue
     }
 }
 
