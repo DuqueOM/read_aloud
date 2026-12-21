@@ -1,5 +1,5 @@
 // Ejecuta un programa y mide lo que Windows recibe de el y de sus hijos.
-// Uso: Captura.exe programa argumentos...   Sin microfono y sin guardar audio.
+// Uso: Captura.exe programa argumentos...   Sin microfono. Solo guarda el audio si CAPTURA_WAV da la ruta.
 // Informa de cada tramo con senal: inicio, duracion y mayor hueco interior.
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -29,6 +29,8 @@ recorder.StopRecording();
 
 short[] x;
 lock (gate) x = pcm.ToArray();
+if (Environment.GetEnvironmentVariable("CAPTURA_WAV") is { Length: > 0 } path)
+    using (var file = new WaveFileWriter(path, new WaveFormat(rate, 16, 1))) file.WriteSamples(x, 0, x.Length);
 int peak = x.Length == 0 ? 0 : x.Max(v => Math.Abs((int)v));
 Console.WriteLine($"captura_ms={x.Length * 1000L / rate} pico={peak}");
 if (peak < 30) { Console.WriteLine("sin senal"); return child.ExitCode == 0 ? 3 : child.ExitCode; }
