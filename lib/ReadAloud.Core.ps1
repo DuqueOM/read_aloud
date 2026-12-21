@@ -109,6 +109,7 @@ function Get-ReadAloudSettings {
         PlayerOpacity       = 0.8
         Language            = 'auto'
         PcmPreload          = $false
+        ContinuousAudio     = $false
         UpdateCheck         = $true
         Theme               = 'system'
         Accent              = 'green'

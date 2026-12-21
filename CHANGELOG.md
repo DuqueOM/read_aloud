@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Experimental `ContinuousAudio` output: a whole reading plays as one stream, so there is no handover between sentence files. Falls back to the file player on the same sentence if the device fails. Off by default.
+
+### Fixed
+
+- Translate the "Using a different voice" notice in the English interface.
+
 ## [1.11.0-rc.4] - 2026-12-21
 
 ### Fixed

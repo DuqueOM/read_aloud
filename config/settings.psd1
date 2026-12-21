@@ -24,6 +24,9 @@
     # El espanol siempre. Se cambian en Ajustes, Idiomas (o con setup.ps1
     # -AddLanguage y -RemoveLanguage), que tambien baja lo que hace falta.
     Languages = @('es', 'en')
+    # Leer con un solo flujo de audio, sin abrir un archivo por frase. Si el
+    # dispositivo falla, sigue con el reproductor anterior.
+    ContinuousAudio = $false
     # Experimental: unir frases PCM16 ya disponibles durante la precarga.
     PcmPreload = $false
 

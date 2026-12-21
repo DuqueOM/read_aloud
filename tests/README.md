@@ -44,6 +44,7 @@ lectura a propósito y hay que actualizar la prueba.
 | `CheckTerms.Tests.ps1` | Que `tools/check_terms.ps1 -Historial` mire solo lo que falta por subir, encuentre un término en un commit o en su mensaje, use la lista de la copia principal desde una carpeta de trabajo y avise si no hay lista. |
 | `Codificacion.Tests.ps1` | Que cada archivo de PowerShell tenga BOM o sea ASCII: Windows PowerShell 5.1 lee como ANSI los que no tienen BOM, y una tilde escrita tal cual llega cambiada al código. |
 | `MemoriaBergamot.Tests.ps1` | Reinicio del traductor entre solicitudes al superar su presupuesto de memoria. |
+| `AudioContinuo.Tests.ps1` | Motor de audio continuo y su respaldo con archivos, sin dispositivo de audio: ejecuta las comprobaciones de `docs/auditoria/S3`. |
 | `ColaAudio.Tests.ps1` | Arranque con audio guardado, salto, orden y descarte de resultados de otra lectura en el pulso de WPF. |
 | `Salir.Tests.ps1` | Que el proceso residente termine al salir: el servidor atiende varias órdenes y sale con su señal interna tanto sin cliente como con una línea incompleta. La prueba usa una tubería LOCAL de nombre aleatorio, compatible con Windows aislado. `Stop-BackgroundRunspace` no se queda esperando a un hilo bloqueado; y el cierre suelta el mutex, lo anota y solo corta el proceso si queda un hilo vivo. |
 | `Parar.Tests.ps1` | `parar_read_aloud.ps1` cierra los `piper.exe` de una carpeta de instalación y solo esos, con un `piper.exe` de mentira. |

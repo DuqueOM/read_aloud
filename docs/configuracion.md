@@ -191,6 +191,8 @@ una voz más plana y predecible; subirlos, más variada y a veces inestable.
 
 La opción experimental `PcmPreload` agrupa de dos a cuatro WAV consecutivos que ya están listos al precargar. Se limita a PCM16 mono con cabecera estándar, igual frecuencia, idioma y motor. No espera la siguiente frase para empezar ni recorta muestras. Se conservan los archivos individuales para saltar y para recuperarse de fallos de apertura. Usa hasta 1,5 MiB por grupo y 32 MiB temporales por lectura. Por defecto está desactivada en las fuentes y activada en la copia portátil de evaluación desde 1.11.0-rc.3. No garantiza continuidad entre grupos.
 
+La opción experimental `ContinuousAudio` entrega toda la lectura al dispositivo como un solo flujo. Las frases se añaden mientras suena, así que no hay un relevo entre archivos. No recorta muestras: a 1x salen idénticas, y a otra velocidad se conserva el tono. Una pausa detiene el flujo en la muestra exacta; tras diez segundos suelta el dispositivo y al seguir lo abre en el mismo punto. Admite PCM16 mono con cabecera estándar. Una frase con otro formato se abre con el reproductor de archivos, y si el dispositivo falla se sigue con él desde la misma frase. Tiene prioridad sobre `PcmPreload` y se elige al arrancar. Por defecto está desactivada.
+
 | Valor | Por defecto | Qué hace |
 |---|---|---|
 | `MinChunkChars` | `25` | Frases más cortas que esto se juntan con la siguiente |
@@ -532,7 +534,7 @@ arranque escribe un `inicio`: para unir eventos, cuenta los `inicio` que van.
 | `grupo` | Al terminar de generar un grupo | `grupo`, `ms` (cuándo se mandó), `motor` y `pedido`, `motivo` (por qué Piper en vez de Qwen: `qwen_cargando`, `tarjeta_ocupada`, `cedida_al_traductor`, `qwen_fallo`), `tamano`, `tope`, `salto`, `espera_motor_ms`, `gen_ms`, `descartado` (su lectura ya se había reemplazado), `cancelado` (se soltó a medias porque ya no hacía falta), `servidor`, `energia` |
 | `espera` | Al llegar el audio que se esperaba, o al cortarse la espera | `i`, `clase` (`arranque`, `frase` o `salto`), `s`, `cortada`, `motor`, `grupo`, `tamano` |
 | `accion` | Pausa, sigue, salto, velocidad, panel | `accion`, `via` (`raton`, `atajo`, `tuberia`), `posicion_s`; en un salto, `origen` (`atras`, `adelante`, `barra`, `texto`, `frase_anterior`, `frase_siguiente`, `inicio`), `hasta_s` y `listo` |
-| `fin` | Al terminar, detener, reemplazar o cerrar | `motivo`, `posicion_s`, `total_s`, `listos`, `esperas`, `espera_max_s`, `arranque_s`, `primer_avance_ms`, `saltos`, `velocidad` |
+| `fin` | Al terminar, detener, reemplazar o cerrar | `motivo`, `posicion_s`, `total_s`, `listos`, `esperas`, `espera_max_s`, `arranque_s`, `primer_avance_ms`, `saltos`, `velocidad`, `salida` (`continua` o `wpf`), `reaperturas` (veces que hubo que abrir otra vez el dispositivo) |
 | `traduccion` | Al terminar o fallar una traducción | `origen`, `destino`, `traductor`, `practica`, `bloques`, `fragmentos`, `guardados`, `caracteres`, `ok`, `error` |
 | `error` | Un error no controlado de la ventana | `donde`, `mensaje` |
 

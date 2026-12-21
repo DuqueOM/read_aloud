@@ -3204,6 +3204,68 @@ $players = @(
     (New-Object Windows.Media.MediaPlayer)
 )
 
+# Audio continuo (ContinuousAudio, lib\ReadAloud.Audio.cs): un flujo por
+# lectura al que se anaden las frases mientras suena la anterior. Los dos
+# MediaPlayer de arriba son el respaldo. Compilarlo tarda unas decimas: se hace
+# en otro hilo, y hasta que esta listo se lee con ellos.
+$script:pcmOutput = $false
+$script:pcmFailures = 0
+$script:wpfPlayers = $players
+$script:pcmPlayers = $null
+$sync.PcmEngine = ''
+
+function Set-AudioOutput {
+    # Elige con que se lee lo que sigue. Los reproductores que se dejan quedan
+    # cerrados; los otros toman la velocidad y el volumen actuales.
+    param([bool]$Continuous)
+    if ($Continuous -eq $script:pcmOutput) { return }
+    foreach ($p in $players) { $p.Close() }
+    Stop-Settle
+    $script:settled = @($null, $null)
+    $script:pcmOutput = $Continuous
+    $script:players = $(if ($Continuous) { $script:pcmPlayers } else { $script:wpfPlayers })
+    $state.Active = 0
+    $state.PreloadIndex = -1
+    $state.ActivePcm = $null
+    $state.PreloadPcm = $null
+    foreach ($p in $players) {
+        $p.SpeedRatio = $script:speed
+        $p.Volume = $script:volume
+    }
+}
+
+function Update-AudioOutput {
+    # Entre lecturas, con todo parado. Tras tres fallos del dispositivo en la
+    # misma sesion no se insiste mas.
+    if ($null -eq $script:pcmPlayers -and $settings.ContinuousAudio -and $sync.PcmEngine -eq 'listo') {
+        try {
+            $context = New-Object Windows.Threading.DispatcherSynchronizationContext($window.Dispatcher)
+            $script:pcmPlayers = @((New-Object ReadAloud.PcmStream($context)), (New-Object ReadAloud.PcmStream($context)))
+            foreach ($p in $script:pcmPlayers) { Connect-PlayerEvents $p }
+        } catch {
+            $script:pcmPlayers = $null
+            $sync.PcmEngine = 'error'
+            Write-DaemonLog ('Audio continuo no disponible: {0}' -f $_.Exception.Message)
+        }
+    }
+    Set-AudioOutput ([bool]$settings.ContinuousAudio -and $null -ne $script:pcmPlayers -and $script:pcmFailures -lt 3)
+}
+
+function Add-LiveChunks {
+    # Anade al flujo las frases ya listas, hasta tres por delante. Si no admite
+    # la siguiente (otra frecuencia, o ya acabo), sigue por MediaEnded.
+    $pack = $state.ActivePcm
+    if (!$pack -or !$pack.Live -or $pack.Full -or $state.Finished) { return }
+    for ($i = $pack.Last + 1; $i -lt $state.Chunks.Count -and $i -le $state.PlayIndex + 3; $i++) {
+        if (!$state.Chunks[$i].Ready) { return }
+        $start = (Get-ActivePlayer).Append($state.Chunks[$i].Wav)
+        if ($start -lt 0) { $pack.Full = $true; return }
+        $pack.Starts.Add($start)
+        $pack.Wavs.Add($state.Chunks[$i].Wav)
+        $pack.Last = $i
+    }
+}
+
 function Get-ActivePlayer { return $players[$state.Active] }
 function Get-IdlePlayer   { return $players[1 - $state.Active] }
 
@@ -3325,7 +3387,7 @@ function Resume-ActivePlayer {
     $r = Find-Settle -Slot $slot
     if ($null -ne $r) { $r.Mode = 'sonar'; return }
     $p = $players[$slot]
-    if (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$slot]) {
+    if (!$script:pcmOutput -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$slot])) {
         Start-Settle -Slot $slot -Target $p.Position.TotalSeconds -Mode 'sonar'
     } else {
         $p.Play()
@@ -3341,7 +3403,7 @@ function Update-SettleForSpeed {
         if ($null -ne $r) {
             $modo = $r.Mode
             $punto = $r.Target
-            if (Test-SettleNeeded -Speed $script:speed -SettledSpeed $null) {
+            if (!$script:pcmOutput -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $null)) {
                 Start-Settle -Slot $slot -Target $punto -Mode $modo
             } else {
                 # A 1x ya no hace falta: queda en su punto y, si debia sonar, suena.
@@ -3354,7 +3416,7 @@ function Update-SettleForSpeed {
             # Sonando, ya va a la nueva velocidad; en pausa, el Play que siga
             # arranca callado.
             $script:settled[$slot] = $(if ($state.IsPlaying) { $script:speed } else { $null })
-        } elseif ($state.PreloadIndex -ge 0 -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $null)) {
+        } elseif ($state.PreloadIndex -ge 0 -and !$script:pcmOutput -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $null)) {
             Start-Settle -Slot $slot -Target 0 -Mode 'precarga'
         } else {
             $script:settled[$slot] = $null
@@ -3807,6 +3869,8 @@ function Write-AudioWaitSummary {
             saltos       = $c.Jumps
             saltos_s     = ConvertTo-EventNumber $c.JumpSeconds 3
             velocidad    = $script:speed
+            salida       = $(if ($script:pcmOutput) { 'continua' } else { 'wpf' })
+            reaperturas  = $(if ($script:pcmOutput) { [int](Get-ActivePlayer).Reopens } else { $null })
         })
     }
     Write-PendingWaitLog
@@ -3834,6 +3898,7 @@ function Get-GlobalPosition {
 
 function Open-NextChunk {
     # Deja listo el fragmento siguiente en el reproductor que no esta sonando.
+    if ($script:pcmOutput) { Add-LiveChunks; return }
     if ($state.PlayIndex -lt 0 -or $state.WaitingForNext) { return }
 
     $siguiente = $state.PlayIndex + 1
@@ -3957,6 +4022,7 @@ function Stop-Playback {
 
     $ui.TextView.Document.Blocks.Clear()
     $script:runs.Clear(); $script:wordMark = @{ Chunk = -1; Word = -1 }
+    Update-AudioOutput
     $state.HighlightIndex = -1
     $state.Total = 0.0
     $state.ReadyDuration = 0.0
@@ -4023,6 +4089,10 @@ function Start-Chunk {
     (Get-IdlePlayer).Stop()
     $script:settled = @($null, $null)
 
+    if ($script:pcmOutput) {
+        $state.ActivePcm = @{ Path = $chunk.Wav; First = $Index; Last = $Index; Live = $true; Full = $false
+                              Starts = [Collections.Generic.List[double]][double[]]@(0.0); Wavs = [Collections.Generic.List[string]][string[]]@($chunk.Wav) }
+    }
     Update-ModeBadge
     (Get-ActivePlayer).Open([uri]$chunk.Wav)
 }
@@ -4071,7 +4141,7 @@ function Switch-ToPreloaded {
         # Aun se estaba preparando a esta velocidad: suena en cuanto termine.
         $preparando.Mode = 'sonar'
         $preparando.Target = $Offset
-    } elseif (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$state.Active]) {
+    } elseif (!$script:pcmOutput -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$state.Active])) {
         Start-Settle -Slot $state.Active -Target $Offset -Mode 'sonar'
     } else {
         try { $nuevo.Position = [timespan]::FromSeconds($Offset) } catch { }
@@ -4116,12 +4186,23 @@ function Invoke-Seek {
         $state.WaitTarget = -1
         $activo = Get-ActivePlayer
 
+        $pack = $state.ActivePcm
+        if ($pack -and $pack.Live -and !$state.WaitingForNext -and $null -eq $state.PendingSeek -and
+            $i -ge $pack.First -and $i -le $pack.Last -and $pack.Wavs[$i - $pack.First] -eq $state.Chunks[$i].Wav) {
+            # Ya esta en el flujo: se mueve el punto, sin abrir nada.
+            $state.PlayIndex = $i
+            $activo.Position = [timespan]::FromSeconds($pack.Starts[$i - $pack.First] + $destino.Offset)
+            if ($state.IsPlaying) { $activo.Play() }
+            Update-ModeBadge
+            return
+        }
+
         if (!$state.ActivePcm -and !$state.WaitingForNext -and $i -eq $state.PlayIndex -and $null -eq $state.PendingSeek) {
             # Misma frase: se mueve el punto sin reabrir nada. Si aun arranca
             # callado, sonara desde el punto nuevo.
             $preparando = Find-Settle -Slot $state.Active
             if ($null -ne $preparando) { $preparando.Target = $destino.Offset; return }
-            if ($state.IsPlaying -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$state.Active])) {
+            if ($state.IsPlaying -and !$script:pcmOutput -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$state.Active])) {
                 Start-Settle -Slot $state.Active -Target $destino.Offset -Mode 'sonar'
                 return
             }
@@ -6565,7 +6646,8 @@ function Write-ReadingEvent {
 # --------------------------------------------------------------------------
 # Eventos del reproductor.
 # --------------------------------------------------------------------------
-foreach ($instancia in $players) {
+function Connect-PlayerEvents {
+    param($instancia)
     $instancia.add_MediaFailed({
         param($sender, $e)
         $slot = Get-PlayerSlot $sender
@@ -6579,6 +6661,16 @@ foreach ($instancia in $players) {
         if ($active -and $state.WaitingForNext) { return }
         Stop-Settle -Slot $slot
         $script:settled[$slot] = $null
+        if ($pack -and $pack.Live) {
+            # El dispositivo no volvio o el flujo no admite el archivo: la
+            # misma frase sigue, en el mismo punto, con los MediaPlayer.
+            $at = Get-ActivePosition
+            Write-DaemonLog ('Audio continuo: {0}. Sigue con el reproductor de respaldo.' -f $sender.LastError)
+            $script:pcmFailures++
+            Set-AudioOutput $false
+            Start-Chunk -Index $index -Offset $at -AutoPlay $state.IsPlaying
+            return
+        }
         $sender.Close()
         if ($pack) {
             # Si WPF rechaza la union, volver al original sin regenerar la voz.
@@ -6617,13 +6709,13 @@ foreach ($instancia in $players) {
         # El que no esta sonando solo se esta precargando. A otra velocidad se
         # prepara callado y queda pausado al principio (Start-Settle).
         if (-not [object]::ReferenceEquals($sender, (Get-ActivePlayer))) {
-            if ($state.PreloadIndex -ge 0 -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$slot])) {
+            if ($state.PreloadIndex -ge 0 -and !$script:pcmOutput -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$slot])) {
                 Start-Settle -Slot $slot -Target 0 -Mode 'precarga'
             }
             return
         }
 
-        if ($state.IsPlaying -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$slot])) {
+        if ($state.IsPlaying -and !$script:pcmOutput -and (Test-SettleNeeded -Speed $script:speed -SettledSpeed $script:settled[$slot])) {
             # A otra velocidad arranca callado, para no saltarse el principio.
             $destino = 0.0
             if ($null -ne $state.PendingSeek) { $destino = [double]$state.PendingSeek }
@@ -6718,6 +6810,7 @@ foreach ($instancia in $players) {
         }
     })
 }
+foreach ($p in $players) { Connect-PlayerEvents $p }
 
 # --------------------------------------------------------------------------
 # Controles.
@@ -7257,6 +7350,12 @@ function Request-VoiceReturn {
 $pulseBusy = [timespan]::FromMilliseconds(60)
 $pulseIdle = [timespan]::FromMilliseconds(250)
 $timer = New-Object Windows.Threading.DispatcherTimer
+if ($settings.ContinuousAudio) {
+    Start-BackgroundRunspace -Name 'audio' -Variables @{ sync = $sync; source = (Join-Path $PSScriptRoot 'lib\ReadAloud.Audio.cs') } -Script {
+        try { Add-Type -Path $source; $sync.PcmEngine = 'listo' }
+        catch { $sync.PcmEngine = 'error'; $sync.PcmError = $_.Exception.Message }
+    }
+}
 $timer.Interval = $pulseBusy
 $sync.WakeUi = [Action]{ if ($timer.Interval -ne $pulseBusy) { $timer.Interval = $pulseBusy } }
 $sync.Dispatcher = [Windows.Threading.Dispatcher]::CurrentDispatcher
@@ -7343,6 +7442,7 @@ $timer.Add_Tick({
             }
         }
     }
+    if ($sync.PcmEngine -eq 'listo' -and $null -eq $script:pcmPlayers -and $state.Chunks.Count -eq 0) { Update-AudioOutput }
     # Lo que no llega por una orden lo hizo el usuario con el raton.
     $script:origenAccion = 'raton'
 
@@ -7945,6 +8045,7 @@ try {
 
     try { Unregister-ReadAloudHotkeys -Handle $hotkeyHandle -Report $script:hotkeyReport } catch { }
     try { $script:tray.Visible = $false; $script:tray.Dispose() } catch { }
+    foreach ($p in @($script:pcmPlayers)) { if ($p) { try { $p.Dispose() } catch { } } }
 
     # Cada hilo termina su vuelta y sale. Al que no pare a tiempo no se le
     # espera mas: antes, Dispose() del hilo de la tuberia no volvia nunca y
