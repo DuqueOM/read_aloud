@@ -40,14 +40,14 @@ function Reset-Case([int]$Count = 8, [int]$Ready = 8) {
     $script:settled = @($null, $null); $script:settling = New-Object Collections.Generic.List[object]
     $script:wpfPlayers = @((New-Double $false), (New-Double $false)); $script:pcmPlayers = @((New-Double $true), (New-Double $true))
     $script:players = $script:wpfPlayers; $script:pcmOutput = $false
-    $script:settings = @{ PcmPreload = $false; SkipSeconds = 10 }; $script:paths = @{ TmpDir = '' }
+    $script:settings = @{ SkipSeconds = 10 }; $script:paths = @{ TmpDir = '' }
     $script:sync = @{ Generation = 1; Priority = -1; PriorityGen = 0; SynthSignal = (New-Object Threading.AutoResetEvent $false) }
     $script:ui = @{ LangBadge = @{ MinWidth = 0; ActualWidth = 1; Text = '' } }
     $list = New-Object Collections.Generic.List[object]
     for ($i = 0; $i -lt $Count; $i++) {
         $list.Add([pscustomobject]@{ Wav = "C:\x\$i.wav"; Index = $i; Duration = 1.0; Offset = [double]$i; Ready = ($i -lt $Ready); AudioFailed = $false; Retired = @(); PauseAfter = 0; Estimate = 1.0 })
     }
-    $script:state = [pscustomobject]@{ Active = 0; PlayIndex = -1; PreloadIndex = -1; ActivePcm = $null; PreloadPcm = $null; PcmBytes = 0; Chunks = $list
+    $script:state = [pscustomobject]@{ Active = 0; PlayIndex = -1; PreloadIndex = -1; ActivePcm = $null; Chunks = $list
         WaitingForNext = $false; WaitTarget = -1; PendingSeek = $null; IsPlaying = $true; Finished = $false; AudioWait = $null; AudioWaits = $null; Translation = $null
         Total = [double]$Count; ReadyDuration = 0.0; Generation = 1; IsSeeking = $false }
     Set-AudioOutput $true

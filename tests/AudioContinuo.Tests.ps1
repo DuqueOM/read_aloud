@@ -12,7 +12,7 @@ Describe 'Comprobaciones de audio del H3 sin dispositivo' {
         $script:edicion = (Get-Process -Id $PID).Path
     }
 
-    It '<_> termina sin fallos' -ForEach @('continuo-local', 'continuo-panel', 'pcm-local', 'pausa-panel', 'reserva-panel', 'pausa-actualizacion') {
+    It '<_> termina sin fallos' -ForEach @('continuo-local', 'continuo-panel', 'respaldo-local', 'pausa-panel', 'reserva-panel', 'pausa-actualizacion') {
         $antes = $env:POWERSHELL_TELEMETRY_OPTOUT
         $env:POWERSHELL_TELEMETRY_OPTOUT = '1'
         try {
@@ -24,8 +24,15 @@ Describe 'Comprobaciones de audio del H3 sin dispositivo' {
         ($salida -join "`n") | Should -Match 'OK'
     }
 
-    It 'el audio continuo sale desactivado de fabrica' {
+    It 'el audio continuo sale activado, tambien con el settings.psd1 de otra version' {
         . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Core.ps1')
-        (Import-PowerShellDataFile (Join-Path $PSScriptRoot '..\config\settings.psd1')).ContinuousAudio | Should -BeFalse
+        (Import-PowerShellDataFile (Join-Path $PSScriptRoot '..\config\settings.psd1')).ContinuousAudio | Should -BeTrue
+        # Al actualizar se conserva el settings.psd1 de la persona, sin la clave.
+        $raiz = Join-Path $TestDrive 'vieja'
+        New-Item -ItemType Directory -Force (Join-Path $raiz 'config') | Out-Null
+        Set-Content -LiteralPath (Join-Path $raiz 'config\settings.psd1') -Value '@{ SkipSeconds = 5 }'
+        $p = Get-ReadAloudPaths
+        $p.SettingsFile = Join-Path $raiz 'config\settings.psd1'
+        (Get-ReadAloudSettings -Paths $p).ContinuousAudio | Should -BeTrue
     }
 }

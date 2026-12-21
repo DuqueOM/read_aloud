@@ -3229,7 +3229,6 @@ function Set-AudioOutput {
     $state.Active = 0
     $state.PreloadIndex = -1
     $state.ActivePcm = $null
-    $state.PreloadPcm = $null
     foreach ($p in $players) {
         $p.SpeedRatio = $script:speed
         $p.Volume = $script:volume
@@ -3640,8 +3639,6 @@ $state = [pscustomobject]@{
     Active        = 0
     PreloadIndex  = -1
     ActivePcm     = $null
-    PreloadPcm    = $null
-    PcmBytes      = 0
     HighlightIndex = -1
     IsSeeking     = $false
     SyncingSlider = $false
@@ -3904,7 +3901,6 @@ function Open-NextChunk {
     if ($state.PlayIndex -lt 0 -or $state.WaitingForNext) { return }
 
     $siguiente = $state.PlayIndex + 1
-    if ($state.ActivePcm) { $siguiente = $state.ActivePcm.Last + 1 }
     if ($siguiente -ge $state.Chunks.Count) { return }
     if ($state.PreloadIndex -eq $siguiente) { return }
     if (-not $state.Chunks[$siguiente].Ready) { return }
@@ -3913,19 +3909,9 @@ function Open-NextChunk {
         # Al abrirlo vuelve a 1x; a otra velocidad, MediaOpened lo prepara.
         Stop-Settle -Slot (1 - $state.Active)
         $script:settled[1 - $state.Active] = $null
-        $state.PreloadPcm = $null
-        $file = $state.Chunks[$siguiente].Wav
-        if ($settings.PcmPreload -and $state.IsPlaying -and $null -eq $state.PendingSeek -and $state.PcmBytes -lt 32MB) {
-            $state.PreloadPcm = New-PcmPreload $state.Chunks $siguiente $paths.TmpDir (32MB - $state.PcmBytes)
-            if ($state.PreloadPcm) {
-                $file = $state.PreloadPcm.Path
-                $state.PcmBytes += $state.PreloadPcm.Bytes
-            }
-        }
         $state.PreloadIndex = $siguiente
-        (Get-IdlePlayer).Open([uri]$file)
+        (Get-IdlePlayer).Open([uri]$state.Chunks[$siguiente].Wav)
     } catch {
-        $state.PreloadPcm = $null
         $state.PreloadIndex = -1
     }
 }
@@ -4019,8 +4005,6 @@ function Stop-Playback {
 
     $state.Chunks.Clear()
     $state.ActivePcm = $null
-    $state.PreloadPcm = $null
-    $state.PcmBytes = 0
 
     $ui.TextView.Document.Blocks.Clear()
     $script:runs.Clear(); $script:wordMark = @{ Chunk = -1; Word = -1 }
@@ -4077,7 +4061,6 @@ function Start-Chunk {
     if ($null -ne $state.AudioWait) { Complete-AudioWait -Cut }
 
     $state.ActivePcm = $null
-    $state.PreloadPcm = $null
     $state.PlayIndex = $Index
     $state.WaitingForNext = $false
     $state.WaitTarget = -1
@@ -4128,8 +4111,7 @@ function Switch-ToPreloaded {
     if ($null -ne $state.AudioWait) { Complete-AudioWait -Cut }
 
     $state.Active = 1 - $state.Active
-    $state.ActivePcm = $state.PreloadPcm
-    $state.PreloadPcm = $null
+    $state.ActivePcm = $null
     $state.PlayIndex = $next
     $state.PreloadIndex = -1
     $state.WaitingForNext = $false
@@ -4233,7 +4215,6 @@ function Invoke-Seek {
     $state.PreloadIndex = -1
     $state.PendingSeek = $null
     $state.ActivePcm = $null
-    $state.PreloadPcm = $null
     $state.PlayIndex = $i - 1
     $state.WaitTarget = $i
     $state.WaitingForNext = $true
@@ -5765,7 +5746,6 @@ function Add-ReadingChunk {
         AlternateVoice = $false
         AppliedPause = 0.0
         RepairCount = 0
-        PcmAttempted = $false
         Retired = [Collections.Generic.List[string]]::new()
         # Quien lo genero, en un grupo de cuantas frases y con que nombre
         # en el registro de eventos; y la duracion que se estimo antes.
@@ -6657,7 +6637,7 @@ function Connect-PlayerEvents {
         $index = if ($active) { $state.PlayIndex } else { $state.PreloadIndex }
         if ($index -lt 0 -or $index -ge $state.Chunks.Count) { return }
         $chunk = $state.Chunks[$index]
-        $pack = if ($active) { $state.ActivePcm } else { $state.PreloadPcm }
+        $pack = if ($active) { $state.ActivePcm } else { $null }
         $file = if ($pack) { $pack.Path } else { $chunk.Wav }
         if (!$chunk.Ready -or !$sender.Source -or $sender.Source.LocalPath -ne $file) { return }
         if ($active -and $state.WaitingForNext) { return }
@@ -6674,17 +6654,6 @@ function Connect-PlayerEvents {
             return
         }
         $sender.Close()
-        if ($pack) {
-            # Si WPF rechaza la union, volver al original sin regenerar la voz.
-            if ($active) {
-                Start-Chunk -Index $index -AutoPlay $state.IsPlaying
-            } else {
-                $state.PreloadPcm = $null
-                $state.PreloadIndex = -1
-                Open-NextChunk
-            }
-            return
-        }
         if ($active) {
             $state.PlayIndex = $index - 1
             $state.WaitTarget = $index
@@ -6703,7 +6672,7 @@ function Connect-PlayerEvents {
 
         $slot = Get-PlayerSlot $sender
         $expected = if ($slot -eq $state.Active) { $state.PlayIndex } else { $state.PreloadIndex }
-        $pack = if ($slot -eq $state.Active) { $state.ActivePcm } else { $state.PreloadPcm }
+        $pack = if ($slot -eq $state.Active) { $state.ActivePcm } else { $null }
         if ($expected -lt 0 -or $expected -ge $state.Chunks.Count -or !$sender.Source -or
             $sender.Source.LocalPath -ne $(if ($pack) { $pack.Path } else { $state.Chunks[$expected].Wav })) { return }
         if ($slot -eq $state.Active -and $state.WaitingForNext) { return }
@@ -6983,7 +6952,6 @@ function Restart-AlternateVoice {
     $state.WaitTarget = $chunk.Index
     $state.WaitingForNext = $true
     $state.ActivePcm = $null
-    $state.PreloadPcm = $null
     $state.PlayIndex = $chunk.Index - 1
     foreach ($player in $players) { $player.Close() }
     Start-AudioWait -Index $chunk.Index -Kind 'salto'

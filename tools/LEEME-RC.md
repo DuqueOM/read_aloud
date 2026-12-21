@@ -1,10 +1,10 @@
-# Read Aloud 1.11.0-rc.5 para evaluación local
+# Read Aloud 1.11.0-rc.6 para evaluación local
 
 Esta copia usa Piper con Claude en español y Lessac en inglés. Traduce entre ambos idiomas con Bergamot. Tiene su propio proceso, ajustes, registros y caché. Los atajos globales siguen perteneciendo a la versión habitual. No instala accesos de inicio ni busca actualizaciones. La separación de datos no bloquea la red del sistema.
 
 ## Audio continuo
 
-La candidata activa ContinuousAudio. Toda la lectura suena como una sola señal, sin cambiar de archivo entre frases, y en una pausa larga conserva el punto exacto. Si el dispositivo falla, sigue en la misma frase con el reproductor de archivos. No modifica la voz ni elimina silencios, risas o respiraciones. La señal está medida en Windows y escuchada por una persona.
+ContinuousAudio viene activado. Toda la lectura suena como una sola señal, sin cambiar de archivo entre frases, y en una pausa larga conserva el punto exacto. Si el dispositivo falla, sigue en la misma frase con el reproductor de archivos. No modifica la voz ni elimina silencios, risas o respiraciones. La señal está medida en Windows y escuchada por una persona.
 
 ## Uso
 

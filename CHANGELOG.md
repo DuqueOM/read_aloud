@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0-rc.6] - 2026-12-21
+
+Local release candidate.
+
+### Changed
+
+- `ContinuousAudio` is on by default, including for existing settings files that do not mention it. Set it to `$false` to always use the file player. If the device fails, the reading continues with the file player from the same sentence.
+
+### Removed
+
+- Experimental PCM preloading (`PcmPreload`), which continuous audio replaces. An old settings file that still has the key loads normally.
+
 ## [1.11.0-rc.5] - 2026-12-21
 
 Local release candidate. The evaluation copy enables `ContinuousAudio` in place of PCM preloading.

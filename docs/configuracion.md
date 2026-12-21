@@ -195,9 +195,7 @@ El umbral es de cada voz y no se inventa: `docs/auditoria/T2/identidad_calibrar.
 
 ## Fragmentos
 
-La opción experimental `PcmPreload` agrupa de dos a cuatro WAV consecutivos que ya están listos al precargar. Se limita a PCM16 mono con cabecera estándar, igual frecuencia, idioma y motor. No espera la siguiente frase para empezar ni recorta muestras. Se conservan los archivos individuales para saltar y para recuperarse de fallos de apertura. Usa hasta 1,5 MiB por grupo y 32 MiB temporales por lectura. Por defecto está desactivada en las fuentes y activada en la copia portátil de evaluación desde 1.11.0-rc.3. No garantiza continuidad entre grupos.
-
-La opción experimental `ContinuousAudio` entrega toda la lectura al dispositivo como un solo flujo. Las frases se añaden mientras suena, así que no hay un relevo entre archivos. No recorta muestras: a 1x salen idénticas, y a otra velocidad se conserva el tono. Una pausa detiene el flujo en la muestra exacta; tras diez segundos suelta el dispositivo y al seguir lo abre en el mismo punto. Admite PCM16 mono con cabecera estándar. Una frase con otro formato se abre con el reproductor de archivos, y si el dispositivo falla se sigue con él desde la misma frase. Tiene prioridad sobre `PcmPreload` y se elige al arrancar. Por defecto está desactivada.
+`ContinuousAudio` entrega toda la lectura al dispositivo como un solo flujo. Las frases se añaden mientras suena, así que no hay un relevo entre archivos. No recorta muestras: a 1x salen idénticas, y a otra velocidad se conserva el tono. Una pausa detiene el flujo en la muestra exacta; tras diez segundos suelta el dispositivo y al seguir lo abre en el mismo punto. Admite PCM16 mono con cabecera estándar. Una frase con otro formato se abre con el reproductor de archivos, y si el dispositivo falla se sigue con él desde la misma frase. Se elige al arrancar y viene activado; con `$false` se usa siempre el reproductor de archivos.
 
 | Valor | Por defecto | Qué hace |
 |---|---|---|

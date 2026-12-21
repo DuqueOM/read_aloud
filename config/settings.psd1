@@ -25,10 +25,9 @@
     # -AddLanguage y -RemoveLanguage), que tambien baja lo que hace falta.
     Languages = @('es', 'en')
     # Leer con un solo flujo de audio, sin abrir un archivo por frase. Si el
-    # dispositivo falla, sigue con el reproductor anterior.
-    ContinuousAudio = $false
-    # Experimental: unir frases PCM16 ya disponibles durante la precarga.
-    PcmPreload = $false
+    # dispositivo falla, sigue con el reproductor de archivos. $false usa
+    # siempre el reproductor de archivos.
+    ContinuousAudio = $true
 
     # Idioma principal: al que se traduce y en el que el diccionario da la
     # traduccion. 'auto' es el de la aplicacion (Language, abajo); puede ser
