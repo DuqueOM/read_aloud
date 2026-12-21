@@ -1518,15 +1518,24 @@ $translateScript = {
         $voz = Get-VoiceSnapshot
         $paso = Get-TranslatorTransition -Combo $Combo -Server $t.Server -BergamotRunning (Test-BergamotAlive) -VoiceHeld ([bool]$sync.QwenHold) -QwenAvailable $voz.QwenAvailable -Priority $Options.Priority
 
+        if ($sync.Stopping) { throw 'Cierre solicitado.' }
+        $cedidaAqui = $false
         if ($paso.HoldVoice) {
-            [void](Request-VoiceYield)
+            if (!(Request-VoiceYield)) {
+                if (!$sync.Stopping) { Restore-Voice -Why 'no se confirmo la cesion de la tarjeta' }
+                throw 'La voz sigue ocupando la tarjeta. No se carga otro modelo.'
+            }
+            $cedidaAqui = $true
             if ($Combo.Where -eq 'gpu') {
                 $cabe = Test-TranslatorFits -Translator $Combo.Translator -Where 'gpu' -Device (Get-DeviceNow) -Voice (Get-VoiceSnapshot) -VoiceName 'piper'
                 if (-not $cabe.Fits) {
                     Write-TranslateLog ('Traduccion {0}: tras ceder la voz, {1} no cabe ({2}); se elige otra vez.' -f $Number, $Combo.Id, $cabe.Reason)
                     $otra = (Select-Combo -Options $Options -Translators $Translators).Selection
                     foreach ($nota in $otra.Notes) { Write-TranslateLog ('Traduccion {0}: {1}' -f $Number, $nota) }
-                    if ($null -eq $otra.Combo) { throw 'Ningun traductor cabe en la memoria.' }
+                    if ($null -eq $otra.Combo) {
+                        Restore-Voice -Why 'no hay traductor disponible'
+                        throw 'Ningun traductor cabe en la memoria.'
+                    }
                     $Combo = $otra.Combo
                     $voz = Get-VoiceSnapshot
                     $paso = Get-TranslatorTransition -Combo $Combo -Server $t.Server -BergamotRunning (Test-BergamotAlive) -VoiceHeld ([bool]$sync.QwenHold) -QwenAvailable $voz.QwenAvailable -Priority $Options.Priority
@@ -1536,7 +1545,26 @@ $translateScript = {
         }
         if ($paso.ReleaseVoice) { Restore-Voice -Why ('se traduce con {0}' -f $Combo.Id) }
         if ($paso.StopServer -and $null -ne $t.Server) { Stop-TranslateServer -Why ('se cambia a {0}' -f $Combo.Id) }
-        if ($paso.StartServer) { Open-TranslateServer -Translator $Combo.Translator -Where $Combo.Where }
+        if ($sync.Stopping) { throw 'Cierre solicitado.' }
+        if ($paso.StartServer) {
+            try {
+                # La memoria libre puede cambiar entre la eleccion y el arranque.
+                if ($Combo.Where -eq 'gpu') {
+                    if ($Combo.Voice -eq 'piper' -and (Test-QwenRunning)) {
+                        throw 'La voz no ha liberado la tarjeta.'
+                    }
+                    $actual = Get-DeviceNow
+                    $reserva = Get-VoiceSnapshot
+                    $permiso = Test-TranslatorFits -Translator $Combo.Translator -Where 'gpu' -Device $actual -Voice $reserva -VoiceName $Combo.Voice
+                    if (!$permiso.Fits) { throw ('La tarjeta ya no esta disponible: ' + $permiso.Reason) }
+                }
+                if ($sync.Stopping) { throw 'Cierre solicitado.' }
+                Open-TranslateServer -Translator $Combo.Translator -Where $Combo.Where
+            } catch {
+                if ($cedidaAqui -and !$sync.Stopping) { Restore-Voice -Why 'no se pudo iniciar el traductor' }
+                throw
+            }
+        }
         if ($paso.StartBergamot) { Open-Bergamot -Translator $Combo.Translator }
         return $Combo
     }

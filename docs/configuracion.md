@@ -189,7 +189,7 @@ una voz más plana y predecible; subirlos, más variada y a veces inestable.
 
 ## Fragmentos
 
-La opción experimental `PcmPreload` agrupa de dos a cuatro WAV consecutivos que ya están listos al precargar. Se limita a PCM16 mono con cabecera estándar, igual frecuencia, idioma y motor. No espera la siguiente frase para empezar ni recorta muestras. Se conservan los archivos individuales para saltar y para recuperarse de fallos de apertura. Usa hasta 1,5 MiB por grupo y 32 MiB temporales por lectura. Por defecto está desactivada en las fuentes y activada en la copia portátil de evaluación 1.11.0-rc.3. No garantiza continuidad entre grupos.
+La opción experimental `PcmPreload` agrupa de dos a cuatro WAV consecutivos que ya están listos al precargar. Se limita a PCM16 mono con cabecera estándar, igual frecuencia, idioma y motor. No espera la siguiente frase para empezar ni recorta muestras. Se conservan los archivos individuales para saltar y para recuperarse de fallos de apertura. Usa hasta 1,5 MiB por grupo y 32 MiB temporales por lectura. Por defecto está desactivada en las fuentes y activada en la copia portátil de evaluación desde 1.11.0-rc.3. No garantiza continuidad entre grupos.
 
 | Valor | Por defecto | Qué hace |
 |---|---|---|

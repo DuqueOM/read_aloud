@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.11.0-rc.3"
+VERSION = "1.11.0-rc.4"
 BASE = Path("read_aloud_piper")
 
 
@@ -19,7 +19,7 @@ def change(path, old, new):
 
 def profile(out):
     core = out / "lib/ReadAloud.Core.ps1"
-    change(core, "'read_aloud_pipe'", "'read_aloud_pipe_rc_1110_3'")
+    change(core, "'read_aloud_pipe'", "'read_aloud_pipe_rc_1110_4'")
     change(core, "return $defaults", """$defaults.PcmPreload = $true
     $defaults.UpdateAuto = $false
     $defaults.UpdateCheck = $false
@@ -36,7 +36,7 @@ def profile(out):
     change(hotkeys, "param([IntPtr]$Handle, $Hotkeys)",
            "param([IntPtr]$Handle, $Hotkeys)\n    foreach ($key in @($Hotkeys.Keys)) { $Hotkeys[$key] = '' }")
     daemon = out / "read_aloud_daemon.ps1"
-    change(daemon, "Global\\read_aloud_daemon_v2", "Global\\read_aloud_daemon_rc_1110_3")
+    change(daemon, "Global\\read_aloud_daemon_v2", "Global\\read_aloud_daemon_rc_1110_4")
     settings = out / "lib/ReadAloud.Settings.ps1"
     for file, title in [(daemon, "Read Aloud"), (settings, "Ajustes de Read Aloud")]:
         change(file, f'Title="{title}"', f'Title="{title} {VERSION}"')

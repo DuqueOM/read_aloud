@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0-rc.4] - 2026-12-21
+
+### Fixed
+
+- Require a confirmed release of the GPU before starting an exclusive translation model. Recheck available memory before launch and restore the voice reservation on failure. The local evaluation profile continues to use Piper and Bergamot.
+
 ## [1.11.0-rc.3] - 2026-12-21
 
 ### Added
