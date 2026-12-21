@@ -53,7 +53,8 @@ for (g, i), path in sorted(parts.items()):
     gap = "" if prev is None else f" union={1000 * (pos - prev) / RATE:+8.1f} ms"
     # Un tramo mudo en la captura donde la frase tiene voz es audio perdido.
     n = len(x) // 480
-    ex = np.sqrt((x[:n * 480].reshape(n, 480) ** 2).mean(1)); ey = np.sqrt((y[:n * 480].reshape(n, 480) ** 2).mean(1))
+    ex = np.sqrt((x[:n * 480].reshape(n, 480) ** 2).mean(1))
+    ey = np.sqrt((y[:n * 480].reshape(n, 480) ** 2).mean(1))
     lost = int(((ex > ex.max() * 0.05) & (ey < ey.max() * 0.005)).sum()) * 10
     ok = whole > 0.98 and head > 0.95 and tail > 0.95 and lost == 0
     bad += not ok

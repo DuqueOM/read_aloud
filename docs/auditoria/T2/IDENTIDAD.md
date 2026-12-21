@@ -8,10 +8,12 @@
 | ¿Ve un cambio al final de la frase? | La frase entera, el 28 % con 2 s de otra voz. La peor ventana de 2 s, el 100 % (60 casos por duración) |
 | ¿Y uno más corto? | 57 % con 1,5 s y 8 % con 1 s |
 | Umbral de esta voz, ventana de 2 s | 0,9257. Con la mitad no usada: 0,56 % de falsas alarmas (1 de 178) y 0 de 180 ajenas sin ver |
-| Coste | Unos 7 ms por segundo de audio en el procesador. Falta medirlo en la tarjeta, dentro del servidor |
+| Coste | Unos 7 ms por segundo de audio en el procesador. En la tarjeta, dentro del servidor, de 20 a 80 ms por grupo |
 
 El único audio propio claramente bajo es un bloque de 14,7 s en inglés, con parecido bajo de principio a fin. No se sabe si se oye distinto.
 
 Un clon de la misma voz hecho con otro motor puntúa como propio: mide el timbre, no el motor.
 
-Límites: la prueba de cambio pega dos voces distintas; una deriva real puede ser más leve. No se encontró el audio de la lectura 25, así que no se ha comprobado que este umbral la habría detectado. La repetición y el aviso se probaron con dobles, no con Qwen cargado.
+Con Qwen cargado se cambió a propósito una frase por otra voz, dos veces. Las dos se detectaron (0,894), se rehicieron (0,967 y 0,938) y la lectura salió completa. En las frases normales de cinco lecturas no hubo falsas alarmas. La primera medida tardaba 10,9 s; ahora se hace al cargar la voz. Rehacer una frase suma unos 4 s a su grupo. El aviso de voz dudosa, cuando tampoco sirve la segunda toma, solo se probó con dobles.
+
+Límites: la prueba de cambio pega dos voces distintas; una deriva real puede ser más leve. No se encontró el audio de la lectura 25, así que no se ha comprobado que este umbral la habría detectado.

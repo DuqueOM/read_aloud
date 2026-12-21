@@ -15,6 +15,29 @@
 
 El inicio incompleto fue la primera lectura de una sesión, durante una traducción y con tres lectores a la vez. No se repitió en seis intentos iguales. No se sabe si lo perdió el dispositivo o la captura.
 
+## Con la voz propia y los traductores en la tarjeta
+
+Tarjeta de 8 GB sin otro lector abierto. Los traductores y la voz propia no caben juntos: la voz cede la tarjeta y se lee con Piper hasta que vuelve.
+
+| Caso | Resultado |
+|---|---|
+| Lectura con Qwen, 6 frases, tres veces | Todas completas, uniones a 0,0 ms. Arranque de 6,8 s, o de 12 a 18 s si antes hay que preparar el ancla del idioma (una vez por voz) |
+| Traducir con Hy-MT2 7B y leer | Completa. La voz cede en 1,7 s, el traductor abre en 5,4 s y el audio llega en 9,1 a 9,6 s |
+| Traducir con Hy-MT2 1.8B y leer | Completa. Traductor abierto en 2,0 s y audio en 5,4 s |
+| Devolver la tarjeta y leer otro texto | La voz propia vuelve en unos 30 s y lee 6 frases completas, sin esperas en medio |
+| Pausa de 62 s a mitad de frase, con Qwen | Sigue 9,3 ms antes de donde calló; las frases siguientes, unidas a 0,0 ms |
+| Pausa de 62 s pedida antes del primer sonido, a 0,9x | Termina la lectura completa, 0 reaperturas |
+
+En estos casos no hubo esperas a mitad de lectura, salvo al rehacer a propósito una frase con otra voz (0,9 s).
+
+## Ventana
+
+`ventana-uia.ps1` maneja la ventana real por UI Automation, sin mover el ratón. Tres pasadas sin fallos: ancho mínimo, ancho normal y tamaño al 160 %. Cubre el menú «…» (15 pulsaciones seguidas), Ajustes (8 vueltas, X y cambio a otra ventana), cambio de ancho en vivo, 20 pulsaciones de reproducir, saltos, ocho lecturas encadenadas, cierre automático y X durante la lectura.
+
+Con Qwen, que tarda más en empezar, el aviso «Preparando el audio» sale al segundo y se va con el primer sonido. La X durante esa espera oculta la ventana y no vuelve sola.
+
+No cubre: arrastrar los bordes con el ratón, varios monitores ni otra escala de Windows.
+
 Red: 26 procesos vigilados durante las tres pausas, ninguna conexión externa.
 
 Falta comprobar: cambiar o desconectar el dispositivo durante una lectura (solo simulado, con vuelta al reproductor de archivos), y la escucha humana.

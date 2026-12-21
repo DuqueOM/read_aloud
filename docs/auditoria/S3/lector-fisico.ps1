@@ -2,8 +2,8 @@
 # Suena. Con -Capture (Captura.exe) guarda en Keep\captura.wav lo que recibe
 # Windows; el lector va como hijo directo, porque a un nieto no lo oye.
 param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][string]$Keep,
-    [ValidateSet('seguido', 'pausa', 'salto', 'velocidad', 'traduce', 'traduce-pausa', 'rapido')][string]$Case = 'seguido',
-    [double]$Speed = 1.0, [double]$Volume = 0.15, [double]$Hold = 62, [int]$Limit = 150, [int]$Times = 1, [int]$Warm = 6, [double]$Gap = 4, [switch]$Wpf, [string]$Capture)
+    [ValidateSet('seguido', 'pausa', 'salto', 'velocidad', 'traduce', 'traduce-pausa', 'traduce-vuelve', 'rapido')][string]$Case = 'seguido',
+    [double]$Speed = 1.0, [double]$Volume = 0.15, [double]$Hold = 62, [int]$Limit = 150, [int]$Times = 1, [int]$Warm = 6, [double]$At = 0, [double]$Gap = 4, [switch]$Wpf, [string]$Capture, [string]$Then)
 $ErrorActionPreference = 'Stop'
 $run = Join-Path $App 'read_aloud_piper\runtime'; $tmp = Join-Path $App 'read_aloud_piper\tmp'
 . (Join-Path $App 'lib\ReadAloud.Core.ps1')
@@ -13,7 +13,8 @@ New-Item -ItemType Directory -Force $Keep | Out-Null
 Get-ChildItem $run -Filter 'eventos_*' | Remove-Item
 Get-ChildItem "$tmp\cache" -File -Recurse -ErrorAction SilentlyContinue | Remove-Item
 $c = [Globalization.CultureInfo]::InvariantCulture
-@{ ContinuousAudio = !$Wpf; PanelOnShow = 'recordar' } | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $run 'ajustes.json')
+$own = @{ ContinuousAudio = !$Wpf; PanelOnShow = 'recordar' }
+$own | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $run 'ajustes.json')
 $paths = Get-ReadAloudPaths
 @{ Speed = $Speed; Volume = $Volume; TextPanel = $true } | ConvertTo-Json | Set-Content -LiteralPath $paths.StateFile -Encoding UTF8
 function Send($Body) { if ((Send-ReadAloudCommand -PipeName $pipe -Command $Body -TimeoutMs 3000) -ne 'ok') { throw "Sin respuesta a $($Body.cmd)" } }
@@ -37,7 +38,7 @@ try {
     "orden_ms=$($clock.ElapsedMilliseconds)"; $clock.Restart()
     while ($clock.Elapsed.TotalSeconds -lt $Limit) {
         Save-Wavs; $t = $clock.Elapsed.TotalSeconds
-        $at = $(if ($Case -like 'traduce*') { 9 } else { 5 })
+        $at = $(if ($At) { $At } elseif ($Case -like 'traduce*') { 9 } else { 5 })
         if ($Case -like '*pausa') {
             if ($step -eq 0 -and $t -gt $at) { Send @{ cmd = 'toggle' }; $mark = $t; $step = 1 }
             elseif ($step -eq 1 -and $t -gt $mark + $Hold) { Send @{ cmd = 'toggle' }; $step = 2 }
@@ -47,7 +48,12 @@ try {
         elseif ($Case -eq 'rapido') { if ($step -lt 20 -and $t -gt 4 + $step * 0.25) { Send @{ cmd = 'toggle' }; $step++ } }
         $ends = @(Read-Events | Where-Object { $_.tipo -eq 'fin' }).Count
         if ($ends -ge $Times) { $done = $true; break }
-        if ($ends -ge $sent) { Start-Sleep -Milliseconds ([int]($Gap * 1000)); Send @{ cmd = 'speak'; text = $body }; $sent++ }
+        if ($Case -eq 'traduce-vuelve' -and $ends -eq 1 -and $sent -eq 1) {
+            # Devuelve la tarjeta a la voz propia y lee otro texto con ella.
+            Send @{ cmd = 'translate-voice' }; Start-Sleep $Hold
+            Send @{ cmd = 'speak'; text = [IO.File]::ReadAllText($Then, [Text.Encoding]::UTF8) }; $sent++
+        }
+        elseif ($ends -ge $sent) { Start-Sleep -Milliseconds ([int]($Gap * 1000)); Send @{ cmd = 'speak'; text = $body }; $sent++ }
         if ($d.HasExited) { throw 'El lector se cerro solo' }
         Start-Sleep -Milliseconds 100
     }

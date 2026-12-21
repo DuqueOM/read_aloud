@@ -22,7 +22,10 @@ def load(path):
 
 def find(phrase, part):
     dot = fftconvolve(phrase, part[::-1], "valid")
-    norm = np.sqrt(np.convolve(phrase * phrase, np.ones(len(part)), "valid") * (part @ part) + 1e-9)
+    energy = np.cumsum(np.r_[0.0, phrase * phrase])
+    window = energy[len(part):] - energy[:-len(part)]
+    # Un tramo casi mudo no puede ganar por dividir entre casi cero.
+    norm = np.sqrt(np.maximum(window, window.max() * 1e-4) * (part @ part))
     i = int(np.argmax(dot / norm))
     return i, float((dot / norm)[i])
 
