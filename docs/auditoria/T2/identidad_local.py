@@ -102,7 +102,7 @@ class Identidad(unittest.TestCase):
         self.modelo = NS(tts_model_type="custom", config=NS(tts_model_type="original"))
         self.prompt = Mock(return_value=[NS(ref_spk_embedding=vector())])
         self.v = NS(modelo=self.modelo, qwen=NS(create_voice_clone_prompt=self.prompt),
-                    defecto="a", vectores={"a": vector()}, sustituidas=set(), turno="",
+                    defecto="a", vectores={"a": vector()}, umbrales={}, sustituidas=set(), turno="",
                     agregar=Mock(side_effect=FileNotFoundError))
         self.orders = [dict(output_file="uno"), dict(output_file="dos", voz="ausente")]
         sf.read = Mock(return_value=(Mono(range(8)), 4))

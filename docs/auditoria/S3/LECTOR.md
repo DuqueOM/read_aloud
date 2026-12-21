@@ -10,7 +10,7 @@
 | Pausa de 62 s a 1x | Silencio de 61,99 s; sigue 9,5 ms antes de donde calló |
 | Pausa de 62 s a 0,9x | Termina la lectura; mismo punto en el reloj (3,13 y 3,16 s); 0 reaperturas |
 | Pausa de 62 s en una traducción | Silencio de 62,02 s; sigue 1,5 ms después; frases siguientes unidas a 0,0 ms |
-| 6 saltos de frase y de tiempo, 4 cambios de velocidad, 20 pausas y reanudaciones seguidas | Terminan; sin errores ni reaperturas |
+| 6 saltos de frase y de tiempo, 4 cambios de velocidad, 10 pausas y 10 reanudaciones seguidas | Terminan; sin errores ni reaperturas |
 | 46 inicios de lectura | 45 completos. Uno perdió 70 ms con voz al empezar |
 
 El inicio incompleto fue la primera lectura de una sesión, durante una traducción y con tres lectores a la vez. No se repitió en seis intentos iguales. No se sabe si lo perdió el dispositivo o la captura.

@@ -187,6 +187,12 @@ valores de abajo, salvo `SentenceSilence`, son solo de Piper.
 Los dos valores de ruido son los que trae Piper de fábrica. Bajarlos produce
 una voz más plana y predecible; subirlos, más variada y a veces inestable.
 
+### Vigilar que la voz no cambie
+
+Una voz propia de Qwen puede sonar a otra persona durante parte de una frase. Con un archivo `identidad.json` en la carpeta de la voz, el servidor compara cada dos segundos de audio con la referencia. Si una parte baja del umbral, genera esa frase otra vez y se queda con la toma más parecida, con un máximo de dos frases por grupo. Si sigue por debajo, se lee igual, aparece el aviso «Se está usando otra voz» y no se guarda en la caché.
+
+El umbral es de cada voz y no se inventa: `docs/auditoria/T2/identidad_calibrar.py` lo mide con audios de esa voz (con emociones e idiomas distintos) y de otras, en el procesador. No escribe el archivo si las voces se solapan o si la otra mitad de los audios no lo confirma. Sin el archivo, no se vigila nada. No detecta cambios de menos de dos segundos con seguridad.
+
 ## Fragmentos
 
 La opción experimental `PcmPreload` agrupa de dos a cuatro WAV consecutivos que ya están listos al precargar. Se limita a PCM16 mono con cabecera estándar, igual frecuencia, idioma y motor. No espera la siguiente frase para empezar ni recorta muestras. Se conservan los archivos individuales para saltar y para recuperarse de fallos de apertura. Usa hasta 1,5 MiB por grupo y 32 MiB temporales por lectura. Por defecto está desactivada en las fuentes y activada en la copia portátil de evaluación desde 1.11.0-rc.3. No garantiza continuidad entre grupos.

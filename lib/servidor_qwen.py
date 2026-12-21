@@ -105,6 +105,7 @@ from safetensors.torch import load_file
 
 sys.path.insert(0, str(Path(__file__).parent))
 import crear_voz_qwen
+import identidad_voz
 import qwen_bloques
 import qwen_rapido
 
@@ -379,6 +380,7 @@ class Voces:
         self.modelo.config.talker_config.spk_is_dialect = {}
         self.defecto = ""
         self.vectores: dict[str, torch.Tensor] = {}
+        self.umbrales: dict[str, float] = {}  # solo las voces calibradas
         self.sustituidas: set[str] = set()
         self.huellas: dict[str, str] = {}
         self.anclas: dict[tuple[str, str], object] = {}
@@ -434,6 +436,9 @@ class Voces:
         self.modelo.supported_speakers = self.modelo.config.talker_config.spk_id.keys()
         self.por_carpeta[clave] = (nombre, lora)
         self.vectores[clave] = voz[0].to(self.modelo.dtype).to(self.modelo.device)
+        umbral = identidad_voz.leer_umbral(carpeta)
+        if umbral is not None:
+            self.umbrales[clave] = umbral
         return clave
 
     def ancla(self, clave: str, idioma: str):
@@ -814,9 +819,7 @@ def medir_identidad(voces: Voces, ordenes: list[dict]) -> list[float | None]:
             anterior = modelo.tts_model_type, modelo.config.tts_model_type
             try:
                 modelo.tts_model_type = modelo.config.tts_model_type = "base"
-                ficha = voces.qwen.create_voice_clone_prompt(
-                    ref_audio=(audio, tasa), x_vector_only_mode=True
-                )[0]
+                ficha = voces.qwen.create_voice_clone_prompt(ref_audio=(audio, tasa), x_vector_only_mode=True)[0]
             finally:
                 modelo.tts_model_type, modelo.config.tts_model_type = anterior
             a = referencia.detach().float().flatten()
@@ -834,6 +837,65 @@ def medir_identidad(voces: Voces, ordenes: list[dict]) -> list[float | None]:
     return resultado
 
 
+def parecido_a(voces: Voces, clave: str, audio: np.ndarray, tasa: int) -> float:
+    """Coseno entre la referencia de la voz y este audio."""
+    modelo = voces.modelo
+    anterior = modelo.tts_model_type, modelo.config.tts_model_type
+    try:
+        modelo.tts_model_type = modelo.config.tts_model_type = "base"
+        ficha = voces.qwen.create_voice_clone_prompt(ref_audio=(audio, tasa), x_vector_only_mode=True)[0]
+    finally:
+        modelo.tts_model_type, modelo.config.tts_model_type = anterior
+    a = voces.vectores[clave].detach().float().flatten()
+    b = ficha.ref_spk_embedding.detach().float().flatten().to(a.device)
+    return float(torch.nn.functional.cosine_similarity(a, b, dim=0))
+
+
+def vigilar_voz(voces: Voces, ordenes: list[dict]) -> tuple[list[int], int]:
+    """Las frases en las que la voz suena a otra, tras repetirlas una vez.
+
+    Solo con una voz calibrada (identidad_voz). Un fallo de la medida deja el
+    audio como esta: nunca impide leer."""
+
+    def clave_de(i: int) -> str:
+        orden = ordenes[i]
+        return os.path.normcase(str(Path(orden["voz"]))) if orden.get("voz") else voces.defecto
+
+    def umbral(i: int) -> float | None:
+        # Una voz sustituida ya lleva su aviso.
+        return None if ordenes[i]["output_file"] in voces.sustituidas else voces.umbrales.get(clave_de(i))
+
+    def medir(i: int, archivo: str = "") -> float | None:
+        if turno_cancelado(voces.turno):
+            raise Cancelado
+        audio, tasa = sf.read(archivo or ordenes[i]["output_file"], dtype="float32")
+        return identidad_voz.peor_parecido(audio, tasa, lambda x, t: parecido_a(voces, clave_de(i), x, t))
+
+    def repetir(i: int) -> float | None:
+        archivo = Path(ordenes[i]["output_file"])
+        otra = archivo.with_suffix(".otra.wav")
+        suelta = {k: v for k, v in ordenes[i].items() if k != "bloque"}
+        try:
+            antes = medir(i)
+            generar(voces, [{**suelta, "output_file": str(otra)}])
+            nuevo = medir(i, str(otra))
+            log(f"voz dudosa en la posicion {i}: {antes:.3f}, otra toma {nuevo if nuevo is None else round(nuevo, 3)}")
+            if nuevo is None or nuevo <= antes:
+                return antes
+            otra.replace(archivo)
+            return nuevo
+        finally:
+            otra.unlink(missing_ok=True)
+
+    try:
+        return identidad_voz.vigilar(list(range(len(ordenes))), umbral, medir, repetir)
+    except Cancelado:
+        raise
+    except Exception as error:
+        log(f"vigilancia de la voz no disponible ({type(error).__name__})")
+        return [], 0
+
+
 def medir_grupo(voces: Voces, ordenes: list[dict]) -> dict:
     """Genera el grupo, lo anota en el registro y devuelve sus medidas."""
     grupo = ordenes[0].get("grupo") if ordenes else None
@@ -846,6 +908,13 @@ def medir_grupo(voces: Voces, ordenes: list[dict]) -> dict:
     try:
         hecho = generar(voces, ordenes)
         diagnostico = {}
+        dudosas: list[int] = []
+        if voces.umbrales:
+            comienzo = time.perf_counter()
+            dudosas, otras = vigilar_voz(voces, ordenes)
+            hecho["repetidas"] += otras
+            diagnostico["voz_dudosa"] = dudosas
+            diagnostico["vigilar_ms"] = round((time.perf_counter() - comienzo) * 1000, 1)
         if opciones.medir_identidad:
             comienzo = time.perf_counter()
             diagnostico["similitud_voz"] = medir_identidad(voces, ordenes)
@@ -886,7 +955,10 @@ def medir_grupo(voces: Voces, ordenes: list[dict]) -> dict:
         **diagnostico,
         "repetidas": hecho["repetidas"],
         # Posiciones dentro de este intento, nunca rutas, referencias ni texto.
-        "voz_sustituida": [i for i, orden in enumerate(ordenes) if orden["output_file"] in voces.sustituidas],
+        # Una frase dudosa cuenta igual: ni se guarda ni se calla.
+        "voz_sustituida": [
+            i for i, orden in enumerate(ordenes) if orden["output_file"] in voces.sustituidas or i in dudosas
+        ],
         "bloques": hecho["bloques"],
         "recorte_s": round(hecho["recortado"], 3),
         "cpu_pct": cpu,
