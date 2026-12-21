@@ -108,6 +108,7 @@ function Get-ReadAloudSettings {
         PlayerAutoCloseTranslation = $false
         PlayerOpacity       = 0.8
         Language            = 'auto'
+        PcmPreload          = $false
         UpdateCheck         = $true
         Theme               = 'system'
         Accent              = 'green'

@@ -24,6 +24,8 @@
     # El espanol siempre. Se cambian en Ajustes, Idiomas (o con setup.ps1
     # -AddLanguage y -RemoveLanguage), que tambien baja lo que hace falta.
     Languages = @('es', 'en')
+    # Experimental: unir frases PCM16 ya disponibles durante la precarga.
+    PcmPreload = $false
 
     # Idioma principal: al que se traduce y en el que el diccionario da la
     # traduccion. 'auto' es el de la aplicacion (Language, abajo); puede ser

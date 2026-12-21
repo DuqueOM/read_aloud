@@ -3269,8 +3269,24 @@ function Get-ActivePosition {
     # Segundos del archivo que suena. Mientras arranca callado, el punto
     # pedido: la barra y la palabra resaltada no se adelantan con el salto.
     $r = Find-Settle -Slot $state.Active
-    if ($null -ne $r) { return [double]$r.Target }
-    return (Get-ActivePlayer).Position.TotalSeconds
+    $position = if ($null -ne $r) { [double]$r.Target } else { (Get-ActivePlayer).Position.TotalSeconds }
+    if ($state.ActivePcm) {
+        $position -= $state.ActivePcm.Starts[$state.PlayIndex - $state.ActivePcm.First]
+    }
+    return [Math]::Max(0.0,[double]$position)
+}
+
+function Step-PcmPosition {
+    $pack = $state.ActivePcm
+    if (!$pack -or $state.Finished -or $state.WaitingForNext -or $null -ne $state.PendingSeek) { return }
+    if ($null -ne (Find-Settle -Slot $state.Active)) { return }
+    $player = Get-ActivePlayer
+    if (!$player.Source -or $player.Source.LocalPath -ne $pack.Path) { return }
+    $i = $pack.First + (Get-WordIndexAt -Starts $pack.Starts -Position $player.Position.TotalSeconds)
+    if ($state.PlayIndex -ne $i) {
+        $state.PlayIndex = $i
+        Update-ModeBadge
+    }
 }
 
 function Resume-ActivePlayer {
@@ -3531,6 +3547,9 @@ $state = [pscustomobject]@{
     IsPlaying     = $false
     Active        = 0
     PreloadIndex  = -1
+    ActivePcm     = $null
+    PreloadPcm    = $null
+    PcmBytes      = 0
     HighlightIndex = -1
     IsSeeking     = $false
     SyncingSlider = $false
@@ -3790,6 +3809,7 @@ function Open-NextChunk {
     if ($state.PlayIndex -lt 0 -or $state.WaitingForNext) { return }
 
     $siguiente = $state.PlayIndex + 1
+    if ($state.ActivePcm) { $siguiente = $state.ActivePcm.Last + 1 }
     if ($siguiente -ge $state.Chunks.Count) { return }
     if ($state.PreloadIndex -eq $siguiente) { return }
     if (-not $state.Chunks[$siguiente].Ready) { return }
@@ -3798,9 +3818,19 @@ function Open-NextChunk {
         # Al abrirlo vuelve a 1x; a otra velocidad, MediaOpened lo prepara.
         Stop-Settle -Slot (1 - $state.Active)
         $script:settled[1 - $state.Active] = $null
-        (Get-IdlePlayer).Open([uri]$state.Chunks[$siguiente].Wav)
+        $state.PreloadPcm = $null
+        $file = $state.Chunks[$siguiente].Wav
+        if ($settings.PcmPreload -and $state.IsPlaying -and $null -eq $state.PendingSeek -and $state.PcmBytes -lt 32MB) {
+            $state.PreloadPcm = New-PcmPreload $state.Chunks $siguiente $paths.TmpDir (32MB - $state.PcmBytes)
+            if ($state.PreloadPcm) {
+                $file = $state.PreloadPcm.Path
+                $state.PcmBytes += $state.PreloadPcm.Bytes
+            }
+        }
         $state.PreloadIndex = $siguiente
+        (Get-IdlePlayer).Open([uri]$file)
     } catch {
+        $state.PreloadPcm = $null
         $state.PreloadIndex = -1
     }
 }
@@ -3893,6 +3923,9 @@ function Stop-Playback {
     }
 
     $state.Chunks.Clear()
+    $state.ActivePcm = $null
+    $state.PreloadPcm = $null
+    $state.PcmBytes = 0
 
     $ui.TextView.Document.Blocks.Clear()
     $script:runs.Clear(); $script:wordMark = @{ Chunk = -1; Word = -1 }
@@ -3947,6 +3980,8 @@ function Start-Chunk {
     # Se esperaba otro fragmento y el usuario salto a este, que ya estaba.
     if ($null -ne $state.AudioWait) { Complete-AudioWait -Cut }
 
+    $state.ActivePcm = $null
+    $state.PreloadPcm = $null
     $state.PlayIndex = $Index
     $state.WaitingForNext = $false
     $state.WaitTarget = -1
@@ -3993,6 +4028,8 @@ function Switch-ToPreloaded {
     if ($null -ne $state.AudioWait) { Complete-AudioWait -Cut }
 
     $state.Active = 1 - $state.Active
+    $state.ActivePcm = $state.PreloadPcm
+    $state.PreloadPcm = $null
     $state.PlayIndex = $next
     $state.PreloadIndex = -1
     $state.WaitingForNext = $false
@@ -4051,7 +4088,7 @@ function Invoke-Seek {
         $state.WaitTarget = -1
         $activo = Get-ActivePlayer
 
-        if (!$state.WaitingForNext -and $i -eq $state.PlayIndex -and $null -eq $state.PendingSeek) {
+        if (!$state.ActivePcm -and !$state.WaitingForNext -and $i -eq $state.PlayIndex -and $null -eq $state.PendingSeek) {
             # Misma frase: se mueve el punto sin reabrir nada. Si aun arranca
             # callado, sonara desde el punto nuevo.
             $preparando = Find-Settle -Slot $state.Active
@@ -4084,6 +4121,8 @@ function Invoke-Seek {
     (Get-IdlePlayer).Stop()
     $state.PreloadIndex = -1
     $state.PendingSeek = $null
+    $state.ActivePcm = $null
+    $state.PreloadPcm = $null
     $state.PlayIndex = $i - 1
     $state.WaitTarget = $i
     $state.WaitingForNext = $true
@@ -5615,6 +5654,7 @@ function Add-ReadingChunk {
         AlternateVoice = $false
         AppliedPause = 0.0
         RepairCount = 0
+        PcmAttempted = $false
         Retired = [Collections.Generic.List[string]]::new()
         # Quien lo genero, en un grupo de cuantas frases y con que nombre
         # en el registro de eventos; y la duracion que se estimo antes.
@@ -6505,11 +6545,24 @@ foreach ($instancia in $players) {
         $index = if ($active) { $state.PlayIndex } else { $state.PreloadIndex }
         if ($index -lt 0 -or $index -ge $state.Chunks.Count) { return }
         $chunk = $state.Chunks[$index]
-        if (!$chunk.Ready -or !$sender.Source -or $sender.Source.LocalPath -ne $chunk.Wav) { return }
+        $pack = if ($active) { $state.ActivePcm } else { $state.PreloadPcm }
+        $file = if ($pack) { $pack.Path } else { $chunk.Wav }
+        if (!$chunk.Ready -or !$sender.Source -or $sender.Source.LocalPath -ne $file) { return }
         if ($active -and $state.WaitingForNext) { return }
         Stop-Settle -Slot $slot
         $script:settled[$slot] = $null
         $sender.Close()
+        if ($pack) {
+            # Si WPF rechaza la union, volver al original sin regenerar la voz.
+            if ($active) {
+                Start-Chunk -Index $index -AutoPlay $state.IsPlaying
+            } else {
+                $state.PreloadPcm = $null
+                $state.PreloadIndex = -1
+                Open-NextChunk
+            }
+            return
+        }
         if ($active) {
             $state.PlayIndex = $index - 1
             $state.WaitTarget = $index
@@ -6528,8 +6581,9 @@ foreach ($instancia in $players) {
 
         $slot = Get-PlayerSlot $sender
         $expected = if ($slot -eq $state.Active) { $state.PlayIndex } else { $state.PreloadIndex }
+        $pack = if ($slot -eq $state.Active) { $state.ActivePcm } else { $state.PreloadPcm }
         if ($expected -lt 0 -or $expected -ge $state.Chunks.Count -or !$sender.Source -or
-            $sender.Source.LocalPath -ne $state.Chunks[$expected].Wav) { return }
+            $sender.Source.LocalPath -ne $(if ($pack) { $pack.Path } else { $state.Chunks[$expected].Wav })) { return }
         if ($slot -eq $state.Active -and $state.WaitingForNext) { return }
 
         # El que no esta sonando solo se esta precargando. A otra velocidad se
@@ -6576,12 +6630,14 @@ foreach ($instancia in $players) {
         if (-not [object]::ReferenceEquals($sender, (Get-ActivePlayer))) { return }
 
         if ($state.WaitingForNext -or $state.Finished -or $state.PlayIndex -lt 0) { return }
-        if (!$sender.Source -or $sender.Source.LocalPath -ne $state.Chunks[$state.PlayIndex].Wav) { return }
+        $file = if ($state.ActivePcm) { $state.ActivePcm.Path } else { $state.Chunks[$state.PlayIndex].Wav }
+        if (!$sender.Source -or $sender.Source.LocalPath -ne $file) { return }
         # Mientras arranca callado, el salto puede llegar al final de un audio
         # muy corto: no cuenta, porque vuelve a sonar desde el punto pedido.
         if ($null -ne (Find-Settle -Slot $state.Active)) { return }
         # Volver a oir un archivo ya terminado es arrancarlo de nuevo.
         $script:settled[$state.Active] = $null
+        if ($state.ActivePcm) { $state.PlayIndex = $state.ActivePcm.Last }
 
         $next = $state.PlayIndex + 1
 
@@ -6803,6 +6859,8 @@ function Restart-AlternateVoice {
     $state.PendingSeek = $null
     $state.WaitTarget = $chunk.Index
     $state.WaitingForNext = $true
+    $state.ActivePcm = $null
+    $state.PreloadPcm = $null
     $state.PlayIndex = $chunk.Index - 1
     foreach ($player in $players) { $player.Close() }
     Start-AudioWait -Index $chunk.Index -Kind 'salto'
@@ -7330,6 +7388,7 @@ $timer.Add_Tick({
 
     # 2b. Lo que sale del hilo de traduccion. La voz propia no vuelve a mitad
     # de una lectura: el hilo lo sabe por Reading.
+    if ($state.ActivePcm) { Step-PcmPosition }
     Step-ChunkFailure
     Step-TranslationDelivery
     # Una traduccion pedida cuenta como lectura aunque aun no tenga frases.

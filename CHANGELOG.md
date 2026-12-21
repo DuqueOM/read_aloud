@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0-rc.3] - 2026-12-21
+
+### Added
+
+- Experimental PCM preloading for compatible adjacent phrases, with sentence timing and fallback to individual files. Enabled in the local evaluation copy only.
+
 ## [1.11.0-rc.2] - 2026-12-21
 
 ### Fixed
