@@ -8,6 +8,7 @@ lectura a propósito y hay que actualizar la prueba.
 | Archivo | Qué prueba |
 |---|---|
 | `ReadAloud.Text.Tests.ps1` | `lib\ReadAloud.Text.ps1`: idioma, frases, diccionario, unidades, normalización, bloques y plan. |
+| `ReadAloud.Cifras.Tests.ps1` | Millares con espacio, rangos y monedas que Piper y Kokoro leían mal, y lo que no se debe tocar. |
 | `ReadAloud.Core.Tests.ps1` | `lib\ReadAloud.Core.ps1`: rutas, capas de ajustes (también las voces por idioma y los nombres de la 1.5), elección del motor y lectura y alargado de WAV. |
 | `ReadAloud.Segmentacion.Tests.ps1` | Cómo se parte el texto: líneas de árbol, frases largas con un tope que crece y lo que la voz no debe leer. |
 | `ReadAloud.Player.Tests.ps1` | `lib\ReadAloud.Player.ps1`: duraciones, saltos, orden de generación y pasos de velocidad y volumen, sin ventana ni audio. |

@@ -12,7 +12,7 @@ idioma del texto: es
     voz:     The U.S. team met Mr. Smith at 5 p.m. on Jan. 3, e.g. before lunch...
     muestra: The U.S. team met Mr. Smith at 5 p.m. on Jan. 3, e.g. before lunch...
 [4] en, bloque 0 (parrafo), pausa 0.00 s
-    voz:     Really?! Yes. It costs $3.50, i.e. cheap.
+    voz:     Really?! Yes. It costs 3.50 dollars, i.e. cheap.
     muestra: Really?! Yes. It costs $3.50, i.e. cheap.
 [5] es, bloque 0 (parrafo), pausa 0.00 s
     voz:     Firmaron J. K. Ramírez y el Prof. Ruiz.

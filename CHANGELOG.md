@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Piper and Kokoro read space-separated thousands ("10 000 meters"), hyphen and dash ranges ("5-8 km"), "10,000 pesos" in Spanish and "$20" or "8 km" in English correctly. The earlier number fixes covered Qwen only.
 - Translate the "Using a different voice" notice in the English interface.
 
 ## [1.11.0-rc.4] - 2026-12-21
