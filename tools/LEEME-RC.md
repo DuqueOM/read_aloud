@@ -4,7 +4,7 @@ Esta copia usa Piper con Claude en español y Lessac en inglés. Traduce entre a
 
 ## Audio continuo
 
-La candidata activa ContinuousAudio. Toda la lectura suena como una sola señal, sin cambiar de archivo entre frases, y en una pausa larga conserva el punto exacto. Si el dispositivo falla, sigue en la misma frase con el reproductor de archivos. No modifica la voz ni elimina silencios, risas o respiraciones. La señal está medida en Windows. Falta la escucha.
+La candidata activa ContinuousAudio. Toda la lectura suena como una sola señal, sin cambiar de archivo entre frases, y en una pausa larga conserva el punto exacto. Si el dispositivo falla, sigue en la misma frase con el reproductor de archivos. No modifica la voz ni elimina silencios, risas o respiraciones. La señal está medida en Windows y escuchada por una persona.
 
 ## Uso
 

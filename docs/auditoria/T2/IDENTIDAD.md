@@ -10,7 +10,7 @@
 | Umbral de esta voz, ventana de 2 s | 0,9257. Con la mitad no usada: 0,56 % de falsas alarmas (1 de 178) y 0 de 180 ajenas sin ver |
 | Coste | Unos 7 ms por segundo de audio en el procesador. En la tarjeta, dentro del servidor, de 20 a 80 ms por grupo |
 
-El único audio propio claramente bajo es un bloque de 14,7 s en inglés, con parecido bajo de principio a fin. No se sabe si se oye distinto.
+El único audio propio claramente bajo es un bloque de 14,7 s en inglés, con parecido bajo de principio a fin (0,907). Al escucharlo se reconoce a la misma persona, pero suena encajonado. Le falta casi todo por encima de 4 kHz: unos 19 dB menos que la mediana de las otras tomas en inglés. Es un defecto de la toma. Con el umbral 0,9257 se habría rehecho; la causa no se conoce.
 
 Un clon de la misma voz hecho con otro motor puntúa como propio: mide el timbre, no el motor.
 

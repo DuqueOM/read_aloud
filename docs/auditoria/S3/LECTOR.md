@@ -49,6 +49,8 @@ No cubre: arrastrar los bordes con el ratón, varios monitores ni otra escala de
 
 Red: 26 procesos vigilados durante las tres pausas, ninguna conexión externa.
 
-Falta comprobar: cambiar o desconectar el dispositivo durante una lectura (solo simulado, con vuelta al reproductor de archivos), y la escucha humana.
+Falta comprobar: cambiar o desconectar el dispositivo durante una lectura (solo simulado, con vuelta al reproductor de archivos).
+
+Escucha de una persona, el mismo día: aprobadas las uniones entre frases, «que conviene» y las cifras en español e inglés, con la voz propia y con Piper.
 
 Herramientas: `lector-fisico.ps1` (lanza la copia y le manda órdenes; suena), `Captura` (señal), `lector-analiza.py` (frases y uniones) y `lector-corte.py` (punto de la pausa). `lector-fisico.ps1` exige una copia con su propia tubería.
