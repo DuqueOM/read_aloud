@@ -29,6 +29,7 @@ $env:ORT_DISABLE_TELEMETRY = '1'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translate.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Player.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Profiles.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Reading.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.VoiceModels.ps1')
@@ -379,6 +380,8 @@ $sync.Generation = 0
 # (PriorityGen dice a que lectura corresponde).
 $sync.Priority = -1
 $sync.PriorityGen = 0
+# Si ese fragmento ya se espera (un salto) o solo es el siguiente que falta.
+$sync.PriorityJump = $false
 # El grupo que la voz propia esta generando: @{ Turno; Generation; Indexes }, o
 # $null. Si deja de hacer falta, se cancela (Stop-UselessGroup).
 $sync.SynthGroup = $null
@@ -1148,7 +1151,7 @@ $synthScript = {
         if ($sync.Priority -ge 0 -and $sync.PriorityGen -eq $sync.Generation) {
             $prioridad = $sync.Priority
             $sync.Priority = -1
-            $esSalto = $true
+            $esSalto = [bool]$sync.PriorityJump
 
             $todos = New-Object System.Collections.Generic.List[object]
             [void]$todos.Add($job)
@@ -3843,6 +3846,10 @@ $state = [pscustomobject]@{
     AudioWaits    = $null
     # La traduccion que se esta leyendo (ver Start-TranslationRequest), o $null.
     Translation   = $null
+    # Lo que falta por partir en fragmentos de un texto largo, o $null
+    # (ReadAloud.Reading.ps1), y el ritmo medido de la voz.
+    Plan          = $null
+    Estimates     = New-ReadingEstimates
     # Marca de Stopwatch de cuando llego la orden de esta lectura: los eventos
     # cuentan sus milisegundos desde ahi.
     ReadingStart  = $null
@@ -3898,6 +3905,8 @@ function Start-AudioWait {
     # reparacion solicitada en pausa, medir solo el tiempo que el lector espera.
     if ($Kind -ne 'arranque' -and !$state.IsPlaying) { $Clock.Stop() }
     $state.AudioWait = @{ Index = $Index; Kind = $Kind; Clock = $Clock }
+    # Se espera la frase siguiente: que sea lo primero que se genere.
+    if ($Kind -eq 'frase') { Request-NextAudio -Urgent }
 }
 
 function Complete-AudioWait {
@@ -4065,10 +4074,12 @@ function Write-PendingWaitLog {
 function Update-Offsets {
     $ready = 0.0
     $state.Total = Update-ChunkOffsets -Chunks $state.Chunks -ReadyDuration ([ref]$ready)
+    if ($null -ne $state.Plan) { $state.Total += Get-PlanTail }
     $state.ReadyDuration = $ready
 }
 
 function Get-GlobalPosition {
+    if ($null -ne $state.Plan -and $null -ne $state.Plan.SeekTo) { return [double]$state.Plan.SeekTo }
     if ($state.WaitTarget -ge 0 -and $state.WaitTarget -lt $state.Chunks.Count) {
         return $state.Chunks[$state.WaitTarget].Offset
     }
@@ -4206,7 +4217,9 @@ function Stop-Playback {
     # momento, que ya no se pide ninguna y le devuelve la tarjeta a la voz.
     param([switch]$KeepWindow, [string]$Reason = 'detenida', [int]$NextTranslation = 0)
 
+    $lectura = $state.Generation
     Stop-VoiceSample -NoResume
+    if ($null -ne $state.Plan) { Complete-ReadingPlan -Cut }
     Write-AudioWaitSummary -Reason $Reason
 
     Stop-Settle
@@ -4235,13 +4248,14 @@ function Stop-Playback {
     $state.PlayIndex = -1
     Set-PlayIcon -Playing $false
 
-    foreach ($chunk in $state.Chunks) {
-        foreach ($oldWav in $chunk.Retired) {
-            Remove-Item -LiteralPath $oldWav -Force -ErrorAction SilentlyContinue
-        }
-        if ($chunk.Wav -and (Test-Path -LiteralPath $chunk.Wav)) {
-            Remove-Item -LiteralPath $chunk.Wav -Force -ErrorAction SilentlyContinue
-        }
+    # Solo los que existen: en un documento largo casi ninguna frase tiene aun
+    # su archivo. El que siga abierto lo borra el proximo arranque.
+    if ($state.Chunks.Count -gt 0) {
+        try {
+            foreach ($wav in [IO.Directory]::GetFiles($paths.TmpDir, ('ra_{0}_{1}_*' -f $PID, $lectura))) {
+                try { [IO.File]::Delete($wav) } catch { }
+            }
+        } catch { }
     }
 
     $state.Chunks.Clear()
@@ -4251,6 +4265,8 @@ function Stop-Playback {
     $script:runs.Clear(); $script:wordMark = @{ Chunk = -1; Word = -1 }
     Update-AudioOutput
     $state.HighlightIndex = -1
+    $state.Estimates.Dirty = $false
+    $state.Estimates.Rate = 14.0
     $state.Total = 0.0
     $state.ReadyDuration = 0.0
 
@@ -4334,6 +4350,7 @@ function Invoke-SentenceStep {
     $i = Get-SentenceTarget -Chunks $state.Chunks -PlayIndex $actual -Position (Get-GlobalPosition) -Direction $Direction
     if ($i -lt 0) { return }
 
+    Update-ReadingEstimates -Force
     $state.IsPlaying = $true
     Set-PlayIcon -Playing $true
     # El margen minimo asegura que el salto caiga dentro de esa frase.
@@ -4390,6 +4407,16 @@ function Invoke-Seek {
     param([double]$TargetSeconds, [string]$Origen = '')
 
     if ($state.Chunks.Count -eq 0) { return }
+    Update-ReadingEstimates -Force
+    if ($null -ne $state.Plan) {
+        $state.Plan.SeekTo = $null
+        $ultimo = $state.Chunks[$state.Chunks.Count - 1]
+        if ($TargetSeconds -ge ($ultimo.Offset + $ultimo.Duration)) {
+            if ($state.AudioWaits) { $state.AudioWaits.SkipProgress = $true }
+            Set-PlanSeek -Seconds ([Math]::Min($TargetSeconds, $state.Total)) -Origen $Origen
+            return
+        }
+    }
 
     $destino = Get-SeekTarget -Chunks $state.Chunks -Seconds $TargetSeconds
     if ($null -eq $destino) { return }
@@ -4408,6 +4435,8 @@ function Invoke-Seek {
     $i = $destino.Index
 
     if ($destino.Ready) {
+        $state.WaitTarget = $i
+        Request-NextAudio
         $state.WaitTarget = -1
         $activo = Get-ActivePlayer
 
@@ -4465,6 +4494,7 @@ function Invoke-Seek {
     $ui.LangBadge.MinWidth = $ui.LangBadge.ActualWidth
     $ui.LangBadge.Text = '...'
 
+    $sync.PriorityJump = $true
     $sync.PriorityGen = $sync.Generation
     $sync.Priority = $i
     Stop-UselessGroup -Target $i
@@ -4540,24 +4570,46 @@ function New-PanelParagraph {
 function Add-ChunkRun {
     # Anade al parrafo el trozo de la frase Index, que sabe a que fragmento de
     # audio corresponde (para resaltarlo y para el clic). El trozo es un Span
-    # con una pieza por palabra y por espacio (todas con el mismo Tag, el
-    # fragmento), para resaltar la palabra que suena sin partir nada despues;
-    # el color de la frase lo pone el Span y las piezas lo heredan.
+    # con el texto en una sola pieza; Split-ChunkRun la parte en palabras
+    # cuando esa frase va a sonar. Con una pieza por palabra desde el
+    # principio, un documento largo tardaba segundos en mostrarse y ocupaba el
+    # doble de memoria. El color de la frase lo pone el Span.
     param($Paragraph, [int]$Index)
 
     if ($Paragraph.Inlines.Count -gt 0) { $Paragraph.Inlines.Add([Windows.Documents.Run]::new(' ')) }
     $trozo = New-Object Windows.Documents.Span
     $trozo.Tag = $Index
     $trozo.Foreground = $colores.Pendiente
+    $r = [Windows.Documents.Run]::new([string]$state.Chunks[$Index].Display)
+    $r.Tag = $Index
+    $trozo.Inlines.Add($r)
+    $Paragraph.Inlines.Add($trozo)
+    [void]$script:runs.Add(@{ Run = $trozo; Words = $null; Starts = $null; StartsFor = -1.0 })
+}
+
+function Split-ChunkRun {
+    # Parte una frase del panel en una pieza por palabra y por espacio, todas
+    # con el fragmento en Tag, para resaltar la palabra que suena. Devuelve las
+    # palabras. Cambiar las piezas deshace la seleccion que las toque: mientras
+    # haya texto seleccionado en la frase, espera (devuelve una lista vacia).
+    param([int]$Index)
+
+    $entrada = $script:runs[$Index]
+    if ($null -ne $entrada.Words) { return $entrada.Words }
+    $trozo = $entrada.Run
+    $sel = $ui.TextView.Selection
+    if (-not $sel.IsEmpty -and $sel.Start.CompareTo($trozo.ContentEnd) -lt 0 -and $sel.End.CompareTo($trozo.ContentStart) -gt 0) { return @() }
+
     $palabras = New-Object System.Collections.Generic.List[object]
+    $trozo.Inlines.Clear()
     foreach ($pieza in @(Get-DisplayTokens -Text ([string]$state.Chunks[$Index].Display))) {
         $r = [Windows.Documents.Run]::new([string]$pieza.Text)
         $r.Tag = $Index
         $trozo.Inlines.Add($r)
         if ($pieza.Word) { [void]$palabras.Add($r) }
     }
-    $Paragraph.Inlines.Add($trozo)
-    [void]$script:runs.Add(@{ Run = $trozo; Words = $palabras.ToArray(); Starts = $null; StartsFor = -1.0 })
+    $entrada.Words = $palabras.ToArray()
+    return $entrada.Words
 }
 
 function Get-RunTextOffset {
@@ -4600,8 +4652,9 @@ function Update-WordHighlight {
     }
     $c = $state.Chunks[$i]
     $entrada = $script:runs[$i]
-    $palabras = @($entrada.Words)
-    if (-not $c.Ready -or $palabras.Count -eq 0) { return }
+    if (-not $c.Ready) { return }
+    $palabras = @(Split-ChunkRun -Index $i)
+    if ($palabras.Count -eq 0) { return }
 
     # La linea de tiempo se calcula una vez por fragmento, con su audio real.
     if ($null -eq $entrada.Starts -or [double]$entrada.StartsFor -ne [double]$c.Duration) {
@@ -4624,28 +4677,27 @@ function Update-WordHighlight {
     if ($null -ne $state.Translation) { Update-PairHighlight -Current $i }
 }
 
+function Add-PanelChunk {
+    # Pone una frase al final del panel, en el parrafo de su bloque.
+    param([int]$Index)
+
+    $c = $state.Chunks[$Index]
+    if ($null -eq $script:panelParrafo -or $c.Block -ne $script:panelBloque) {
+        $script:panelParrafo = New-PanelParagraph -Kind $c.Kind -First ($Index -eq 0)
+        $script:panelBloque = $c.Block
+        $ui.TextView.Document.Blocks.Add($script:panelParrafo)
+    }
+    Add-ChunkRun -Paragraph $script:panelParrafo -Index $Index
+}
+
 function Build-TextPanel {
-    # Un parrafo por bloque y, dentro, un trozo por frase. Cada trozo sabe a
-    # que fragmento de audio corresponde.
-    $documento = $ui.TextView.Document
-    $documento.Blocks.Clear()
+    # Un parrafo por bloque y, dentro, un trozo por frase. Las que lleguen
+    # despues (Step-ReadingPlan) siguen con Add-PanelChunk.
+    $ui.TextView.Document.Blocks.Clear()
     $script:runs.Clear(); $script:wordMark = @{ Chunk = -1; Word = -1 }
     $state.HighlightIndex = -1
-
-    $bloque = -1
-    $parrafo = $null
-
-    for ($i = 0; $i -lt $state.Chunks.Count; $i++) {
-        $c = $state.Chunks[$i]
-
-        if ($c.Block -ne $bloque) {
-            $parrafo = New-PanelParagraph -Kind $c.Kind -First ($i -eq 0)
-            $documento.Blocks.Add($parrafo)
-            $bloque = $c.Block
-        }
-        Add-ChunkRun -Paragraph $parrafo -Index $i
-    }
-
+    $script:panelParrafo = $null
+    for ($i = 0; $i -lt $state.Chunks.Count; $i++) { Add-PanelChunk -Index $i }
     $ui.TextView.ScrollToHome()
 }
 
@@ -4678,6 +4730,7 @@ function Start-FromChunk {
 
     if ($Index -lt 0 -or $Index -ge $state.Chunks.Count) { return }
 
+    Update-ReadingEstimates -Force
     $state.Finished = $false
     $state.IsPlaying = $true
     Set-PlayIcon -Playing $true
@@ -4724,7 +4777,16 @@ function Update-Highlight {
     if ($state.WaitTarget -ge 0) { $actual = $state.WaitTarget }
     if ((-not $Force) -and ($actual -eq $state.HighlightIndex)) { return }
 
-    for ($i = 0; $i -lt $script:runs.Count; $i++) {
+    # Solo cambian las frases entre la anterior y la nueva; las que se anaden
+    # despues ya nacen con el color de lo pendiente.
+    $desde = 0
+    $hasta = $script:runs.Count - 1
+    if (-not $Force -and $actual -ge 0) {
+        $antes = $state.HighlightIndex
+        $desde = [Math]::Max(0, [Math]::Min($antes, $actual))
+        $hasta = [Math]::Min($hasta, [Math]::Max($antes, $actual))
+    }
+    for ($i = $desde; $i -le $hasta; $i++) {
         $trozo = $script:runs[$i].Run
 
         if ($i -eq $actual) {
@@ -5843,49 +5905,25 @@ function Start-Speaking {
     $state.AudioWaits = New-AudioWaitCounts -Generation $generation
     $state.ReadingStart = $inicio
 
-    $early = @{Count=0;Cached=0;Ms=$null}
-    $sendFirst = $null
-    # Dejar que el hilo de voz prepare el primer grupo mientras WPF termina
-    # el plan. La regeneracion selectiva mantiene su ruta y su orden originales.
-    if (!$RedoChunk) {
-        $sendFirst = {
-            param($Items)
-            foreach ($entry in $Items) {
-                if (Add-ReadingChunk -Item $entry) { $early.Cached++ }
-                $early.Count++
-            }
-            if ($early.Count -gt $early.Cached) {
-                $early.Ms = Get-ReadingMs
-                [void]$sync.SynthSignal.Set()
-            }
-        }
-    }
     try {
         # El trabajador puede cambiar de motor durante una lectura. Conservar
         # la misma receta de pronunciacion para todo el documento.
         $planEngines = $engines.Clone()
-        $plan = Build-SpeechPlan -Text $Text -Requested $Requested `
+        $cursor = New-SpeechPlan -Text $Text -Requested $Requested `
             -MinChunkChars $settings.MinChunkChars `
             -FirstChunkChars $settings.FirstChunkChars -MaxChunkChars $settings.MaxChunkChars `
             -Fallback $settings.FallbackLanguage -Pauses (Get-ConfiguredPauses) `
-            -Engine $planEngines['es'] -EngineEn $planEngines['en'] -Engines $planEngines -OnFirstBatch $sendFirst
-        $planMs = Get-ReadingMs
-        $pausas = 0.0
-        $reutilizados = $early.Cached
-        $position = 0
-        foreach ($item in $plan.Chunks) {
-            $pausas += [double]$item.PauseAfter
-            if ($position++ -lt $early.Count) { continue }
-            $fresh = $RedoChunk -and $state.Chunks.Count -eq $RedoChunk.Index -and
-                $item.Lang -eq $RedoChunk.Lang -and $item.Text -ceq $RedoChunk.Text
-            if (Add-ReadingChunk -Item $item -Fresh:$fresh) { $reutilizados++ }
-        }
-        [void]$sync.SynthSignal.Set()
+            -Engine $planEngines['es'] -EngineEn $planEngines['en'] -Engines $planEngines
+        $state.Plan = @{ Cursor = $cursor; Next = 0; Redo = $RedoChunk; Reused = 0; Pauses = 0.0; FirstMs = $null; WindowMs = $null
+                         Text = $Text; Requested = $Requested; Via = $script:origenAccion; SeekTo = $null; SeekFrom = '' }
+        # Los primeros fragmentos salen ya hacia la voz, y mientras los genera
+        # se abre la ventana. El resto lo prepara cada pulso (Step-ReadingPlan):
+        # antes un documento de 200 000 caracteres tardaba 20 s en empezar.
+        Step-SpeechPlan -Plan $cursor -MinChunks 12
+        [void](Add-PlannedChunks)
     } catch {
         # Un prefijo sin documento completo no debe sobrevivir al error.
-        $sync.Generation++
-        $state.Generation = $sync.Generation
-        Stop-UselessGroup
+        $state.Plan = $null
         Stop-Playback
         throw
     }
@@ -5898,9 +5936,8 @@ function Start-Speaking {
     Reset-ReadingBar
     Update-TranslateButtons
     Show-ReadingWindow
-
-    Write-DaemonLog ("Lectura {0}: {1} fragmentos, {2:N1} s de pausas, idioma {3}, {4} con audio guardado" -f $generation, $state.Chunks.Count, $pausas, $plan.DocumentLang, $reutilizados)
-    Write-ReadingEvent -Text $Text -Requested $Requested -Lang $plan.DocumentLang -Pauses $pausas -PlanMs $planMs -Reused $reutilizados -FirstBatchMs $early.Ms
+    $state.Plan.WindowMs = Get-ReadingMs
+    if ($cursor.Done) { Complete-ReadingPlan }
 }
 
 function Request-ChunkRepair {
@@ -5921,10 +5958,8 @@ function Request-ChunkRepair {
         Wav = $Chunk.Wav
         Start = $state.ReadingStart
     })
-    if ($state.AudioWait -and $state.AudioWait.Index -eq $Chunk.Index) {
-        $sync.PriorityGen = $state.Generation
-        $sync.Priority = $Chunk.Index
-    }
+    # Entro al final de la cola: que se genere en su lugar, no despues de todo.
+    Request-NextAudio -Urgent:($null -ne $state.AudioWait -and $state.AudioWait.Index -eq $Chunk.Index)
     [void]$sync.SynthSignal.Set()
 }
 
@@ -6833,7 +6868,8 @@ function Write-ChunkEvent {
 function Write-ReadingEvent {
     # El comienzo de una lectura. En una traduccion aun no hay fragmentos ni
     # idioma: los da despues el evento 'traduccion'.
-    param([string]$Text, [string]$Requested, [string]$Lang = '', [double]$Pauses = 0, $PlanMs = $null, [int]$Reused = 0, [switch]$Translation, $FirstBatchMs = $null)
+    param([string]$Text, [string]$Requested, [string]$Lang = '', [double]$Pauses = 0, $PlanMs = $null, [int]$Reused = 0, [switch]$Translation, $FirstBatchMs = $null,
+        $WindowMs = $null, [string]$Via = $script:origenAccion, [switch]$Cut)
 
     if (-not $script:eventLog) { return }
     $idiomas = [ordered]@{}
@@ -6844,7 +6880,7 @@ function Write-ReadingEvent {
     }
     $datos = [ordered]@{
         lectura    = $state.Generation
-        via        = $script:origenAccion
+        via        = $Via
         traduccion = [bool]$Translation
         pedido     = $Requested
         idioma     = $(if ($Lang) { $Lang } else { $null })
@@ -6856,6 +6892,8 @@ function Write-ReadingEvent {
         pausas_s   = ConvertTo-EventNumber $Pauses 2
         plan_ms    = $PlanMs
         primer_lote_ms = $FirstBatchMs
+        ventana_ms = $WindowMs
+        plan_completo = -not $Cut
         motores    = [ordered]@{ es = $engines['es']; en = $engines['en'] }
         qwen_listo = $(if ($engines.Values -contains 'qwen') { Test-ReadyMark -Path $synthConfig.Qwen.ReadyFile -Key ([string]$sync.QwenKey) } else { $null })
         velocidad  = $script:speed
@@ -6869,6 +6907,22 @@ function Write-ReadingEvent {
 # --------------------------------------------------------------------------
 # Eventos del reproductor.
 # --------------------------------------------------------------------------
+function Complete-Playback {
+    # La lectura llego al final.
+    $autoCloseAllowed = $state.IsPlaying
+    $state.WaitingForNext = $false
+    $state.Finished = $true
+    $state.IsPlaying = $false
+    Set-PlayIcon -Playing $false
+    Write-AudioWaitSummary -Reason 'terminada'
+
+    # El panel de una traduccion queda a la vista para leerlo, salvo
+    # que se haya pedido cerrarlo tambien al terminar una traduccion.
+    if ($autoCloseAllowed -and (Test-PlayerAutoClose -Settings $settings -Translation ($null -ne $state.Translation))) {
+        Stop-Playback
+    }
+}
+
 function Connect-PlayerEvents {
     param($instancia)
     $instancia.add_MediaFailed({
@@ -6978,26 +7032,15 @@ function Connect-PlayerEvents {
         $next = $state.PlayIndex + 1
 
         if ($next -ge $state.Chunks.Count) {
-            # Una traduccion que aun no termina: la lectura espera la parte
-            # siguiente, que el pulso arranca en cuanto llega.
-            $t = $state.Translation
-            if ($null -ne $t -and -not $t.Done) {
+            # Una traduccion que aun no termina, o un texto largo que se sigue
+            # preparando: la lectura espera la parte siguiente, que el pulso
+            # arranca en cuanto llega.
+            if (Test-MoreToCome) {
                 $state.WaitingForNext = $true
-                Start-AudioWait -Index $next -Kind 'traduccion'
+                Start-AudioWait -Index $next -Kind $(if ($null -ne $state.Translation) { 'traduccion' } else { 'plan' })
                 return
             }
-
-            $autoCloseAllowed = $state.IsPlaying
-            $state.Finished = $true
-            $state.IsPlaying = $false
-            Set-PlayIcon -Playing $false
-            Write-AudioWaitSummary -Reason 'terminada'
-
-            # El panel de una traduccion queda a la vista para leerlo, salvo
-            # que se haya pedido cerrarlo tambien al terminar una traduccion.
-            if ($autoCloseAllowed -and (Test-PlayerAutoClose -Settings $settings -Translation ($null -ne $t))) {
-                Stop-Playback
-            }
+            Complete-Playback
             return
         }
 
@@ -7728,10 +7771,8 @@ $timer.Add_Tick({
 
     # Con audio real, el ritmo de esta voz se mide y lo que falta se estima con
     # el: la barra de posicion no se mueve a saltos cuando llega cada fragmento.
-    if ($changed) {
-        [void](Update-ChunkEstimates -Chunks $state.Chunks)
-        Update-Offsets
-    }
+    if ($changed) { $state.Estimates.Dirty = $true }
+    Update-ReadingEstimates
 
     # 2b. Lo que sale del hilo de traduccion. La voz propia no vuelve a mitad
     # de una lectura: el hilo lo sabe por Reading.
@@ -7744,7 +7785,7 @@ $timer.Add_Tick({
     if ($window.IsVisible) { Update-VoiceNotice; Update-AlternateVoice }
 
     # 3. Arranque del audio y salto al siguiente fragmento cuando ya esta listo.
-    if ($state.Chunks.Count -gt 0 -and -not $state.Finished) {
+    if ($state.Chunks.Count -gt 0 -and -not $state.Finished -and ($null -eq $state.Plan -or $null -eq $state.Plan.SeekTo)) {
         if ($state.PlayIndex -lt 0 -and $state.Chunks[0].Ready -and $state.IsPlaying) {
             Start-Chunk -Index 0 -Offset 0 -AutoPlay $true
             Open-NextChunk
@@ -7760,6 +7801,8 @@ $timer.Add_Tick({
             Open-NextChunk
         }
     }
+    # 3b. Un tramo mas de un texto largo, con el audio ya en marcha.
+    Step-ReadingPlan
     # Las esperas que terminaron en este pulso y los eventos pendientes, ya
     # con el audio en marcha.
     Write-PendingWaitLog
@@ -7803,7 +7846,7 @@ $timer.Add_Tick({
 
     # 5. Ritmo del pulso.
     $idle = (-not $window.IsVisible) -and (-not $state.IsPlaying) -and
-            $sync.Requests.IsEmpty -and $sync.SynthDone.IsEmpty
+            $sync.Requests.IsEmpty -and $sync.SynthDone.IsEmpty -and $null -eq $state.Plan
     $pulse = $pulseBusy
     if ($idle) { $pulse = $pulseIdle }
     if ($timer.Interval -ne $pulse) { $timer.Interval = $pulse }

@@ -4,10 +4,11 @@ param([string]$Root = (Resolve-Path "$PSScriptRoot/../../..").Path)
 $ErrorActionPreference = 'Stop'
 . "$root/lib/ReadAloud.Player.ps1"
 . "$root/lib/ReadAloud.Core.ps1"
+. "$root/lib/ReadAloud.Reading.ps1"
 $errors=$null
 $tree=[Management.Automation.Language.Parser]::ParseFile("$root/read_aloud_daemon.ps1",[ref]$null,[ref]$errors)
 if ($errors.Count) { throw $errors[0] }
-foreach($name in 'Test-AlternateVoice','Update-Offsets','Add-ReadingChunk','Start-Settle','Stop-Settle','Find-Settle','Suspend-Settle','Get-GlobalPosition','Get-ActivePosition','Get-PlayerSlot','Open-NextChunk','Start-Chunk','Switch-ToPreloaded','Toggle-Playback','Resume-ActivePlayer'){
+foreach($name in 'Test-AlternateVoice','Update-Offsets','Add-ReadingChunk','Start-Settle','Stop-Settle','Find-Settle','Suspend-Settle','Get-GlobalPosition','Get-ActivePosition','Get-PlayerSlot','Open-NextChunk','Start-Chunk','Switch-ToPreloaded','Toggle-Playback','Resume-ActivePlayer','Complete-Playback'){
     $fn=$tree.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
     . ([scriptblock]::Create($fn.Extent.Text))
 }
@@ -61,7 +62,7 @@ try {
             AudioFailed=$false;AlternateVoice=$false;Retired=[Collections.Generic.List[string]]::new()}
     }
     $players=@((New-PlayerDouble),(New-PlayerDouble))
-    $state=@{Active=0;PlayIndex=0;PreloadIndex=-1;Chunks=$chunks;WaitingForNext=$false;IsPlaying=$true
+    $state=@{Estimates=(New-ReadingEstimates);Active=0;PlayIndex=0;PreloadIndex=-1;Chunks=$chunks;WaitingForNext=$false;IsPlaying=$true
         WaitTarget=-1;ActivePcm=$null;Finished=$false;PendingSeek=$null}
     $players[0].Source=[uri]$chunks[0].Wav
     Open-NextChunk

@@ -685,14 +685,6 @@ Describe 'La palabra que se lee (1.5.1)' {
 Describe 'El panel con la palabra y las frases emparejadas (1.5.1)' {
     BeforeAll {
         $script:dPanel = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
-        $script:fChunk = [regex]::Match($script:dPanel, '(?s)function Add-ChunkRun \{.*?\n\}').Value
-    }
-
-    It 'cada frase es un Span con una pieza por palabra, todas con el fragmento en Tag' {
-        $script:fChunk | Should -Match 'New-Object Windows\.Documents\.Span'
-        $script:fChunk | Should -Match 'Get-DisplayTokens'
-        $script:fChunk | Should -Match '\$r\.Tag = \$Index'
-        $script:fChunk | Should -Match 'Words = \$palabras\.ToArray\(\)'
     }
 
     It 'el diccionario saca la frase del fragmento entero, no de la pieza' {

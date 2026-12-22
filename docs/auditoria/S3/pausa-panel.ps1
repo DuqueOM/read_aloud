@@ -1,10 +1,11 @@
 # Prueba de eventos en memoria. Sin WPF, audio, procesos hijos ni Pester.
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../../..").Path
+. "$root/lib/ReadAloud.Reading.ps1"
 $errors = $null
 $tree = [Management.Automation.Language.Parser]::ParseFile("$root/read_aloud_daemon.ps1",[ref]$null,[ref]$errors)
 if ($errors.Count) { throw $errors[0] }
-foreach ($name in 'Toggle-Playback','Start-AudioWait','Start-Chunk','Switch-ToPreloaded','Complete-TranslationReading','New-AudioWaitCounts','Measure-FirstProgress') {
+foreach ($name in 'Toggle-Playback','Start-AudioWait','Start-Chunk','Switch-ToPreloaded','Complete-TranslationReading','New-AudioWaitCounts','Measure-FirstProgress','Complete-Playback') {
     $fn = $tree.Find({param($n)
         $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name
     },$true)
@@ -50,6 +51,7 @@ function Confirm-Result($ok,$case) { if (!$ok) { throw $case }; $script:checks++
 function Reset-Case {
     $script:players=@((New-FakePlayer),(New-FakePlayer))
     $script:settled=@($null,$null)
+    $script:sync=@{Priority=-1;PriorityGen=0;PriorityJump=$false;SynthSignal=[Threading.AutoResetEvent]::new($false)}
     $script:speed=1
     $script:volume=1
     $script:state=@{Active=0;PlayIndex=0;PreloadIndex=-1;IsPlaying=$true;WaitingForNext=$false

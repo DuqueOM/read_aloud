@@ -1667,11 +1667,12 @@ function Split-LongText {
     return $out.ToArray()
 }
 
-function Build-SpeechPlan {
-    # Punto de entrada unico: texto crudo -> lista de fragmentos listos para
-    # sintetizar. Cada fragmento lleva su idioma, el texto para la voz, el
-    # texto original para mostrar, el bloque al que pertenece y la pausa que
-    # lo sigue.
+function New-SpeechPlan {
+    # Empieza el plan de lectura de un texto: decide el idioma del documento y
+    # lo parte en bloques, que es lo unico que necesita el texto entero. Los
+    # fragmentos los va sacando Step-SpeechPlan, en orden, a Chunks. Cada uno
+    # lleva su idioma, el texto para la voz, el original para mostrar, el
+    # bloque al que pertenece y la pausa que lo sigue.
     #
     # Las frases se separan sobre el texto original y cada una se transforma
     # para la voz por separado. Hacerlo al reves, transformar y despues
@@ -1691,9 +1692,7 @@ function Build-SpeechPlan {
         # El motor de cada idioma (@{ es = 'qwen'; en = 'piper'; fr = 'piper' }).
         # Sin el, Engine es el del espanol y EngineEn el del ingles; los demas
         # idiomas van con Piper: la voz propia solo existe en es y en.
-        [hashtable]$Engines = $null,
-        # Tras resolver el idioma del documento y las pausas del primer lote.
-        [scriptblock]$OnFirstBatch = $null
+        [hashtable]$Engines = $null
     )
 
     if ($EngineEn -eq '') { $EngineEn = $Engine }
@@ -1701,89 +1700,154 @@ function Build-SpeechPlan {
 
     $docLang = Get-DocumentLanguage -Text $Text -Requested $Requested -Fallback $Fallback
     $blocks = Split-IntoBlocks -Text $Text -Pauses $Pauses
+    $chars = 0
+    foreach ($b in $blocks) { $chars += $b.Text.Length }
 
-    $plan = New-Object System.Collections.Generic.List[object]
-    $numeroBloque = 0
-    # Reutilizar solo resultados inmutables de esta lectura. El motor, el
-    # idioma y las mayusculas importan. El corte y la pausa se deciden despues.
-    $normalizedPieces = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
-    $languageBlocks = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    return @{
+        DocumentLang = $docLang
+        Chunks       = New-Object System.Collections.Generic.List[object]
+        Done         = $false
+        # Caracteres del texto y cuantos ya pasaron, para estimar lo que falta.
+        Chars        = $chars
+        CharsDone    = 0
+        Options      = @{ Requested = $Requested; MlMode = $MlMode; MinChunkChars = $MinChunkChars
+                          First = $FirstChunkChars; Max = $MaxChunkChars; Engine = $Engine; EngineEn = $EngineEn; Engines = $Engines }
+        # Por donde va: el bloque, las frases que le quedan y el ultimo
+        # fragmento hecho, que espera a saber si cierra el bloque (la pausa
+        # va en el ultimo).
+        Blocks       = $blocks
+        Block        = 0
+        Units        = $null
+        Held         = $null
+        # Reutilizar solo resultados inmutables de esta lectura. El motor, el
+        # idioma y las mayusculas importan. El corte y la pausa se deciden despues.
+        Pieces       = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+        Languages    = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    }
+}
 
-    foreach ($block in $blocks) {
-        $textoBloque = $block.Text
-        if ($block.Kind -eq 'titulo') { $textoBloque = $textoBloque -replace '^#{1,6}\s+', '' }
+function Get-BlockUnits {
+    # Las frases de un bloque, en orden, cada una con su idioma: @{ Lang; Text }.
+    param([hashtable]$Plan, $Block)
 
-        $delBloque = New-Object System.Collections.Generic.List[object]
-        $segments = $null
-        if (!$languageBlocks.TryGetValue($textoBloque, [ref]$segments)) {
-            $segments = Split-IntoLanguageSegments -Text $textoBloque -DocumentLang $docLang -Requested $Requested
-            if ($languageBlocks.Count -lt 128 -and $textoBloque.Length -le 1024) {
-                $languageBlocks[$textoBloque] = $segments
-            }
-        }
+    $texto = $Block.Text
+    if ($Block.Kind -eq 'titulo') { $texto = $texto -replace '^#{1,6}\s+', '' }
 
-        foreach ($segment in $segments) {
-            $frases = @($segment.Sentences)
-            if ($frases.Count -eq 0) { $frases = @($segment.Text) }
-
-            foreach ($unidad in (Split-SentencesIntoUnits -Sentences $frases -MinChars $MinChunkChars)) {
-                # Una frase mas larga que el tope del lugar que le toca se parte
-                # donde se haria una pausa; cada trozo es un fragmento aparte,
-                # con su texto para la voz y el original para mostrar.
-                $siguiente = $plan.Count + $delBloque.Count
-                $limites = @(
-                    (Get-ChunkLimit -Index $siguiente -First $FirstChunkChars -Max $MaxChunkChars)
-                    (Get-ChunkLimit -Index ($siguiente + 1) -First $FirstChunkChars -Max $MaxChunkChars)
-                    (Get-ChunkLimit -Index ($siguiente + 2) -First $FirstChunkChars -Max $MaxChunkChars)
-                )
-
-                $piezas = @(Split-LongText -Text $unidad -Limits $limites)
-                for ($p = 0; $p -lt $piezas.Count; $p++) {
-                    $pieza = $piezas[$p]
-                    $motor = 'piper'
-                    if ($null -ne $Engines -and $Engines.ContainsKey([string]$segment.Lang)) { $motor = [string]$Engines[[string]$segment.Lang] }
-                    elseif ($segment.Lang -eq 'en') { $motor = $EngineEn }
-                    elseif ($segment.Lang -eq 'es') { $motor = $Engine }
-                    $key = $motor + '|' + $segment.Lang + '|' + $pieza
-                    $normalized = $null
-                    if (!$normalizedPieces.TryGetValue($key, [ref]$normalized)) {
-                        $normalized = Normalize-ForSpeech -Text $pieza -Lang $segment.Lang -MlMode $MlMode -Engine $motor
-                        if ($normalizedPieces.Count -lt 256 -and $pieza.Length -le 512) {
-                            $normalizedPieces[$key] = $normalized
-                        }
-                    }
-                    # Un limite tecnico no termina la oracion, incluso si
-                    # el motor envia cada pieza en un bloque distinto.
-                    $continua = $p -lt ($piezas.Count - 1)
-                    $prepared = (Prepare-TextForPiper -Text $normalized -Continues:$continua).Trim()
-                    if ($prepared -eq '') { continue }
-
-                    [void]$delBloque.Add(@{
-                        Lang       = $segment.Lang
-                        Text       = $prepared
-                        Display    = (Format-DisplayText -Text $pieza -Kind $block.Kind)
-                        Block      = $numeroBloque
-                        Kind       = $block.Kind
-                        PauseAfter = 0.0
-                    })
-                }
-            }
-        }
-
-        if ($delBloque.Count -gt 0) {
-            # La pausa va despues del ultimo fragmento del bloque.
-            $delBloque[$delBloque.Count - 1].PauseAfter = [double]$block.PauseAfter
-            foreach ($c in $delBloque) { [void]$plan.Add($c) }
-            if ($OnFirstBatch -and $plan.Count -ge 12) {
-                # Una sola entrega. Nunca exponer la lista que sigue creciendo.
-                $firstBatch = $plan.GetRange(0, 12).ToArray()
-                [void](& $OnFirstBatch $firstBatch)
-                $OnFirstBatch = $null
-            }
-        }
-
-        $numeroBloque++
+    $segments = $null
+    if (!$Plan.Languages.TryGetValue($texto, [ref]$segments)) {
+        $segments = Split-IntoLanguageSegments -Text $texto -DocumentLang $Plan.DocumentLang -Requested $Plan.Options.Requested
+        if ($Plan.Languages.Count -lt 128 -and $texto.Length -le 1024) { $Plan.Languages[$texto] = $segments }
     }
 
-    return @{ DocumentLang = $docLang; Chunks = $plan }
+    $unidades = New-Object System.Collections.Generic.Queue[object]
+    foreach ($segment in $segments) {
+        $frases = @($segment.Sentences)
+        if ($frases.Count -eq 0) { $frases = @($segment.Text) }
+        foreach ($u in (Split-SentencesIntoUnits -Sentences $frases -MinChars $Plan.Options.MinChunkChars)) {
+            $unidades.Enqueue(@{ Lang = $segment.Lang; Text = $u })
+        }
+    }
+    return ,$unidades
+}
+
+function Add-UnitChunks {
+    # Los fragmentos de una frase. Una mas larga que el tope del lugar que le
+    # toca se parte donde se haria una pausa; cada trozo es un fragmento
+    # aparte, con su texto para la voz y el original para mostrar.
+    param([hashtable]$Plan, $Block, $Unit)
+
+    $o = $Plan.Options
+    $siguiente = $Plan.Chunks.Count + [int]($null -ne $Plan.Held)
+    $limites = @(
+        (Get-ChunkLimit -Index $siguiente -First $o.First -Max $o.Max)
+        (Get-ChunkLimit -Index ($siguiente + 1) -First $o.First -Max $o.Max)
+        (Get-ChunkLimit -Index ($siguiente + 2) -First $o.First -Max $o.Max)
+    )
+    $motor = 'piper'
+    if ($null -ne $o.Engines -and $o.Engines.ContainsKey([string]$Unit.Lang)) { $motor = [string]$o.Engines[[string]$Unit.Lang] }
+    elseif ($Unit.Lang -eq 'en') { $motor = $o.EngineEn }
+    elseif ($Unit.Lang -eq 'es') { $motor = $o.Engine }
+
+    $piezas = @(Split-LongText -Text $Unit.Text -Limits $limites)
+    for ($p = 0; $p -lt $piezas.Count; $p++) {
+        $pieza = $piezas[$p]
+        $key = $motor + '|' + $Unit.Lang + '|' + $pieza
+        $normalized = $null
+        if (!$Plan.Pieces.TryGetValue($key, [ref]$normalized)) {
+            $normalized = Normalize-ForSpeech -Text $pieza -Lang $Unit.Lang -MlMode $o.MlMode -Engine $motor
+            if ($Plan.Pieces.Count -lt 256 -and $pieza.Length -le 512) { $Plan.Pieces[$key] = $normalized }
+        }
+        # Un limite tecnico no termina la oracion, incluso si
+        # el motor envia cada pieza en un bloque distinto.
+        $continua = $p -lt ($piezas.Count - 1)
+        $prepared = (Prepare-TextForPiper -Text $normalized -Continues:$continua).Trim()
+        if ($prepared -eq '') { continue }
+
+        if ($null -ne $Plan.Held) { $Plan.Chunks.Add($Plan.Held) }
+        $Plan.Held = @{
+            Lang       = $Unit.Lang
+            Text       = $prepared
+            Display    = (Format-DisplayText -Text $pieza -Kind $Block.Kind)
+            Block      = $Plan.Block
+            Kind       = $Block.Kind
+            PauseAfter = 0.0
+        }
+    }
+}
+
+function Step-SpeechPlan {
+    # Sigue el plan frase a frase hasta tener $MinChunks fragmentos y haber
+    # gastado $Milliseconds, o hasta el final. Da igual en cuantos pasos se
+    # haga: los fragmentos son los mismos y no cambian despues de salir.
+    param([hashtable]$Plan, [int]$MinChunks = 0, [int]$Milliseconds = 0, [switch]$ToEnd)
+
+    $reloj = [Diagnostics.Stopwatch]::StartNew()
+    while (-not $Plan.Done) {
+        if ($Plan.Block -ge $Plan.Blocks.Count) {
+            $Plan.Done = $true
+            $Plan.CharsDone = $Plan.Chars
+            return
+        }
+        $block = $Plan.Blocks[$Plan.Block]
+        if ($null -eq $Plan.Units) { $Plan.Units = Get-BlockUnits -Plan $Plan -Block $block }
+        if ($Plan.Units.Count -gt 0) {
+            $unidad = $Plan.Units.Dequeue()
+            Add-UnitChunks -Plan $Plan -Block $block -Unit $unidad
+            $Plan.CharsDone = [Math]::Min($Plan.Chars, $Plan.CharsDone + $unidad.Text.Length)
+        }
+        if ($Plan.Units.Count -eq 0) {
+            if ($null -ne $Plan.Held) {
+                # La pausa va despues del ultimo fragmento del bloque.
+                $Plan.Held.PauseAfter = [double]$block.PauseAfter
+                $Plan.Chunks.Add($Plan.Held)
+                $Plan.Held = $null
+            }
+            $Plan.Units = $null
+            $Plan.Block++
+        }
+        if (-not $ToEnd -and $Plan.Block -lt $Plan.Blocks.Count -and
+            $Plan.Chunks.Count -ge $MinChunks -and $reloj.ElapsedMilliseconds -ge $Milliseconds) { return }
+    }
+}
+
+function Build-SpeechPlan {
+    # El plan entero de una vez: texto crudo -> lista de fragmentos listos para
+    # sintetizar. Los parametros son los de New-SpeechPlan.
+    param(
+        [string]$Text,
+        [string]$Requested = 'Auto',
+        [string]$MlMode = 'MachineLearning',
+        [int]$MinChunkChars = 25,
+        [string]$Fallback = 'es',
+        [hashtable]$Pauses = $null,
+        [int]$FirstChunkChars = 70,
+        [int]$MaxChunkChars = 180,
+        [string]$Engine = 'piper',
+        [string]$EngineEn = '',
+        [hashtable]$Engines = $null
+    )
+
+    $plan = New-SpeechPlan @PSBoundParameters
+    Step-SpeechPlan -Plan $plan -ToEnd
+    return @{ DocumentLang = $plan.DocumentLang; Chunks = $plan.Chunks }
 }

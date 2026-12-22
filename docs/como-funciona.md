@@ -170,6 +170,22 @@ demás idiomas, y las frases que Kokoro no pueda. Con Qwen3-TTS leyendo, Kokoro
 se cierra tras diez minutos sin usarse. Está en el
 [ADR 0020](adr/0020-voz-kokoro-sin-tarjeta.md).
 
+## Los textos largos
+
+El texto no se parte entero antes de empezar. `New-SpeechPlan` decide el idioma
+y los bloques, y `Step-SpeechPlan` va sacando los fragmentos en orden. Con los
+doce primeros se avisa a la voz y se abre el reproductor; el resto se prepara en
+tramos de unos 30 ms, uno por pulso, mientras ya suena
+(`lib/ReadAloud.Reading.ps1`). El resultado es el mismo que partiéndolo de una
+vez.
+
+Mientras falta texto, llegar al final de lo preparado no termina la lectura, y
+la duración total incluye una estimación de lo que queda. Un salto más allá de
+lo preparado detiene el sonido, da prisa al plan y suena al llegar.
+
+La voz genera lo primero que falta desde el punto en que va la lectura: tras un
+salto y una vuelta atrás, el hueco del medio va antes que el resto.
+
 ## Las pausas que marcan la estructura
 
 Leer de corrido un informe con títulos y tablas suena plano: nada distingue el
@@ -207,7 +223,8 @@ Cada fragmento guarda dos textos: el que se pronuncia y el original. El panel
 muestra el original, con una línea por bloque y un trozo por frase, y cada
 trozo sabe a qué fragmento de audio corresponde. Resaltar la frase actual es
 entonces cambiar el color del trozo cuyo fragmento está sonando, y un clic
-sobre un trozo es un salto a su fragmento.
+sobre un trozo es un salto a su fragmento. Solo la frase que suena se parte en
+palabras, para resaltar la que se está diciendo.
 
 El panel se descartó como alternativa a resaltar en la ventana de donde se
 copió el texto. Eso exigiría que cada programa expusiera la posición de sus

@@ -2,12 +2,13 @@
 param([string]$Root = (Resolve-Path "$PSScriptRoot/../../..").Path)
 $ErrorActionPreference = 'Stop'
 . "$Root/lib/ReadAloud.Player.ps1"
+. "$Root/lib/ReadAloud.Reading.ps1"
 $errors = $null
 $tree = [Management.Automation.Language.Parser]::ParseFile("$Root/read_aloud_daemon.ps1", [ref]$null, [ref]$errors)
 if ($errors.Count) { throw $errors[0] }
 foreach ($name in 'Set-AudioOutput', 'Add-LiveChunks', 'Get-ActivePlayer', 'Get-IdlePlayer', 'Get-PlayerSlot', 'Find-Settle', 'Stop-Settle',
     'Start-Settle', 'Suspend-Settle', 'Step-PcmPosition', 'Get-GlobalPosition', 'Get-ActivePosition', 'Update-Offsets', 'Open-NextChunk', 'Start-Chunk',
-    'Switch-ToPreloaded', 'Invoke-Seek', 'Toggle-Playback', 'Resume-ActivePlayer', 'Update-SettleForSpeed') {
+    'Switch-ToPreloaded', 'Invoke-Seek', 'Toggle-Playback', 'Resume-ActivePlayer', 'Update-SettleForSpeed', 'Complete-Playback') {
     $fn = $tree.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
     . ([scriptblock]::Create($fn.Extent.Text))
 }
@@ -48,7 +49,7 @@ function Reset-Case([int]$Count = 8, [int]$Ready = 8) {
         $list.Add([pscustomobject]@{ Wav = "C:\x\$i.wav"; Index = $i; Duration = 1.0; Offset = [double]$i; Ready = ($i -lt $Ready); AudioFailed = $false; Retired = @(); PauseAfter = 0; Estimate = 1.0 })
     }
     $script:state = [pscustomobject]@{ Active = 0; PlayIndex = -1; PreloadIndex = -1; ActivePcm = $null; Chunks = $list
-        WaitingForNext = $false; WaitTarget = -1; PendingSeek = $null; IsPlaying = $true; Finished = $false; AudioWait = $null; AudioWaits = $null; Translation = $null
+        WaitingForNext = $false; WaitTarget = -1; PendingSeek = $null; IsPlaying = $true; Finished = $false; AudioWait = $null; AudioWaits = $null; Translation = $null; Plan = $null; Estimates = (New-ReadingEstimates)
         Total = [double]$Count; ReadyDuration = 0.0; Generation = 1; IsSeeking = $false }
     Set-AudioOutput $true
 }

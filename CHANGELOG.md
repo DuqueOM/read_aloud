@@ -15,11 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Long texts start playing right away. Only the beginning is prepared first, and the rest is prepared while it plays. On the test computer, a 200,000-character text started after 0.9 seconds instead of 21. You can jump to a part that is not prepared yet.
 - Preparing the text of a reading is about four times faster per sentence. The result is the same.
+- The text panel uses less memory with long texts and shows them sooner.
 - A reading that starts with the basic voice keeps it until the end instead of switching when the custom voice finishes loading. The next reading uses the custom voice.
 
 ### Fixed
 
+- After jumping ahead and going back, the sentences in between are generated next. They used to wait until the rest of the text was generated. The same applies to a sentence whose audio failed.
 - With several NVIDIA cards, free memory is measured on the same card the voice uses. The largest card used to be measured while the voice loaded on the first one.
 - A leftover GPU mark whose process number was reused by another program no longer keeps the custom voice from loading. A mark that is still being written counts as busy.
 - If continuous audio fails while a reading is paused, the backup player no longer starts playing on its own.

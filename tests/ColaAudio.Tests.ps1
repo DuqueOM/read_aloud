@@ -12,6 +12,7 @@ BeforeAll {
         },$true)
         . ([scriptblock]::Create($fn.Extent.Text))
     }
+    . (Join-Path $PSScriptRoot '../lib/ReadAloud.Reading.ps1')
     function Write-DaemonLog {}
     function Set-PlayIcon {}
     function Get-WavDuration { param($Path) if ($Path -eq 'invalid.wav') { return 0.0 }; return 1.0 }

@@ -2,6 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../../..").Path
 . "$root/lib/ReadAloud.Player.ps1"
+. "$root/lib/ReadAloud.Reading.ps1"
 $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile("$root/read_aloud_daemon.ps1",[ref]$null,[ref]$errors)
 if ($errors.Count) { throw $errors[0] }

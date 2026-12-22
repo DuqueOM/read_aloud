@@ -1,0 +1,356 @@
+# Un texto largo empieza a sonar con el principio preparado y el resto se
+# prepara por tramos. Usa las funciones reales del residente y un panel de
+# texto de verdad, sin ventana, voz ni audio.
+BeforeAll {
+    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+    $raiz = Join-Path $PSScriptRoot '..'
+    foreach ($l in 'Core', 'Languages', 'Text', 'Player', 'Events', 'Reading') { . (Join-Path $raiz "lib\ReadAloud.$l.ps1") }
+    $errores = $null
+    $arbol = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path (Join-Path $raiz 'read_aloud_daemon.ps1')).Path, [ref]$null, [ref]$errores)
+    if ($errores.Count) { throw $errores[0] }
+    foreach ($n in 'Start-Speaking', 'Stop-Playback', 'Add-ReadingChunk', 'Request-ChunkRepair', 'Update-Offsets', 'Get-GlobalPosition', 'Start-AudioWait',
+        'Invoke-Seek', 'Start-Chunk', 'Start-FromChunk', 'Complete-Playback', 'New-PanelParagraph', 'Add-ChunkRun', 'Split-ChunkRun', 'Add-PanelChunk',
+        'Build-TextPanel', 'Update-Highlight', 'Clear-WordHighlight', 'Update-WordHighlight', 'Get-RunTextOffset', 'Toggle-Playback', 'New-AudioWaitCounts') {
+        $f = $arbol.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)
+        if (!$f) { throw "falta $n" }
+        . ([scriptblock]::Create($f.Extent.Text))
+    }
+    $nodo = $arbol.Find({ param($x) $x -is [Management.Automation.Language.InvokeMemberExpressionAst] -and $x.Member.Value -eq 'add_MediaEnded' -and $x.Expression.Extent.Text -eq '$instancia' }, $true)
+    $script:alTerminar = $nodo.Arguments[0].ScriptBlock.GetScriptBlock()
+
+    foreach ($n in 'Write-DaemonLog', 'Write-ActionEvent', 'Register-SupportUse', 'Stop-VoiceSample', 'Stop-Settle', 'Suspend-Settle', 'Update-AudioOutput',
+        'Update-TranslateButtons', 'Update-ModeBadge', 'Show-ReadingWindow', 'Hide-PlayerWindow', 'Set-PlayIcon', 'Complete-AudioWait', 'Show-ChunkInPanel',
+        'Update-PairHighlight', 'Resume-ActivePlayer') { Set-Item "function:$n" {} }
+    function Write-AudioWaitSummary { param([string]$Reason) $state.AudioWaits = $null; $script:finales.Add($Reason) }
+    function Write-ReadingEvent { param($Text, $Requested, $Lang, $Pauses, $PlanMs, $Reused, $FirstBatchMs, $WindowMs, $Via, [switch]$Cut) $script:eventos.Add(@{ Fragmentos = $state.Chunks.Count; Cortado = [bool]$Cut; Via = $Via }) }
+    function Reset-ReadingBar { $state.IsPlaying = $true }
+    function Test-PlayerAutoClose { $false }
+    function Find-Settle { }
+    function Test-SettleNeeded { $false }
+    function Get-ConfiguredPauses { Get-DefaultPauses }
+    function Get-ReadingMs { 1 }
+    function Get-SynthAudioEngine { 'piper' }
+    function Get-ActivePosition { 0.0 }
+    function Get-ActivePlayer { $players[$state.Active] }
+    function Get-IdlePlayer { $players[1 - $state.Active] }
+    function Stop-UselessGroup { param([int]$Target = -1) }
+    function New-Doble {
+        $p = [pscustomobject]@{ Source = $null; Volume = 1.0; SpeedRatio = 1.0; Position = [timespan]::Zero }
+        foreach ($m in 'Play', 'Pause', 'Stop', 'Close') { $p | Add-Member ScriptMethod $m { } }
+        $p | Add-Member ScriptMethod Open { param($u) $this.Source = $u }
+        return $p
+    }
+    $script:colores = @{ Pendiente = [Windows.Media.Brushes]::White; Actual = [Windows.Media.Brushes]::Blue; Leido = [Windows.Media.Brushes]::Gray
+                         Fondo = [Windows.Media.Brushes]::Navy; Ninguno = [Windows.Media.Brushes]::Transparent; Palabra = [Windows.Media.Brushes]::Red }
+    $script:fuente = 13
+    $script:frases = 60
+    $script:texto = (0..($frases - 1) | ForEach-Object { "En la jornada $($_ + 1), el farero anoto las cuentas del taller y despues las conto a los demas." + $(if ($_ % 5 -eq 4) { "`n`n" } else { ' ' }) }) -join ''
+
+    function Reset-Lector {
+        $script:finales = New-Object System.Collections.Generic.List[string]
+        $script:eventos = New-Object System.Collections.Generic.List[object]
+        $script:players = @((New-Doble), (New-Doble))
+        $script:settled = @($null, $null)
+        $script:pcmOutput = $false; $script:speed = 1.0; $script:volume = 1.0; $script:panelVisible = $true
+        $script:preferredQwen = $null; $script:preferredKokoro = $false; $script:origenAccion = 'atajo'
+        $script:invariant = [Globalization.CultureInfo]::InvariantCulture
+        $script:engines = @{ es = 'piper'; en = 'piper' }
+        $script:synthConfig = @{ AudioCache = @{ Minutes = 0 }; Kokoro = @{ Langs = @() }; SentenceSilence = '0.2' }
+        $script:settings = @{ MinChunkChars = 25; FirstChunkChars = 70; MaxChunkChars = 180; FallbackLanguage = 'es'; HighlightWord = $true; SkipSeconds = 10 }
+        $script:paths = @{ TmpDir = (Join-Path $TestDrive 'tmp') }
+        [void][IO.Directory]::CreateDirectory($paths.TmpDir)
+        $script:sync = @{ Generation = 0; Priority = -1; PriorityGen = 0; PriorityJump = $false; TranslateWanted = 0
+                          SynthSignal = (New-Object Threading.AutoResetEvent $false); SynthJobs = [Collections.Concurrent.ConcurrentQueue[object]]::new()
+                          SynthDone = [Collections.Concurrent.ConcurrentQueue[object]]::new() }
+        $script:ui = @{ TextView = (New-Object Windows.Controls.RichTextBox); LangBadge = @{ MinWidth = 0; ActualWidth = 1; Text = '' } }
+        $script:runs = New-Object System.Collections.Generic.List[object]
+        $script:wordMark = @{ Chunk = -1; Word = -1 }
+        $script:state = [pscustomobject]@{ Generation = 0; Chunks = (New-Object System.Collections.Generic.List[object]); PlayIndex = -1; IsPlaying = $false; Active = 0
+            PreloadIndex = -1; ActivePcm = $null; HighlightIndex = -1; IsSeeking = $false; PendingSeek = $null; Total = 0.0; ReadyDuration = 0.0; LastText = ''
+            LastTextAt = [datetime]::MinValue; Requested = 'Auto'; Finished = $true; WaitingForNext = $false; WaitTarget = -1; AudioWait = $null; AudioWaits = $null
+            Translation = $null; ReadingStart = $null; Plan = $null; Estimates = (New-ReadingEstimates) }
+    }
+    function Step-Todo { $n = 0; while ($state.Plan) { Step-ReadingPlan; if (++$n -gt 5000) { throw 'no termina' } } }
+    function Set-Listos([int[]]$Cuales) { foreach ($i in $Cuales) { $state.Chunks[$i].Ready = $true; $state.Chunks[$i].Duration = 6.0 }; $state.Estimates.Dirty = $true; Update-ReadingEstimates -Force }
+    # Lo que hace el hilo de voz al encontrar una prioridad.
+    function Get-Cola { $j = @($sync.SynthJobs.ToArray() | Where-Object { $_.Generation -eq $sync.Generation -and -not $state.Chunks[$_.Index].Ready } | ForEach-Object { [int]$_.Index }); @(Get-JobOrder -Pending $j -Priority $sync.Priority) }
+    function Get-TextoPanel { ($ui.TextView.Document.Blocks | ForEach-Object { (New-Object Windows.Documents.TextRange($_.ContentStart, $_.ContentEnd)).Text }) -join "`n" }
+}
+
+Describe 'El plan de lectura por tramos' {
+    It 'da los mismos fragmentos que entero, sin importar los tramos' {
+        $t = "# Titulo`n`nUna frase. Otra frase corta. This is an English sentence with several words in it.`n`n| a | b |`n|---|---|`n| 1 | 10 000 metros |`n`n- uno`n- dos`n`n" + ('una lista larga, con comas y sin punto final, ' * 20)
+        $entero = Build-SpeechPlan -Text $t
+        foreach ($tramo in 1, 3) {
+            $p = New-SpeechPlan -Text $t
+            $vistos = New-Object System.Collections.Generic.List[string]
+            while (!$p.Done) {
+                $n = $p.Chunks.Count
+                Step-SpeechPlan -Plan $p -MinChunks ($n + $tramo)
+                # Lo que ya salio no cambia despues: se copia en el momento.
+                for ($i = $n; $i -lt $p.Chunks.Count; $i++) { $c = $p.Chunks[$i]; $vistos.Add(($c.Lang, $c.Text, $c.Display, $c.Block, $c.Kind, $c.PauseAfter -join '|')) }
+            }
+            $vistos | Should -Be @($entero.Chunks | ForEach-Object { $_.Lang, $_.Text, $_.Display, $_.Block, $_.Kind, $_.PauseAfter -join '|' })
+            $p.CharsDone | Should -Be $p.Chars
+            $p.DocumentLang | Should -Be $entero.DocumentLang
+        }
+    }
+
+    It 'un texto vacio termina sin fragmentos' {
+        (Build-SpeechPlan -Text '').Chunks.Count | Should -Be 0
+    }
+}
+
+Describe 'Empezar a leer un texto largo' {
+    BeforeEach { Reset-Lector; Start-Speaking -Text $texto }
+    AfterEach { $sync.SynthSignal.Dispose() }
+
+    It 'arranca con los primeros fragmentos y prepara el resto despues, en orden y una sola vez' {
+        $state.Chunks.Count | Should -BeGreaterOrEqual 12
+        $state.Chunks.Count | Should -BeLessThan $frases
+        $state.AudioWait.Kind | Should -Be 'arranque'
+        $eventos.Count | Should -Be 0
+        $previsto = $state.Total
+        Step-Todo
+        $entero = Build-SpeechPlan -Text $texto -Pauses (Get-DefaultPauses)
+        @($state.Chunks | ForEach-Object { $_.Text }) | Should -Be @($entero.Chunks | ForEach-Object { $_.Text })
+        @($state.Chunks | ForEach-Object { $_.PauseAfter }) | Should -Be @($entero.Chunks | ForEach-Object { $_.PauseAfter })
+        @($sync.SynthJobs.ToArray() | ForEach-Object { $_.Index }) | Should -Be @(0..($entero.Chunks.Count - 1))
+        # La duracion total ya se veia desde el principio.
+        $previsto | Should -BeGreaterThan ($state.Total * 0.8)
+        $previsto | Should -BeLessThan ($state.Total * 1.2)
+        $eventos.Count | Should -Be 1
+        $eventos[0].Fragmentos | Should -Be $entero.Chunks.Count
+        $eventos[0].Cortado | Should -BeFalse
+        $eventos[0].Via | Should -Be 'atajo'
+    }
+
+    It 'el panel acaba igual que armado de una vez' {
+        Step-Todo
+        $porTramos = Get-TextoPanel
+        $runs.Count | Should -Be $state.Chunks.Count
+        Build-TextPanel
+        Get-TextoPanel | Should -Be $porTramos
+        $ui.TextView.Document.Blocks.Count | Should -Be ($frases / 5)
+    }
+
+    It 'detener a mitad cancela lo que falta por preparar' {
+        Step-ReadingPlan
+        $n = $state.Chunks.Count
+        Stop-Playback
+        $state.Plan | Should -BeNullOrEmpty
+        $state.Chunks.Count | Should -Be 0
+        $eventos[0].Cortado | Should -BeTrue
+        $eventos[0].Fragmentos | Should -Be $n
+        Step-ReadingPlan
+        $state.Chunks.Count | Should -Be 0
+        @($sync.SynthJobs.ToArray() | Where-Object { $_.Generation -eq $sync.Generation }).Count | Should -Be 0
+    }
+
+    It 'otra lectura a mitad no recibe frases de la anterior' {
+        Step-ReadingPlan
+        Start-Speaking -Text 'Un texto nuevo y corto que se lee entero de una vez.'
+        $state.Plan | Should -BeNullOrEmpty
+        Step-ReadingPlan
+        $state.Chunks.Count | Should -Be 1
+        $state.Chunks[0].Text | Should -Match 'texto nuevo'
+        $eventos.Count | Should -Be 2
+    }
+
+    It 'un error al preparar el resto no deja una lectura a medias' {
+        Mock Step-SpeechPlan { throw 'roto' }
+        { Step-ReadingPlan } | Should -Throw 'roto'
+        $state.Plan | Should -BeNullOrEmpty
+        $state.Chunks.Count | Should -Be 0
+        $state.Finished | Should -BeTrue
+    }
+
+    It 'oir todo lo preparado no termina la lectura si falta texto' {
+        $ultimo = $state.Chunks.Count - 1
+        Set-Listos (0..$ultimo)
+        Start-Chunk -Index $ultimo
+        & $alTerminar (Get-ActivePlayer) $null
+        $state.Finished | Should -BeFalse
+        $state.WaitingForNext | Should -BeTrue
+        $finales | Should -Not -Contain 'terminada'
+        Step-Todo
+        $state.WaitingForNext | Should -BeTrue
+        $state.Chunks.Count | Should -BeGreaterThan ($ultimo + 1)
+        # Y al final de verdad, si.
+        $ultimo = $state.Chunks.Count - 1
+        Set-Listos (0..$ultimo)
+        Start-Chunk -Index $ultimo
+        & $alTerminar (Get-ActivePlayer) $null
+        $state.Finished | Should -BeTrue
+        $finales[-1] | Should -Be 'terminada'
+    }
+
+    It 'si lo que faltaba no tenia nada que leer, la lectura termina' {
+        $ultimo = $state.Chunks.Count - 1
+        Set-Listos (0..$ultimo)
+        Start-Chunk -Index $ultimo
+        & $alTerminar (Get-ActivePlayer) $null
+        $c = $state.Plan.Cursor
+        $c.Units = $null; $c.Held = $null; $c.Block = $c.Blocks.Count
+        Step-ReadingPlan
+        $state.Finished | Should -BeTrue
+        $finales[-1] | Should -Be 'terminada'
+    }
+}
+
+Describe 'Saltar en un texto que aun se prepara' {
+    BeforeEach { Reset-Lector; Start-Speaking -Text $texto; Set-Listos (0..3); Start-Chunk -Index 0 }
+    AfterEach { $sync.SynthSignal.Dispose() }
+
+    It 'mas alla de lo preparado: espera, muestra el destino y salta ahi (en pausa: <Pausa>)' -ForEach @(@{ Pausa = $false }, @{ Pausa = $true }) {
+        if ($Pausa) { Toggle-Playback }
+        $destino = $state.Total * 0.9
+        Invoke-Seek -TargetSeconds $destino -Origen 'barra'
+        $state.Plan.SeekTo | Should -Be $destino
+        Get-GlobalPosition | Should -Be $destino
+        $state.WaitingForNext | Should -BeTrue
+        for ($n = 0; $state.Plan -and $null -ne $state.Plan.SeekTo; $n++) { Step-ReadingPlan }
+        $state.WaitTarget | Should -BeGreaterThan 40
+        $sync.Priority | Should -Be $state.WaitTarget
+        $sync.PriorityJump | Should -BeTrue
+        $state.IsPlaying | Should -Be (-not $Pausa)
+        [Math]::Abs((Get-GlobalPosition) - $destino) | Should -BeLessThan 12
+    }
+
+    It 'otro salto a algo preparado cambia el destino' {
+        Invoke-Seek -TargetSeconds ($state.Total * 0.9)
+        Invoke-Seek -TargetSeconds 7
+        $state.Plan.SeekTo | Should -BeNullOrEmpty
+        $state.PlayIndex | Should -Be 1
+        $state.WaitingForNext | Should -BeFalse
+        Step-Todo
+        $state.PlayIndex | Should -Be 1
+    }
+
+    It 'al final del todo salta a la ultima frase' {
+        Invoke-Seek -TargetSeconds 1e6
+        Step-Todo
+        $state.WaitTarget | Should -Be ($state.Chunks.Count - 1)
+    }
+
+    It 'detener mientras espera el destino lo olvida' {
+        Invoke-Seek -TargetSeconds ($state.Total * 0.9)
+        Stop-Playback
+        Get-GlobalPosition | Should -Be 0
+        Step-ReadingPlan
+        $state.Chunks.Count | Should -Be 0
+    }
+}
+
+Describe 'Que audio se genera primero' {
+    BeforeEach { Reset-Lector; Start-Speaking -Text $texto; Step-Todo; $sync.Priority = -1 }
+    AfterEach { $sync.SynthSignal.Dispose() }
+
+    It 'al volver de un salto, el hueco va antes que el resto del texto' {
+        Set-Listos (0..5)
+        Start-Chunk -Index 0
+        Start-FromChunk -Index 40
+        (Get-Cola)[0] | Should -Be 40
+        Set-Listos (40..44)
+        Start-FromChunk -Index 3
+        $state.PlayIndex | Should -Be 3
+        # Antes seguia por la 45 hasta el final, y la 6 quedaba la ultima.
+        (Get-Cola)[0..2] | Should -Be @(6, 7, 8)
+        $sync.PriorityJump | Should -BeFalse
+    }
+
+    It 'esperar la frase siguiente la pone la primera' {
+        Set-Listos (0..5)
+        Start-Chunk -Index 5
+        & $alTerminar (Get-ActivePlayer) $null
+        $state.AudioWait.Index | Should -Be 6
+        (Get-Cola)[0] | Should -Be 6
+        $sync.PriorityJump | Should -BeTrue
+    }
+
+    It 'rehacer un audio fallido no espera a que se genere todo lo demas' {
+        Set-Listos (0..5)
+        Start-Chunk -Index 0
+        Request-ChunkRepair $state.Chunks[4]
+        (Get-Cola)[0] | Should -Be 4
+    }
+
+    It 'no insiste con un audio que fallo dos veces' {
+        Set-Listos (0..5)
+        Start-Chunk -Index 5
+        $state.Chunks[6].AudioFailed = $true
+        Request-NextAudio
+        $sync.Priority | Should -Be 7
+    }
+}
+
+Describe 'El panel de un texto largo' {
+    BeforeEach { Reset-Lector; Start-Speaking -Text $texto; Step-Todo }
+    AfterEach { $sync.SynthSignal.Dispose() }
+
+    It 'los colores tras avanzar y retroceder son los de repintarlo entero' {
+        foreach ($i in 0, 1, 30, 12, 13, 59, 0) {
+            $state.PlayIndex = $i
+            Update-Highlight
+            $asi = @($runs | ForEach-Object { "$($_.Run.Foreground) $($_.Run.Background)" }) -join ','
+            $asi = $asi.Replace(' ,', " $($colores.Ninguno),") + $(if ($asi.EndsWith(' ')) { $colores.Ninguno })
+            Update-Highlight -Force
+            (@($runs | ForEach-Object { "$($_.Run.Foreground) $($_.Run.Background)" }) -join ',') | Should -Be $asi
+        }
+    }
+
+    It 'solo parte en palabras la frase que suena, sin cambiar el texto' {
+        $antes = Get-TextoPanel
+        $runs[7].Run.Inlines.Count | Should -Be 1
+        Set-Listos (7..7)
+        $state.PlayIndex = 7; $state.Finished = $false
+        Update-WordHighlight
+        $wordMark.Chunk | Should -Be 7
+        @($runs[7].Words).Count | Should -BeGreaterThan 10
+        $runs[7].Words[0].Background | Should -Be $colores.Palabra
+        @($runs[7].Run.Inlines | Where-Object { $_.Tag -ne 7 }).Count | Should -Be 0
+        $runs[8].Run.Inlines.Count | Should -Be 1
+        Get-TextoPanel | Should -Be $antes
+        # El diccionario cuenta desde el principio de la frase.
+        $w = $runs[7].Words[3]
+        $d = [string]$state.Chunks[7].Display
+        $d.Substring((Get-RunTextOffset -Run $w), $w.Text.Length) | Should -Be $w.Text
+    }
+
+    It 'no toca una frase con texto seleccionado hasta que se suelta' {
+        Set-Listos (7..7)
+        $state.PlayIndex = 7; $state.Finished = $false
+        $ui.TextView.Selection.Select($runs[7].Run.ContentStart, $runs[7].Run.ContentEnd)
+        $seleccion = $ui.TextView.Selection.Text
+        Update-WordHighlight
+        $runs[7].Run.Inlines.Count | Should -Be 1
+        $ui.TextView.Selection.Text | Should -Be $seleccion
+        $ui.TextView.Selection.Select($runs[7].Run.ContentStart, $runs[7].Run.ContentStart)
+        Update-WordHighlight
+        $runs[7].Run.Inlines.Count | Should -BeGreaterThan 10
+    }
+}
+
+Describe 'Parar una lectura larga' {
+    It 'borra sus audios y no los de otra lectura' {
+        Reset-Lector
+        Start-Speaking -Text $texto
+        $g = $state.Generation
+        foreach ($n in "ra_${PID}_${g}_0000.wav", "ra_${PID}_${g}_0003_r1.wav", "ra_${PID}_9${g}_0000.wav", 'otro.wav') { [IO.File]::WriteAllText((Join-Path $paths.TmpDir $n), 'x') }
+        Stop-Playback
+        @(Get-ChildItem $paths.TmpDir -Name | Sort-Object) | Should -Be @('otro.wav', "ra_${PID}_9${g}_0000.wav")
+        $sync.SynthSignal.Dispose()
+    }
+
+    It 'las estimaciones no se rehacen en cada audio, pero si antes de saltar' {
+        Reset-Lector
+        Start-Speaking -Text $texto
+        $state.Estimates.Dirty = $true
+        $state.Estimates.Next = $state.Estimates.Clock.ElapsedMilliseconds + 60000
+        Update-ReadingEstimates
+        $state.Estimates.Dirty | Should -BeTrue
+        Invoke-Seek -TargetSeconds 5
+        $state.Estimates.Dirty | Should -BeFalse
+        $sync.SynthSignal.Dispose()
+    }
+}
