@@ -18,6 +18,8 @@ $script:RA_En = @{
     'Volumen. Clic: ajustar. Rueda: subir o bajar.' = 'Volume. Click: adjust. Wheel: up or down.'
     'Volumen {0}. Clic: ajustar. Rueda: subir o bajar.' = 'Volume {0}. Click: adjust. Wheel: up or down.'
     'Mostrar el texto que se esta leyendo' = 'Show the text being read'
+    'Ocultar el texto' = 'Hide the text'
+    'Texto de la lectura' = 'Text being read'
     'Ajustes' = 'Settings'
     'Cerrar' = 'Close'
     'Ajustes de Read Aloud' = 'Read Aloud settings'
@@ -566,6 +568,34 @@ function Resolve-UiLanguage {
     }
 }
 
+# El residente es ASCII: estos textos llegan sin tildes y se muestran con ellas.
+$script:RA_Es = @{
+    'Velocidad. Clic: elegir. Rueda: mas rapido o mas lento.' = 'Velocidad. Clic: elegir. Rueda: más rápido o más lento.'
+    'Mostrar el texto que se esta leyendo' = 'Mostrar el texto que se está leyendo'
+    'Mas opciones' = 'Más opciones'
+    'Cerrar al terminar una traduccion' = 'Cerrar al terminar una traducción'
+    'Traducir lo que se esta leyendo' = 'Traducir lo que se está leyendo'
+    'Copiar la traduccion' = 'Copiar la traducción'
+    'Traduccion copiada' = 'Traducción copiada'
+    'La traduccion esta desactivada en los ajustes.' = 'La traducción está desactivada en los ajustes.'
+    'Modo subtitulos' = 'Modo subtítulos'
+    'Modo subtitulos: {0}. Clic para cambiarlo; la lectura sigue desde la frase en que iba.' = 'Modo subtítulos: {0}. Clic para cambiarlo; la lectura sigue desde la frase en que iba.'
+    'Ver esta opcion' = 'Ver esta opción'
+    'locucion' = 'locución'
+    'contraccion' = 'contracción'
+    'interjeccion' = 'interjección'
+    'preposicion' = 'preposición'
+    'conjuncion' = 'conjunción'
+    'No esta en el diccionario.' = 'No está en el diccionario.'
+    'Esa voz es de un idioma que no esta instalado: agregalo primero.' = 'Esa voz es de un idioma que no está instalado: agrégalo primero.'
+    'Esa voz usa un modelo base que no esta en este equipo.' = 'Esa voz usa un modelo base que no está en este equipo.'
+    'Fallo el audio. Pulsa reproducir para reintentar.' = 'Falló el audio. Pulsa reproducir para reintentar.'
+    'Posicion de la lectura' = 'Posición de la lectura'
+    'Ya hay otro Read Aloud abierto, de otra carpeta: {0}. Por eso se sigue viendo esa version. Cierralo (su icono junto al reloj, Salir de Read Aloud) y vuelve a abrir Read Aloud.' = 'Ya hay otro Read Aloud abierto, de otra carpeta: {0}. Por eso se sigue viendo esa versión. Ciérralo (su icono junto al reloj, Salir de Read Aloud) y vuelve a abrir Read Aloud.'
+    'Read Aloud no encontro el motor de voz o la voz en espanol (unos 200 MB). Descargarlos ahora? Se abrira una ventana que muestra el avance.' = 'Read Aloud no encontró el motor de voz o la voz en español (unos 200 MB). ¿Descargarlos ahora? Se abrirá una ventana que muestra el avance.'
+    'Read Aloud no puede leer sin el motor de voz y la voz en espanol. Abre Instalar o reparar las voces en el menu Inicio, o mira read_aloud_piper\runtime\setup.log.' = 'Read Aloud no puede leer sin el motor de voz y la voz en español. Abre Instalar o reparar las voces en el menú Inicio, o mira read_aloud_piper\runtime\setup.log.'
+}
+
 function Set-UiLanguage {
     param([string]$Lang)
     $script:RA_UiLang = $(if ($Lang -eq 'en') { 'en' } else { 'es' })
@@ -579,11 +609,16 @@ function Get-EnglishTable {
     return $script:RA_En
 }
 
+function Get-SpanishTable {
+    return $script:RA_Es
+}
+
 function T {
     # El texto en el idioma de la interfaz; el espanol original si no hay traduccion.
     param([string]$Es)
 
-    if ($script:RA_UiLang -eq 'en' -and $script:RA_En.ContainsKey($Es)) { return $script:RA_En[$Es] }
+    $tabla = $(if ($script:RA_UiLang -eq 'en') { $script:RA_En } else { $script:RA_Es })
+    if ($tabla.ContainsKey($Es)) { return $tabla[$Es] }
     return $Es
 }
 
@@ -604,10 +639,10 @@ function Get-TranslationNotice {
 
 function Convert-XamlLanguage {
     # Traduce los textos de un XAML (Text, Content, ToolTip, Header, Title). En
-    # espanol lo devuelve igual.
+    # espanol solo pone las tildes de los que se escribieron sin ellas.
     param([string]$Xaml)
 
-    if ($script:RA_UiLang -ne 'en') { return $Xaml }
+    $tabla = $(if ($script:RA_UiLang -eq 'en') { $script:RA_En } else { $script:RA_Es })
 
     # La traduccion va escapada para XML: unas comillas dentro ("Look up")
     # cerraban el atributo y el XAML entero dejaba de cargar.
@@ -615,7 +650,7 @@ function Convert-XamlLanguage {
         param($m)
         # El residente es ASCII: sus acentos llegan como entidad (&#225;).
         $value = [Net.WebUtility]::HtmlDecode($m.Groups[2].Value)
-        if ($script:RA_En.ContainsKey($value)) { return $m.Groups[1].Value + '="' + [Security.SecurityElement]::Escape([string]$script:RA_En[$value]) + '"' }
+        if ($tabla.ContainsKey($value)) { return $m.Groups[1].Value + '="' + [Security.SecurityElement]::Escape([string]$tabla[$value]) + '"' }
         return $m.Value
     })
 }
@@ -629,6 +664,17 @@ function Add-AutomationNames {
         param($m)
         $tag = $m.Value
         if ($tag -match 'AutomationProperties\.Name=') { return $tag }
+        # Un boton con palabras ya se llama como ellas; su ToolTip queda de ayuda.
+        if ($tag -match '\bContent="([^"{][^"]*)"' -and [Net.WebUtility]::HtmlDecode($Matches[1]) -match '\p{L}{3}') { return $tag }
         return '<' + $m.Groups[1].Value + $m.Groups[2].Value + 'ToolTip="' + $m.Groups[3].Value + '" AutomationProperties.Name="' + $m.Groups[3].Value + '"' + $m.Groups[4].Value + '>'
     })
+}
+
+function Set-ButtonHint {
+    # La descripcion de un boton con icono y su nombre para los lectores de
+    # pantalla: si cambia una sola, el otro sigue diciendo lo de antes.
+    param($Button, [string]$Text)
+
+    $Button.ToolTip = $Text
+    [Windows.Automation.AutomationProperties]::SetName($Button, $Text)
 }

@@ -30,6 +30,18 @@ Describe 'T y Convert-XamlLanguage' {
         Convert-XamlLanguage '<Button Content="Guardar"/>' | Should -BeExactly '<Button Content="Guardar"/>'
     }
 
+    It 'en espanol pone las tildes de los textos que el residente guarda en ASCII' {
+        Set-UiLanguage 'es'
+        $a = [string][char]0xE1; $o = [string][char]0xF3
+        T 'Mostrar el texto que se esta leyendo' | Should -BeExactly ('Mostrar el texto que se est' + $a + ' leyendo')
+        Convert-XamlLanguage '<Slider AutomationProperties.Name="Posicion de la lectura"/>' | Should -BeExactly ('<Slider AutomationProperties.Name="Posici' + $o + 'n de la lectura"/>')
+    }
+
+    It 'cada texto con tildes tiene tambien su traduccion' {
+        $sin = @((Get-SpanishTable).Keys | Where-Object { -not (Get-EnglishTable).ContainsKey($_) })
+        $sin | Should -BeNullOrEmpty
+    }
+
     It 'en ingles traduce, y lo que no tiene traduccion queda como esta' {
         Set-UiLanguage 'en'
         T 'Guardar' | Should -BeExactly 'Save'
@@ -74,9 +86,23 @@ Describe 'Add-AutomationNames' {
         Add-AutomationNames '<Button x:Name="B" ToolTip="Pausar" Width="3"/>' | Should -BeExactly '<Button x:Name="B" ToolTip="Pausar" AutomationProperties.Name="Pausar" Width="3"/>'
     }
 
+    It 'un boton con palabras se llama como ellas; uno con un icono, como su ToolTip' {
+        $x = '<Button Content="Medir" ToolTip="Prueba de uno o dos minutos"/>'
+        Add-AutomationNames $x | Should -BeExactly $x
+        Add-AutomationNames '<Button Content="&#xE713;" ToolTip="Ajustes"/>' | Should -Match 'AutomationProperties.Name="Ajustes"'
+    }
+
     It 'no repite un nombre que ya existe' {
         $x = '<Button AutomationProperties.Name="X" ToolTip="Y"/>'
         Add-AutomationNames $x | Should -BeExactly $x
+    }
+}
+
+Describe 'Botones cuya descripcion cambia' {
+    It 'ninguno cambia el ToolTip sin cambiar su nombre ni se salta la traduccion' {
+        $t = [IO.File]::ReadAllText((Join-Path $script:raiz 'read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
+        [regex]::Matches($t, '\$ui\.Btn\w+\.ToolTip\s*=').Count | Should -Be 0 -Because 'se usa Set-ButtonHint'
+        [regex]::Matches($t, "Set-ButtonHint \$ui\.\w+ '").Count | Should -Be 0 -Because 'el texto pasa por T'
     }
 }
 

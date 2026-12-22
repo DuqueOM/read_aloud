@@ -2745,7 +2745,7 @@ $xaml = @'
     <Border CornerRadius="6" Background="#FF26262B" Padding="8,6,2,6">
       <!-- IsUndoEnabled apagado: cada cambio de color del resaltado quedaria
            guardado en el historial de deshacer y la memoria creceria sin fin. -->
-      <RichTextBox x:Name="TextView" IsReadOnly="True" IsUndoEnabled="False"
+      <RichTextBox x:Name="TextView" AutomationProperties.Name="Texto de la lectura" IsReadOnly="True" IsUndoEnabled="False"
                    Background="Transparent" BorderThickness="0" Padding="0"
                    Foreground="#D0D0D6" FontFamily="Segoe UI" FontSize="13"
                    SelectionBrush="#569CF6" SelectionOpacity="0.45"
@@ -3537,7 +3537,7 @@ function Set-PlaybackVolumeValue {
 
     # El icono dice de un vistazo si esta en silencio; el detalle, en el aviso.
     if ($script:volume -le 0.0) { $ui.BtnVolume.Content = [string][char]0xE74F } else { $ui.BtnVolume.Content = [string][char]0xE767 }
-    $ui.BtnVolume.ToolTip = (T 'Volumen {0}. Clic: ajustar. Rueda: subir o bajar.') -f (Format-VolumePercent $script:volume)
+    Set-ButtonHint $ui.BtnVolume ((T 'Volumen {0}. Clic: ajustar. Rueda: subir o bajar.') -f (Format-VolumePercent $script:volume))
     $ui.VolumeLabel.Text = Format-VolumePercent $script:volume
 
     # El fader sigue al volumen cuando este cambia por la rueda o por una
@@ -5405,12 +5405,12 @@ function Set-TextPanel {
         $ui.TextPanel.Visibility = 'Visible'
         $ui.BordesAlto.Visibility = 'Visible'
         $ui.BtnText.Foreground = $colores.Encendido
-        $ui.BtnText.ToolTip = 'Ocultar el texto'
+        Set-ButtonHint $ui.BtnText (T 'Ocultar el texto')
     } else {
         $ui.TextPanel.Visibility = 'Collapsed'
         $ui.BordesAlto.Visibility = 'Collapsed'
         $ui.BtnText.Foreground = $colores.Apagado
-        $ui.BtnText.ToolTip = 'Mostrar el texto que se esta leyendo'
+        Set-ButtonHint $ui.BtnText (T 'Mostrar el texto que se esta leyendo')
     }
 
     $script:panelVisible = $Visible
@@ -5431,7 +5431,7 @@ if ($script:panelVisible) {
     $ui.TextPanel.Visibility = 'Visible'
     $ui.BordesAlto.Visibility = 'Visible'
     $ui.BtnText.Foreground = $colores.Encendido
-    $ui.BtnText.ToolTip = 'Ocultar el texto'
+    Set-ButtonHint $ui.BtnText (T 'Ocultar el texto')
 }
 
 # --------------------------------------------------------------------------
@@ -5869,14 +5869,14 @@ function Update-TranslateButtons {
     $t = $state.Translation
     if ($null -ne $t) {
         $ui.BtnTranslate.Visibility = 'Collapsed'
-        $ui.BtnCopyTranslation.ToolTip = (T 'Copiar la traduccion')
+        Set-ButtonHint $ui.BtnCopyTranslation (T 'Copiar la traduccion')
         $ui.BtnCopyTranslation.Visibility = $(if ($t.Started -and -not $t.Failed) { 'Visible' } else { 'Collapsed' })
         # El modo subtitulos se cambia desde aqui (1.5.1): encendido si esta
         # activo. Sirve mientras la traduccion se prepara.
         $sub = Test-SubtitlesMode -Settings $settings
         $ui.BtnSubtitles.Visibility = $(if (-not $t.Failed) { 'Visible' } else { 'Collapsed' })
         $ui.BtnSubtitles.Foreground = $(if ($sub) { $colores.Encendido } else { $colores.Apagado })
-        $ui.BtnSubtitles.ToolTip = (T 'Modo subtitulos: {0}. Clic para cambiarlo; la lectura sigue desde la frase en que iba.') -f $(if ($sub) { T 'activado' } else { T 'desactivado' })
+        Set-ButtonHint $ui.BtnSubtitles ((T 'Modo subtitulos: {0}. Clic para cambiarlo; la lectura sigue desde la frase en que iba.') -f $(if ($sub) { T 'activado' } else { T 'desactivado' }))
         Update-BarLayout
         return
     }
@@ -6900,7 +6900,7 @@ $ui.BtnCopyTranslation.Add_Click({
     if ([string]::IsNullOrWhiteSpace($texto)) { return }
     try {
         [Windows.Clipboard]::SetText($texto)
-        $ui.BtnCopyTranslation.ToolTip = (T 'Traduccion copiada')
+        Set-ButtonHint $ui.BtnCopyTranslation (T 'Traduccion copiada')
     } catch {
         Write-DaemonLog ('Copiar la traduccion: {0}' -f $_.Exception.Message)
     }
@@ -7002,7 +7002,7 @@ function Update-PinButton {
     $ui.BtnPin.Foreground = $(if ($p.Pinned) { $colores.Encendido } else { $colores.Apagado })
     $modo = $(if ($p.Translation) { T ('modo traducci' + [char]0xF3 + 'n') } else { T 'modo lectura' })
     $estado = $(if ($p.Pinned) { T 'activado' } else { T 'desactivado' })
-    $ui.BtnPin.ToolTip = (T 'No cerrar al terminar ({0}): {1}. Clic para cambiarlo.') -f $modo, $estado
+    Set-ButtonHint $ui.BtnPin ((T 'No cerrar al terminar ({0}): {1}. Clic para cambiarlo.') -f $modo, $estado)
 }
 
 function Switch-PinButton {
