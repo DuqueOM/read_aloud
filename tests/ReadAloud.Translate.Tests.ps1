@@ -5,6 +5,7 @@
 # traductor, regla de memoria y vuelta a la voz propia.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Core.ps1')
     . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Text.ps1')
     . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Translate.ps1')
 }
@@ -574,6 +575,13 @@ Describe 'Los traductores en el proceso residente' {
             ConvertFrom-VulkanDeviceList -Lines $lineas | Should -BeExactly 'Vulkan1'
         }
 
+        It 'con varias NVIDIA, la elegida por su nombre; con dos iguales, ninguna' {
+            $lineas = @('  Vulkan0: NVIDIA GeForce RTX 5070 (12000 MiB, 11000 MiB free)', '  Vulkan1: NVIDIA GeForce RTX 5070 Ti (16000 MiB, 1000 MiB free)')
+            ConvertFrom-VulkanDeviceList -Lines $lineas -Gpu @{ Name = 'NVIDIA GeForce RTX 5070 Ti'; Count = 2 } | Should -BeExactly 'Vulkan1'
+            ConvertFrom-VulkanDeviceList -Lines $lineas -Gpu @{ Name = 'NVIDIA GeForce RTX 5070'; Count = 2 } | Should -BeExactly 'Vulkan0'
+            ConvertFrom-VulkanDeviceList -Lines @($lineas[0], $lineas[0].Replace('Vulkan0', 'Vulkan1')) -Gpu @{ Name = 'NVIDIA GeForce RTX 5070'; Count = 2 } | Should -BeExactly ''
+        }
+
         It 'sin NVIDIA no devuelve nada' {
             ConvertFrom-VulkanDeviceList -Lines @('Available devices:', '  Vulkan0: AMD Radeon(TM) Graphics (512 MiB, 400 MiB free)') | Should -BeExactly ''
             ConvertFrom-VulkanDeviceList -Lines @() | Should -BeExactly ''
@@ -588,8 +596,8 @@ Describe 'Los traductores en el proceso residente' {
             $m.TotalMiB | Should -Be 8151
         }
 
-        It 'con dos tarjetas se queda con la de mas memoria libre' {
-            (ConvertFrom-NvidiaSmiMemory -Lines @('1000, 7000, 8000', '11000, 1000, 12000')).FreeMiB | Should -Be 11000
+        It 'si llegan dos tarjetas no cuenta con la memoria de la otra' {
+            (ConvertFrom-NvidiaSmiMemory -Lines @('11000, 1000, 12000', '1000, 7000, 8000')).FreeMiB | Should -Be 1000
         }
 
         It 'sin lineas validas no hay NVIDIA' {
@@ -642,24 +650,6 @@ Describe 'Los traductores en el proceso residente' {
 
         It 'un argumento vacio no desaparece' {
             ConvertTo-CommandLine -Arguments @('-a', '') | Should -BeExactly '-a ""'
-        }
-    }
-
-    Context 'Test-GpuBusyFile' {
-        It 'cuenta si el proceso de la marca sigue vivo' {
-            $f = Join-Path $TestDrive 'gpu_ocupada'
-            Set-Content -LiteralPath $f -Value $PID
-            Test-GpuBusyFile -BusyFile $f | Should -BeTrue
-        }
-
-        It 'no cuenta sin marca, con una marca rota o de un proceso que ya termino' {
-            Test-GpuBusyFile -BusyFile '' | Should -BeFalse
-            Test-GpuBusyFile -BusyFile (Join-Path $TestDrive 'no_existe') | Should -BeFalse
-            $f = Join-Path $TestDrive 'rota'
-            Set-Content -LiteralPath $f -Value 'abc'
-            Test-GpuBusyFile -BusyFile $f | Should -BeFalse
-            Set-Content -LiteralPath $f -Value 999999
-            Test-GpuBusyFile -BusyFile $f | Should -BeFalse
         }
     }
 

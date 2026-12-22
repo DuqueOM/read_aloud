@@ -254,7 +254,17 @@ function Set-LanguageEngines {
 
     $voces = @(Get-QwenVoiceFolders -WorkDir ([string]$settings.QwenWorkDir) -RuntimeDir $paths.RuntimeDir)
     $conQwen = Test-QwenRuntime -QwenVoice $qwenVoice
-    if ($conQwen -and $script:vramGB -le 0) { $script:vramGB = Get-NvidiaVramGB }
+    if ($conQwen -and $script:vramGB -le 0) {
+        $script:vramGB = Get-NvidiaVramGB
+        # Con varias tarjetas, la voz propia y la preparacion de voces cargan en
+        # la misma cuya memoria se mira: las heredan estas dos variables.
+        $gpu = Get-SelectedGpu -Smi ([string](Get-Command 'nvidia-smi' -ErrorAction SilentlyContinue).Source)
+        if ($null -ne $gpu -and $gpu.Count -gt 1) {
+            $env:CUDA_DEVICE_ORDER = 'PCI_BUS_ID'
+            $env:CUDA_VISIBLE_DEVICES = $gpu.Uuid
+            Write-DaemonLog ('Hay {0} tarjetas NVIDIA: se usa {1}.' -f $gpu.Count, $gpu.Name)
+        }
+    }
     $todos = @(@('es', 'en') + @($Languages) | Where-Object { $_ } | Select-Object -Unique)
     foreach ($l in @($engines.Keys)) {
         if ($todos -notcontains $l) { $engines.Remove($l); $qwenDirs.Remove($l) }
@@ -569,21 +579,6 @@ $synthScript = {
         Write-SynthLog 'La voz propia cede la tarjeta grafica al traductor: se lee con Piper hasta que vuelva.'
     }
 
-    function Test-GpuBusy {
-        # Si un paso pesado de la voz personalizada esta usando la tarjeta
-        # (deja su numero de proceso en el archivo). Compartir sus 8 GB con
-        # Qwen hacia esperar minutos cada frase. La marca de un proceso que ya
-        # no existe no cuenta.
-        param([string]$BusyFile)
-        if (-not (Test-Path -LiteralPath $BusyFile)) { return $false }
-        try {
-            $owner = [int]((Get-Content -LiteralPath $BusyFile -Raw -ErrorAction Stop).Trim())
-            return $null -ne (Get-Process -Id $owner -ErrorAction SilentlyContinue)
-        } catch {
-            return $false
-        }
-    }
-
     function Get-SynthKey {
         param([string]$Lang)
         $script:piperReason = ''
@@ -596,7 +591,7 @@ $synthScript = {
         }
         # Otro paso pesado tiene la tarjeta: se lee con Piper y, si Qwen esta
         # abierto, se le cierra la entrada para que termine y la deje.
-        if (Test-GpuBusy -BusyFile $cfg.Qwen.BusyFile) {
+        if (Test-GpuBusyFile -BusyFile $cfg.Qwen.BusyFile) {
             if ($processes.ContainsKey('qwen')) {
                 try { $processes['qwen'].Writer.Close() } catch { }
                 $processes.Remove('qwen')
@@ -978,10 +973,12 @@ $synthScript = {
     function Get-NvidiaFreeGB {
         if (-not $cfg.Qwen.Smi) { return [double]::MaxValue }
         try {
-            $mib = & $cfg.Qwen.Smi '--query-gpu=memory.free' '--format=csv,noheader,nounits' 2>$null |
-                ForEach-Object { [double]($_.Trim()) } | Measure-Object -Maximum
-            if ($mib.Count -eq 0) { return 0.0 }
-            return $mib.Maximum / 1024.0
+            # Solo la tarjeta en la que va a cargar.
+            $gpu = Get-SelectedGpu -Smi $cfg.Qwen.Smi
+            if ($null -eq $gpu) { return 0.0 }
+            $mib = @(& $cfg.Qwen.Smi '-i' $gpu.Uuid '--query-gpu=memory.free' '--format=csv,noheader,nounits' 2>$null)
+            if ($mib.Count -ne 1) { return 0.0 }
+            return [double]($mib[0].Trim()) / 1024.0
         } catch {
             return 0.0
         }
@@ -1017,7 +1014,7 @@ $synthScript = {
         # reabre hasta que el hilo de traduccion la devuelva.
         if ($sync.QwenHold) { return }
         if ($qwenWatch.LastExit -eq $qwenIdleExit) { return }
-        if (Test-GpuBusy -BusyFile $cfg.Qwen.BusyFile) { return }
+        if (Test-GpuBusyFile -BusyFile $cfg.Qwen.BusyFile) { return }
         if ((Get-NvidiaFreeGB) -lt $cfg.Qwen.ReopenFreeGB) { return }
         # Mirar la memoria tarda: si el traductor pidio la tarjeta mientras, no.
         if ($sync.QwenHold) { return }
@@ -1407,7 +1404,7 @@ $translateScript = {
 
         $dispositivo = ''
         if ($Where -eq 'gpu') {
-            if (-not $t.Vulkan) { $t.Vulkan = Get-VulkanNvidiaDevice -Server $Translator.Server }
+            if (-not $t.Vulkan) { $t.Vulkan = Get-VulkanNvidiaDevice -Server $Translator.Server -Gpu (Get-SelectedGpu -Smi $tcfg.Smi) }
             $dispositivo = $t.Vulkan
             if (-not $dispositivo) { throw 'llama-server no ve la tarjeta NVIDIA con Vulkan.' }
         }

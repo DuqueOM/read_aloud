@@ -708,7 +708,10 @@ function Test-TranslatorFits {
             $tiene -= [double]$Voice.QwenReadingMiB
             if (-not $Voice.QwenLoaded) { $tiene -= [double]$Voice.QwenResidentMiB }
         } elseif ($Voice.QwenAvailable -and $Voice.QwenLoaded) {
-            $tiene += [double]$Voice.QwenResidentMiB
+            # Lo que devuelve la voz no puede ser mas de lo que hay en uso.
+            $suelta = [double]$Voice.QwenResidentMiB
+            if ($null -ne $Device.GpuUsedMiB) { $suelta = [Math]::Min($suelta, [double]$Device.GpuUsedMiB) }
+            $tiene += $suelta
         }
         $necesita = [double]$Translator.FileMiB + [double]$Translator.CacheMiB + $script:RA_GpuComputeMiB + $script:RA_GpuMarginMiB
     } else {
@@ -935,20 +938,27 @@ function ConvertFrom-VulkanDeviceList {
     # "  Vulkan0: NVIDIA GeForce RTX ... (8151 MiB, 7000 MiB free)". Devuelve
     # el nombre del dispositivo de la NVIDIA, o '' si no hay. Sin fijarlo, la
     # version Vulkan reparte las capas con los graficos integrados, que van
-    # cuatro veces mas lentos que el procesador.
-    param([string[]]$Lines)
+    # cuatro veces mas lentos que el procesador. Con varias NVIDIA, la de Gpu
+    # (Get-SelectedGpu), por el nombre: en Vulkan van en otro orden. Si hay dos
+    # iguales no se sabe cual es, y no se usa ninguna.
+    param([string[]]$Lines, $Gpu = $null)
 
-    foreach ($l in @($Lines)) {
-        $m = [regex]::Match([string]$l, '^\s*(Vulkan\d+)\s*:\s*(.*)$')
-        if ($m.Success -and $m.Groups[2].Value -match 'NVIDIA') { return $m.Groups[1].Value }
+    $nvidia = @(foreach ($l in @($Lines)) {
+        $m = [regex]::Match([string]$l, '^\s*(Vulkan\d+)\s*:\s*(.*?)\s*(\(\d+ MiB.*)?$')
+        if ($m.Success -and $m.Groups[2].Value -match 'NVIDIA') { @{ Id = $m.Groups[1].Value; Name = $m.Groups[2].Value } }
+    })
+    if ($null -ne $Gpu -and $Gpu.Count -gt 1) {
+        $nvidia = @($nvidia | Where-Object { $_.Name -eq $Gpu.Name })
+        if ($nvidia.Count -ne 1) { return '' }
     }
-    return ''
+    if ($nvidia.Count -eq 0) { return '' }
+    return $nvidia[0].Id
 }
 
 function ConvertFrom-NvidiaSmiMemory {
     # Las lineas de "nvidia-smi --query-gpu=memory.free,memory.used,memory.total
-    # --format=csv,noheader,nounits": la tarjeta con mas memoria libre, en
-    # MiB. Sin ninguna linea valida, FreeMiB es -1 (no hay NVIDIA).
+    # --format=csv,noheader,nounits", en MiB. Se piden de una sola tarjeta; si
+    # llegan varias, la de menos libre, para no contar con la de otra. Sin ninguna linea valida, FreeMiB es -1 (no hay NVIDIA).
     param([string[]]$Lines)
 
     $invariante = [Globalization.CultureInfo]::InvariantCulture
@@ -963,7 +973,7 @@ function ConvertFrom-NvidiaSmiMemory {
             if (-not [double]::TryParse($c[$i], [Globalization.NumberStyles]::Float, $invariante, [ref]$n)) { $ok = $false; break }
             $v[$i] = $n
         }
-        if ($ok -and $v[0] -gt $r.FreeMiB) { $r = @{ FreeMiB = $v[0]; UsedMiB = $v[1]; TotalMiB = $v[2] } }
+        if ($ok -and ($r.FreeMiB -lt 0 -or $v[0] -lt $r.FreeMiB)) { $r = @{ FreeMiB = $v[0]; UsedMiB = $v[1]; TotalMiB = $v[2] } }
     }
     return $r
 }
@@ -1016,21 +1026,6 @@ function ConvertTo-CommandLine {
         if ($s -eq '' -or $s -match '[\s"]') { '"' + ($s -replace '"', '\"') + '"' } else { $s }
     }
     return (@($partes) -join ' ')
-}
-
-function Test-GpuBusyFile {
-    # La marca gpu_ocupada (BusyFile de Get-QwenVoice): un paso pesado de la
-    # voz personalizada usa la tarjeta mientras su proceso siga vivo. La marca
-    # de un proceso que ya termino no cuenta.
-    param([string]$BusyFile)
-
-    if (-not $BusyFile -or -not (Test-Path -LiteralPath $BusyFile)) { return $false }
-    try {
-        $dueno = [int]((Get-Content -LiteralPath $BusyFile -Raw -ErrorAction Stop).Trim())
-        return $null -ne (Get-Process -Id $dueno -ErrorAction SilentlyContinue)
-    } catch {
-        return $false
-    }
 }
 
 function Get-TranslatorTransition {

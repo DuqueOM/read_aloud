@@ -111,7 +111,7 @@ Describe 'Ceder la tarjeta con el servidor de la voz en cada estado' {
         $qwenWatch = @{ LastExit = $null; Failures = 0; Next = [DateTime]::UtcNow }
         $qwenIdleExit = 3
         $sync = @{ QwenHold = $false }
-        function Test-GpuBusy { param($BusyFile) $false }
+        function Test-GpuBusyFile { param($BusyFile) $false }
         function Get-NvidiaFreeGB { $sync.QwenHold = $pide; 8.0 }
         function New-QwenProcess { @{ Nuevo = $true } }
         foreach ($pide in $true, $false) {

@@ -43,13 +43,14 @@ function Get-PhysicalCoreCount {
 }
 
 function Get-NvidiaMemory {
-    # La memoria de la tarjeta NVIDIA segun nvidia-smi (FreeMiB, UsedMiB,
-    # TotalMiB). Sin nvidia-smi, FreeMiB es -1.
+    # La memoria de la tarjeta NVIDIA elegida (Get-SelectedGpu) segun nvidia-smi
+    # (FreeMiB, UsedMiB, TotalMiB). Sin tarjeta, FreeMiB es -1.
     param([string]$Smi)
 
-    if (-not $Smi) { return @{ FreeMiB = -1.0; UsedMiB = 0.0; TotalMiB = 0.0 } }
+    $gpu = Get-SelectedGpu -Smi $Smi
+    if ($null -eq $gpu) { return @{ FreeMiB = -1.0; UsedMiB = 0.0; TotalMiB = 0.0 } }
     try {
-        $lineas = @(& $Smi '--query-gpu=memory.free,memory.used,memory.total' '--format=csv,noheader,nounits' 2>$null)
+        $lineas = @(& $Smi '-i' $gpu.Uuid '--query-gpu=memory.free,memory.used,memory.total' '--format=csv,noheader,nounits' 2>$null)
         return ConvertFrom-NvidiaSmiMemory -Lines $lineas
     } catch {
         return @{ FreeMiB = -1.0; UsedMiB = 0.0; TotalMiB = 0.0 }
@@ -279,7 +280,7 @@ function Get-FreeTcpPort {
 function Get-VulkanNvidiaDevice {
     # El dispositivo Vulkan de la NVIDIA ("Vulkan0"), segun
     # llama-server --list-devices. '' si no hay o si no responde.
-    param([string]$Server, [int]$TimeoutMs = 20000)
+    param([string]$Server, [int]$TimeoutMs = 20000, $Gpu = $null)
 
     try {
         $psi = New-Object Diagnostics.ProcessStartInfo
@@ -299,7 +300,7 @@ function Get-VulkanNvidiaDevice {
         [void]$errores.Wait(2000)
         $texto = ([string]$salida.Result) + "`n" + ([string]$errores.Result)
         $p.Dispose()
-        return ConvertFrom-VulkanDeviceList -Lines ($texto -split "`r?`n")
+        return ConvertFrom-VulkanDeviceList -Lines ($texto -split "`r?`n") -Gpu $Gpu
     } catch {
         return ''
     }

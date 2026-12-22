@@ -567,7 +567,7 @@ function Get-QwenVoice {
         Log     = Join-Path $Paths.RuntimeDir 'qwen.log'
         # Los pasos pesados de la carpeta de trabajo dejan aqui su numero de
         # proceso mientras usan la tarjeta grafica (scripts\gpu.py); mientras
-        # tanto se lee con Piper (Test-GpuBusy, en read_aloud_daemon.ps1).
+        # tanto se lee con Piper (Test-GpuBusyFile).
         BusyFile= ''
         Ready   = $false
     }
@@ -602,20 +602,76 @@ function Test-ReadyMark {
     try { return [IO.File]::ReadAllText($Path).Trim() -ceq $Key } catch { return $false }
 }
 
-function Get-NvidiaVramGB {
-    # Memoria de la tarjeta NVIDIA mas grande del equipo, en GB, o 0 si no hay
-    # ninguna. nvidia-smi viene con el controlador de NVIDIA; sin el, no hay
-    # tarjeta que pueda mover Qwen3-TTS.
-    $smi = Get-Command 'nvidia-smi' -ErrorAction SilentlyContinue
-    if (-not $smi) { return 0.0 }
-    try {
-        $mib = & $smi.Source '--query-gpu=memory.total' '--format=csv,noheader,nounits' 2>$null |
-            ForEach-Object { [double]($_.Trim()) } | Measure-Object -Maximum
-        if ($mib.Count -eq 0) { return 0.0 }
-        return $mib.Maximum / 1024.0
-    } catch {
-        return 0.0
+function Select-NvidiaGpu {
+    # La tarjeta que usa Read Aloud, una sola, con las lineas de "nvidia-smi
+    # --query-gpu=index,uuid,name,memory.total --format=csv,noheader,nounits":
+    # la de mas memoria total y, si empatan, la primera. La memoria libre no
+    # cuenta: cambiaria de tarjeta segun lo que hubiera abierto. Visible es
+    # CUDA_VISIBLE_DEVICES: si la persona ya eligio, manda, y si no se reconoce
+    # cual es, no se usa ninguna. Devuelve Uuid, Name, TotalMiB y Count, o $null.
+    param([string[]]$Lines, [string]$Visible = '')
+
+    $todas = @(foreach ($l in @($Lines)) {
+        $m = [regex]::Match([string]$l, '^\s*(\d+)\s*,\s*(GPU-[^,\s]+)\s*,\s*(.+?)\s*,\s*(\d+)\s*$')
+        if ($m.Success) { @{ Index = [int]$m.Groups[1].Value; Uuid = $m.Groups[2].Value; Name = $m.Groups[3].Value; TotalMiB = [double]$m.Groups[4].Value } }
+    })
+    $una = $null
+    $primera = ($Visible -split ',')[0].Trim()
+    if ($primera) {
+        $una = @($todas | Where-Object { $primera -eq [string]$_.Index -or ($primera.Length -gt 6 -and $_.Uuid.StartsWith($primera, [StringComparison]::OrdinalIgnoreCase)) })
+        $una = $(if ($una.Count -eq 1) { $una[0] })
+    } else {
+        foreach ($g in $todas) { if ($null -eq $una -or $g.TotalMiB -gt $una.TotalMiB) { $una = $g } }
     }
+    if ($null -eq $una) { return $null }
+    return @{ Uuid = $una.Uuid; Name = $una.Name; TotalMiB = $una.TotalMiB; Count = $todas.Count }
+}
+
+$script:gpuElegida = @{}
+function Get-SelectedGpu {
+    # Select-NvidiaGpu con las tarjetas de este equipo. Se guarda: la
+    # tarjeta no cambia mientras Read Aloud esta abierto. Una lectura fallida, no.
+    param([string]$Smi)
+
+    if (-not $Smi) { return $null }
+    if ($null -eq $script:gpuElegida[$Smi]) {
+        try {
+            $lineas = @(& $Smi '--query-gpu=index,uuid,name,memory.total' '--format=csv,noheader,nounits' 2>$null)
+            $script:gpuElegida[$Smi] = Select-NvidiaGpu -Lines $lineas -Visible ([string]$env:CUDA_VISIBLE_DEVICES)
+        } catch { return $null }
+    }
+    return $script:gpuElegida[$Smi]
+}
+
+function Get-NvidiaVramGB {
+    # Memoria de la tarjeta NVIDIA elegida, en GB, o 0 si no hay ninguna.
+    # nvidia-smi viene con el controlador de NVIDIA; sin el, no hay tarjeta que
+    # pueda mover Qwen3-TTS.
+    $gpu = Get-SelectedGpu -Smi ([string](Get-Command 'nvidia-smi' -ErrorAction SilentlyContinue).Source)
+    if ($null -eq $gpu) { return 0.0 }
+    return $gpu.TotalMiB / 1024.0
+}
+
+function Test-GpuBusyFile {
+    # La marca gpu_ocupada (docs\contrato-tarjeta.md): un paso pesado usa la
+    # tarjeta mientras viva el proceso que la dejo. La de uno que ya termino no
+    # cuenta, ni la de un numero que Windows le dio despues a otro programa. Una
+    # marca que se esta escribiendo si cuenta: ante la duda, no se carga nada.
+    param([string]$BusyFile)
+
+    if (-not $BusyFile -or -not [IO.File]::Exists($BusyFile)) { return $false }
+    try {
+        $f = New-Object IO.FileStream($BusyFile, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+        try { $texto = (New-Object IO.StreamReader($f)).ReadToEnd().Trim() } finally { $f.Dispose() }
+        $escrita = [IO.File]::GetLastWriteTimeUtc($BusyFile)
+    } catch { return [IO.File]::Exists($BusyFile) }
+    if ($texto -eq '') { return ([DateTime]::UtcNow - $escrita).TotalSeconds -lt 10 }
+    $dueno = 0
+    if (-not [int]::TryParse($texto, [ref]$dueno)) { return $false }
+    $p = Get-Process -Id $dueno -ErrorAction SilentlyContinue
+    if ($null -eq $p) { return $false }
+    # Un minuto de margen, por si el reloj se corrigio entre medias.
+    try { return $p.StartTime.ToUniversalTime() -le $escrita.AddMinutes(1) } catch { return $true }
 }
 
 function Resolve-VoiceEngine {

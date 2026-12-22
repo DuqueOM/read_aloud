@@ -29,7 +29,7 @@ BeforeAll {
         return $sim.VoiceRunning
     }
     function Get-VoiceSnapshot { New-VoiceState -Available $true -Loaded ($sim.VoiceRunning -and -not $sync.QwenHold) }
-    function Get-DeviceNow { @{ GpuFreeMiB = [double]$sim.FreeMiB; GpuUsedMiB = 0.0; RamAvailableMiB = 16000.0; GpuBusy = (Test-GpuBusyFile -BusyFile $tcfg.BusyFile); PhysicalCores = 8 } }
+    function Get-DeviceNow { @{ GpuFreeMiB = [double]$sim.FreeMiB; GpuUsedMiB = 8151.0 - $sim.FreeMiB; RamAvailableMiB = 16000.0; GpuBusy = (Test-GpuBusyFile -BusyFile $tcfg.BusyFile); PhysicalCores = 8 } }
     function Get-NvidiaMemory { param($Smi) @{ FreeMiB = [double]$sim.FreeMiB; UsedMiB = 8151.0 - $sim.FreeMiB } }
     function Test-BergamotAlive { $null -ne $t.Bergamot }
     function Open-Bergamot { param($Translator) $sim.BasicStarts++; $t.Bergamot = @{ Process = @{ HasExited = $false } } }
