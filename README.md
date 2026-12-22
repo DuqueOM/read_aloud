@@ -217,7 +217,7 @@ retry.
 your pronunciation dictionary, `config/settings.psd1` and
 `config/settings.local.psd1`. The factory dictionaries (`config/terms_*.tsv`)
 are replaced by the new ones; the previous ones are kept in
-`copia_de_config_anterior`. Read Aloud checks GitHub when it opens and once a
+`copia_de_config_anterior`, without replacing earlier copies. Read Aloud checks GitHub when it opens and once a
 day; if there is a new version, it downloads it, checks its SHA-256 and installs
 it when you are not reading. The update check does not include your text
 or audio. To stop automatic checks, open Settings > About, turn off "Update

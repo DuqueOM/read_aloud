@@ -210,7 +210,7 @@ falla, la lectura funciona igual y el instalador te dice cómo reintentar. Ver
 ajustes, tu diccionario de pronunciación, `config/settings.psd1` y
 `config/settings.local.psd1`. Los diccionarios de fábrica
 (`config/terms_*.tsv`) se reemplazan por los nuevos; los anteriores quedan en
-`copia_de_config_anterior`. Read Aloud consulta GitHub al abrirse y una vez al
+`copia_de_config_anterior`, sin escribir encima de copias previas. Read Aloud consulta GitHub al abrirse y una vez al
 día; si hay una versión nueva, la baja, comprueba su SHA-256 y la instala cuando
 no estás leyendo. La consulta no incluye tu texto ni el audio. Para evitar
 consultas automáticas, abre Ajustes > Acerca de y apaga «Actualizar solo»

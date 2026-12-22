@@ -3,6 +3,12 @@
 # descarga nada: las voces y el traductor se siembran de una copia portatil.
 #   Work  carpeta de salida de instalador_prueba.py    Seed  read_aloud_piper de esa copia
 # Los ajustes, los terminos propios y las voces deben quedar iguales.
+#
+# Al desinstalar corre el codigo del ultimo instalador que se paso (Inno Setup
+# guarda uno por instalacion y usa el mas reciente de su misma version), asi que
+# se prueban los dos: el nuevo conserva los datos y quita lo descargado; el
+# antiguo (hasta la 1.11.0-rc.12) borra todo en silencio. Lo dice su registro.
+# Desde que cambio el desinstalador, este ensayo no se ha vuelto a ejecutar.
 param([Parameter(Mandatory)][string]$Work, [Parameter(Mandatory)][string]$Seed, [Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New)
 $ErrorActionPreference = 'Stop'
 $b=$Work; $app="$b\app"; $src=$Seed; $pip='\\.\pipe\read_aloud_pipe_instalador'
@@ -25,6 +31,23 @@ Ajuste; Abre; $a=Huella
 Go "$b\src-$New\dist\ReadAloud-Setup-$New.exe" 'actualizar'; Dif $a (Huella); Ajuste; Abre
 $j=Get-Content "$app\read_aloud_piper\runtime\ajustes.json" -Raw|ConvertFrom-Json; $j|Add-Member DeviceProfile 'limited' -Force; $j|Add-Member ReadAhead 'demand' -Force; $j|ConvertTo-Json|Set-Content "$app\read_aloud_piper\runtime\ajustes.json" -Encoding UTF8; Ajuste; $n=Huella
 Go "$b\src-$Old\dist\ReadAloud-Setup-$Old.exe" 'vuelta'; Dif $n (Huella); Ajuste; Abre
-$p=Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru; Start-Sleep 3; "desinstalar: codigo $($p.ExitCode); quedan los datos: $(Test-Path "$app\read_aloud_piper\runtime\ajustes.json"), voces $(@(Get-ChildItem "$app\read_aloud_piper\voices" -Filter *.onnx -EA SilentlyContinue).Count)"
-"carpeta: $(@(Get-ChildItem $app -Recurse -File -EA SilentlyContinue).Count) archivos; menu: $(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\RA prueba"); registro: $(Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7C0E51AA-0000-4111-8222-LECTORPRUEBA}_is1')"
+$mia="$app\read_aloud_piper\voices\agregada_a_mano.onnx"
+function Quita($que){
+  Set-Content $mia 'mia' -Encoding ASCII; $s=Huella
+  $p=Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$b\$que.log" -PassThru; $null=$p.Handle; $p.WaitForExit()
+  # El desinstalador sigue en un segundo proceso: se espera a que se quite solo.
+  foreach($i in 1..150){ if(!(Test-Path "$app\unins000.exe")){break}; Start-Sleep -Milliseconds 200 }; Start-Sleep 1
+  $nuevo=[bool](Select-String -LiteralPath "$b\$que.log" -SimpleMatch 'Read Aloud: se conservan los datos' -EA SilentlyContinue)
+  "$que`: codigo $($p.ExitCode), desinstalador $(if($nuevo){'nuevo'}else{'antiguo'})"
+  $datos="$app\read_aloud_piper\runtime\ajustes.json","$app\config\settings.psd1","$app\config\settings.local.psd1","$app\config\terms_es.local.tsv",$mia
+  $faltan=@($datos|Where-Object{!(Test-Path $_)}); $h=Huella
+  $distintos=@('ajustes.json','settings.psd1','settings.local.psd1'|Where-Object{$s[$_] -ne $h[$_]})
+  $quedan=@("$app\read_aloud_piper\bin","$app\read_aloud_piper\voices\es_MX-claude-high.onnx","$app\read_aloud_piper\traduccion\translateLocally\translateLocally.exe","$app\read_aloud_daemon.ps1"|Where-Object{Test-Path $_})
+  if($nuevo){ "  datos: $(if($faltan.Count+$distintos.Count){"FALLA, faltan $($faltan -join ', '); cambian $($distintos -join ', ')"}else{'se conservan'}); componentes: $(if($quedan.Count){"FALLA, quedan $($quedan -join ', ')"}else{'retirados'})" }
+  else { "  esperado en el antiguo: borra los datos. Faltan $($faltan.Count) de $($datos.Count)" } }
+Go "$b\src-$New\dist\ReadAloud-Setup-$New.exe" 'otra-vez'; Quita 'desinstalar-nuevo'
+# Desinstalar quito las voces: se siembran otra vez para no descargarlas.
+Copy-Item "$src\*" "$app\read_aloud_piper" -Recurse -Force
+Go "$b\src-$New\dist\ReadAloud-Setup-$New.exe" 'reinstalar'; Go "$b\src-$Old\dist\ReadAloud-Setup-$Old.exe" 'volver'; Quita 'desinstalar-antiguo'
+"menu: $(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\RA prueba"); registro: $(Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7C0E51AA-0000-4111-8222-LECTORPRUEBA}_is1')"
 'FIN'

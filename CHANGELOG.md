@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Uninstalling removes what Read Aloud downloaded and keeps what you added by hand to the same folders: other Piper voices, `.gguf` models, translation pairs or dictionaries.
+
+### Fixed
+
+- A silent uninstall keeps your settings, history, pronunciation dictionary and configuration copies. It used to delete them without asking. Only answering No to the question deletes them, and the question now lists what would be deleted.
+- Uninstalling keeps `config/settings.psd1`, also after updating from a version that had marked it for removal. If a copy cannot be saved first, nothing is uninstalled.
+- Updating no longer replaces an earlier copy in `copia_de_config_anterior`. Dictionaries edited by hand survived one update but were lost in the next.
+- Uninstalling leaves the registry key and folder of translateLocally alone, because the separate program of that name uses them too.
+- If the data folder is a link to another drive, uninstalling does not delete anything there.
+- Uninstalling and keeping the data no longer leaves the Kokoro voice behind (354 MB).
+
 ## [1.11.0-rc.12] - 2026-12-22
 
 Local release candidate. It adds everything finished after rc.11.

@@ -1,4 +1,10 @@
-"""Ensayo local con Inno Setup. No arranca el lector, no registra la aplicación ni usa datos reales."""
+"""Ensayo local con Inno Setup. No arranca el lector, no registra la aplicación ni usa datos reales.
+
+BLOQUEADO desde el 22 de diciembre de 2026: una revisión automática lo detuvo por
+telemetría a dc.services.visualstudio.com. No ejecutarlo, ni una variante, hasta que
+una persona lo autorice (docs/auditoria/H8/DESINSTALAR.md). Adaptado al código
+actual sin ejecutarlo.
+"""
 from pathlib import Path
 import subprocess
 import sys
@@ -17,7 +23,8 @@ def run(*args):
 
 def check(compiler, mode, upgrade):
     text = SOURCE.read_text(encoding="utf-8-sig")
-    code = text[text.index("// Una instalación antigua puede haber registrado"):]
+    helpers = text[text.index("function MismoContenido") : text.index("// Al actualizar, el proceso residente tiene")]
+    code = helpers + text[text.index("// Al desinstalar, los datos de la persona") :]
     if any(x in code.lower() for x in ("regdelete", "{userappdata}", "exec(", "shellexec(")):
         raise ValueError("La prueba solo permite operaciones en la instalación temporal")
     # Inno puede retirar el ejecutable antes de terminar la fase posterior.
@@ -26,7 +33,7 @@ begin
   SaveStringToFile(ExpandConstant('{app}\\fin-prueba.txt'), 'ok', False);
 end;\n"""
     messages = "\n".join(line[3:] for line in text.splitlines() if line.startswith("en.") and
-                         line.split("=")[0] in ("en.KeepData", "en.SettingsRecovery", "en.LockedLeft"))
+                         line.split("=")[0] in ("en.KeepData", "en.SettingsRecovery", "en.BackupFailed", "en.LockedLeft"))
     rule = next(line for line in text.splitlines() if line.startswith(r'Source: "..\config\settings.psd1"'))
     if "uninsneveruninstall" not in rule or "Conservar := True;" not in code or "<> IDNO" not in code:
         raise ValueError("La conservación debe ser la opción predeterminada")

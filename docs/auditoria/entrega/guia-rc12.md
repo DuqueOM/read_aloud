@@ -21,7 +21,7 @@ ni busca actualizaciones.
 1. Instala la candidata sobre la anterior. Conserva voces, ajustes y términos propios.
 2. Para volver, instala la versión anterior encima. También los conserva, y pasa por alto las opciones que no conoce.
 3. Si prefieres desinstalar antes, responde que sí cuando pregunte por tus datos. Las voces se borran siempre y se vuelven a descargar.
-4. No desinstales en modo silencioso si quieres conservar algo: borra los datos sin preguntar.
+4. No desinstales en modo silencioso si quieres conservar algo: borra los datos sin preguntar. La corrección está en el código, posterior a esta candidata.
 5. Antes de volver a la 1.10.3 de verdad, apaga la actualización automática.
 
 Comprobado con la rc.11 y la rc.12 el 22 de diciembre, con ajustes sintéticos y
