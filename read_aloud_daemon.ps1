@@ -382,6 +382,9 @@ $sync.Priority = -1
 $sync.PriorityGen = 0
 # Si ese fragmento ya se espera (un salto) o solo es el siguiente que falta.
 $sync.PriorityJump = $false
+# Los fragmentos que toca generar: de Floor a Limit (ReadAhead).
+$sync.AheadFloor = 0
+$sync.AheadLimit = 2
 # El grupo que la voz propia esta generando: @{ Turno; Generation; Indexes }, o
 # $null. Si deja de hacer falta, se cancela (Stop-UselessGroup).
 $sync.SynthGroup = $null
@@ -669,12 +672,24 @@ $synthScript = {
         param($Job)
         if ($Job.Index -lt 0) { return (Get-SynthKey -Lang $Job.Lang) }
         $ruta = '{0}/{1}' -f $Job.Generation, $sync.RouteVersion
-        if ($script:rutaDe -ne $ruta) { $script:rutaDe = $ruta; $script:rutaBasica = '' }
+        if ($script:rutaDe -ne $ruta) { $script:rutaDe = $ruta; $script:rutaBasica = ''; $script:rutaPropia = $false }
         if ($script:rutaBasica) {
             $script:piperReason = $(if ($cfg.Engines[$Job.Lang] -eq 'qwen') { $script:rutaBasica } else { '' })
             return (Get-BasicKey $Job.Lang)
         }
         $key = Get-SynthKey -Lang $Job.Lang
+        if ($script:rutaPropia -and $script:piperReason -eq 'qwen_cargando') {
+            # La voz se habia cerrado por falta de uso (una pausa larga, o audio
+            # de sobra por delante) y vuelve a cargar: se la espera, en vez de
+            # seguir con otra a mitad.
+            $hasta = [DateTime]::UtcNow.AddSeconds(90)
+            while ([DateTime]::UtcNow -lt $hasta -and -not $sync.Stopping -and -not $sync.QwenHold -and $Job.Generation -eq $sync.Generation -and
+                $processes.ContainsKey('qwen') -and -not $processes['qwen'].Process.HasExited) {
+                if (Test-QwenReady) { $key = 'qwen'; $script:piperReason = ''; break }
+                Start-Sleep -Milliseconds 100
+            }
+        }
+        if ($key -eq 'qwen') { $script:rutaPropia = $true }
         $script:rutaBasica = $script:piperReason
         return $key
     }
@@ -1124,7 +1139,18 @@ $synthScript = {
             continue
         }
 
-        if (-not $sync.SynthJobs.TryDequeue([ref]$job)) {
+        # Generacion anticipada: lo que esta demasiado adelante espera en la
+        # cola. Un salto (Priority) siempre pasa.
+        $elegido = -1
+        $lejos = $false
+        if ($sync.Priority -lt 0 -and $sync.SynthJobs.TryPeek([ref]$job) -and
+            (Test-JobTooFar -Job $job -Generation $sync.Generation -Floor $sync.AheadFloor -Limit $sync.AheadLimit)) {
+            $elegido = Get-NextAllowedJob -Jobs $sync.SynthJobs.ToArray() -Generation $sync.Generation -Floor $sync.AheadFloor -Limit $sync.AheadLimit
+            $lejos = $elegido -lt 0
+        }
+        $job = $null
+
+        if ($lejos -or -not $sync.SynthJobs.TryDequeue([ref]$job)) {
             if ([DateTime]::UtcNow -ge $qwenWatch.Next) {
                 $qwenWatch.Next = [DateTime]::UtcNow.AddSeconds(30)
                 Restore-QwenProcess
@@ -1148,10 +1174,13 @@ $synthScript = {
         # primero y sigue hacia delante; lo que quedo atras, despues. Se
         # reordena la cola entera, solo con lo de la lectura actual.
         $esSalto = $false
+        $prioridad = $elegido
         if ($sync.Priority -ge 0 -and $sync.PriorityGen -eq $sync.Generation) {
             $prioridad = $sync.Priority
             $sync.Priority = -1
             $esSalto = [bool]$sync.PriorityJump
+        }
+        if ($prioridad -ge 0) {
 
             $todos = New-Object System.Collections.Generic.List[object]
             [void]$todos.Add($job)
@@ -1200,6 +1229,7 @@ $synthScript = {
             $chars = $job.Text.Length
             $next = $null
             while ($porBloques -and $batch.Count -lt $limit -and $sync.SynthJobs.TryPeek([ref]$next) -and $next.Generation -eq $job.Generation -and
+                   -not (Test-JobTooFar -Job $next -Generation $sync.Generation -Floor $sync.AheadFloor -Limit $sync.AheadLimit) -and
                    $next.Lang -eq $job.Lang -and (Get-SynthKey -Lang $next.Lang) -eq 'qwen') {
                 $next.VoiceBlock = Add-ToVoiceGroup -Group $grupo -Number $script:grupoNumero -Paragraph $next.Paragraph -Chars $next.Text.Length
                 if ($next.VoiceBlock -lt 0) { break }
@@ -1207,6 +1237,7 @@ $synthScript = {
                 $batch.Add($next)
             }
             while (-not $porBloques -and $sync.SynthJobs.TryPeek([ref]$next) -and $next.Generation -eq $job.Generation -and
+                   -not (Test-JobTooFar -Job $next -Generation $sync.Generation -Floor $sync.AheadFloor -Limit $sync.AheadLimit) -and
                    (Get-SynthKey -Lang $next.Lang) -eq 'qwen' -and
                    (Test-BatchFits -Count $batch.Count -Chars $chars -NextChars $next.Text.Length -MaxCount $limit -Budget $cfg.Qwen.BatchChars -SoftCount $blando -SoftChars 150)) {
                 [void]$sync.SynthJobs.TryDequeue([ref]$next)
@@ -3850,6 +3881,8 @@ $state = [pscustomobject]@{
     # (ReadAloud.Reading.ps1), y el ritmo medido de la voz.
     Plan          = $null
     Estimates     = New-ReadingEstimates
+    # Cuanto audio se prepara por delante (ReadAhead).
+    Ahead         = New-ReadAhead
     # Marca de Stopwatch de cuando llego la orden de esta lectura: los eventos
     # cuentan sus milisegundos desde ahi.
     ReadingStart  = $null
@@ -4267,6 +4300,7 @@ function Stop-Playback {
     $state.HighlightIndex = -1
     $state.Estimates.Dirty = $false
     $state.Estimates.Rate = 14.0
+    Reset-ReadAhead
     $state.Total = 0.0
     $state.ReadyDuration = 0.0
 
@@ -4489,6 +4523,7 @@ function Invoke-Seek {
     $state.WaitTarget = $i
     $state.WaitingForNext = $true
     $state.Finished = $false
+    Update-ReadAhead
     # La insignia de idioma marca que se esta esperando; Start-Chunk la repone.
     # Conserva su ancho, para que la barra no se mueva por esto.
     $ui.LangBadge.MinWidth = $ui.LangBadge.ActualWidth
@@ -5930,6 +5965,7 @@ function Start-Speaking {
     if ($state.Chunks.Count -gt 0) { Start-AudioWait -Index 0 -Kind 'arranque' -Clock $relojArranque }
 
     Update-Offsets
+    Update-ReadAhead
     Build-TextPanel
     $state.Requested = $Requested
     Update-ModeBadge
@@ -6894,6 +6930,7 @@ function Write-ReadingEvent {
         primer_lote_ms = $FirstBatchMs
         ventana_ms = $WindowMs
         plan_completo = -not $Cut
+        anticipada = $(if ($null -ne $state.Ahead.Policy) { $state.Ahead.Policy.Effective })
         motores    = [ordered]@{ es = $engines['es']; en = $engines['en'] }
         qwen_listo = $(if ($engines.Values -contains 'qwen') { Test-ReadyMark -Path $synthConfig.Qwen.ReadyFile -Key ([string]$sync.QwenKey) } else { $null })
         velocidad  = $script:speed
@@ -7581,6 +7618,7 @@ function Update-VoiceNotice {
             $boton = $true
         }
     }
+    if ($texto -eq '') { $texto = Get-ReadAheadNotice }
     if (-not $Force -and $texto -eq $script:voiceNoticeText) { return }
     $script:voiceNoticeText = $texto
 
@@ -7801,8 +7839,10 @@ $timer.Add_Tick({
             Open-NextChunk
         }
     }
-    # 3b. Un tramo mas de un texto largo, con el audio ya en marcha.
+    # 3b. Un tramo mas de un texto largo, con el audio ya en marcha, y hasta
+    # donde se genera por delante.
     Step-ReadingPlan
+    Update-ReadAhead
     # Las esperas que terminaron en este pulso y los eventos pendientes, ya
     # con el audio en marcha.
     Write-PendingWaitLog

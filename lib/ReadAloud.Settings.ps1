@@ -870,6 +870,19 @@ $xamlAjustes = @'
               <ContentControl Style="{StaticResource Bloque}">
                 <TextBlock x:Name="PerfilNota" Style="{StaticResource Nota}" AutomationProperties.LiveSetting="Polite"/>
               </ContentControl>
+              <HeaderedContentControl x:Name="AnticipadaFila" Style="{StaticResource Fila}" Header="Generación anticipada"
+                                      AutomationProperties.HelpText="Cuánto audio se prepara por delante de lo que suena, también en pausa. Más permite saltar sin esperar; menos gasta menos procesador, batería y disco.">
+                <ComboBox Tag="Anticipada">
+                  <ComboBoxItem Tag="auto" Content="Automática"/>
+                  <ComboBoxItem Tag="full" Content="Completa"/>
+                  <ComboBoxItem Tag="balanced" Content="Equilibrada (unos 15 min)"/>
+                  <ComboBoxItem Tag="limited" Content="Limitada (unos 3 min)"/>
+                  <ComboBoxItem Tag="demand" Content="Bajo demanda (unos 30 s)"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <ContentControl Style="{StaticResource Bloque}">
+                <TextBlock x:Name="AnticipadaNota" Style="{StaticResource Nota}" AutomationProperties.LiveSetting="Polite"/>
+              </ContentControl>
               <HeaderedContentControl x:Name="MuestraFila" Style="{StaticResource Fila}" Header="Muestra corta"
                                       AutomationProperties.HelpText="Una frase con la voz que leería ahora. Si hay una lectura, se pausa y sigue después.">
                 <Button x:Name="BtnMuestra" Content="Escuchar" Padding="12,5" Background="#14FFFFFF"/>
@@ -1238,8 +1251,30 @@ function Get-PerfilTexto {
     return ($lineas -join "`n")
 }
 
+function Get-AnticipadaTexto {
+    # Que se prepara por delante ahora y por que. Sin una lectura en curso se
+    # decide como si empezara una corta.
+    if ($null -eq $state.Ahead.Policy -or $state.Chunks.Count -eq 0) { Update-ReadAheadPolicy }
+    $p = $state.Ahead.Policy
+    $que = switch ($p.Effective) {
+        'full' { T 'Se prepara el texto entero, también en pausa: puedes saltar a cualquier parte.' }
+        'balanced' { T 'Se preparan unos 15 minutos por delante.' }
+        'limited' { T 'Se preparan unos 3 minutos por delante.' }
+        default { T 'Se preparan unos 30 segundos por delante: gasta lo mínimo, y un salto hacia delante casi siempre espera.' }
+    }
+    $porque = switch ($p.Why) {
+        'profile' { T 'Es lo que corresponde a un equipo limitado.' }
+        'battery' { T 'El equipo funciona con batería; enchufado se prepara entero.' }
+        'size' { T 'El texto es muy largo y entero ocuparía más de 2 GB.' }
+        'disk' { T 'Queda poco espacio en el disco, y se deja 1 GB libre.' }
+        default { '' }
+    }
+    return ("$que $porque").Trim()
+}
+
 function Update-PerfilNota {
     $aj.PerfilNota.Text = Get-PerfilTexto
+    $aj.AnticipadaNota.Text = Get-AnticipadaTexto
     foreach ($par in @(@('BasicVoice', 'VozBasicaFila'), @('Performance', 'RendimientoFila'), @('TranslateQuality', 'TradCalidadFila'), @('TranslatePriority', 'TradPrioridadFila'), @('TranslateDevice', 'TradDondeFila'))) {
         $aj[$par[1]].IsEnabled = $script:perfil.Id -eq 'auto' -or -not $script:perfil.Overrides.ContainsKey($par[0])
     }
@@ -1258,6 +1293,7 @@ function Request-ProfileApply {
     param([switch]$Voice)
     Update-ProfilePolicy
     Update-ProfileOptions
+    Reset-ReadAhead -Apply
     [void]$sync.TranslateSignal.Set()
     if ($Voice) { Request-SynthApply }
     Update-PerfilNota
@@ -1448,6 +1484,7 @@ $gruposAjustes = @{
     Tablas      = @{ Clave = 'ReadTables'; Tipo = 'bool' }
     Palabra     = @{ Clave = 'HighlightWord'; Tipo = 'bool'; Aplicar = { param($v) if (-not $v) { Clear-WordHighlight } } }
     Perfil      = @{ Clave = 'DeviceProfile'; Confirmar = { param($v) Confirm-MaximumProfile $v }; Aplicar = { param($v) Request-ProfileApply -Voice; Update-RendimientoNota } }
+    Anticipada  = @{ Clave = 'ReadAhead'; Aplicar = { param($v) Reset-ReadAhead -Apply; Update-PerfilNota } }
     Rendimiento = @{ Clave = 'Performance'; Aplicar = { param($v) Update-RendimientoNota; Request-SynthApply } }
     AvisoUpdate = @{ Clave = 'UpdateCheck'; Tipo = 'bool' }
     # Actualizar solo (1.5.4): con No aparece el aviso de antes.

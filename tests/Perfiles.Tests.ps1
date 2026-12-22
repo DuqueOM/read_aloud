@@ -154,6 +154,20 @@ Describe 'La voz no cambia a mitad de una lectura' {
         Get-Tramo 1 2 | Should -Be 'es'
     }
 
+    It 'si la voz se cerro por falta de uso, la lectura la espera en vez de cambiar' {
+        $sync.Generation = 1
+        $script:espera = 0
+        $processes = @{ qwen = @{ Process = @{ HasExited = $false } } }
+        function Test-QwenReady { return (++$script:espera) -ge 3 }
+        Get-Tramo 1 0 | Should -Be 'qwen'
+        $script:toca = 'qwen_cargando'
+        Get-Tramo 1 1 | Should -Be 'qwen'
+        $espera | Should -Be 3
+        # Si no llega a cargar, sigue la basica.
+        $processes.qwen.Process.HasExited = $true
+        Get-Tramo 1 2 | Should -Be 'es'
+    }
+
     It 'un cambio pedido por la persona vale para la lectura en curso' {
         $script:toca = 'qwen_cargando'
         Get-Tramo 1 0 | Should -Be 'es'

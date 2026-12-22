@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Computer profiles in Settings, Models and computer: Automatic, Limited computer, Balanced and Maximum. A profile does not overwrite your settings; the ones it decides are shown as disabled and come back with Automatic. Maximum first shows how much memory it can use and asks for confirmation. It uses the best installed translator that fits, and closes the custom voice while translating if both do not.
 - Settings explain which voice and translator would be used right now, and why a better one is not.
+- Reading ahead, in Settings, Models and computer: how much audio is prepared ahead of what is playing. Automatic (the default) prepares everything, as before, except on battery, on a limited computer or for very long texts. You can also choose Everything, about 15 minutes, about 3 minutes or about 30 seconds. If there is not enough disk space for Everything, the player says so.
 - A short sample of the current voice in Settings. It can be cancelled, pauses and resumes what was being read, and never loads the custom voice.
 
 ### Changed

@@ -5,7 +5,7 @@
 #   2. en pausa: salto a algo listo y a algo pendiente (del final); luego sigue
 #   3. sonando: salto a algo listo y a algo pendiente
 #   4. Detener, y que no quede trabajo ni audio
-param([Parameter(Mandatory)][string]$App, [int]$Sentences = 240, [int]$Hold = 25, [double]$Volume = 0.04, [switch]$Card, [string]$Out = '')
+param([Parameter(Mandatory)][string]$App, [int]$Sentences = 240, [int]$Hold = 25, [double]$Volume = 0.04, [switch]$Card, [string]$Mode = 'auto', [string]$Out = '')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\..\..\tools\prueba_acotada.ps1')
 Assert-BoundedTest
@@ -14,8 +14,9 @@ $falta = Get-IsolationGap -App $App
 if ($falta.Count) { throw "La copia no esta aislada: $($falta -join ', ')" }
 . "$App\lib\ReadAloud.Core.ps1"
 $p = Get-ReadAloudPaths; $run = $p.RuntimeDir; $log = "$run\daemon.log"
-Remove-Item "$run\eventos_*", $log, "$run\ajustes.json", "$run\qwen.listo" -ErrorAction SilentlyContinue
+Remove-Item "$run\eventos_*", $log, "$run\qwen.listo" -ErrorAction SilentlyContinue
 Get-ChildItem $p.TmpDir -File -Recurse -ErrorAction SilentlyContinue | Remove-Item
+@{ ReadAhead = $Mode } | ConvertTo-Json | Set-Content -LiteralPath "$run\ajustes.json" -Encoding UTF8
 @{ Speed = 1.0; Volume = $Volume; TextPanel = $true } | ConvertTo-Json | Set-Content -LiteralPath $p.StateFile -Encoding UTF8
 function Send($b) { if ((Send-ReadAloudCommand -PipeName $p.PipeName -Command $b -TimeoutMs 8000) -ne 'ok') { throw "sin respuesta a $($b.cmd)" } }
 function Read-Shared([string]$f) { if (!(Test-Path $f)) { return }; $s = New-Object IO.StreamReader([IO.File]::Open($f, 'Open', 'Read', 'ReadWrite')); try { $s.ReadToEnd() -split "`r?`n" | Where-Object { $_ } } finally { $s.Dispose() } }
@@ -67,9 +68,9 @@ try {
     if ($Card) { if (!(Wait { Test-Path "$run\qwen.listo" } 75)) { throw 'la voz de la tarjeta no cargo' } } else { Start-Sleep 4 }
     Remove-Item "$run\lab.txt" -ErrorAction SilentlyContinue
     $reloj = [Diagnostics.Stopwatch]::StartNew(); $filas.Add((Sample)); Send @{ cmd = 'speak'; text = $texto }
-    [void](Wait { @(Events | Where-Object tipo -eq 'espera').Count } 30); Start-Sleep 2; Send @{ cmd = 'toggle' }; Start-Sleep -Milliseconds 300
+    [void](Wait { @(Events | Where-Object tipo -eq 'espera').Count } 30); [void](Wait { @(Events | Where-Object tipo -eq 'lectura').Count } 30); Start-Sleep 2; Send @{ cmd = 'toggle' }; Start-Sleep -Milliseconds 300
     $total = [int]@(Events | Where-Object tipo -eq 'lectura')[-1].fragmentos
-    "documento: $($texto.Length) caracteres, $total fragmentos; primera frase a los $(@(Events | Where-Object tipo -eq 'espera')[0].ms) ms"
+    "documento: $($texto.Length) caracteres, $total fragmentos; modalidad $Mode ($((Read-Shared $log) -match 'Generacion anticipada' | Select-Object -Last 1)); primera frase a los $(@(Events | Where-Object tipo -eq 'espera')[0].ms) ms"
     $fin = $reloj.Elapsed.TotalSeconds + $Hold; while ($reloj.Elapsed.TotalSeconds -lt $fin) { $filas.Add((Sample)); Start-Sleep -Milliseconds 700 }
     $a = $filas[1]; $b = $filas[-1]; $dt = $b.s - $a.s
     "en pausa $([Math]::Round($dt)) s: de $($a.listos) a $($b.listos) fragmentos ($($a.audio_s) a $($b.audio_s) s de audio); CPU $([Math]::Round(100 * ($b.cpu_s - $a.cpu_s) / $dt)) % de un nucleo"

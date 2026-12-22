@@ -98,6 +98,12 @@
     # mejor instalado, aunque ocupe mas). Ver docs/configuracion.md.
     DeviceProfile = 'auto'
 
+    # Cuanto audio se prepara por delante de lo que suena: 'auto' (todo, salvo
+    # con bateria, en un equipo limitado o con poco disco), 'full' (todo),
+    # 'balanced' (unos 15 minutos), 'limited' (unos 3) o 'demand' (unos 30
+    # segundos). Ver docs/configuracion.md.
+    ReadAhead = 'auto'
+
     # Rendimiento de la voz propia. 'rapido' la deja cargada: cada lectura
     # empieza en 1 o 2 s. 'ahorro' la carga con la primera lectura (unos 20 s)
     # y la libera tras SaverIdleMinutes sin leer. Tambien se cambia desde el

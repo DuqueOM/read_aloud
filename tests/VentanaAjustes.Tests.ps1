@@ -86,10 +86,10 @@ Describe 'Las opciones de la 1.6.1' {
     }
 
     # 29 de la 1.6.1, "Leer tablas y diagramas" (1.7.1) y los dos de la
-    # revision de la traduccion (1.11.0).
+    # revision de la traduccion y la generacion anticipada (1.11.0).
     It 'no sobra ningun control sin ajuste ni ningun ajuste sin control' {
         foreach ($g in $gruposAjustes.Keys) { $script:controlesAjuste.ContainsKey($g) | Should -BeTrue -Because $g }
-        $gruposAjustes.Count | Should -Be (34 + 2)
+        $gruposAjustes.Count | Should -Be (34 + 3)
     }
 
     It 'leer tablas y diagramas guarda ReadTables' {
@@ -97,6 +97,22 @@ Describe 'Las opciones de la 1.6.1' {
         $settings.ReadTables | Should -BeTrue
         Set-Opcion 'Tablas' $false
         $settings.ReadTables | Should -BeFalse
+    }
+
+    It 'la generacion anticipada guarda ReadAhead, se aplica ya y dice que prepara' {
+        foreach ($par in @(@('demand', 30, '30 segundos'), @('limited', 180, '3 minutos'), @('balanced', 900, '15 minutos'), @('full', 0, 'texto entero'))) {
+            Set-Opcion 'Anticipada' $par[0]
+            $settings.ReadAhead | Should -Be $par[0]
+            $state.Ahead.Policy.Seconds | Should -Be $par[1]
+            $aj.AnticipadaNota.Text | Should -Match $par[2]
+        }
+        (Get-Content -Raw -LiteralPath $paths.UserSettingsFile | ConvertFrom-Json).ReadAhead | Should -Be 'full'
+        # El perfil Equipo limitado solo decide en Automatica.
+        Set-Opcion 'Perfil' 'limited'
+        $aj.AnticipadaNota.Text | Should -Match 'texto entero'
+        Set-Opcion 'Anticipada' 'auto'
+        $aj.AnticipadaNota.Text | Should -Match '3 minutos por delante.*equipo limitado'
+        Set-Opcion 'Perfil' 'auto'
     }
 
     It 'el perfil manda sobre unos ajustes sin borrarlos, y vuelven con Automatico' {

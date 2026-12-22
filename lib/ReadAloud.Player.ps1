@@ -170,6 +170,25 @@ function Get-JobOrder {
     return @($desde) + @($antes)
 }
 
+function Test-JobTooFar {
+    # Si un fragmento de la lectura en curso aun no toca: esta mas alla de lo
+    # que se prepara por delante (ReadAhead) o quedo atras tras un salto.
+    param($Job, [int]$Generation, [int]$Floor, [int]$Limit)
+    return $Job.Generation -eq $Generation -and $Job.Index -ge 0 -and ($Job.Index -gt $Limit -or $Job.Index -lt $Floor)
+}
+
+function Get-NextAllowedJob {
+    # El primer fragmento de la cola que si toca, o -1. Lo que quedo sin
+    # generar detras de un salto no detiene lo que falta por delante.
+    param($Jobs, [int]$Generation, [int]$Floor, [int]$Limit)
+    $mejor = -1
+    foreach ($j in $Jobs) {
+        if ($j.Generation -ne $Generation -or $j.Index -lt $Floor -or $j.Index -gt $Limit) { continue }
+        if ($mejor -lt 0 -or $j.Index -lt $mejor) { $mejor = [int]$j.Index }
+    }
+    return $mejor
+}
+
 function Test-BatchFits {
     # Si otro fragmento cabe en el grupo que se manda junto a la voz propia:
     # hasta $MaxCount fragmentos y hasta $Budget caracteres (0 = sin tope).

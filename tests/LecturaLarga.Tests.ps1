@@ -18,6 +18,7 @@ BeforeAll {
     $nodo = $arbol.Find({ param($x) $x -is [Management.Automation.Language.InvokeMemberExpressionAst] -and $x.Member.Value -eq 'add_MediaEnded' -and $x.Expression.Extent.Text -eq '$instancia' }, $true)
     $script:alTerminar = $nodo.Arguments[0].ScriptBlock.GetScriptBlock()
 
+    function T([string]$x) { $x }
     foreach ($n in 'Write-DaemonLog', 'Write-ActionEvent', 'Register-SupportUse', 'Stop-VoiceSample', 'Stop-Settle', 'Suspend-Settle', 'Update-AudioOutput',
         'Update-TranslateButtons', 'Update-ModeBadge', 'Show-ReadingWindow', 'Hide-PlayerWindow', 'Set-PlayIcon', 'Complete-AudioWait', 'Show-ChunkInPanel',
         'Update-PairHighlight', 'Resume-ActivePlayer') { Set-Item "function:$n" {} }
@@ -56,10 +57,11 @@ BeforeAll {
         $script:invariant = [Globalization.CultureInfo]::InvariantCulture
         $script:engines = @{ es = 'piper'; en = 'piper' }
         $script:synthConfig = @{ AudioCache = @{ Minutes = 0 }; Kokoro = @{ Langs = @() }; SentenceSilence = '0.2' }
-        $script:settings = @{ MinChunkChars = 25; FirstChunkChars = 70; MaxChunkChars = 180; FallbackLanguage = 'es'; HighlightWord = $true; SkipSeconds = 10 }
+        $script:settings = @{ MinChunkChars = 25; FirstChunkChars = 70; MaxChunkChars = 180; FallbackLanguage = 'es'; HighlightWord = $true; SkipSeconds = 10; ReadAhead = 'full' }
+        $script:perfil = @{ Id = 'auto'; Limited = $false }
         $script:paths = @{ TmpDir = (Join-Path $TestDrive 'tmp') }
         [void][IO.Directory]::CreateDirectory($paths.TmpDir)
-        $script:sync = @{ Generation = 0; Priority = -1; PriorityGen = 0; PriorityJump = $false; TranslateWanted = 0
+        $script:sync = @{ Generation = 0; Priority = -1; PriorityGen = 0; PriorityJump = $false; AheadFloor = 0; AheadLimit = 2; TranslateWanted = 0
                           SynthSignal = (New-Object Threading.AutoResetEvent $false); SynthJobs = [Collections.Concurrent.ConcurrentQueue[object]]::new()
                           SynthDone = [Collections.Concurrent.ConcurrentQueue[object]]::new() }
         $script:ui = @{ TextView = (New-Object Windows.Controls.RichTextBox); LangBadge = @{ MinWidth = 0; ActualWidth = 1; Text = '' } }
@@ -68,7 +70,7 @@ BeforeAll {
         $script:state = [pscustomobject]@{ Generation = 0; Chunks = (New-Object System.Collections.Generic.List[object]); PlayIndex = -1; IsPlaying = $false; Active = 0
             PreloadIndex = -1; ActivePcm = $null; HighlightIndex = -1; IsSeeking = $false; PendingSeek = $null; Total = 0.0; ReadyDuration = 0.0; LastText = ''
             LastTextAt = [datetime]::MinValue; Requested = 'Auto'; Finished = $true; WaitingForNext = $false; WaitTarget = -1; AudioWait = $null; AudioWaits = $null
-            Translation = $null; ReadingStart = $null; Plan = $null; Estimates = (New-ReadingEstimates) }
+            Translation = $null; ReadingStart = $null; Plan = $null; Estimates = (New-ReadingEstimates); Ahead = (New-ReadAhead) }
     }
     function Step-Todo { $n = 0; while ($state.Plan) { Step-ReadingPlan; if (++$n -gt 5000) { throw 'no termina' } } }
     function Set-Listos([int[]]$Cuales) { foreach ($i in $Cuales) { $state.Chunks[$i].Ready = $true; $state.Chunks[$i].Duration = 6.0 }; $state.Estimates.Dirty = $true; Update-ReadingEstimates -Force }
@@ -352,5 +354,150 @@ Describe 'Parar una lectura larga' {
         Invoke-Seek -TargetSeconds 5
         $state.Estimates.Dirty | Should -BeFalse
         $sync.SynthSignal.Dispose()
+    }
+}
+
+Describe 'Cuanto se prepara por delante' {
+    BeforeAll {
+        # Lo que hace el hilo de voz: genera lo que toca hasta que no le toca nada.
+        function Step-Voz([int]$Como = 1000) {
+            $hechos = New-Object System.Collections.Generic.List[int]
+            while ($hechos.Count -lt $Como) {
+                $cola = @($sync.SynthJobs.ToArray() | Where-Object { -not $state.Chunks[$_.Index].Ready })
+                $i = $(if ($sync.Priority -ge 0) { $sync.Priority } else { Get-NextAllowedJob -Jobs $cola -Generation $sync.Generation -Floor $sync.AheadFloor -Limit $sync.AheadLimit })
+                $sync.Priority = -1
+                if ($i -lt 0) { break }
+                $state.Chunks[$i].Ready = $true
+                $hechos.Add($i)
+                $state.Estimates.Dirty = $true; Update-ReadingEstimates -Force; Update-ReadAhead
+            }
+            return , $hechos.ToArray()
+        }
+        function Get-Delante { $s = 0.0; for ($i = $state.PlayIndex; $i -lt $state.Chunks.Count -and $state.Chunks[$i].Ready; $i++) { $s += $state.Chunks[$i].Duration }; $s }
+        # Decide sin mirar este equipo: enchufado y con disco.
+        Mock Update-ReadAheadPolicy { $state.Ahead.Policy = Get-ReadAheadPolicy -Mode $settings.ReadAhead -Profile $script:perfil; $state.Ahead.Next = [long]::MaxValue }
+    }
+    BeforeEach { Reset-Lector }
+    AfterEach { $sync.SynthSignal.Dispose() }
+
+    It '<Modo> con <Caso> prepara <Vale> (<Por>)' -ForEach @(
+        @{ Modo = 'auto'; Caso = 'todo de sobra'; Vale = 'full'; Por = '' }
+        @{ Modo = 'raro'; Caso = 'un valor desconocido'; Vale = 'full'; Por = '' }
+        @{ Modo = ''; Caso = 'ajustes de antes'; Vale = 'full'; Por = '' }
+        @{ Modo = 'auto'; Caso = 'bateria'; Bat = $true; Vale = 'balanced'; Por = 'battery' }
+        @{ Modo = 'auto'; Caso = 'bateria y perfil Maximo'; Bat = $true; Perfil = @{ Id = 'maximum' }; Vale = 'full'; Por = '' }
+        @{ Modo = 'auto'; Caso = 'un equipo limitado'; Perfil = @{ Id = 'limited'; Limited = $true }; Vale = 'limited'; Por = 'profile' }
+        @{ Modo = 'auto'; Caso = 'un texto de 3 GB'; Falta = 3000; Vale = 'balanced'; Por = 'size' }
+        @{ Modo = 'full'; Caso = 'bateria, equipo limitado y 3 GB'; Bat = $true; Perfil = @{ Id = 'limited'; Limited = $true }; Falta = 3000; Vale = 'full'; Por = '' }
+        @{ Modo = 'full'; Caso = 'disco que no alcanza'; Libre = 2000; Falta = 1500; Vale = 'balanced'; Por = 'disk' }
+        @{ Modo = 'full'; Caso = 'menos de 1 GB libre'; Libre = 900; Falta = 1; Vale = 'limited'; Por = 'disk' }
+        @{ Modo = 'full'; Caso = 'menos de 512 MB libres'; Libre = 300; Falta = 1; Vale = 'demand'; Por = 'disk' }
+        @{ Modo = 'demand'; Caso = 'disco que no alcanza'; Libre = 2000; Falta = 1500; Vale = 'demand'; Por = '' }
+        @{ Modo = 'balanced'; Caso = 'todo de sobra'; Vale = 'balanced'; Por = '' }
+        @{ Modo = 'limited'; Caso = 'bateria'; Bat = $true; Vale = 'limited'; Por = '' }
+    ) {
+        $libre = $(if ($null -ne $Libre) { $Libre } else { 500000 })
+        $p = Get-ReadAheadPolicy -Mode $Modo -Profile $(if ($Perfil) { $Perfil } else { @{ Id = 'auto' } }) -OnBattery ([bool]$Bat) -FreeMiB $libre -NeedMiB ([double]$Falta)
+        $p.Effective | Should -Be $Vale
+        $p.Why | Should -Be $Por
+    }
+
+    It 'sin saber el espacio libre no se restringe' {
+        (Get-ReadAheadPolicy -Mode 'full' -FreeMiB -1 -NeedMiB 9000).Effective | Should -Be 'full'
+    }
+
+    It 'Completa lo genera todo, tambien en pausa' {
+        Start-Speaking -Text $texto; Step-Todo; Update-ReadAhead
+        [void](Step-Voz 1); Start-Chunk -Index 0; Toggle-Playback
+        [void](Step-Voz)
+        @($state.Chunks | Where-Object { -not $_.Ready }).Count | Should -Be 0
+        $state.IsPlaying | Should -BeFalse
+    }
+
+    It '<Modo>: el tope va por delante de la posicion y se rellena al avanzar' -ForEach @(@{ Modo = 'demand'; Seg = 30 }, @{ Modo = 'limited'; Seg = 180 }) {
+        $settings.ReadAhead = $Modo
+        Start-Speaking -Text $texto; Step-Todo; Update-ReadAhead
+        [void](Step-Voz); Start-Chunk -Index 0
+        $uno = $state.Chunks[0].Duration
+        Get-Delante | Should -BeGreaterOrEqual $Seg
+        Get-Delante | Should -BeLessThan ($Seg + 2 * 12)
+        # Quieto o en pausa no crece.
+        Toggle-Playback; Update-ReadAhead
+        (Step-Voz).Count | Should -Be 0
+        Toggle-Playback
+        $tandas = New-Object System.Collections.Generic.List[int]
+        $minimo = 1e9
+        for ($i = 1; $i -lt 30; $i++) {
+            Start-Chunk -Index $i; Update-ReadAhead
+            $minimo = [Math]::Min($minimo, (Get-Delante))
+            $n = (Step-Voz).Count
+            if ($n) { $tandas.Add($n) }
+            Get-Delante | Should -BeLessThan ($Seg + 2 * 12)
+        }
+        $minimo | Should -BeGreaterThan ($Seg * 0.6 - 12)
+        # Por tandas, no una frase cada vez.
+        ($tandas | Measure-Object -Average).Average | Should -BeGreaterThan 1.4
+        # Lo ya oido sigue ahi.
+        @(0..29 | Where-Object { -not $state.Chunks[$_].Ready }).Count | Should -Be 0
+        Start-FromChunk -Index 2
+        $state.PlayIndex | Should -Be 2
+        $state.WaitingForNext | Should -BeFalse
+    }
+
+    It 'un salto a lo pendiente se genera ya, sigue desde ahi y no rellena lo que salto' {
+        $settings.ReadAhead = 'demand'
+        Start-Speaking -Text $texto; Step-Todo; Update-ReadAhead
+        [void](Step-Voz); Start-Chunk -Index 0
+        Start-FromChunk -Index 40
+        $sync.AheadFloor | Should -Be 40
+        $h = Step-Voz
+        $h[0] | Should -Be 40
+        @($h | Where-Object { $_ -lt 40 }).Count | Should -Be 0
+        $state.Chunks[20].Ready | Should -BeFalse
+        # Y volver a un hueco tambien.
+        Start-FromChunk -Index 20
+        (Step-Voz)[0..1] | Should -Be @(20, 21)
+        $state.Chunks[36].Ready | Should -BeFalse
+    }
+
+    It 'al doble de velocidad cuenta lo que dura escuchado' {
+        $settings.ReadAhead = 'demand'; $script:speed = 2.0
+        Start-Speaking -Text $texto; Step-Todo; Update-ReadAhead
+        [void](Step-Voz); $state.PlayIndex = 0
+        Get-Delante | Should -BeGreaterOrEqual 60
+    }
+
+    It 'cambiar el ajuste vale para la lectura en curso, y Detener vuelve al principio' {
+        $settings.ReadAhead = 'demand'
+        Start-Speaking -Text $texto; Step-Todo; Update-ReadAhead
+        [void](Step-Voz); Start-Chunk -Index 0
+        $settings.ReadAhead = 'full'
+        Reset-ReadAhead -Apply
+        [void](Step-Voz)
+        @($state.Chunks | Where-Object { -not $_.Ready }).Count | Should -Be 0
+        Stop-Playback
+        $sync.AheadLimit | Should -Be 2
+    }
+
+    It 'lo que quedo atras no detiene lo que falta por delante' {
+        $j = @(3, 4, 50, 51, 52 | ForEach-Object { @{ Generation = 1; Index = $_ } })
+        Test-JobTooFar -Job $j[0] -Generation 1 -Floor 50 -Limit 51 | Should -BeTrue
+        Get-NextAllowedJob -Jobs $j -Generation 1 -Floor 50 -Limit 51 | Should -Be 50
+        Get-NextAllowedJob -Jobs $j -Generation 1 -Floor 53 -Limit 60 | Should -Be -1
+        # Ni la otra lectura ni el calentamiento esperan.
+        Test-JobTooFar -Job @{ Generation = 0; Index = 99 } -Generation 1 -Floor 0 -Limit 2 | Should -BeFalse
+        Test-JobTooFar -Job @{ Generation = 1; Index = -1 } -Generation 1 -Floor 0 -Limit 2 | Should -BeFalse
+    }
+
+    It 'avisa solo si Completa no se puede cumplir por el disco' {
+        Start-Speaking -Text $texto
+        $state.Ahead.Policy = Get-ReadAheadPolicy -Mode 'full' -FreeMiB 2000 -NeedMiB 1500
+        Get-ReadAheadNotice | Should -Match 'se preparan 15 min por delante'
+        $state.Ahead.Policy = Get-ReadAheadPolicy -Mode 'full' -FreeMiB 100 -NeedMiB 1500
+        Get-ReadAheadNotice | Should -Match 'se preparan 30 s por delante'
+        $state.Ahead.Policy = Get-ReadAheadPolicy -Mode 'auto' -FreeMiB 2000 -NeedMiB 1500
+        Get-ReadAheadNotice | Should -Be ''
+        $state.Ahead.Policy = Get-ReadAheadPolicy -Mode 'full' -FreeMiB 50000
+        Get-ReadAheadNotice | Should -Be ''
     }
 }

@@ -98,6 +98,7 @@ grabación).
 | `QwenReopen` | `$true` | Volver a cargar Qwen en cuanto la tarjeta queda libre, tras cederla |
 | `QwenReopenFreeGB` | `6` | Memoria libre de la tarjeta que hace falta para volver a cargarlo |
 | `DeviceProfile` | `'auto'` | Cuánto del equipo se usa: `'auto'`, `'limited'`, `'balanced'` o `'maximum'` (ver [Perfil del equipo](#perfil-del-equipo)) |
+| `ReadAhead` | `'auto'` | Cuánto audio se prepara por delante: `'auto'`, `'full'`, `'balanced'`, `'limited'` o `'demand'` (ver [Generación anticipada](#generación-anticipada)) |
 | `Performance` | `'rapido'` | `'rapido'` deja la voz cargada; `'ahorro'` la carga al leer y la libera tras `SaverIdleMinutes` (ver [Panel de ajustes](#panel-de-ajustes)) |
 | `SaverIdleMinutes` | `5` | En ahorro, minutos sin leer tras los que se libera la voz |
 
@@ -430,6 +431,24 @@ Automático. Ninguno cierra tus programas ni carga lo que no cabe.
 Debajo, la nota dice con qué se leería y se traduciría en ese momento y por qué.
 Los motivos, en el [ADR 0022](adr/0022-perfiles-del-equipo.md).
 
+#### Generación anticipada
+
+Cuánto audio se prepara por delante de lo que suena, también en pausa. Más
+permite saltar sin esperar; menos gasta menos procesador, batería y disco. Un
+salto a algo sin preparar pasa delante de todo y siempre se puede volver atrás.
+
+| Modalidad | Por delante |
+|---|---|
+| Automática | Todo el texto. Con batería o si el audio ocuparía más de 2 GB, unos 15 min; en un equipo limitado, unos 3 min |
+| Completa | Todo el texto |
+| Equilibrada | Unos 15 min |
+| Limitada | Unos 3 min |
+| Bajo demanda | Unos 30 s |
+
+Los minutos son de escucha: a 2x se prepara el doble. Siempre queda 1 GB libre en
+el disco; si por eso no se puede preparar todo, el reproductor lo dice. Los
+motivos, en el [ADR 0023](adr/0023-generacion-anticipada.md).
+
 **Rendimiento**, solo con la voz propia de Qwen3-TTS:
 
 | | Rápido (`Performance = 'rapido'`) | Ahorro de recursos (`'ahorro'`) |
@@ -566,7 +585,7 @@ arranque escribe un `inicio`: para unir eventos, cuenta los `inicio` que van.
 | Tipo | Cuándo | Campos principales |
 |---|---|---|
 | `inicio` | Al arrancar el lector | `version`, `motores`, `rendimiento`, `qwen_lote`, `energia` |
-| `lectura` | Cuando el texto entero está partido en fragmentos: enseguida en uno corto, mientras ya suena en uno largo | `lectura`, `via` (`atajo`, `tuberia` o `ajustes`), `traduccion`, `idioma`, `idiomas`, `fragmentos`, `guardados` (frases con audio guardado), `estimado_s`, `plan_ms`, `primer_lote_ms`, `ventana_ms`, `plan_completo`, `qwen_listo`, `velocidad`, rasgos del texto, `energia` |
+| `lectura` | Cuando el texto entero está partido en fragmentos: enseguida en uno corto, mientras ya suena en uno largo | `lectura`, `via` (`atajo`, `tuberia` o `ajustes`), `traduccion`, `idioma`, `idiomas`, `fragmentos`, `guardados` (frases con audio guardado), `estimado_s`, `plan_ms`, `primer_lote_ms`, `ventana_ms`, `plan_completo`, `anticipada` (la modalidad que valía), `qwen_listo`, `velocidad`, rasgos del texto, `energia` |
 | `fragmento` | Al llegar el audio de una frase | `i`, `motor` (`guardado` si se copió del audio guardado), `grupo`, `audio_s` frente a `estimado_s`, `margen_s` (audio que quedaba antes de necesitarla; 0 si se la esperaba, negativo si quedó atrás tras un salto), `cambiado`, rasgos del texto |
 | `grupo` | Al terminar de generar un grupo | `grupo`, `ms` (cuándo se mandó), `motor` y `pedido`, `motivo` (por qué Piper en vez de Qwen: `qwen_cargando`, `tarjeta_ocupada`, `tarjeta_llena`, `cedida_al_traductor`, `qwen_fallo`), `tamano`, `tope`, `salto`, `espera_motor_ms`, `gen_ms`, `descartado` (su lectura ya se había reemplazado), `cancelado` (se soltó a medias porque ya no hacía falta), `servidor`, `energia` |
 | `espera` | Al llegar el audio que se esperaba, o al cortarse la espera | `i`, `clase` (`arranque`, `frase`, `salto`, o `traduccion` y `plan` si se esperaba más texto), `s`, `cortada`, `motor`, `grupo`, `tamano` |

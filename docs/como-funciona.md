@@ -186,6 +186,10 @@ lo preparado detiene el sonido, da prisa al plan y suena al llegar.
 La voz genera lo primero que falta desde el punto en que va la lectura: tras un
 salto y una vuelta atrás, el hueco del medio va antes que el resto.
 
+Hasta dónde llega por delante lo decide el ajuste `ReadAhead` ([ADR
+0023](adr/0023-generacion-anticipada.md)): el pulso calcula el último fragmento
+que toca (`Update-ReadAhead`) y el hilo de voz deja el resto en la cola.
+
 ## Las pausas que marcan la estructura
 
 Leer de corrido un informe con títulos y tablas suena plano: nada distingue el

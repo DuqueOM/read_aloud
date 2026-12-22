@@ -35,9 +35,9 @@ $synthConfig = @{ Qwen = @{ WaitSeconds = 0 } }
 $translateConfig = @{}
 $ramTotalMiB = 16384
 $procesadores = 8
-$state = @{ Translation = $null; IsPlaying = $false }
+$state = @{ Translation = $null; IsPlaying = $false; Chunks = @(); Total = 0.0; ReadyDuration = 0.0; Finished = $false; Ahead = (New-ReadAhead) }
 $sync = [hashtable]::Synchronized(@{
-        TranslateStatus = @{}; TranslateJobs = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
+        AheadFloor = 0; AheadLimit = 2; TranslateStatus = @{}; TranslateJobs = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
         TranslateSignal = New-Object Threading.ManualResetEventSlim($false); Requests = New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]' })
 $ui = @{ TextPanel = (New-Object Windows.Controls.Border); BtnSettings = (New-Object Windows.Controls.Button)
          BtnBack = (New-Object Windows.Controls.Button); BtnFwd = (New-Object Windows.Controls.Button) }
