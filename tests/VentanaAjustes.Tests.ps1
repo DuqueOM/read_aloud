@@ -115,6 +115,26 @@ Describe 'Las opciones de la 1.6.1' {
         Set-Opcion 'Perfil' 'auto'
     }
 
+    It 'la tuerca con Ajustes a la vista la cierra y no la vuelve a abrir' {
+        Mock Show-SettingsWindow { }
+        # Al pulsar, el reproductor se activa y Ajustes se cierra; luego llega el clic.
+        $script:ajustesOcultaDesde.Restart()
+        Set-SettingsButtonDown $true
+        Invoke-SettingsButton
+        Should -Invoke Show-SettingsWindow -Times 0 -Exactly
+        # El clic siguiente la abre, aunque sea enseguida.
+        Set-SettingsButtonDown $true
+        $script:ajustesOcultaDesde.Reset()
+        Set-SettingsButtonDown $true
+        Invoke-SettingsButton
+        Should -Invoke Show-SettingsWindow -Times 1 -Exactly
+        # Cerrada con un clic en otra parte del reproductor, la tuerca la abre.
+        $script:ajustesOcultaDesde.Restart()
+        Set-SettingsButtonDown $false
+        Invoke-SettingsButton
+        Should -Invoke Show-SettingsWindow -Times 2 -Exactly
+    }
+
     It 'el perfil manda sobre unos ajustes sin borrarlos, y vuelven con Automatico' {
         $ruta = Join-Path $paths.RuntimeDir 'ajustes.json'
         Set-Opcion 'TradCalidad' 'high'

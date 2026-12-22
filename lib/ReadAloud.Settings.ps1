@@ -2718,6 +2718,24 @@ public static extern short GetAsyncKeyState(int key);
 public static extern System.IntPtr GetForegroundWindow();
 "@
 }
+# Pulsar la tuerca con Ajustes a la vista activa el reproductor, y Ajustes se
+# cierra antes de que llegue el clic: sin esto el clic la volvia a abrir. Al
+# bajar el boton se anota si acaba de cerrarse, y ese clic no la abre.
+$script:ajustesOcultaDesde = [Diagnostics.Stopwatch]::new()
+$script:ajustesClicGastado = $false
+function Hide-SettingsOutside {
+    if ($ajustesVentana.IsVisible) { $script:ajustesOcultaDesde.Restart() }
+    $ajustesVentana.Hide()
+}
+function Set-SettingsButtonDown {
+    param([bool]$Over)
+    $script:ajustesClicGastado = $Over -and $script:ajustesOcultaDesde.IsRunning -and $script:ajustesOcultaDesde.ElapsedMilliseconds -lt 400
+}
+function Invoke-SettingsButton {
+    $gastado = $script:ajustesClicGastado
+    $script:ajustesClicGastado = $false
+    if (-not $gastado) { Show-SettingsWindow }
+}
 $script:ajustesFueraTimer = New-Object Windows.Threading.DispatcherTimer
 $script:ajustesFueraTimer.Interval = [TimeSpan]::FromMilliseconds(25)
 $script:ajustesFueraTimer.Add_Tick({
@@ -2732,7 +2750,7 @@ $script:ajustesFueraTimer.Add_Tick({
             $punto = $ajustesVentana.PointFromScreen([Windows.Point]::new($cursor.X, $cursor.Y))
             if ($punto.X -lt 0 -or $punto.Y -lt 0 -or
                 $punto.X -ge $ajustesVentana.ActualWidth -or $punto.Y -ge $ajustesVentana.ActualHeight) {
-                $ajustesVentana.Hide()
+                Hide-SettingsOutside
             }
         }
     }
@@ -2751,12 +2769,11 @@ $ajustesVentana.Add_IsVisibleChanged({
 
 $ajustesVentana.Add_Deactivated({
     Stop-HotkeyRecording
-    if (-not $script:dialogoAjustesAbierto) {
-        $ajustesVentana.Hide()
-    }
+    if (-not $script:dialogoAjustesAbierto) { Hide-SettingsOutside }
 })
 # El reproductor puede recibir clics sin activar su ventana.
 $window.Add_PreviewMouseDown({
+    Set-SettingsButtonDown $ui.BtnSettings.IsMouseOver
     if ($ajustesVentana.IsVisible -and -not $ui.BtnSettings.IsMouseOver) {
         $ajustesVentana.Hide()
     }
@@ -3096,5 +3113,5 @@ $aj.BtnDicDescargas.Add_Click({ Show-Pagina 'descargas' })
 $aj.BtnDescargas.Add_Click({ Show-Pagina 'descargas' })
 $aj.BtnMuestra.Add_Click({ Start-VoiceSample })
 
-$ui.BtnSettings.Add_Click({ Show-SettingsWindow })
+$ui.BtnSettings.Add_Click({ Invoke-SettingsButton })
 Update-SkipLabels
