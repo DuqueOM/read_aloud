@@ -22,7 +22,7 @@ function Eventos { foreach ($f in Get-ChildItem $run -Filter 'eventos_*') { $s =
 function Lab { try { $x = [IO.File]::ReadAllText("$run\lab.txt") -split ' '; [pscustomobject]@{ i = [int]$x[0]; s = [double]::Parse($x[1], [Globalization.CultureInfo]::InvariantCulture); suena = $x[2] -eq 'True' } } catch { $null } }
 # conhost y las sondas de tarjeta van y vienen; la voz es lo que importa.
 function Voces { (@(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name | Where-Object { $_.ParentProcessId -eq $d.Id -and $_.Name -match 'piper|python' } | ForEach-Object { "$($_.Name):$($_.ProcessId)" } | Sort-Object) -join ' ') }
-$d = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', "`"$App\read_aloud_daemon.ps1`"" -PassThru -WindowStyle Hidden
+$d = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', "`"$App\read_aloud_daemon.ps1`"", $(if ($Card) { '-NoWarmup' } else { '-Verbose:$false' }) -PassThru -WindowStyle Hidden
 try {
     if (!(Wait { Test-Path "\\.\pipe\$($p.PipeName)" } 30)) { throw 'no abrio su tuberia' }
     if ($Card) { if (!(Wait { Test-Path "$run\qwen.listo" } 75)) { throw 'la voz de la tarjeta no cargo' } } else { Start-Sleep 4 }
