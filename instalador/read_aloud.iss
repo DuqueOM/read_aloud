@@ -114,8 +114,10 @@ es.CauseVc=Falta Microsoft Visual C++, que piper.exe necesita: instálalo desde 
 en.CauseVc=Microsoft Visual C++, which piper.exe needs, is missing: install it from https://aka.ms/vs/17/release/vc_redist.x64.exe and try again.
 es.SilentNoVc=Falta Microsoft Visual C++ y una instalación silenciosa no puede pedir permiso para instalarlo. No se cambió nada. Instálalo desde https://aka.ms/vs/17/release/vc_redist.x64.exe, o abre este instalador sin /SILENT.
 en.SilentNoVc=Microsoft Visual C++ is missing and a silent installation cannot ask for permission to install it. Nothing was changed. Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe, or run this installer without /SILENT.
-es.LockedLeft=Algunos archivos de Read Aloud estaban en uso y no se pudieron borrar. Reinicia el equipo y borra la carpeta de instalacion a mano.
-en.LockedLeft=Some Read Aloud files were in use and could not be deleted. Restart the computer and delete the installation folder by hand.
+es.SettingsRecovery=No se pudo restaurar settings.psd1 en la carpeta de configuración. Conserva la copia de seguridad.
+en.SettingsRecovery=Could not restore settings.psd1 in the configuration folder. Keep the backup copy.
+es.LockedLeft=Algunos archivos de Read Aloud estaban en uso y no se pudieron borrar. Reinicia el equipo. Conserva los datos personales antes de quitar archivos pendientes.
+en.LockedLeft=Some Read Aloud files were in use and could not be deleted. Restart the computer. Back up personal data before removing leftover files.
 es.RunNow=Iniciar Read Aloud ahora
 en.RunNow=Start Read Aloud now
 es.GroupTranslation=Traducción rápida entre los idiomas elegidos, sin conexión (Ctrl+Alt+T):
@@ -261,7 +263,7 @@ Source: "..\lib\*"; DestDir: "{app}\lib"; Excludes: "__pycache__"; Flags: ignore
 Source: "..\config\*"; DestDir: "{app}\config"; Excludes: "*.local.psd1,settings.psd1"; Flags: ignoreversion recursesubdirs
 ; settings.psd1 se edita a mano (esta documentado): solo se instala si no existe, para no
 ; borrar lo que la persona haya cambiado al actualizar.
-Source: "..\config\settings.psd1"; DestDir: "{app}\config"; Flags: onlyifdoesntexist
+Source: "..\config\settings.psd1"; DestDir: "{app}\config"; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "..\docs\*.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 
 [Icons]
@@ -767,19 +769,43 @@ begin
   else if CodigoDeSetup <> 0 then Result := 101;
 end;
 
-// Al desinstalar se borra lo que bajo setup.ps1 (motor, voces, traduccion y
-// diccionario del panel). Lo que es del usuario (ajustes y diccionario de
-// pronunciacion, en read_aloud_piper\runtime) se conserva si lo pide; en una
-// desinstalacion silenciosa se borra todo.
+// Una instalación antigua puede haber registrado settings.psd1 para borrarlo.
+// Guardar una copia antes de ejecutar ese registro. No sobrescribir copias previas.
+var
+  CopiaAjustes: String;
+
+function InitializeUninstall: Boolean;
+var
+  Origen, Carpeta: String;
+  I: Integer;
+begin
+  Result := True;
+  Origen := ExpandConstant('{app}\config\settings.psd1');
+  if not FileExists(Origen) then Exit;
+  Carpeta := ExpandConstant('{app}\copia_de_config_anterior');
+  Result := False;
+  if not ForceDirectories(Carpeta) then Exit;
+  for I := 1 to 1000 do
+  begin
+    CopiaAjustes := Carpeta + '\settings-' + IntToStr(I) + '.psd1';
+    if not FileExists(CopiaAjustes) then
+    begin
+      Result := FileCopy(Origen, CopiaAjustes, True);
+      Exit;
+    end;
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Conservar: Boolean;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    Conservar := False;
+    // Solo una respuesta negativa explícita autoriza a borrar datos.
+    Conservar := True;
     if not UninstallSilent then
-      Conservar := MsgBox(CustomMessage('KeepData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES;
+      Conservar := MsgBox(CustomMessage('KeepData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON1) <> IDNO;
     if not DelTree(ExpandConstant('{app}\read_aloud_piper\bin'), True, True, True) then
     begin
       Sleep(1500);
@@ -787,26 +813,36 @@ begin
     end;
     DelTree(ExpandConstant('{app}\read_aloud_piper\voices'), True, True, True);
     DelTree(ExpandConstant('{app}\read_aloud_piper\tmp'), True, True, True);
-    // Los traductores y sus modelos (hasta unos 6 GB), y los rastros de
-    // translateLocally: su clave en el registro (los hilos) y la carpeta vacia
-    // que deja en %APPDATA%. RemoveDir solo borra una carpeta vacia.
+    // translateLocally también puede estar instalado por separado. No cambiar
+    // su registro ni su directorio compartido.
     if not DelTree(ExpandConstant('{app}\read_aloud_piper\traduccion'), True, True, True) then
     begin
       Sleep(1500);
       DelTree(ExpandConstant('{app}\read_aloud_piper\traduccion'), True, True, True);
     end;
-    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\translateLocally');
-    RemoveDir(ExpandConstant('{userappdata}\translateLocally'));
     // El diccionario del panel (unos 50 MB): datos que bajo setup.ps1, no
     // del usuario (su archivo de Anki esta en Documentos).
     DelTree(ExpandConstant('{app}\read_aloud_piper\diccionario'), True, True, True);
-    DelTree(ExpandConstant('{app}\copia_de_config_anterior'), True, True, True);
     // Los archivos de la pagina de avance de la instalacion.
     DeleteFile(ExpandConstant('{app}\read_aloud_piper\runtime\progreso_instalacion.txt'));
     DeleteFile(ExpandConstant('{app}\read_aloud_piper\runtime\progreso_instalacion.txt.codigo'));
     DeleteFile(ExpandConstant('{app}\read_aloud_piper\runtime\progreso_medir.txt.codigo'));
-    if not Conservar then
+    if Conservar then
     begin
+      if CopiaAjustes <> '' then
+      begin
+        if FileExists(ExpandConstant('{app}\config\settings.psd1')) then
+          DeleteFile(CopiaAjustes)
+        else if ForceDirectories(ExpandConstant('{app}\config')) and
+                FileCopy(CopiaAjustes, ExpandConstant('{app}\config\settings.psd1'), True) then
+          DeleteFile(CopiaAjustes)
+        else
+          SuppressibleMsgBox(CustomMessage('SettingsRecovery'), mbError, MB_OK, IDOK);
+      end;
+    end
+    else
+    begin
+      DelTree(ExpandConstant('{app}\copia_de_config_anterior'), True, True, True);
       DelTree(ExpandConstant('{app}\read_aloud_piper'), True, True, True);
       DelTree(ExpandConstant('{app}\config'), True, True, True);
     end;

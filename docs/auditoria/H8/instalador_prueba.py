@@ -62,13 +62,15 @@ ch(
     (r"{autoprograms}\{cm:", r"{autoprograms}\RA prueba\{cm:", 0),
     (r"{autodesktop}\Read Aloud", r"{autodesktop}\RA prueba", 1),
     (r"{userstartup}\Read Aloud", r"{userstartup}\RA prueba", 1),
-    (
-        "RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\\translateLocally')",
-        "RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\\translateLocallyPrueba')",
-        1,
-    ),
-    (r"RemoveDir(ExpandConstant('{userappdata}\translateLocally'));", "", 1),
 )
+# Las revisiones anteriores a la corrección sí borraban estos datos compartidos.
+iss = out / "instalador/read_aloud.iss"
+if "RegDeleteKeyIncludingSubkeys" in iss.read_text(encoding="utf8"):
+    ch(
+        "instalador/read_aloud.iss",
+        (r"RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\translateLocally');", "", 1),
+        (r"RemoveDir(ExpandConstant('{userappdata}\translateLocally'));", "", 1),
+    )
 iscc = next(
     p
     for p in [
