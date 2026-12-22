@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - If a voice process stops answering, it is closed and the sentence is generated again. The player used to stay on "Preparing the audio..." and no other reading worked until Read Aloud was restarted.
 - Loading the custom voice no longer takes almost all the system memory, and it keeps much less of it afterwards.
 - Screen readers are told when a notice in the player or in Settings changes, such as "Preparing the audio..." or running out of disk space. The notices were on screen but never announced.
+- The notice shown when audio fails fits in the player. The end, which says what to do, was cut off.
 - Clicking the gear while Settings is open closes it. It used to close and open again.
 - After jumping ahead and going back, the sentences in between are generated next. They used to wait until the rest of the text was generated. The same applies to a sentence whose audio failed.
 - With several NVIDIA cards, free memory is measured on the same card the voice uses. The largest card used to be measured while the voice loaded on the first one.

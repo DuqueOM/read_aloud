@@ -1210,7 +1210,11 @@ $synthScript = {
             $cacheWatch.Next = [DateTime]::UtcNow.AddSeconds(60)
             try {
                 [void](Clear-AudioCache -CacheDir $cfg.AudioCache.Dir -Minutes $(if ($script:discoJusto) { 0 } else { [double]$cfg.AudioCache.Minutes }) -MaxBytes ([long]$cfg.AudioCache.MaxBytes))
-            } catch { }
+                $cacheWatch.Failed = $false
+            } catch {
+                # Una vez por racha: sin esto el audio guardado creceria sin que se supiera.
+                if (-not $cacheWatch.Failed) { $cacheWatch.Failed = $true; Write-SynthLog "No se pudo recortar el audio guardado: $($_.Exception.Message)" }
+            }
         }
 
         if ($lejos -or $sinSitio -or -not $sync.SynthJobs.TryDequeue([ref]$job)) {
@@ -4077,7 +4081,7 @@ function Update-PrepNotice {
     $failed = $state.WaitTarget -ge 0 -and $state.WaitTarget -lt $state.Chunks.Count -and $state.Chunks[$state.WaitTarget].AudioFailed
     $ver = $failed -or (($null -ne $w) -and ($w.Kind -eq 'arranque') -and (Test-PrepNoticeDue -Elapsed $w.Clock.Elapsed))
     if ($failed) {
-        $ui.PrepNotice.Text = T 'Fallo el audio. Pulsa reproducir para reintentar.'
+        $ui.PrepNotice.Text = T 'Fallo el audio: pulsa reproducir'
     } elseif ($ver) {
         $t = $state.Translation
         $texto = $(if ($null -ne $t -and -not $t.Started) { T 'Traduciendo...' } else { T 'Preparando el audio...' })

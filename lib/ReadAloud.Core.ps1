@@ -960,7 +960,7 @@ function Send-ReadAloudCommand {
 
 function Test-DaemonRunning {
     param([string]$PipeName)
-    return ((Send-ReadAloudCommand -PipeName $PipeName -Command @{ cmd = 'ping' } -TimeoutMs 300) -ne $null)
+    return ($null -ne (Send-ReadAloudCommand -PipeName $PipeName -Command @{ cmd = 'ping' } -TimeoutMs 300))
 }
 
 function Send-PipeWakeUp {
