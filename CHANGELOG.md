@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0-rc.13] - 2026-12-22
+
 ### Changed
 
 - A reading that already played in your custom voice never switches to the basic voice on its own. If the voice fails, memory is short or the graphics card is taken, the audio that is ready keeps playing, the player says what it is waiting for, and "Use the basic voice" continues from the same sentence.

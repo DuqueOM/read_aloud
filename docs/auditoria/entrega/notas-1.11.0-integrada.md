@@ -1,8 +1,6 @@
 # Borrador de las notas de la 1.11.0 integrada
 
-Sin publicar. Describe la rc.12, que reúne la rc.11 y lo que vino después. Si se
-publica la rc.11 tal cual, valen las de `notas-1.11.0.md` y esto queda para la
-versión siguiente. En el release va el texto en inglés.
+Sin publicar. Describe la rc.13, que reúne la rc.11, la rc.12 y lo que vino después. En el release va el texto en inglés.
 
 ## English
 
@@ -18,7 +16,10 @@ or disk space.
 - Reading ahead is configurable, from everything to about 30 seconds.
 - Read Aloud checks the free disk space before writing audio. It stops before filling the disk and continues by itself when there is space.
 - A voice process that stops answering is replaced, and the reading continues. Stopping always answers at once.
-- Loading the custom voice leaves much more system memory free.
+- Loading the custom voice leaves much more system memory free, and it does not start with less than 2.4 GB free.
+- A reading that already played in your custom voice waits for it instead of switching to another one. You can continue with the basic voice from the same sentence with one button.
+- Uninstalling keeps your settings, history and dictionaries unless you answer that you want them deleted. A silent uninstall keeps them too.
+- The speed, volume and "..." menus work with the keyboard, with a visible focus.
 - Ranges such as "5–8 km", "$20–$30" and "10–15%" keep both ends with every engine.
 - Forward and back move as many times as you press them, also while audio is being generated.
 - Controls have names for screen readers, and notices are announced when they change.
@@ -28,7 +29,7 @@ or disk space.
 - The custom voice needs an NVIDIA card with at least 7 GB. Loading it briefly takes about 1.3 GB of system memory. Timings were measured on a single computer.
 - The voice identity check only works after calibrating your custom voice.
 - If a voice process freezes completely, the reading takes about two minutes to continue on its own. Stopping or starting another reading does not wait.
-- If continuous audio fails in the middle of a sentence, up to about one second can be missing or repeated.
+- If continuous audio fails in the middle of a sentence, a short silence can be heard while it recovers.
 - The installer is not code-signed, so Windows may show a warning.
 
 ### Going back to 1.10.3
