@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The player's speed, volume and "..." menus work with the keyboard. Before, the volume could not be changed and the "..." options could not be reached. Opening one with Space moves the focus into it, the arrow keys move or change the value, Escape closes it, and the focus returns to its button.
+- The control with the keyboard focus is also visible on sliders, on the position bar and in the pronunciation list. The mark Windows draws is black and could not be seen on the dark theme.
+- Notices in a narrow player wrap to a second line instead of being cut.
 - If continuous audio fails in the middle of a sentence, the file player continues from where it stopped. It gets a file with only the rest of the sentence instead of seeking inside the whole one, which could repeat or skip up to a second. A short silence while it opens can remain.
 - If the audio device disappears just as another file is opened and then comes back, the new file plays instead of the previous one.
 - A silent uninstall keeps your settings, history, pronunciation dictionary and configuration copies. It used to delete them without asking. Only answering No to the question deletes them, and the question now lists what would be deleted.

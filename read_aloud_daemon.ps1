@@ -2971,8 +2971,19 @@ $xaml = @'
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- Donde esta el foco del teclado, en lo que no es un boton. La marca de
+         Windows es negra y punteada: sobre el fondo oscuro no se ve. -->
+    <Style x:Key="MarcaFoco">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Rectangle Stroke="#9AE6B4" StrokeThickness="1" RadiusX="4" RadiusY="4" Margin="-2"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="Fader" TargetType="Slider">
-      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource MarcaFoco}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Slider">
@@ -3092,7 +3103,7 @@ $xaml = @'
       </Grid.ColumnDefinitions>
       <TextBlock x:Name="VoiceNoticeText" Grid.Column="0" Text="Voz propia en pausa mientras traduces"
                  Foreground="#8A8A94" FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"
-                 TextTrimming="CharacterEllipsis" Margin="2,0,6,0"/>
+                 TextWrapping="Wrap" Margin="2,0,6,0"/>
       <Button x:Name="BtnVoiceBack" Grid.Column="1" Content="Volver ahora" FontFamily="Segoe UI" FontSize="11"
               Foreground="#9AE6B4" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="6,1"
               ToolTip="Volver a la voz propia"/>
@@ -3145,7 +3156,7 @@ $xaml = @'
           <Border x:Name="SeekTrack" Height="4" CornerRadius="2" Background="#3AFFFFFF" VerticalAlignment="Center"/>
           <Border x:Name="BufferBar" Height="4" CornerRadius="2" Background="#55FFFFFF"
                   HorizontalAlignment="Left" VerticalAlignment="Center" Width="0"/>
-          <Slider x:Name="Seek" AutomationProperties.Name="Posicion de la lectura" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center"
+          <Slider x:Name="Seek" FocusVisualStyle="{StaticResource MarcaFoco}" AutomationProperties.Name="Posicion de la lectura" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center"
                   Background="Transparent" IsMoveToPointEnabled="True"/>
           <!-- En lugar de la barra, mientras la primera frase tarda mas de 1 s
                (Update-PrepNotice): que se vea que la orden llego. -->
@@ -3909,6 +3920,38 @@ $ui.VolumeFader.Add_MouseWheel({
     $e.Handled = $true
 })
 
+function Enable-PopupKeys {
+    # Un menu del reproductor con el teclado: si se abrio con el, el foco entra
+    # en Primero (un bloque que da el control); Tab y las flechas dan la vuelta
+    # dentro; Escape lo cierra, y al cerrarse el foco vuelve a su boton. Abierto
+    # con el raton no se mueve nada.
+    param($Popup, $Button, [scriptblock]$Primero)
+
+    [Windows.Input.KeyboardNavigation]::SetTabNavigation($Popup.Child, 'Cycle')
+    [Windows.Input.KeyboardNavigation]::SetDirectionalNavigation($Popup.Child, 'Cycle')
+    $Popup.Tag = @{ Button = $Button; First = $Primero; Keys = $false }
+    $Popup.Add_Opened({
+        param($origen)
+        $origen.Tag.Keys = [Windows.Input.InputManager]::Current.MostRecentInputDevice -is [Windows.Input.KeyboardDevice]
+        if (-not $origen.Tag.Keys) { return }
+        $a = & $origen.Tag.First
+        if ($null -ne $a) { [void][Windows.Input.Keyboard]::Focus($a) }
+    })
+    $Popup.Child.Tag = $Popup
+    $Popup.Child.Add_PreviewKeyDown({
+        param($origen, $e)
+        if ($e.Key -ne 'Escape') { return }
+        $e.Handled = $true
+        $origen.Tag.Tag.Keys = $true
+        $origen.Tag.IsOpen = $false
+    })
+    $Popup.Add_Closed({
+        param($origen)
+        if ($origen.Tag.Keys) { [void][Windows.Input.Keyboard]::Focus($origen.Tag.Button) }
+        $origen.Tag.Keys = $false
+    })
+}
+
 # Misma colocacion que la fila de la velocidad: centrada sobre el boton, sin
 # pasarse del borde izquierdo del reproductor.
 $ui.VolumePopup.Add_Opened({
@@ -3937,6 +3980,8 @@ $ui.SpeedPopup.Add_Opened({
 # fuera de ella) y despues llegaria al boton, que la volveria a abrir.
 $script:speedPopupCerrada = [datetime]::MinValue
 $ui.SpeedPopup.Add_Closed({ $script:speedPopupCerrada = [datetime]::Now })
+Enable-PopupKeys $ui.SpeedPopup $ui.BtnSpeed { @($ui.SpeedList.Children | Where-Object { [double]$_.Tag -eq $script:speed }) + @($ui.SpeedList.Children) | Select-Object -First 1 }
+Enable-PopupKeys $ui.VolumePopup $ui.BtnVolume { $ui.VolumeFader }
 
 # --------------------------------------------------------------------------
 # Estado de la lectura en curso.
@@ -7447,6 +7492,7 @@ $ui.BtnMore.Add_Click({
     if (-not $ui.MorePopup.IsOpen) { Update-MoreMenu }
     $ui.MorePopup.IsOpen = -not $ui.MorePopup.IsOpen
 })
+Enable-PopupKeys $ui.MorePopup $ui.BtnMore { @($ui.MoreCopy, $ui.MoreSubtitles, $ui.MoreSettings, $ui.MorePin) | Where-Object { $_.Visibility -eq 'Visible' } | Select-Object -First 1 }
 foreach ($par in @(@('MoreCopy', 'BtnCopyTranslation'), @('MoreSubtitles', 'BtnSubtitles'),
                    @('MoreSettings', 'BtnSettings'), @('MorePin', 'BtnPin'))) {
     $ui[$par[0]].Tag = $par[1]
@@ -7764,7 +7810,6 @@ function Update-VoiceNotice {
     if (-not $Force -and $texto -eq $script:voiceNoticeText) { return }
     $script:voiceNoticeText = $texto
 
-    $antes = $ui.VoiceNotice.Visibility
     if ($texto -eq '') {
         $ui.VoiceNotice.Visibility = 'Collapsed'
     } else {
@@ -7773,8 +7818,9 @@ function Update-VoiceNotice {
         $ui.BtnVoiceBack.Visibility = $(if ($boton) { 'Visible' } else { 'Collapsed' })
         $ui.VoiceNotice.Visibility = 'Visible'
     }
-    # El aviso suma o quita una linea: la ventana no debe crecer hacia abajo.
-    if ($ui.VoiceNotice.Visibility -ne $antes) { Restore-PlayerCorner }
+    # El aviso suma o quita una linea, o dos en un reproductor angosto: la
+    # ventana no debe crecer hacia abajo.
+    Restore-PlayerCorner
 }
 
 function Request-VoiceReturn {

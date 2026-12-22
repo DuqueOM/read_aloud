@@ -14,6 +14,7 @@ control estabas.
 | 0:30 | Abre `Leer portapapeles.vbs` | Aparece el reproductor y empieza la lectura. Las dos voces se oyen a la vez: es normal |
 | 1 | Pasa al reproductor con Alt+Tab o con un clic y pulsa Tab varias veces | Dice el nombre de cada botón: retroceder, pausar o continuar, avanzar, velocidad, volumen, ajustes. Ninguno se oye solo como «botón» |
 | 1:30 | En «Pausar o continuar», pulsa Espacio dos veces | La lectura se detiene y después sigue desde el mismo punto |
+| 1:45 | En «Volumen», pulsa Espacio, flecha abajo dos veces y Esc | Dice «Volumen» y su valor al cambiar. Al cerrar, vuelve al botón. **La rc.12 no lo tiene:** ahí el volumen no se podía cambiar con el teclado |
 | 2 | Sigue con Tab hasta la barra de posición y pulsa flecha derecha | Dice «Posición de la lectura» con su valor, y el audio avanza |
 | 2:30 | Ve a «Mostrar el texto que se está leyendo» y pulsa Espacio. Pulsa Tab hasta el texto | El botón cambia de nombre al abrir el panel. El panel se anuncia como «Texto de la lectura» y se puede recorrer con las flechas |
 | 3 | Ve a «Ajustes» y pulsa Espacio | Se abre la ventana de ajustes y dice su título |

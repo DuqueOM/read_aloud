@@ -129,6 +129,7 @@ $xamlAjustes = @'
       <Setter Property="ItemContainerStyle">
         <Setter.Value>
           <Style TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource MarcaFoco}"/>
             <Setter Property="Padding" Value="6,3"/>
             <Setter Property="Foreground" Value="#E6E6EA"/>
             <Setter Property="Template">
@@ -166,6 +167,21 @@ $xamlAjustes = @'
       <Setter Property="FontSize" Value="11"/>
       <Setter Property="Foreground" Value="#C8C8CC"/>
       <Setter Property="Padding" Value="9,7"/>
+    </Style>
+
+    <!-- Donde esta el foco del teclado, en lo que no es un boton. La marca de
+         Windows es negra y punteada: sobre el fondo oscuro no se ve. -->
+    <Style x:Key="MarcaFoco">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Rectangle Stroke="#9AE6B4" StrokeThickness="1" RadiusX="4" RadiusY="4" Margin="-1"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="Slider">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource MarcaFoco}"/>
     </Style>
 
     <!-- El interruptor de un Si/No: un CheckBox con su grupo en Tag. -->

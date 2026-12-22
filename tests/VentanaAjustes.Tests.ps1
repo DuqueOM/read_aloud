@@ -577,3 +577,28 @@ Describe 'La pagina de un idioma' {
         @($aj.PagIdioma.Children | ForEach-Object { [string]$_.Header }) | Should -Contain 'Quitar este idioma'
     }
 }
+
+Describe 'Teclado, foco, avisos y recortes en un escritorio aparte' {
+    # En otro escritorio de Windows, que no se ve ni recibe el teclado de nadie.
+    # Las tres a la vez: cada una tarda medio minuto.
+    BeforeAll {
+        $guion = (Resolve-Path (Join-Path $PSScriptRoot '..\docs\auditoria\H5\teclado-aislado.ps1')).Path
+        $script:corridas = @(foreach ($caso in @('es', '1.0'), @('en', '1.5'), @('es', '1.25')) {
+            $i = New-Object Diagnostics.ProcessStartInfo (Get-Process -Id $PID).Path
+            $i.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Idioma {1} -Escala {2}' -f $guion, $caso[0], $caso[1]
+            $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.RedirectStandardOutput = $true
+            $i.EnvironmentVariables['POWERSHELL_TELEMETRY_OPTOUT'] = '1'
+            $p = [Diagnostics.Process]::Start($i)
+            @{ Caso = $caso -join ' '; P = $p; Texto = $p.StandardOutput.ReadToEndAsync() }
+        })
+    }
+
+    It 'sin fallos en <_>' -ForEach @('es 1.0', 'en 1.5', 'es 1.25') {
+        $caso = $_
+        $c = $script:corridas | Where-Object { $_.Caso -eq $caso }
+        $texto = $c.Texto.Result
+        $c.P.WaitForExit()
+        $texto | Should -Match 'OK \d+ controles'
+        $c.P.ExitCode | Should -Be 0 -Because $texto
+    }
+}
