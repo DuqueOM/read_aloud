@@ -99,6 +99,65 @@ Describe 'Las opciones de la 1.6.1' {
         $settings.ReadTables | Should -BeFalse
     }
 
+    It 'el perfil manda sobre unos ajustes sin borrarlos, y vuelven con Automatico' {
+        $ruta = Join-Path $paths.RuntimeDir 'ajustes.json'
+        Set-Opcion 'TradCalidad' 'high'
+        Set-Opcion 'Perfil' 'limited'
+        $translateConfig.Quality | Should -Be 'basic'
+        $translateConfig.Where | Should -Be 'cpu'
+        $translateConfig.GpuAllowed | Should -BeFalse
+        $aj.TradCalidadFila.IsEnabled | Should -BeFalse
+        $aj.PerfilNota.Text | Should -Match 'este perfil no usa la tarjeta'
+        ([IO.File]::ReadAllText($ruta) | ConvertFrom-Json).TranslateQuality | Should -Be 'high'
+        ([IO.File]::ReadAllText($ruta) | ConvertFrom-Json).DeviceProfile | Should -Be 'limited'
+        Set-Opcion 'Perfil' 'auto'
+        $translateConfig.Quality | Should -Be 'high'
+        $aj.TradCalidadFila.IsEnabled | Should -BeTrue
+        Set-Opcion 'TradCalidad' 'auto'
+    }
+
+    It 'Maximo dice lo que cuesta y pide un si; con No queda el perfil de antes' {
+        $sync.TranslateStatus = @{ Preview = @{ Id = 'hymt2-7b'; Voice = 'piper'; Where = 'gpu'; Blocked = $null
+                GpuFreeMiB = 2048.0; RamAvailableMiB = 9216.0; Cost = @{ GpuMiB = 6554.0; RamMiB = 2355.0; Suspends = $true } } }
+        $script:preguntas = New-Object System.Collections.Generic.List[string]
+        $script:respuesta = 'No'
+        function Show-MaximumQuestion { param([string]$Texto) $script:preguntas.Add($Texto); return $script:respuesta }
+        Set-Opcion 'Perfil' 'maximum'
+        $settings.DeviceProfile | Should -Be 'auto'
+        [string]$script:controlesAjuste.Perfil.SelectedItem.Tag | Should -Be 'auto'
+        $preguntas[0] | Should -Match ('hasta {0:N1} GB \(ahora hay {1:N1} libres\)' -f 6.4, 2.0)
+        $preguntas[0] | Should -Match 'Tu voz puede cerrarse'
+        $preguntas[0] | Should -Match 'No cierra ninguno de tus programas'
+        $script:respuesta = 'Yes'
+        Set-Opcion 'Perfil' 'maximum'
+        $settings.DeviceProfile | Should -Be 'maximum'
+        $translateConfig.Quality | Should -Be 'high'
+        Set-Opcion 'Perfil' 'auto'
+        $preguntas.Count | Should -Be 2
+    }
+
+    It 'la nota dice con que se traduce y por que no con algo mejor (<Kind>)' -ForEach @(
+        @{ Kind = 'room'; Dice = 'Hy-MT2 7B no cabe ahora: necesita' }
+        @{ Kind = 'busy'; Dice = 'Hy-MT2 7B espera: otro paso' }
+        @{ Kind = 'nogpu'; Dice = 'Hy-MT2 7B necesita una tarjeta NVIDIA' }
+    ) {
+        $settings.Translate = $true
+        $sync.TranslateStatus = @{ Preview = @{ Id = 'bergamot'; Voice = 'piper'; Where = 'cpu'; Blocked = @{ Id = 'hymt2-7b'; Where = 'gpu'; Kind = $Kind; NeedMiB = 5923.0; HaveMiB = -200.0 } } }
+        Update-PerfilNota
+        $aj.PerfilNota.Text | Should -Match 'Bergamot, en el procesador'
+        $aj.PerfilNota.Text | Should -Match $Dice
+    }
+
+    It 'la muestra se pide y se para con el mismo boton, y dice que voz suena' {
+        $aj.BtnMuestra.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+        $script:llamadas | Should -Contain 'Start-VoiceSample '
+        Update-MuestraNota 'suena' 'piper' $true
+        $aj.BtnMuestra.Content | Should -Be 'Parar'
+        [Windows.Automation.AutomationProperties]::GetHelpText($aj.BtnMuestra) | Should -Match 'Suena Piper.*la muestra no la carga'
+        Update-MuestraNota 'fin'
+        $aj.BtnMuestra.Content | Should -Be 'Escuchar'
+    }
+
     It 'el modo subtitulos guarda tambien el ajuste viejo, y los del traductor pasan a su hilo' {
         Set-Opcion 'TradPractica' $false; Set-Opcion 'TradPractica' $true
         $settings.TranslatePractice | Should -BeTrue

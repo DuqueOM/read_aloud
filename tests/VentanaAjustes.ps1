@@ -33,6 +33,8 @@ $vramGB = 0.0
 $engines = @{ es = 'piper'; en = 'piper' }
 $synthConfig = @{ Qwen = @{ WaitSeconds = 0 } }
 $translateConfig = @{}
+$ramTotalMiB = 16384
+$procesadores = 8
 $state = @{ Translation = $null; IsPlaying = $false }
 $sync = [hashtable]::Synchronized(@{
         TranslateStatus = @{}; TranslateJobs = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
@@ -55,9 +57,10 @@ $script:hotkeyReport = @(foreach ($accion in (Get-HotkeyActions).Keys) { @{ Acti
 $script:llamadas = New-Object System.Collections.Generic.List[string]
 foreach ($nombreFuncion in 'Write-DaemonLog', 'Update-SynthSettings', 'Save-PlayerState', 'Set-AppTheme', 'Set-PlayerScale', 'Update-BarLayout', 'Set-PlayerPosition',
     'Clear-WordHighlight', 'Update-PinButton', 'Update-TranslateButtons', 'Update-Highlight', 'Set-TextFont', 'Start-AutoUpdate', 'Set-ActualizacionPedida',
-    'Enable-SliderTrackDrag', 'Update-SpeechDictionary', 'Register-ReadAloudHotkeys', 'Unregister-ReadAloudHotkeys') {
+    'Enable-SliderTrackDrag', 'Update-SpeechDictionary', 'Start-VoiceSample', 'Register-ReadAloudHotkeys', 'Unregister-ReadAloudHotkeys') {
     Set-Item -Path "function:$nombreFuncion" -Value ([scriptblock]::Create("`$script:llamadas.Add('$nombreFuncion' + ' ' + (`$args -join ' '))"))
 }
+Update-ProfilePolicy
 function Get-AnkiFilePath { return 'C:\Estudio\palabras_anki.csv' }
 
 . (Join-Path $Raiz 'lib\ReadAloud.Settings.ps1')

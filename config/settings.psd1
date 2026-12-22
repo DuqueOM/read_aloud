@@ -92,6 +92,12 @@
     QwenReopen = $true
     QwenReopenFreeGB = 6
 
+    # Cuanto del equipo puede usar Read Aloud: 'auto' (decide por el equipo y
+    # respeta los ajustes de abajo), 'limited' (sin tarjeta grafica y con lo mas
+    # ligero), 'balanced' (un solo modelo pesado en la tarjeta) o 'maximum' (lo
+    # mejor instalado, aunque ocupe mas). Ver docs/configuracion.md.
+    DeviceProfile = 'auto'
+
     # Rendimiento de la voz propia. 'rapido' la deja cargada: cada lectura
     # empieza en 1 o 2 s. 'ahorro' la carga con la primera lectura (unos 20 s)
     # y la libera tras SaverIdleMinutes sin leer. Tambien se cambia desde el

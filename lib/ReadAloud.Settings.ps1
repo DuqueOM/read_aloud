@@ -857,6 +857,24 @@ $xamlAjustes = @'
             </StackPanel>
 
             <StackPanel x:Name="PagEquipo" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Seccion}" Text="Cuánto del equipo se usa"/>
+              <HeaderedContentControl x:Name="PerfilFila" Style="{StaticResource Fila}" Header="Perfil del equipo"
+                                      AutomationProperties.HelpText="Decide cuánta memoria, procesador y tarjeta gráfica puede usar Read Aloud. No cierra tus programas.">
+                <ComboBox Tag="Perfil">
+                  <ComboBoxItem Tag="auto" Content="Automático"/>
+                  <ComboBoxItem Tag="limited" Content="Equipo limitado"/>
+                  <ComboBoxItem Tag="balanced" Content="Equilibrado"/>
+                  <ComboBoxItem Tag="maximum" Content="Máximo"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <ContentControl Style="{StaticResource Bloque}">
+                <TextBlock x:Name="PerfilNota" Style="{StaticResource Nota}" AutomationProperties.LiveSetting="Polite"/>
+              </ContentControl>
+              <HeaderedContentControl x:Name="MuestraFila" Style="{StaticResource Fila}" Header="Muestra corta"
+                                      AutomationProperties.HelpText="Una frase con la voz que leería ahora. Si hay una lectura, se pausa y sigue después.">
+                <Button x:Name="BtnMuestra" Content="Escuchar" Padding="12,5" Background="#14FFFFFF"/>
+              </HeaderedContentControl>
+
               <TextBlock Style="{StaticResource Seccion}" Text="Lo instalado"/>
               <HeaderedContentControl x:Name="DescargasFila" Style="{StaticResource FilaAbre}" Header="Descargas y reparación"
                                       AutomationProperties.HelpText="Qué hay instalado, qué falta y cuánto ocupa.">
@@ -1093,6 +1111,7 @@ $script:aplicarVoz.Add_Tick({
     Update-MotorNota
     Update-RendimientoNota
     Update-VozBasicaNota
+    Update-PerfilNota
     Update-IdiomasVoces
 })
 function Request-SynthApply {
@@ -1133,7 +1152,7 @@ function Update-MotorNota {
     $conQwen = New-Object System.Collections.Generic.List[string]
     foreach ($lang in @(Get-IdiomasDeAjustes)) {
         $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $lang
-        $r = Resolve-LanguageVoice -Settings $settings -Lang $lang -Voices $voces -Runtime $conEntorno -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
+        $r = Limit-VoiceToProfile -Policy $script:perfil -Voice (Resolve-LanguageVoice -Settings $settings -Lang $lang -Voices $voces -Runtime $conEntorno -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB))
         if ($r.Engine -eq 'qwen') { $conQwen.Add($nombre) }
         elseif ($r.Reason) {
             $porque = $(if ($conEntorno -and $vramGB -lt [double]$settings.QwenMinVramGB) {
@@ -1161,13 +1180,13 @@ function Update-VozBasicaNota {
             T 'Lee Piper. Kokoro suena más natural en español e inglés y va en la mayoría de equipos: está en Descargas y reparación.'
         } elseif (Test-LeeKokoro 'es') {
             ((T 'Kokoro lee el español y el inglés cuando no lee Qwen3-TTS; Piper, los demás idiomas y lo que falle.') + ' ' + $medida).Trim()
-        } elseif ([string]$settings.BasicVoice -eq 'auto') {
+        } elseif ([string](Get-ProfileValue $script:perfil $settings 'BasicVoice') -eq 'auto') {
             ((T 'Lee Piper: en este equipo Kokoro no va con holgura, o falta medirla.') + ' ' + $medida).Trim()
         } else { T 'Lee Piper.' })
 }
 
 function Update-RendimientoNota {
-    $ahorroElegido = ([string]$settings.Performance) -eq 'ahorro'
+    $ahorroElegido = ([string](Get-ProfileValue $script:perfil $settings 'Performance')) -eq 'ahorro'
     $aj.MinutosFila.Visibility = $(if ($ahorroElegido) { 'Visible' } else { 'Collapsed' })
     Set-FilaAyuda $aj.RendimientoFila $(if (-not ((Test-QwenRuntime -QwenVoice $qwenVoice) -and $vramGB -ge [double]$settings.QwenMinVramGB)) {
             T 'Solo cambia algo con las voces de Qwen3-TTS: Piper apenas usa recursos.'
@@ -1175,6 +1194,109 @@ function Update-RendimientoNota {
             T 'La voz de Qwen3-TTS se carga al leer (la primera lectura espera unos 20 s) y se libera tras el tiempo de abajo sin leer. Sin lecturas no ocupa la tarjeta ni la memoria.'
         } else {
             T 'La voz de Qwen3-TTS queda cargada: cada lectura empieza en 1 o 2 s. Ocupa unos 5 GB de la tarjeta y 2,3 GB de RAM, y los cede si otro programa los necesita.'
+        })
+}
+
+function Get-PerfilTexto {
+    # Con que se leeria y se traduciria ahora mismo, y por que. La traduccion la
+    # decide su hilo (TranslateStatus.Preview) con la memoria que hay.
+    $lineas = New-Object System.Collections.Generic.List[string]
+    $basica = $(if (Test-LeeKokoro (Get-UiLanguage)) { 'Kokoro' } else { 'Piper' })
+    $conPropia = @($engines.Values) -contains 'qwen'
+    $entorno = Test-QwenRuntime -QwenVoice $qwenVoice
+    if ($conPropia) { $lineas.Add((T 'Lectura: tu voz de Qwen3-TTS, en la tarjeta gráfica.')) }
+    else {
+        $porque = $(if (-not $script:perfil.GpuAllowed) { T 'este perfil no usa la tarjeta gráfica' }
+            elseif (-not $entorno) { T 'no hay una voz propia instalada' }
+            elseif ($vramGB -le 0) { T 'no hay una tarjeta NVIDIA' }
+            elseif ($vramGB -lt [double]$settings.QwenMinVramGB) { (T 'la tarjeta gráfica tiene {0:N1} GB y esa voz pide {1}') -f $vramGB, [double]$settings.QwenMinVramGB }
+            else { T 'es la voz elegida en Idiomas y voces' })
+        $lineas.Add(((T 'Lectura: {0}, en el procesador; {1}.') -f $basica, $porque))
+    }
+    $p = $(if ($null -ne $sync.TranslateStatus) { $sync.TranslateStatus.Preview })
+    if ([bool]$settings.Translate -and $null -ne $p -and $p.Id) {
+        $nombre = { param($id) if ($id -eq 'bergamot') { 'Bergamot' } elseif ($nombresModelo.ContainsKey($id)) { $nombresModelo[$id] } else { $id } }
+        $linea = $(if ($p.Where -eq 'gpu') { T 'Traducción: {0}, en la tarjeta gráfica.' } else { T 'Traducción: {0}, en el procesador.' }) -f (& $nombre $p.Id)
+        if ($conPropia -and $p.Voice -eq 'piper' -and $p.Where -eq 'gpu') { $linea += ' ' + ((T 'Mientras tanto se lee con {0}: tu voz le deja la tarjeta.') -f $basica) }
+        if ($null -ne $p.Blocked) {
+            $quien = & $nombre $p.Blocked.Id
+            $linea += ' ' + $(switch ($p.Blocked.Kind) {
+                    'busy' { (T '{0} espera: otro paso está usando la tarjeta gráfica.') -f $quien }
+                    'nogpu' { (T '{0} necesita una tarjeta NVIDIA.') -f $quien }
+                    default { (T '{0} no cabe ahora: necesita {1:N1} GB y hay {2:N1}.') -f $quien, ($p.Blocked.NeedMiB / 1024), ([Math]::Max(0, $p.Blocked.HaveMiB) / 1024) }
+                })
+        }
+        $lineas.Add($linea)
+    }
+    switch ($script:perfil.Id) {
+        'auto' { if ($script:perfil.Limited) { $lineas.Add((T 'Este equipo tiene poca memoria o pocos núcleos: se usa lo más ligero, salvo lo que elijas tú.')) } }
+        'limited' { $lineas.Add((T 'El traductor cede el paso a tus otros programas.')) }
+        'balanced' { $lineas.Add((T 'Un solo modelo pesado a la vez en la tarjeta gráfica: tu voz no se cierra para traducir.')) }
+        'maximum' { $lineas.Add((T 'Lo mejor que haya instalado, aunque tarde más en empezar y ocupe más memoria.')) }
+    }
+    if ($script:perfil.Id -ne 'auto') { $lineas.Add((T 'Este perfil decide los ajustes que se ven apagados; los tuyos vuelven con Automático.')) }
+    return ($lineas -join "`n")
+}
+
+function Update-PerfilNota {
+    $aj.PerfilNota.Text = Get-PerfilTexto
+    foreach ($par in @(@('BasicVoice', 'VozBasicaFila'), @('Performance', 'RendimientoFila'), @('TranslateQuality', 'TradCalidadFila'), @('TranslatePriority', 'TradPrioridadFila'), @('TranslateDevice', 'TradDondeFila'))) {
+        $aj[$par[1]].IsEnabled = $script:perfil.Id -eq 'auto' -or -not $script:perfil.Overrides.ContainsKey($par[0])
+    }
+}
+
+# Al cambiar algo que afecta a la traduccion, su hilo vuelve a decidir en un
+# momento: la nota lo espera hasta 10 s.
+$script:perfilTimer = New-Object Windows.Threading.DispatcherTimer
+$script:perfilTimer.Interval = [timespan]::FromMilliseconds(500)
+$script:perfilTimer.Add_Tick({
+    $script:perfilVueltas--
+    Update-PerfilNota
+    if ($script:perfilVueltas -le 0) { $script:perfilTimer.Stop() }
+})
+function Request-ProfileApply {
+    param([switch]$Voice)
+    Update-ProfilePolicy
+    Update-ProfileOptions
+    [void]$sync.TranslateSignal.Set()
+    if ($Voice) { Request-SynthApply }
+    Update-PerfilNota
+    $script:perfilVueltas = 20
+    $script:perfilTimer.Start()
+}
+
+function Confirm-MaximumProfile {
+    # Maximo dice antes cuanto puede ocupar y que se cierra, y pide un si.
+    param([string]$Valor)
+    if ($Valor -ne 'maximum') { return $true }
+    $p = $(if ($null -ne $sync.TranslateStatus) { $sync.TranslateStatus.Preview })
+    $partes = New-Object System.Collections.Generic.List[string]
+    $partes.Add((T 'Máximo usa lo mejor que haya instalado, aunque el equipo vaya más lento mientras tanto.'))
+    if ($null -ne $p -and $null -ne $p.Cost) {
+        if ($p.Cost.GpuMiB -gt 0) { $partes.Add(((T 'Tarjeta gráfica: hasta {0:N1} GB (ahora hay {1:N1} libres).') -f ($p.Cost.GpuMiB / 1024), ([Math]::Max(0, $p.GpuFreeMiB) / 1024))) }
+        if ($p.Cost.RamMiB -gt 0) { $partes.Add(((T 'Memoria RAM: hasta {0:N1} GB (ahora hay {1:N1} disponibles).') -f ($p.Cost.RamMiB / 1024), ($p.RamAvailableMiB / 1024))) }
+        if ($p.Cost.Suspends) { $partes.Add((T 'Tu voz puede cerrarse mientras traduce el modelo grande, y vuelve después.')) }
+    } else { $partes.Add((T 'Todavía no se sabe cuánta memoria ocuparía.')) }
+    $partes.Add((T 'No cierra ninguno de tus programas y deja libre el margen de siempre: lo que no quepa no se carga.'))
+    $partes.Add((T '¿Usar el perfil Máximo?'))
+    return (Show-MaximumQuestion ($partes -join "`n`n")) -eq 'Yes'
+}
+
+function Show-MaximumQuestion {
+    param([string]$Texto)
+    return Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $Texto, 'Read Aloud', 'YesNo', 'Question', 'No') }
+}
+
+function Update-MuestraNota {
+    param([string]$Estado, [string]$Motor = '', [bool]$Suplente = $false)
+    $activa = $Estado -in 'generando', 'suena'
+    $aj.BtnMuestra.Content = $(if ($activa) { T 'Parar' } else { T 'Escuchar' })
+    $nombre = $(switch ($Motor) { 'qwen' { T 'tu voz de Qwen3-TTS' } 'kokoro' { 'Kokoro' } default { 'Piper' } })
+    Set-FilaAyuda $aj.MuestraFila $(switch ($Estado) {
+            'generando' { T 'Preparando la muestra...' }
+            'suena' { ((T 'Suena {0}.') -f $nombre) + $(if ($Suplente) { ' ' + (T 'Tu voz no está cargada ahora, y la muestra no la carga.') } else { '' }) }
+            'fallo' { T 'No se pudo generar la muestra.' }
+            default { T 'Una frase con la voz que leería ahora. Si hay una lectura, se pausa y sigue después.' }
         })
 }
 
@@ -1325,6 +1447,7 @@ $gruposAjustes = @{
     # pulso, asi que se aplica al momento.
     Tablas      = @{ Clave = 'ReadTables'; Tipo = 'bool' }
     Palabra     = @{ Clave = 'HighlightWord'; Tipo = 'bool'; Aplicar = { param($v) if (-not $v) { Clear-WordHighlight } } }
+    Perfil      = @{ Clave = 'DeviceProfile'; Confirmar = { param($v) Confirm-MaximumProfile $v }; Aplicar = { param($v) Request-ProfileApply -Voice; Update-RendimientoNota } }
     Rendimiento = @{ Clave = 'Performance'; Aplicar = { param($v) Update-RendimientoNota; Request-SynthApply } }
     AvisoUpdate = @{ Clave = 'UpdateCheck'; Tipo = 'bool' }
     # Actualizar solo (1.5.4): con No aparece el aviso de antes.
@@ -1338,8 +1461,8 @@ $gruposAjustes = @{
     # Traduccion (ADR 0016): el hilo de traduccion lee $translateConfig en cada
     # traduccion y en cada revision, asi que se aplica al momento.
     Traducir      = @{ Clave = 'Translate'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.Enabled = [bool]$v; Update-TraduccionPanel; Update-TranslateButtons } }
-    TradCalidad   = @{ Clave = 'TranslateQuality'; Aplicar = { param($v) $translateConfig.Quality = [string]$v } }
-    TradPrioridad = @{ Clave = 'TranslatePriority'; Aplicar = { param($v) $translateConfig.Priority = [string]$v } }
+    TradCalidad   = @{ Clave = 'TranslateQuality'; Aplicar = { param($v) Request-ProfileApply } }
+    TradPrioridad = @{ Clave = 'TranslatePriority'; Aplicar = { param($v) Request-ProfileApply } }
     TradVuelta    = @{ Clave = 'TranslateAutoReturn'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.AutoReturn = [bool]$v; Update-TraduccionPanel } }
     TradMinutos   = @{ Clave = 'TranslateReturnMinutes'; Tipo = 'double'; Aplicar = { param($v) $translateConfig.ReturnMinutes = [double]$v } }
     # El modo subtitulos guarda tambien el ajuste viejo (modo practica), con
@@ -1356,7 +1479,7 @@ $gruposAjustes = @{
     DicMostrar    = @{ Clave = 'DictionaryShow' }
     DicPropio     = @{ Clave = 'DictionaryOwnLanguage'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.DictOwn = [bool]$v } }
     TradModelo    = @{ Clave = 'TranslateModel'; Aplicar = { param($v) $translateConfig.Model = [string]$v } }
-    TradDonde     = @{ Clave = 'TranslateDevice'; Aplicar = { param($v) $translateConfig.Where = [string]$v } }
+    TradDonde     = @{ Clave = 'TranslateDevice'; Aplicar = { param($v) Request-ProfileApply } }
     DicIdioma   = @{ Clave = ''; Defecto = 'es'; Aplicar = { param($v) $script:dicIdioma = $v; Update-DicLista } }
     DicMotor    = @{ Clave = ''; Defecto = 'piper'; Aplicar = { param($v) $script:dicMotor = $v; Update-DicLista } }
 }
@@ -1963,6 +2086,7 @@ $script:alElegirOpcion = {
     if ($sender -is [Windows.Controls.CheckBox]) { $v = [bool]$sender.IsChecked }
     elseif ($null -eq $sender.SelectedItem) { return }
     else { $v = ConvertTo-ValorAjuste ([string]$sender.SelectedItem.Tag) $g.Tipo }
+    if ($g.Confirmar -and -not (& $g.Confirmar $v)) { Sync-OpcionesAjuste ([string]$sender.Tag); return }
     if ($g.Clave -ne '') { Save-Ajuste $g.Clave $v }
     if ($g.Tambien) { Save-Ajuste $g.Tambien $v }
     if ($g.Aplicar) { & $g.Aplicar $v }
@@ -2346,6 +2470,7 @@ function Show-SettingsWindow {
     Update-IdiomasVoces
     Update-MotorNota
     Update-RendimientoNota
+    Update-PerfilNota
     Update-VozAviso
     Update-TraduccionPanel
     Update-DiccionarioAjuste
@@ -2932,6 +3057,7 @@ $aj.Restablecer.Add_Click({
 $aj.BtnTradDescargas.Add_Click({ Show-Pagina 'descargas' })
 $aj.BtnDicDescargas.Add_Click({ Show-Pagina 'descargas' })
 $aj.BtnDescargas.Add_Click({ Show-Pagina 'descargas' })
+$aj.BtnMuestra.Add_Click({ Start-VoiceSample })
 
 $ui.BtnSettings.Add_Click({ Show-SettingsWindow })
 Update-SkipLabels

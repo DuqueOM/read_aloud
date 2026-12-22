@@ -697,12 +697,13 @@ function Test-TranslatorFits {
         [string]$VoiceName = 'piper'
     )
 
-    $r = @{ Fits = $false; NeedMiB = 0.0; HaveMiB = 0.0; Reason = '' }
+    # Kind: 'nogpu', 'busy' o 'room' si no cabe.
+    $r = @{ Fits = $false; NeedMiB = 0.0; HaveMiB = 0.0; Reason = ''; Kind = '' }
     $usaQwen = ($VoiceName -eq 'qwen') -and $Voice.QwenAvailable
 
     if ($Where -eq 'gpu') {
-        if ($null -eq $Device.GpuFreeMiB -or [double]$Device.GpuFreeMiB -lt 0) { $r.Reason = 'no hay tarjeta NVIDIA'; return $r }
-        if ($Device.GpuBusy) { $r.Reason = 'la tarjeta esta ocupada por otro programa'; return $r }
+        if ($null -eq $Device.GpuFreeMiB -or [double]$Device.GpuFreeMiB -lt 0) { $r.Reason = 'no hay tarjeta NVIDIA'; $r.Kind = 'nogpu'; return $r }
+        if ($Device.GpuBusy) { $r.Reason = 'la tarjeta esta ocupada por otro programa'; $r.Kind = 'busy'; return $r }
         $tiene = [double]$Device.GpuFreeMiB
         if ($usaQwen) {
             $tiene -= [double]$Voice.QwenReadingMiB
@@ -724,6 +725,7 @@ function Test-TranslatorFits {
     $r.HaveMiB = $tiene
     $r.Fits = ($tiene -ge $necesita)
     if (-not $r.Fits) {
+        $r.Kind = 'room'
         $lugar = 'la tarjeta'
         if ($Where -ne 'gpu') { $lugar = 'la RAM' }
         # Lo que toma la voz propia puede dejar el saldo por debajo de cero:
@@ -796,6 +798,8 @@ function Select-TranslationCombo {
                 if ($t.Engine -eq 'llama' -and $modelo -ne '' -and $t.Id -ne $modelo) { $permitido = $false }
                 if ($t.Engine -eq 'llama' -and $donde -ne 'auto' -and $w -ne $donde) { $permitido = $false }
                 if ($conQwen -and $prioridad -eq 'voice' -and $v -ne 'qwen') { $permitido = $false }
+                # Un solo modelo pesado en la tarjeta (perfil Equilibrado).
+                if ($Options -and $Options.SingleOwner -and $v -eq 'qwen' -and $w -eq 'gpu') { $permitido = $false }
 
                 [void]$todos.Add(@{
                     Id         = $id
@@ -807,6 +811,9 @@ function Select-TranslationCombo {
                     Metrics    = $m
                     Fits       = [bool]$cabe.Fits
                     Reason     = $cabe.Reason
+                    Kind       = $cabe.Kind
+                    NeedMiB    = $cabe.NeedMiB
+                    HaveMiB    = $cabe.HaveMiB
                     Allowed    = $permitido
                 })
             }
@@ -856,6 +863,23 @@ function Select-TranslationCombo {
     }
 
     return @{ Combo = $elegido; Candidates = $todos; Notes = $notas }
+}
+
+function Get-TranslationPreview {
+    # Para explicar la eleccion en Ajustes, sin textos: con que se traduciria
+    # (Id, Voice, Where, Engine) y Blocked, el mejor permitido que no cabe, con
+    # su motivo (Kind) y las cifras.
+    param([hashtable]$Selection)
+
+    $c = $Selection.Combo
+    $r = @{ Id = ''; Voice = ''; Where = ''; Engine = ''; Blocked = $null }
+    if ($null -ne $c) { $r.Id = [string]$c.Translator.Id; $r.Voice = [string]$c.Voice; $r.Where = [string]$c.Where; $r.Engine = [string]$c.Translator.Engine }
+    $mejor = @($Selection.Candidates | Where-Object { $_.Allowed -and -not $_.Fits -and ($null -eq $c -or $_.Score -gt $c.Score -or -not $c.Allowed) } |
+            Sort-Object { [double]$_.Score } -Descending) | Select-Object -First 1
+    if ($null -ne $mejor) {
+        $r.Blocked = @{ Id = [string]$mejor.Translator.Id; Where = [string]$mejor.Where; Kind = [string]$mejor.Kind; NeedMiB = [double]$mejor.NeedMiB; HaveMiB = [double]$mejor.HaveMiB }
+    }
+    return $r
 }
 
 function Test-PriorityChoiceNeeded {

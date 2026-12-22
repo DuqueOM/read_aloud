@@ -28,6 +28,7 @@ $env:ORT_DISABLE_TELEMETRY = '1'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Translate.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Player.ps1')
+. (Join-Path $PSScriptRoot 'lib\ReadAloud.Profiles.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Dictionary.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Voices.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.VoiceModels.ps1')
@@ -239,6 +240,11 @@ if (-not $voiceEn.Ready) {
 # con Piper: el lector nunca debe quedarse mudo por una voz de Qwen.
 $qwenVoice = Get-QwenVoice -Paths $paths -Settings $settings
 $vramGB = 0.0
+$ramTotalMiB = 0.0
+try { Add-Type -AssemblyName Microsoft.VisualBasic; $ramTotalMiB = (New-Object Microsoft.VisualBasic.Devices.ComputerInfo).TotalPhysicalMemory / 1MB } catch { }
+
+$procesadores = [Environment]::ProcessorCount
+Update-ProfilePolicy
 $engines = [hashtable]::Synchronized(@{})
 $preferredQwen = @{}
 $qwenDirs = [hashtable]::Synchronized(@{})
@@ -276,6 +282,7 @@ function Set-LanguageEngines {
     foreach ($l in $orden) {
         $r = Resolve-LanguageVoice -Settings $settings -Lang $l -Voices $voces -Runtime $conQwen `
             -VramGB $script:vramGB -MinVramGB ([double]$settings.QwenMinVramGB) -Base $base
+        $r = Limit-VoiceToProfile -Policy $script:perfil -Voice $r
         if ($Log -and $r.Reason) { Write-DaemonLog "Voz Qwen no disponible para '$l' ($($r.Reason)): se lee con Piper." }
         $preferredQwen[$l] = ($r.Engine -eq 'qwen' -or [bool]$r.Reason)
         $engines[$l] = $r.Engine
@@ -336,14 +343,15 @@ Write-DaemonLog ('Motores: {0}' -f (@((Get-EnginesForLog).GetEnumerator() | ForE
 # tarjeta y 2.3 GB de RAM. 'ahorro': no se carga hasta la primera lectura, que
 # espera unos 20 s, y se cierra tras SaverIdleMinutes sin leer; sin lecturas
 # no ocupa nada.
-$ahorro = ([string]$settings.Performance).ToLowerInvariant() -eq 'ahorro'
+$ahorro = ([string](Get-ProfileValue $script:perfil $settings 'Performance')).ToLowerInvariant() -eq 'ahorro'
 if ($ahorro) { Write-DaemonLog "Rendimiento: ahorro de recursos ($($settings.SaverIdleMinutes) min sin leer)." }
 
 Write-Event 'inicio' ([ordered]@{
     version         = Get-ReadAloudVersion -Root $paths.Root
     powershell      = $PSVersionTable.PSVersion.ToString()
     motores         = Get-EnginesForLog
-    rendimiento     = [string]$settings.Performance
+    rendimiento     = [string](Get-ProfileValue $script:perfil $settings 'Performance')
+    perfil          = $script:perfil.Id
     qwen_lote       = [int]$settings.QwenBatch
     qwen_caracteres = [int]$settings.QwenBatchChars
     qwen_bloques    = [bool]$settings.QwenBlocks
@@ -393,6 +401,10 @@ $sync.TranslateStatus = @{}
 # pone el hilo de voz). Reading: hay una lectura a medias, y la voz no vuelve
 # en mitad de ella.
 $sync.QwenHold = $false
+# Cambia cuando la persona pide otra voz: la lectura en curso vuelve a elegir.
+$sync.RouteVersion = 0
+# La muestra corta de Ajustes que espera el hilo de voz (Start-VoiceSample).
+$sync.SampleJob = $null
 $sync.QwenWake = $false
 $sync.QwenProcess = $null
 $sync.QwenKey = ''
@@ -621,6 +633,25 @@ $synthScript = {
         return (Get-BasicKey $Lang)
     }
 
+    function Get-ReadingKey {
+        # Una lectura que empezo con la voz basica sigue con ella hasta el
+        # final, aunque la voz propia termine de cargar o recupere la tarjeta:
+        # cambiar de voz a mitad distrae mas. Vuelve a elegir si la persona
+        # cambia un ajuste o pide la voz propia. De la propia a la basica si se
+        # pasa, cuando otro paso pide la tarjeta o la voz falla.
+        param($Job)
+        if ($Job.Index -lt 0) { return (Get-SynthKey -Lang $Job.Lang) }
+        $ruta = '{0}/{1}' -f $Job.Generation, $sync.RouteVersion
+        if ($script:rutaDe -ne $ruta) { $script:rutaDe = $ruta; $script:rutaBasica = '' }
+        if ($script:rutaBasica) {
+            $script:piperReason = $(if ($cfg.Engines[$Job.Lang] -eq 'qwen') { $script:rutaBasica } else { '' })
+            return (Get-BasicKey $Job.Lang)
+        }
+        $key = Get-SynthKey -Lang $Job.Lang
+        $script:rutaBasica = $script:piperReason
+        return $key
+    }
+
     function Test-QwenReady {
         if (-not $processes.ContainsKey('qwen')) { return $false }
         if ($processes['qwen'].Process.HasExited) { return $false }
@@ -790,7 +821,7 @@ $synthScript = {
                     # Piper no mira el idioma; Kokoro, si.
                     $payload = @{ text = (Get-EngineText -Engine $engineName -Lang $Batch[0].Lang -Text $Batch[0].Text); output_file = $Batch[0].Wav; lang = $Batch[0].Lang } | ConvertTo-Json -Compress
                 }
-                if ($turno -and $primero.Index -ge 0) { $sync.SynthGroup = @{ Turno = $turno; Generation = $primero.Generation; Indexes = $fragmentos } }
+                if ($turno -and ($primero.Index -ge 0 -or $primero.Sample)) { $sync.SynthGroup = @{ Turno = $turno; Generation = $primero.Generation; Indexes = $fragmentos } }
                 $engine.Writer.WriteLine($payload)
                 $attemptMetrics = $null
                 $attemptIndex = 0
@@ -906,6 +937,23 @@ $synthScript = {
             $uno.Add($Job)
         }
         [void](Invoke-SynthBatch -Key $Job.Lang -Batch $uno -Final -Info $Info)
+    }
+
+    function Invoke-VoiceSample {
+        # La muestra corta de Ajustes, entre dos grupos. Usa lo que ya esta
+        # cargado: si la voz propia no lo esta, suena la basica, y lo que se
+        # abra para la muestra se cierra despues. No toca la lectura en curso.
+        param($Job)
+        $abiertos = @($processes.Keys)
+        $key = Get-BasicKey $Job.Lang
+        if ($cfg.Engines[$Job.Lang] -eq 'qwen' -and -not $sync.QwenHold -and (Test-QwenReady) -and -not (Test-GpuBusyFile -BusyFile $cfg.Qwen.BusyFile)) { $key = 'qwen' }
+        $uno = New-Object System.Collections.Generic.List[object]
+        $uno.Add($Job)
+        [void](Invoke-SynthBatch -Key $key -Batch $uno -Final)
+        foreach ($k in @($processes.Keys | Where-Object { $abiertos -notcontains $_ })) {
+            try { $processes[$k].Writer.Close() } catch { }
+            $processes.Remove($k)
+        }
     }
 
     function Close-IdleKokoro {
@@ -1042,6 +1090,13 @@ $synthScript = {
             $qwenWatch.Next = [DateTime]::UtcNow
         }
 
+        $muestra = $sync.SampleJob
+        if ($null -ne $muestra) {
+            $sync.SampleJob = $null
+            Invoke-VoiceSample -Job $muestra
+            continue
+        }
+
         if (-not $sync.SynthJobs.TryDequeue([ref]$job)) {
             if ([DateTime]::UtcNow -ge $qwenWatch.Next) {
                 $qwenWatch.Next = [DateTime]::UtcNow.AddSeconds(30)
@@ -1097,7 +1152,7 @@ $synthScript = {
         # se espero a que Qwen terminara de cargar.
         $pedido = [string]$cfg.Engines[$job.Lang]
         $relojMotor = [Diagnostics.Stopwatch]::StartNew()
-        $key = Get-SynthKey -Lang $job.Lang
+        $key = Get-ReadingKey -Job $job
         $info = @{ Requested = $pedido; Reason = $script:piperReason; Limit = 1; Jump = $esSalto; WaitMs = $relojMotor.ElapsedMilliseconds }
         $batch = New-Object System.Collections.Generic.List[object]
         $batch.Add($job)
@@ -1234,8 +1289,8 @@ $synthConfig = @{
 
 function Update-BasicVoice {
     # Si lo que no lee Qwen lo lee Kokoro o Piper: el ajuste y lo medido.
-    $synthConfig.Kokoro.Active = Test-KokoroUse -Choice ([string]$settings.BasicVoice) -Dir $paths.KokoroDir -Speeds (Read-VoiceSpeeds -Path $paths.VoiceSpeedFile)
-    $script:preferredKokoro = $synthConfig.Kokoro.Active -or $settings.BasicVoice -eq 'kokoro'
+    $synthConfig.Kokoro.Active = Test-KokoroUse -Choice ([string](Get-ProfileValue $script:perfil $settings 'BasicVoice')) -Dir $paths.KokoroDir -Speeds (Read-VoiceSpeeds -Path $paths.VoiceSpeedFile)
+    $script:preferredKokoro = $synthConfig.Kokoro.Active -or (Get-ProfileValue $script:perfil $settings 'BasicVoice') -eq 'kokoro'
 }
 Update-BasicVoice
 Write-DaemonLog ('Voz sin tarjeta grafica: {0}.' -f $(if ($synthConfig.Kokoro.Active) { 'Kokoro, con Piper de respaldo' } else { 'Piper' }))
@@ -1262,6 +1317,7 @@ $translateScript = {
     . $tcfg.QueueLib
     . $tcfg.CacheLib
     . $tcfg.TranslatorsLib
+    . $tcfg.ProfilesLib
     if ($tcfg.DictionaryLib) { . $tcfg.DictionaryLib }
     if ($tcfg.VoicesLib) { . $tcfg.VoicesLib }
 
@@ -1292,6 +1348,7 @@ $translateScript = {
         Dict            = $null
         DictTried       = $false
         HasNvidia       = $false
+        Preview         = $null
         # Los idiomas puestos en este hilo (Set-TranslationContext).
         Languages       = ''
     }
@@ -1308,6 +1365,12 @@ $translateScript = {
         }
         $t.Installed = [string[]]@($instalados | ForEach-Object { [string]$_.Id })
         $t.HasNvidia = ([double]$equipo.GpuFreeMiB -ge 0)
+        # Lo que se usaria ahora mismo y por que, para explicarlo en Ajustes; y
+        # lo que ocuparia el perfil Maximo, para avisarlo antes.
+        $t.Preview = Get-TranslationPreview -Selection (Select-TranslationCombo -Translators $instalados -Device $equipo -Voice (Get-VoiceSnapshot) -Options (Get-TranslateOptions) -Perfil (Read-DeviceProfile) -Loaded (Get-LoadedComboId))
+        $t.Preview.Cost = Get-ProfileCost -Translators $instalados -Voice (Get-VoiceSnapshot) -GpuTotalMiB (Get-NvidiaMemory -Smi $tcfg.Smi).TotalMiB
+        $t.Preview.RamAvailableMiB = $equipo.RamAvailableMiB
+        $t.Preview.GpuFreeMiB = $equipo.GpuFreeMiB
     }
 
     function Write-TranslateLog {
@@ -1321,6 +1384,17 @@ $translateScript = {
         if ($sync.Dispatcher) {
             try { [void]$sync.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Normal, $sync.WakeUi) } catch { }
         }
+    }
+
+    function Get-ThreadLimit {
+        if ([int]$tcfg.MaxThreads -gt 0) { return [Math]::Min($hilos, [int]$tcfg.MaxThreads) }
+        return $hilos
+    }
+
+    function Set-TranslatorPriority {
+        param([Diagnostics.Process]$Process)
+        if (-not $tcfg.LowPriority) { return }
+        try { $Process.PriorityClass = 'BelowNormal' } catch { }
     }
 
     function Get-WhereName {
@@ -1410,9 +1484,10 @@ $translateScript = {
         }
         $antes = (Get-NvidiaMemory -Smi $tcfg.Smi).UsedMiB
         $puerto = Get-FreeTcpPort
-        $argumentos = Get-LlamaServerArgs -Translator $Translator -Where $Where -Threads $hilos -Port $puerto -Device $dispositivo -LogFile $tcfg.LlamaLog
+        $argumentos = Get-LlamaServerArgs -Translator $Translator -Where $Where -Threads (Get-ThreadLimit) -Port $puerto -Device $dispositivo -LogFile $tcfg.LlamaLog
         $proceso = Start-LlamaServer -Exe $Translator.Server -Arguments $argumentos
         Register-TranslatorProcess -Process $proceso
+        Set-TranslatorPriority $proceso
         try {
             $segundos = Wait-LlamaServerReady -Process $proceso -Port $puerto -TimeoutSeconds 180 -Sync $sync -Cancel $Cancel
         } catch {
@@ -1433,7 +1508,7 @@ $translateScript = {
             $s.Baseline = $despues.UsedMiB
             Write-TranslateLog ('Traductor {0} listo en la tarjeta ({1}) en {2:N1} s; ocupa {3:N0} MiB y quedan {4:N0} libres.' -f $Translator.Id, $dispositivo, $segundos, $ocupa, $despues.FreeMiB)
         } else {
-            Write-TranslateLog ('Traductor {0} listo en el procesador, con {1} hilos, en {2:N1} s.' -f $Translator.Id, $hilos, $segundos)
+            Write-TranslateLog ('Traductor {0} listo en el procesador, con {1} hilos, en {2:N1} s.' -f $Translator.Id, (Get-ThreadLimit), $segundos)
         }
         $t.Server = $s
         $t.Yielded = $null
@@ -1442,10 +1517,11 @@ $translateScript = {
 
     function Open-Bergamot {
         param([hashtable]$Translator)
-        $t.Bergamot = Start-BergamotProcess -Exe $Translator.Path -Threads $hilos
+        $t.Bergamot = Start-BergamotProcess -Exe $Translator.Path -Threads (Get-ThreadLimit)
+        Set-TranslatorPriority $t.Bergamot.Process
         $t.BergamotLastUse = [DateTime]::Now
         Register-TranslatorProcess -Process $t.Bergamot.Process
-        Write-TranslateLog ('Traductor basico (Bergamot) abierto, con {0} hilos.' -f $hilos)
+        Write-TranslateLog ('Traductor basico (Bergamot) abierto, con {0} hilos.' -f (Get-ThreadLimit))
     }
 
     function Stop-Bergamot {
@@ -1465,9 +1541,11 @@ $translateScript = {
         $p = $t.Bergamot.Process
         try {
             $p.Refresh()
-            if ($p.HasExited -or $p.PrivateMemorySize64 -lt 2GB) { return }
+            if ($p.HasExited) { return }
+            $porque = $(if ($t.Bergamot.Threads -ne (Get-ThreadLimit)) { 'cambio el perfil del equipo' } elseif ($p.PrivateMemorySize64 -ge 2GB) { 'limite de memoria privada' })
         } catch { return }
-        Stop-Bergamot -Why 'limite de memoria privada'
+        if (-not $porque) { return }
+        Stop-Bergamot -Why $porque
         if (-not $sync.Stopping) { Open-Bergamot -Translator $Translator }
     }
 
@@ -1519,7 +1597,7 @@ $translateScript = {
         # Los ajustes, con lo que pida la orden encima (para probar desde la
         # tuberia: quality, priority, model, where).
         param($Overrides)
-        $o = @{ Quality = [string]$tcfg.Quality; Priority = [string]$tcfg.Priority; Model = [string]$tcfg.Model; Where = [string]$tcfg.Where }
+        $o = @{ Quality = [string]$tcfg.Quality; Priority = [string]$tcfg.Priority; Model = [string]$tcfg.Model; Where = [string]$tcfg.Where; SingleOwner = [bool]$tcfg.SingleOwner }
         if ($Overrides) {
             foreach ($k in @('Quality', 'Priority', 'Model', 'Where')) {
                 if ($Overrides.ContainsKey($k) -and $null -ne $Overrides[$k]) { $o[$k] = [string]$Overrides[$k] }
@@ -2296,6 +2374,13 @@ $translateScript = {
     function Invoke-TranslateMaintenance {
         $ahora = [DateTime]::Now
 
+        # Un perfil que ya no permite la tarjeta: se suelta al acabar la lectura.
+        if ($tcfg.GpuAllowed -eq $false -and -not $sync.Reading) {
+            if ($null -ne $t.Server -and $t.Server.Where -eq 'gpu') { Stop-TranslateServer -Why 'el perfil del equipo no usa la tarjeta' }
+            $t.Yielded = $null
+            if ($sync.QwenHold) { Restore-Voice -Why 'el perfil del equipo no usa la tarjeta' }
+        }
+
         # La vuelta a la voz propia, nunca a mitad de una lectura.
         $vuelta = Get-VoiceReturnState -VoiceYielded ([bool]$sync.QwenHold) -Priority ([string]$tcfg.Priority) -AutoReturn ([bool]$tcfg.AutoReturn) `
             -Minutes ([double]$tcfg.ReturnMinutes) -LastTranslation $t.LastTranslation -Now $ahora -Reading ([bool]$sync.Reading) -Unused ([bool]$t.VoiceUnused)
@@ -2369,7 +2454,8 @@ $translateScript = {
             [void](Clear-ExpiredTranslations -Memory $memoria -Minutes ([double]$tcfg.CacheMinutes))
         }
 
-        if ([DateTime]::UtcNow -ge $t.NextCaps) {
+        if ([DateTime]::UtcNow -ge $t.NextCaps -or $tcfg.Refresh) {
+            $tcfg.Refresh = $false
             $t.NextCaps = [DateTime]::UtcNow.AddSeconds(60)
             try { Update-TranslateCapabilities } catch { Write-TranslateLog ('No se pudo revisar que traductores hay: {0}' -f $_.Exception.Message) }
         }
@@ -2385,6 +2471,7 @@ $translateScript = {
             Installed         = $t.Installed
             PriorityNeeded    = [bool]$t.PriorityNeeded
             HasNvidia         = [bool]$t.HasNvidia
+            Preview           = $t.Preview
         }
     }
 
@@ -2477,6 +2564,7 @@ $translateConfig = [hashtable]::Synchronized(@{
     TranslateLib   = (Join-Path $paths.LibDir 'ReadAloud.Translate.ps1')
     QueueLib       = (Join-Path $paths.LibDir 'ReadAloud.TranslationQueue.ps1')
     CacheLib       = (Join-Path $paths.LibDir 'ReadAloud.Cache.ps1')
+    ProfilesLib    = (Join-Path $paths.LibDir 'ReadAloud.Profiles.ps1')
     TranslatorsLib = (Join-Path $paths.LibDir 'ReadAloud.Translators.ps1')
     DictionaryLib  = (Join-Path $paths.LibDir 'ReadAloud.Dictionary.ps1')
     # "Medir este equipo" mide tambien las voces de Piper.
@@ -2504,10 +2592,8 @@ $translateConfig = [hashtable]::Synchronized(@{
     Smi            = [string](Get-Command 'nvidia-smi' -ErrorAction SilentlyContinue).Source
     Fallback       = [string]$settings.FallbackLanguage
     Enabled        = [bool]$settings.Translate
-    Quality        = [string]$settings.TranslateQuality
-    Priority       = [string]$settings.TranslatePriority
+    # Update-ProfileOptions: Quality, Priority, Where y los limites del perfil.
     Model          = [string]$settings.TranslateModel
-    Where          = [string]$settings.TranslateDevice
     AutoReturn     = [bool]$settings.TranslateAutoReturn
     ReturnMinutes  = [double]$settings.TranslateReturnMinutes
     IdleMinutes    = [double]$settings.TranslateIdleMinutes
@@ -2518,6 +2604,8 @@ $translateConfig = [hashtable]::Synchronized(@{
     Second         = ''
     LanguageNames  = (Get-TranslationLanguageNames -Catalog $languageCatalog)
 })
+
+Update-ProfileOptions
 
 function Update-TranslationLanguages {
     # A que idiomas se traduce segun los ajustes y las voces que hay
@@ -2541,6 +2629,8 @@ function Update-SynthSettings {
     # Aplica en caliente la voz, el motor, las pausas y el rendimiento que se
     # acaban de cambiar en los ajustes ($settings ya tiene los valores nuevos).
     $antes = Get-SynthSnapshot
+    Update-ProfilePolicy
+    Update-ProfileOptions
     # Las voces y los idiomas que se leen (ADR 0018). Una voz que falta no
     # quita la que ya habia: el espanol y el ingles, como en la 1.5.
     $lectura = Get-ReaderLanguages -Paths $paths -Settings $settings -Catalog $languageCatalog
@@ -2554,7 +2644,7 @@ function Update-SynthSettings {
     Set-ReaderLanguages -Languages $lectura.Detect
     Update-TranslationLanguages -Detect $lectura.Detect
 
-    $script:ahorro = ([string]$settings.Performance).ToLowerInvariant() -eq 'ahorro'
+    $script:ahorro = ([string](Get-ProfileValue $script:perfil $settings 'Performance')).ToLowerInvariant() -eq 'ahorro'
     $synthConfig.SentenceSilence = ([double]$settings.SentenceSilence).ToString($invariant)
     $synthConfig.Qwen.IdleMinutes = $(if ($script:ahorro) { [double]$settings.SaverIdleMinutes } else { [double]$settings.QwenIdleMinutes }).ToString($invariant)
     $synthConfig.Qwen.Reopen = (-not $script:ahorro) -and [bool]$settings.QwenReopen
@@ -2562,7 +2652,9 @@ function Update-SynthSettings {
     Update-BasicVoice
 
     $plan = Get-SynthReloadPlan -Before $antes -After (Get-SynthSnapshot)
-    Write-DaemonLog ('Ajustes de voz aplicados: {0}, rendimiento {1}; Piper {2}, Qwen {3}' -f (@((Get-EnginesForLog).GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ', '), $settings.Performance, $(if ($plan.Piper) { 'se recarga' } else { 'sigue' }), $plan.Qwen)
+    Write-DaemonLog ('Ajustes de voz aplicados: {0}, rendimiento {1}; Piper {2}, Qwen {3}' -f (@((Get-EnginesForLog).GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ', '), $(if ($script:ahorro) { 'ahorro' } else { 'rapido' }), $(if ($plan.Piper) { 'se recarga' } else { 'sigue' }), $plan.Qwen)
+    # Un cambio pedido por la persona vale tambien para la lectura en curso.
+    $sync.RouteVersion++
     if (-not $plan.Piper -and $plan.Qwen -eq 'none') { return }
     $sync.ReloadSynth = $plan
     [void]$sync.SynthSignal.Set()
@@ -4031,6 +4123,55 @@ function Stop-UselessGroup {
     try { [IO.File]::WriteAllText($synthConfig.Qwen.CancelFile, [string]$grupo.Turno) } catch { }
 }
 
+# --------------------------------------------------------------------------
+# La muestra corta de Ajustes: una frase fija con la voz que leeria ahora, en
+# otro reproductor. Si habia una lectura, se pausa y sigue donde estaba. No
+# guarda nada ni cambia ajustes.
+# --------------------------------------------------------------------------
+$script:muestra = $null
+$script:muestraPlayer = New-Object Windows.Media.MediaPlayer
+$script:muestraPlayer.Add_MediaEnded({ Stop-VoiceSample -Motivo 'fin' })
+$script:muestraPlayer.Add_MediaFailed({ Stop-VoiceSample -Motivo 'fallo' })
+
+function Start-VoiceSample {
+    if ($null -ne $script:muestra) { Stop-VoiceSample; return }
+    $lang = Get-UiLanguage
+    if (-not $models[$lang]) { $lang = 'es' }
+    $frase = $(if ($lang -eq 'en') { 'This is a short sample of the voice that reads your texts.' } else { 'Esta es una muestra corta de la voz que lee tus textos.' })
+    $wav = Join-Path $paths.TmpDir ('muestra_{0}.wav' -f [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $script:muestra = @{ Wav = $wav; Lang = $lang; Playing = $false; Resume = $false }
+    $sync.SampleJob = @{ Sample = $true; Generation = -1; Index = -1; Lang = $lang; Text = $frase; Wav = $wav }
+    [void]$sync.SynthSignal.Set()
+    Update-MuestraNota 'generando'
+}
+
+function Receive-VoiceSample {
+    # Lo que llega del hilo de voz. Una cancelada mientras se generaba se borra.
+    param($Done)
+    $m = $script:muestra
+    if ($null -eq $m -or $m.Wav -ne $Done.Wav) { Remove-Item -LiteralPath $Done.Wav -Force -ErrorAction SilentlyContinue; return }
+    if (-not $Done.Ok) { Stop-VoiceSample -Motivo 'fallo'; return }
+    if ($state.IsPlaying) { Toggle-Playback; $m.Resume = $true }
+    $m.Playing = $true
+    $script:muestraPlayer.Volume = $script:volume
+    $script:muestraPlayer.Open([Uri]$m.Wav)
+    $script:muestraPlayer.Play()
+    Update-MuestraNota 'suena' ([string]$Done.Engine) ($engines[$m.Lang] -eq 'qwen' -and $Done.Engine -ne 'qwen')
+}
+
+function Stop-VoiceSample {
+    # NoResume: la persona ya hizo otra cosa con la lectura.
+    param([switch]$NoResume, [string]$Motivo = 'cancelada')
+    $m = $script:muestra
+    if ($null -eq $m) { return }
+    $script:muestra = $null
+    $sync.SampleJob = $null
+    if ($m.Playing) { $script:muestraPlayer.Close() } else { Stop-UselessGroup }
+    Remove-Item -LiteralPath $m.Wav -Force -ErrorAction SilentlyContinue
+    if ($m.Resume -and -not $NoResume -and -not $state.IsPlaying) { Toggle-Playback }
+    Update-MuestraNota $Motivo
+}
+
 function Stop-Playback {
     # Reason, para los registros: 'detenida', 'reemplazada' (llego otra
     # lectura) o 'salida' (se cierra Read Aloud). NextTranslation, la
@@ -4038,6 +4179,7 @@ function Stop-Playback {
     # momento, que ya no se pide ninguna y le devuelve la tarjeta a la voz.
     param([switch]$KeepWindow, [string]$Reason = 'detenida', [int]$NextTranslation = 0)
 
+    Stop-VoiceSample -NoResume
     Write-AudioWaitSummary -Reason $Reason
 
     Stop-Settle
@@ -6855,6 +6997,7 @@ foreach ($p in $players) { Connect-PlayerEvents $p }
 # Controles.
 # --------------------------------------------------------------------------
 function Toggle-Playback {
+    if ($null -ne $script:muestra -and $script:muestra.Playing) { Stop-VoiceSample -NoResume }
     if ($state.Chunks.Count -eq 0 -and (!$state.Translation -or $state.Translation.Done)) { return }
 
     if ($state.IsPlaying) {
@@ -7380,6 +7523,7 @@ function Request-VoiceReturn {
     # Volver a la voz propia a mano, desde el aviso del reproductor o la
     # bandeja. El hilo de traduccion cierra el traductor de la tarjeta y la
     # voz se vuelve a cargar.
+    $sync.RouteVersion++
     $sync.TranslateJobs.Enqueue(@{ Kind = 'voice'; Id = 0 })
     [void]$sync.TranslateSignal.Set()
     Write-DaemonLog 'Volver a la voz propia: pedido a mano.'
@@ -7462,6 +7606,7 @@ $timer.Add_Tick({
             # read_aloud.ps1 -MeasureDevice).
             'measure' { Start-DeviceMeasure }
             'translate-voice' {
+                $sync.RouteVersion++
                 $sync.TranslateJobs.Enqueue(@{ Kind = 'voice'; Id = 0 })
                 [void]$sync.TranslateSignal.Set()
             }
@@ -7496,6 +7641,7 @@ $timer.Add_Tick({
     while (($procesados -eq 0 -or $turnoAudio.ElapsedMilliseconds -lt 12) -and
         $sync.SynthDone.TryDequeue([ref]$done)) {
         $procesados++
+        if ((Split-Path -Leaf ([string]$done.Wav)) -like 'muestra_*') { Receive-VoiceSample $done; continue }
         # Un audio que ya no se va a oir se borra: el de otra lectura, el del
         # calentamiento (indices negativos) y el de una lectura detenida, que
         # el hilo de voz termina de generar aunque ya no haya frases. Lo que

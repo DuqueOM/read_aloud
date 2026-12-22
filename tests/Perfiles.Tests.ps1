@@ -1,0 +1,251 @@
+# Los perfiles del equipo (docs\adr\0022): que decide cada uno y que se
+# elegiria en equipos distintos. Las cifras de RAM y de tarjeta son simuladas:
+# no dicen cuanto tarda ninguno de esos equipos. Tambien, la voz fija durante
+# una lectura y la muestra corta, con dobles.
+
+BeforeAll {
+    $script:raiz = Split-Path -Parent $PSScriptRoot
+    foreach ($m in 'Core', 'Translate', 'Player', 'Profiles') { . (Join-Path $raiz "lib\ReadAloud.$m.ps1") }
+    $errores = $null
+    $script:arbol = [Management.Automation.Language.Parser]::ParseFile((Join-Path $raiz 'read_aloud_daemon.ps1'), [ref]$null, [ref]$errores)
+    foreach ($nombre in 'Get-ReadingKey', 'Invoke-VoiceSample', 'Start-VoiceSample', 'Receive-VoiceSample', 'Stop-VoiceSample') {
+        $f = $arbol.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nombre }, $true)
+        . ([scriptblock]::Create($f.Extent.Text))
+    }
+    # Los tamanos de los archivos que instala setup.ps1.
+    $script:instalados = @(
+        @{ Id = 'bergamot'; Engine = 'bergamot'; Quality = 2.57; CacheMiB = 0; FileMiB = 40 }
+        @{ Id = 'hymt2-1.8b'; Engine = 'llama'; Quality = 3.515; CacheMiB = 256; FileMiB = 1080 }
+        @{ Id = 'hymt2-7b'; Engine = 'llama'; Quality = 4.43; CacheMiB = 512; FileMiB = 4411 }
+    )
+    function Get-Eleccion {
+        # Con que se traduciria con un perfil en un equipo.
+        param([string]$Perfil, [double]$RamTotal, [double]$RamLibre, [int]$Nucleos, [double]$TarjetaLibre = -1, [double]$TarjetaUsada = 0, [bool]$Voz = $false, [bool]$Cargada = $Voz, [bool]$Ocupada = $false)
+        $s = @{ BasicVoice = 'auto'; TranslateQuality = 'auto'; TranslatePriority = 'auto'; TranslateDevice = 'auto' }
+        $p = Get-ProfilePolicy -Name $Perfil -RamTotalMiB $RamTotal -Processors $Nucleos -Settings $s
+        $o = @{ Quality = (Get-ProfileValue $p $s 'TranslateQuality'); Priority = (Get-ProfileValue $p $s 'TranslatePriority'); Where = (Get-ProfileValue $p $s 'TranslateDevice'); SingleOwner = $p.SingleOwner }
+        $equipo = @{ RamAvailableMiB = $RamLibre; GpuFreeMiB = $TarjetaLibre; GpuUsedMiB = $TarjetaUsada; GpuBusy = $Ocupada; PhysicalCores = $Nucleos }
+        $conVoz = $Voz -and $p.GpuAllowed
+        return Select-TranslationCombo -Translators $instalados -Device $equipo -Voice (New-VoiceState -Available $conVoz -Loaded ($conVoz -and $Cargada)) -Options $o
+    }
+}
+
+Describe 'Get-ProfilePolicy' {
+    It 'Automatico en un equipo normal no manda sobre nada' {
+        $p = Get-ProfilePolicy -Name 'auto' -RamTotalMiB 8192 -Processors 4 -Settings @{ TranslateQuality = 'auto' }
+        $p.Overrides.Count | Should -Be 0
+        $p.GpuAllowed | Should -BeTrue
+        $p.Limited | Should -BeFalse
+    }
+
+    It 'Automatico en uno pequeno respeta lo que la persona eligio' {
+        $p = Get-ProfilePolicy -Name 'auto' -RamTotalMiB 4096 -Processors 2 -Settings @{ TranslateQuality = 'high'; BasicVoice = 'auto' }
+        $p.Limited | Should -BeTrue
+        $p.MaxThreads | Should -Be 1
+        $p.Overrides.ContainsKey('TranslateQuality') | Should -BeFalse
+        $p.Overrides.BasicVoice | Should -Be 'piper'
+    }
+
+    It 'un valor que no existe es Automatico' {
+        (Get-ProfilePolicy -Name 'turbo').Id | Should -Be 'auto'
+        (Get-ProfilePolicy -Name '').Id | Should -Be 'auto'
+    }
+
+    It 'Equipo limitado no lee con la voz de la tarjeta, y no se olvida cual era' {
+        $s = @{ EngineEs = 'qwen'; Performance = 'ahorro' }
+        $p = Get-ProfilePolicy -Name 'limited' -RamTotalMiB 32768 -Processors 16 -Settings $s
+        (Limit-VoiceToProfile -Policy $p -Voice @{ Engine = 'qwen'; VoiceId = 'mia' }).Engine | Should -Be 'piper'
+        $s.EngineEs | Should -Be 'qwen'
+        Get-ProfileValue $p $s 'Performance' | Should -Be 'ahorro'
+    }
+}
+
+Describe 'Que se elige en cada equipo (simulado)' {
+    It '<Perfil>, <Que>: <Combo>' -ForEach @(
+        @{ Que = '2 nucleos y 4 GB'; Perfil = 'auto'; RamTotal = 4096; RamLibre = 1200; Nucleos = 2; Combo = 'piper+bergamot@cpu' }
+        @{ Que = '2 nucleos y 4 GB'; Perfil = 'maximum'; RamTotal = 4096; RamLibre = 1200; Nucleos = 2; Combo = 'piper+bergamot@cpu' }
+        @{ Que = '4 nucleos y 8 GB sin tarjeta'; Perfil = 'limited'; RamTotal = 8192; RamLibre = 5000; Nucleos = 4; Combo = 'piper+bergamot@cpu' }
+        @{ Que = '4 nucleos y 8 GB sin tarjeta'; Perfil = 'maximum'; RamTotal = 8192; RamLibre = 5000; Nucleos = 4; Combo = 'piper+hymt2-1.8b@cpu' }
+        @{ Que = '4 nucleos y 8 GB casi llenos'; Perfil = 'maximum'; RamTotal = 8192; RamLibre = 1500; Nucleos = 4; Combo = 'piper+bergamot@cpu' }
+        @{ Que = 'tarjeta de 8 GB con la voz cargada'; Perfil = 'maximum'; RamTotal = 32768; RamLibre = 16000; Nucleos = 8; TarjetaLibre = 2000; TarjetaUsada = 6151; Voz = $true; Combo = 'qwen+hymt2-1.8b@cpu' }
+        @{ Que = 'tarjeta de 8 GB con la voz cargada y poca RAM'; Perfil = 'maximum'; RamTotal = 32768; RamLibre = 2000; Nucleos = 8; TarjetaLibre = 2000; TarjetaUsada = 6151; Voz = $true; Combo = 'piper+hymt2-7b@gpu' }
+        @{ Que = 'tarjeta de 8 GB con la voz cargada'; Perfil = 'limited'; RamTotal = 32768; RamLibre = 16000; Nucleos = 8; TarjetaLibre = 2000; TarjetaUsada = 6151; Voz = $true; Combo = 'piper+bergamot@cpu' }
+        @{ Que = 'tarjeta de 8 GB que usa el entrenador'; Perfil = 'maximum'; RamTotal = 16384; RamLibre = 4000; Nucleos = 8; TarjetaLibre = 7000; TarjetaUsada = 1151; Ocupada = $true; Combo = 'piper+hymt2-1.8b@cpu' }
+        @{ Que = 'tarjeta de 8 GB sin poder leerla'; Perfil = 'maximum'; RamTotal = 16384; RamLibre = 4000; Nucleos = 8; TarjetaLibre = -1; Combo = 'piper+hymt2-1.8b@cpu' }
+    ) {
+        $a = @{} + $_; $a.Remove('Que'); $a.Remove('Combo')
+        (Get-Eleccion @a).Combo.Id | Should -Be $Combo
+    }
+
+    It 'Equilibrado no pone dos modelos en la tarjeta ni cierra la voz, con <Libre> MiB libres' -ForEach @(@{ Libre = 2000 }, @{ Libre = 18000 }) {
+        $c = (Get-Eleccion -Perfil 'balanced' -RamTotal 32768 -RamLibre 16000 -Nucleos 8 -TarjetaLibre $Libre -TarjetaUsada 6000 -Voz $true).Combo
+        $c.Voice | Should -Be 'qwen'
+        $c.Where | Should -Be 'cpu'
+    }
+
+    It 'ningun perfil elige algo que no cabe' {
+        foreach ($perfil in 'auto', 'limited', 'balanced', 'maximum') { foreach ($ram in 1500, 3000, 6000, 12000, 24000) { foreach ($vram in -1, 500, 3000, 6500, 12000, 24000) { foreach ($voz in $false, $true) {
+            if ($voz -and $vram -lt 0) { continue }
+            $c = (Get-Eleccion -Perfil $perfil -RamTotal 32768 -RamLibre $ram -Nucleos 8 -TarjetaLibre $vram -TarjetaUsada 5500 -Voz $voz).Combo
+            if (-not $c.Fits -and $c.Translator.Engine -ne 'bergamot') { throw "$perfil, $ram MiB de RAM y $vram de tarjeta: $($c.Id) no cabe" }
+            if ($perfil -eq 'limited' -and $c.Where -eq 'gpu') { throw 'limited uso la tarjeta' }
+        } } } }
+    }
+
+    It 'explica lo mejor que no cabe con sus cifras' {
+        $v = Get-TranslationPreview (Get-Eleccion -Perfil 'maximum' -RamTotal 16384 -RamLibre 4000 -Nucleos 8 -TarjetaLibre 3000)
+        $v.Id | Should -Be 'hymt2-1.8b'
+        $v.Blocked.Id | Should -Be 'hymt2-7b'
+        $v.Blocked.Kind | Should -Be 'room'
+        $v.Blocked.NeedMiB | Should -BeGreaterThan $v.Blocked.HaveMiB
+        (Get-TranslationPreview (Get-Eleccion -Perfil 'limited' -RamTotal 4096 -RamLibre 2500 -Nucleos 2)).Blocked | Should -BeNullOrEmpty
+    }
+
+    It 'el coste de Maximo: turnos si no caben juntos, la suma si caben' {
+        $voz = New-VoiceState -Available $true -Loaded $true
+        $c = Get-ProfileCost -Translators $instalados -Voice $voz -GpuTotalMiB 8151
+        $c.Suspends | Should -BeTrue
+        $c.GpuMiB | Should -Be 6554
+        $c = Get-ProfileCost -Translators $instalados -Voice $voz -GpuTotalMiB 24564
+        $c.Suspends | Should -BeFalse
+        $c.GpuMiB | Should -Be (6554 + 4411 + 512 + 400)
+        $c = Get-ProfileCost -Translators $instalados -Voice (New-VoiceState) -GpuTotalMiB 0
+        $c.GpuMiB | Should -Be 0
+        $c.RamMiB | Should -Be 5514
+    }
+}
+
+Describe 'La voz no cambia a mitad de una lectura' {
+    BeforeEach {
+        $cfg = @{ Engines = @{ es = 'qwen'; en = 'qwen' } }
+        $sync = @{ RouteVersion = 0 }
+        $script:rutaDe = ''; $script:rutaBasica = ''; $script:piperReason = ''; $script:toca = 'qwen'
+        function Get-BasicKey { param($Lang) $Lang }
+        function Get-SynthKey { param($Lang) if ($toca -eq 'qwen') { $script:piperReason = ''; return 'qwen' }; $script:piperReason = $toca; return $Lang }
+        function Get-Tramo { param([int]$Lectura, [int]$Indice, $Lang = 'es') Get-ReadingKey -Job @{ Generation = $Lectura; Index = $Indice; Lang = $Lang } }
+    }
+
+    It 'empieza con la basica porque la propia carga, y sigue asi hasta la lectura siguiente' {
+        $script:toca = 'qwen_cargando'
+        Get-Tramo 1 0 | Should -Be 'es'
+        $script:toca = 'qwen'
+        Get-Tramo 1 1 | Should -Be 'es'
+        $piperReason | Should -Be 'qwen_cargando'
+        Get-Tramo 1 2 'en' | Should -Be 'en'
+        Get-Tramo 2 0 | Should -Be 'qwen'
+    }
+
+    It 'si otro paso pide la tarjeta pasa a la basica y no vuelve a mitad' {
+        Get-Tramo 1 0 | Should -Be 'qwen'
+        $script:toca = 'tarjeta_ocupada'
+        Get-Tramo 1 1 | Should -Be 'es'
+        $script:toca = 'qwen'
+        Get-Tramo 1 2 | Should -Be 'es'
+    }
+
+    It 'un cambio pedido por la persona vale para la lectura en curso' {
+        $script:toca = 'qwen_cargando'
+        Get-Tramo 1 0 | Should -Be 'es'
+        $script:toca = 'qwen'
+        $sync.RouteVersion++
+        Get-Tramo 1 1 | Should -Be 'qwen'
+    }
+
+    It 'el calentamiento no decide la voz de la lectura' {
+        $script:toca = 'qwen_cargando'
+        Get-Tramo 0 -1 | Should -Be 'es'
+        $script:toca = 'qwen'
+        Get-Tramo 0 0 | Should -Be 'qwen'
+    }
+}
+
+Describe 'La muestra corta' {
+    BeforeEach {
+        $script:pasos = New-Object System.Collections.Generic.List[string]
+        $script:muestra = $null
+        $script:volume = 0.3
+        $script:muestraPlayer = [pscustomobject]@{ Volume = 1.0 }
+        $muestraPlayer | Add-Member ScriptMethod Open { param($u) $script:pasos.Add('abre') }
+        $muestraPlayer | Add-Member ScriptMethod Play { $script:pasos.Add('suena') }
+        $muestraPlayer | Add-Member ScriptMethod Close { $script:pasos.Add('cierra') }
+        $state = @{ IsPlaying = $true; Position = 12.5 }
+        $settings = @{ EngineEs = 'qwen'; DeviceProfile = 'auto' }
+        $engines = @{ es = 'qwen' }
+        $models = @{ es = 'voz' }
+        $paths = @{ TmpDir = "$TestDrive" }
+        $sync = @{ SampleJob = $null; SynthSignal = (New-Object Threading.AutoResetEvent($false)) }
+        function Get-UiLanguage { 'es' }
+        function Toggle-Playback { $state.IsPlaying = -not $state.IsPlaying; $script:pasos.Add($(if ($state.IsPlaying) { 'sigue' } else { 'pausa' })) }
+        function Stop-UselessGroup { $script:pasos.Add('cancela') }
+        function Update-MuestraNota { param($Estado, $Motor, $Suplente) $script:nota = "$Estado $Motor $Suplente".Trim() }
+        function Set-Listo { [IO.File]::WriteAllText($muestra.Wav, 'x'); @{ Wav = $muestra.Wav; Ok = $true; Engine = 'piper' } }
+    }
+
+    It 'pausa la lectura solo al sonar, la retoma al terminar y no deja nada' {
+        $antes = $settings | ConvertTo-Json
+        Start-VoiceSample
+        $state.IsPlaying | Should -BeTrue
+        $sync.SampleJob.Text | Should -Match 'muestra corta'
+        $d = Set-Listo
+        Receive-VoiceSample $d
+        $nota | Should -Be 'suena piper True'
+        Stop-VoiceSample -Motivo 'fin'
+        $pasos -join ' ' | Should -Be 'pausa abre suena cierra sigue'
+        $state.Position | Should -Be 12.5
+        Test-Path $d.Wav | Should -BeFalse
+        $settings | ConvertTo-Json | Should -Be $antes
+    }
+
+    It 'pulsar otra vez la cancela mientras se genera, y lo que llegue tarde se borra' {
+        Start-VoiceSample
+        $d = Set-Listo
+        Start-VoiceSample
+        $sync.SampleJob | Should -BeNullOrEmpty
+        [IO.File]::WriteAllText($d.Wav, 'x')
+        Receive-VoiceSample $d
+        $pasos -join ' ' | Should -Be 'cancela'
+        Test-Path $d.Wav | Should -BeFalse
+        $state.IsPlaying | Should -BeTrue
+    }
+
+    It 'si la persona ya hizo otra cosa con la lectura, no la retoma' {
+        Start-VoiceSample
+        Receive-VoiceSample (Set-Listo)
+        Stop-VoiceSample -NoResume
+        $state.IsPlaying | Should -BeFalse
+    }
+
+    It 'sin lectura, o en pausa, no arranca ninguna' {
+        $state.IsPlaying = $false
+        Start-VoiceSample
+        Receive-VoiceSample (Set-Listo)
+        Stop-VoiceSample -Motivo 'fin'
+        $state.IsPlaying | Should -BeFalse
+    }
+
+    It 'si falla lo dice y la lectura no se entera' {
+        Start-VoiceSample
+        Receive-VoiceSample @{ Wav = $muestra.Wav; Ok = $false; Engine = 'piper' }
+        $nota | Should -Be 'fallo'
+        $pasos | Should -Not -Contain 'pausa'
+    }
+
+    It 'nunca carga la voz propia, y cierra lo que abrio (<Caso>)' -ForEach @(
+        @{ Caso = 'sin cargar'; Lista = $false; Hold = $false; Ocupada = $false; Key = 'es' }
+        @{ Caso = 'cedida'; Lista = $true; Hold = $true; Ocupada = $false; Key = 'es' }
+        @{ Caso = 'tarjeta ocupada'; Lista = $true; Hold = $false; Ocupada = $true; Key = 'es' }
+        @{ Caso = 'cargada'; Lista = $true; Hold = $false; Ocupada = $false; Key = 'qwen' }
+    ) {
+        $sync.QwenHold = $Hold
+        $processes = @{ qwen = @{ Writer = (New-Object IO.StringWriter) } }
+        $cfg = @{ Engines = @{ es = 'qwen' }; Qwen = @{ BusyFile = '' } }
+        $lista = $Lista; $ocupada = $Ocupada
+        function Test-QwenReady { $lista }
+        function Test-GpuBusyFile { param($BusyFile) $ocupada }
+        function Get-BasicKey { param($Lang) $Lang }
+        function Invoke-SynthBatch { param($Key, $Batch, [switch]$Final) $script:usada = $Key; if (-not $processes.ContainsKey($Key)) { $processes[$Key] = @{ Writer = (New-Object IO.StringWriter) } } }
+        Invoke-VoiceSample -Job @{ Sample = $true; Generation = -1; Index = -1; Lang = 'es'; Text = 'x'; Wav = 'x' }
+        $usada | Should -Be $Key
+        @($processes.Keys) | Should -Be @('qwen')
+    }
+}

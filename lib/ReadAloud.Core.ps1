@@ -138,6 +138,7 @@ function Get-ReadAloudSettings {
         QwenMinVramGB       = 7
         QwenReopen          = $true
         QwenReopenFreeGB    = 6
+        DeviceProfile       = 'auto'
         Performance         = 'rapido'
         SaverIdleMinutes    = 5
         PlayerScale         = 1.0
