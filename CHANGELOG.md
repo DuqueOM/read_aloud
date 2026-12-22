@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Pressing forward or back several times in a row moves that far, also while the audio is still being generated. In a long sentence it used to stay in the same place.
+- Going back after a reading ends continues from there. Play used to start over, and the previous sentence was read alone and then stopped.
+- If a voice process stops answering, it is closed and the sentence is generated again. The player used to stay on "Preparing the audio..." and no other reading worked until Read Aloud was restarted.
+- Clicking the gear while Settings is open closes it. It used to close and open again.
 - After jumping ahead and going back, the sentences in between are generated next. They used to wait until the rest of the text was generated. The same applies to a sentence whose audio failed.
 - With several NVIDIA cards, free memory is measured on the same card the voice uses. The largest card used to be measured while the voice loaded on the first one.
 - A leftover GPU mark whose process number was reused by another program no longer keeps the custom voice from loading. A mark that is still being written counts as busy.

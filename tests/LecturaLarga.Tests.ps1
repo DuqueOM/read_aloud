@@ -9,7 +9,7 @@ BeforeAll {
     $arbol = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path (Join-Path $raiz 'read_aloud_daemon.ps1')).Path, [ref]$null, [ref]$errores)
     if ($errores.Count) { throw $errores[0] }
     foreach ($n in 'Start-Speaking', 'Stop-Playback', 'Add-ReadingChunk', 'Request-ChunkRepair', 'Update-Offsets', 'Get-GlobalPosition', 'Start-AudioWait',
-        'Invoke-Seek', 'Start-Chunk', 'Start-FromChunk', 'Complete-Playback', 'New-PanelParagraph', 'Add-ChunkRun', 'Split-ChunkRun', 'Add-PanelChunk',
+        'Invoke-Seek', 'Invoke-Skip', 'Invoke-SentenceStep', 'Get-ActivePosition', 'Start-Chunk', 'Start-FromChunk', 'Complete-Playback', 'New-PanelParagraph', 'Add-ChunkRun', 'Split-ChunkRun', 'Add-PanelChunk',
         'Build-TextPanel', 'Update-Highlight', 'Clear-WordHighlight', 'Update-WordHighlight', 'Get-RunTextOffset', 'Toggle-Playback', 'New-AudioWaitCounts') {
         $f = $arbol.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)
         if (!$f) { throw "falta $n" }
@@ -31,7 +31,6 @@ BeforeAll {
     function Get-ConfiguredPauses { Get-DefaultPauses }
     function Get-ReadingMs { 1 }
     function Get-SynthAudioEngine { 'piper' }
-    function Get-ActivePosition { 0.0 }
     function Get-ActivePlayer { $players[$state.Active] }
     function Get-IdlePlayer { $players[1 - $state.Active] }
     function Stop-UselessGroup { param([int]$Target = -1) }
@@ -69,7 +68,7 @@ BeforeAll {
         $script:wordMark = @{ Chunk = -1; Word = -1 }
         $script:state = [pscustomobject]@{ Generation = 0; Chunks = (New-Object System.Collections.Generic.List[object]); PlayIndex = -1; IsPlaying = $false; Active = 0
             PreloadIndex = -1; ActivePcm = $null; HighlightIndex = -1; IsSeeking = $false; PendingSeek = $null; Total = 0.0; ReadyDuration = 0.0; LastText = ''
-            LastTextAt = [datetime]::MinValue; Requested = 'Auto'; Finished = $true; WaitingForNext = $false; WaitTarget = -1; AudioWait = $null; AudioWaits = $null
+            LastTextAt = [datetime]::MinValue; Requested = 'Auto'; Finished = $true; WaitingForNext = $false; WaitTarget = -1; WaitExtra = 0.0; AudioWait = $null; AudioWaits = $null
             Translation = $null; ReadingStart = $null; Plan = $null; Estimates = (New-ReadingEstimates); Ahead = (New-ReadAhead) }
     }
     function Step-Todo { $n = 0; while ($state.Plan) { Step-ReadingPlan; if (++$n -gt 5000) { throw 'no termina' } } }
@@ -499,5 +498,59 @@ Describe 'Cuanto se prepara por delante' {
         Get-ReadAheadNotice | Should -Be ''
         $state.Ahead.Policy = Get-ReadAheadPolicy -Mode 'full' -FreeMiB 50000
         Get-ReadAheadNotice | Should -Be ''
+    }
+}
+
+Describe 'Saltos seguidos y desde el final' {
+    BeforeEach {
+        Reset-Lector
+        $settings.SkipSeconds = 5
+        Start-Speaking -Text $texto; Step-Todo
+    }
+    AfterEach { $sync.SynthSignal.Dispose() }
+
+    It 'pulsar varias veces avanza y retrocede aunque aun no haya audio (en pausa: <Pausa>)' -ForEach @(@{ Pausa = $false }, @{ Pausa = $true }) {
+        $state.Chunks[0].Ready = $true; Start-Chunk -Index 0
+        if ($Pausa) { Toggle-Playback }
+        $dura = $state.Chunks[5].Duration
+        $dura | Should -BeGreaterThan 5
+        foreach ($k in 1..12) { Invoke-Skip -Direction 1 }
+        $lejos = $state.WaitTarget
+        ($state.Chunks[$lejos].Offset + $state.WaitExtra) | Should -BeGreaterThan 59
+        ($state.Chunks[$lejos].Offset + $state.WaitExtra) | Should -BeLessThan 61
+        foreach ($k in 1..6) { Invoke-Skip -Direction -1 }
+        ($state.Chunks[$state.WaitTarget].Offset + $state.WaitExtra) | Should -BeLessThan 31
+        $state.IsPlaying | Should -Be (-not $Pausa)
+        # Con otro salto pendiente no se arrastra lo de antes.
+        Start-FromChunk -Index 30
+        $state.WaitExtra | Should -BeLessThan 0.1
+    }
+
+    It 'al llegar al final, volver atras y seguir lee desde ahi' {
+        foreach ($c in $state.Chunks) { $c.Ready = $true }
+        $ultimo = $state.Chunks.Count - 1
+        Start-Chunk -Index $ultimo; Complete-Playback
+        $state.Finished | Should -BeTrue
+        foreach ($k in 1..4) { Invoke-Skip -Direction -1 }
+        $state.Finished | Should -BeFalse
+        $state.IsPlaying | Should -BeFalse
+        $en = $state.PlayIndex
+        $en | Should -BeLessThan $ultimo
+        $en | Should -BeGreaterThan 0
+        Toggle-Playback
+        $state.PlayIndex | Should -Be $en
+        $state.IsPlaying | Should -BeTrue
+    }
+
+    It 'al llegar al final, la frase anterior suena y despues sigue' {
+        foreach ($c in $state.Chunks) { $c.Ready = $true }
+        $ultimo = $state.Chunks.Count - 1
+        Start-Chunk -Index $ultimo; Complete-Playback
+        Invoke-SentenceStep -Direction -1
+        $state.PlayIndex | Should -Be ($ultimo - 1)
+        $state.IsPlaying | Should -BeTrue
+        $state.Finished | Should -BeFalse
+        & $alTerminar (Get-ActivePlayer) $null
+        $state.PlayIndex | Should -Be $ultimo
     }
 }

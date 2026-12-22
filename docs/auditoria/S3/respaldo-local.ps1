@@ -63,7 +63,7 @@ try {
     }
     $players=@((New-PlayerDouble),(New-PlayerDouble))
     $state=@{Estimates=(New-ReadingEstimates);Active=0;PlayIndex=0;PreloadIndex=-1;Chunks=$chunks;WaitingForNext=$false;IsPlaying=$true
-        WaitTarget=-1;ActivePcm=$null;Finished=$false;PendingSeek=$null}
+        WaitTarget = -1; WaitExtra = 0.0;ActivePcm=$null;Finished=$false;PendingSeek=$null}
     $players[0].Source=[uri]$chunks[0].Wav
     Open-NextChunk
     Check-Result ($state.PreloadIndex -eq 1 -and $players[1].Source.LocalPath -eq $chunks[1].Wav) 'precarga'

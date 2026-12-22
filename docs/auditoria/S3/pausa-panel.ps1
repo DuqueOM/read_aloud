@@ -55,7 +55,7 @@ function Reset-Case {
     $script:speed=1
     $script:volume=1
     $script:state=@{Active=0;PlayIndex=0;PreloadIndex=-1;IsPlaying=$true;WaitingForNext=$false
-        Finished=$false;WaitTarget=-1;AudioWait=$null;Translation=$null;Repairs=0
+        Finished=$false;WaitTarget = -1; WaitExtra = 0.0;AudioWait=$null;Translation=$null;Repairs=0
         Chunks=@(@{Wav='C:\a.wav';Ready=$true},@{Wav='C:\b.wav';Ready=$true})}
     $players[0].Source=[uri]$state.Chunks[0].Wav
 }

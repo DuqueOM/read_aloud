@@ -49,7 +49,7 @@ function Reset-Case([int]$Count = 8, [int]$Ready = 8) {
         $list.Add([pscustomobject]@{ Wav = "C:\x\$i.wav"; Index = $i; Duration = 1.0; Offset = [double]$i; Ready = ($i -lt $Ready); AudioFailed = $false; Retired = @(); PauseAfter = 0; Estimate = 1.0 })
     }
     $script:state = [pscustomobject]@{ Active = 0; PlayIndex = -1; PreloadIndex = -1; ActivePcm = $null; Chunks = $list
-        WaitingForNext = $false; WaitTarget = -1; PendingSeek = $null; IsPlaying = $true; Finished = $false; AudioWait = $null; AudioWaits = $null; Translation = $null; Plan = $null; Estimates = (New-ReadingEstimates)
+        WaitingForNext = $false; WaitTarget = -1; WaitExtra = 0.0; PendingSeek = $null; IsPlaying = $true; Finished = $false; AudioWait = $null; AudioWaits = $null; Translation = $null; Plan = $null; Estimates = (New-ReadingEstimates)
         Total = [double]$Count; ReadyDuration = 0.0; Generation = 1; IsSeeking = $false }
     Set-AudioOutput $true
 }

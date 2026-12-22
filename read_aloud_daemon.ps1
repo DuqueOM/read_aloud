@@ -1145,7 +1145,7 @@ $synthScript = {
         # cola. Un salto (Priority) siempre pasa.
         $elegido = -1
         $lejos = $false
-        if ($sync.Priority -lt 0 -and $sync.SynthJobs.TryPeek([ref]$job) -and
+        if (($sync.Priority -lt 0 -or $sync.PriorityGen -ne $sync.Generation) -and $sync.SynthJobs.TryPeek([ref]$job) -and
             (Test-JobTooFar -Job $job -Generation $sync.Generation -Floor $sync.AheadFloor -Limit $sync.AheadLimit)) {
             $elegido = Get-NextAllowedJob -Jobs $sync.SynthJobs.ToArray() -Generation $sync.Generation -Floor $sync.AheadFloor -Limit $sync.AheadLimit
             $lejos = $elegido -lt 0
@@ -3575,7 +3575,9 @@ $relojAsentar.Add_Tick({
 
 function Get-ActivePosition {
     # Segundos del archivo que suena. Mientras arranca callado, el punto
-    # pedido: la barra y la palabra resaltada no se adelantan con el salto.
+    # pedido: la barra y la palabra resaltada no se adelantan con el salto. Lo
+    # mismo mientras se abre el archivo: dos saltos seguidos se suman.
+    if ($null -ne $state.PendingSeek) { return [Math]::Max(0.0, [double]$state.PendingSeek) }
     $r = Find-Settle -Slot $state.Active
     $position = if ($null -ne $r) { [double]$r.Target } else { (Get-ActivePlayer).Position.TotalSeconds }
     if ($state.ActivePcm) {
@@ -3873,6 +3875,8 @@ $state = [pscustomobject]@{
     # Fragmento al que se salto y que aun no tiene audio (-1: ninguno). Mientras
     # se espera, la posicion es el comienzo de ese fragmento.
     WaitTarget    = -1
+    # Cuanto mas alla de ese comienzo se pidio (Invoke-Skip).
+    WaitExtra     = 0.0
     # Espera en curso de un audio que aun no esta listo, y las cuentas de la
     # lectura para el resumen (ver Start-AudioWait).
     AudioWait     = $null
@@ -4122,6 +4126,16 @@ function Get-GlobalPosition {
     return $state.Chunks[$state.PlayIndex].Offset + (Get-ActivePosition)
 }
 
+function Invoke-Skip {
+    # Atras (-1) o adelante (+1), SkipSeconds. Mientras se espera el audio de un
+    # salto, el siguiente parte del punto pedido y no del comienzo de esa frase:
+    # con frases mas largas que el salto, pulsar otra vez no avanzaba.
+    param([int]$Direction)
+    $desde = Get-GlobalPosition
+    if ($state.WaitTarget -ge 0) { $desde += $state.WaitExtra }
+    Invoke-Seek -TargetSeconds ($desde + $Direction * $settings.SkipSeconds) -Origen $(if ($Direction -lt 0) { 'atras' } else { 'adelante' })
+}
+
 function Open-NextChunk {
     # Deja listo el fragmento siguiente en el reproductor que no esta sonando.
     if ($script:pcmOutput) { Add-LiveChunks; return }
@@ -4350,6 +4364,7 @@ function Start-Chunk {
     $chunk = $state.Chunks[$Index]
     if (-not $chunk.Ready) { return }
 
+    $state.WaitExtra = 0.0
     # Se esperaba otro fragmento y el usuario salto a este, que ya estaba.
     if ($null -ne $state.AudioWait) { Complete-AudioWait -Cut }
 
@@ -4469,6 +4484,8 @@ function Invoke-Seek {
     })
 
     $i = $destino.Index
+    # Saltar desde el final vuelve a poner en marcha la lectura.
+    $state.Finished = $false
 
     if ($destino.Ready) {
         $state.WaitTarget = $i
@@ -4523,8 +4540,8 @@ function Invoke-Seek {
     $state.ActivePcm = $null
     $state.PlayIndex = $i - 1
     $state.WaitTarget = $i
+    $state.WaitExtra = [Math]::Max(0.0, $destino.Seconds - $state.Chunks[$i].Offset)
     $state.WaitingForNext = $true
-    $state.Finished = $false
     Update-ReadAhead
     # La insignia de idioma marca que se esta esperando; Start-Chunk la repone.
     # Conserva su ancho, para que la barra no se mueva por esto.
@@ -7183,13 +7200,9 @@ function Toggle-Playback {
 
 $ui.BtnPlay.Add_Click({ Toggle-Playback })
 
-$ui.BtnBack.Add_Click({
-    Invoke-Seek -TargetSeconds ((Get-GlobalPosition) - $settings.SkipSeconds) -Origen 'atras'
-})
+$ui.BtnBack.Add_Click({ Invoke-Skip -Direction -1 })
 
-$ui.BtnFwd.Add_Click({
-    Invoke-Seek -TargetSeconds ((Get-GlobalPosition) + $settings.SkipSeconds) -Origen 'adelante'
-})
+$ui.BtnFwd.Add_Click({ Invoke-Skip -Direction 1 })
 
 $ui.BtnSpeed.Add_Click({
     if (([datetime]::Now - $script:speedPopupCerrada).TotalMilliseconds -lt 300) { return }
@@ -7689,8 +7702,8 @@ $timer.Add_Tick({
             }
             'stop'   { Stop-Playback }
             'toggle' { Toggle-Playback }
-            'back'   { Invoke-Seek -TargetSeconds ((Get-GlobalPosition) - $settings.SkipSeconds) -Origen 'atras' }
-            'forward'{ Invoke-Seek -TargetSeconds ((Get-GlobalPosition) + $settings.SkipSeconds) -Origen 'adelante' }
+            'back'   { Invoke-Skip -Direction -1 }
+            'forward'{ Invoke-Skip -Direction 1 }
             'prev'   { Invoke-SentenceStep -Direction -1 }
             'next'   { Invoke-SentenceStep -Direction 1 }
             'faster' { Set-PlaybackSpeed -Direction 1 }
