@@ -83,8 +83,8 @@ en.IconClose=Close Read Aloud
 es.IconVoices=Instalar o reparar las voces
 es.IconUninstall=Desinstalar Read Aloud
 en.IconUninstall=Uninstall Read Aloud
-es.KeepData=Se quitó Read Aloud.%n%n¿Quieres conservar tus ajustes y tu diccionario de pronunciación por si lo instalas de nuevo?
-en.KeepData=Read Aloud was removed.%n%nDo you want to keep your settings and pronunciation dictionary in case you install it again?
+es.KeepData=Se quitó Read Aloud.%n%n¿Quieres conservar tus datos por si lo instalas de nuevo? Son tus ajustes, tu historial, tu diccionario de pronunciación y las voces, modelos o diccionarios que hayas agregado a mano. Si respondes No, se borran.
+en.KeepData=Read Aloud was removed.%n%nDo you want to keep your data in case you install it again? That is your settings, your history, your pronunciation dictionary and any voices, models or dictionaries you added by hand. If you answer No, they are deleted.
 en.IconVoices=Install or repair the voices
 es.StatusVoices=Descargando el motor de voz, las voces, y la traducción y el diccionario que elegiste. Puede tardar unos minutos...
 en.StatusVoices=Downloading the voice engine, the voices, and the translation and dictionary you chose. This can take a few minutes...
@@ -114,10 +114,14 @@ es.CauseVc=Falta Microsoft Visual C++, que piper.exe necesita: instálalo desde 
 en.CauseVc=Microsoft Visual C++, which piper.exe needs, is missing: install it from https://aka.ms/vs/17/release/vc_redist.x64.exe and try again.
 es.SilentNoVc=Falta Microsoft Visual C++ y una instalación silenciosa no puede pedir permiso para instalarlo. No se cambió nada. Instálalo desde https://aka.ms/vs/17/release/vc_redist.x64.exe, o abre este instalador sin /SILENT.
 en.SilentNoVc=Microsoft Visual C++ is missing and a silent installation cannot ask for permission to install it. Nothing was changed. Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe, or run this installer without /SILENT.
-es.SettingsRecovery=No se pudo restaurar settings.psd1 en la carpeta de configuración. Conserva la copia de seguridad.
-en.SettingsRecovery=Could not restore settings.psd1 in the configuration folder. Keep the backup copy.
-es.LockedLeft=Algunos archivos de Read Aloud estaban en uso y no se pudieron borrar. Reinicia el equipo. Conserva los datos personales antes de quitar archivos pendientes.
-en.LockedLeft=Some Read Aloud files were in use and could not be deleted. Restart the computer. Back up personal data before removing leftover files.
+es.SettingsRecovery=No se pudo devolver settings.psd1 a su carpeta. Tu copia está en:%n%1
+en.SettingsRecovery=Could not put settings.psd1 back in its folder. Your copy is in:%n%1
+es.BackupFailed=No se pudo guardar una copia de %1, así que no se desinstaló nada. Cierra el programa que lo tenga abierto o libera espacio, y vuelve a intentarlo.
+en.BackupFailed=Could not save a copy of %1, so nothing was uninstalled. Close the program that has it open or free some space, and try again.
+es.BackupFailedSetup=No se pudo guardar una copia de %1, así que no se instaló nada. Cierra el programa que lo tenga abierto o libera espacio, y vuelve a intentarlo.
+en.BackupFailedSetup=Could not save a copy of %1, so nothing was installed. Close the program that has it open or free some space, and try again.
+es.LockedLeft=Algunos archivos de Read Aloud estaban en uso y no se pudieron borrar. Reinicia el equipo y borra a mano lo que quede en read_aloud_piper\bin y read_aloud_piper\traduccion. Tus datos están en config y read_aloud_piper\runtime.
+en.LockedLeft=Some Read Aloud files were in use and could not be deleted. Restart the computer and delete by hand what is left in read_aloud_piper\bin and read_aloud_piper\traduccion. Your data is in config and read_aloud_piper\runtime.
 es.RunNow=Iniciar Read Aloud ahora
 en.RunNow=Start Read Aloud now
 es.GroupTranslation=Traducción rápida entre los idiomas elegidos, sin conexión (Ctrl+Alt+T):
@@ -250,6 +254,7 @@ Source: "..\cerrar_read_aloud.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\abrir_ajustes_read_aloud.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\crear_icono.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\parar_read_aloud.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\quitar_descargas.ps1"; DestDir: "{app}"; Flags: ignoreversion
 ; El mismo, extraible antes de copiar nada: al actualizar desde una version que aun no
 ; lo tenia, hay que cerrar los procesos de Piper antes de reemplazar archivos.
 Source: "..\parar_read_aloud.ps1"; DestDir: "{tmp}"; Flags: dontcopy
@@ -287,6 +292,9 @@ Filename: "{sys}\wscript.exe"; Parameters: """{app}\iniciar_read_aloud.vbs"""; W
 [UninstallRun]
 Filename: "{sys}\wscript.exe"; Parameters: """{app}\cerrar_read_aloud.vbs"""; RunOnceId: "CerrarReadAloud"; Flags: runhidden waituntilterminated
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\parar_read_aloud.ps1"" -Root ""{app}"""; RunOnceId: "PararReadAloud"; Flags: runhidden waituntilterminated
+; Lo que bajo setup.ps1 se quita aqui, mientras estan los catalogos de config\ que
+; dicen que es suyo: lo que alguien agrego a mano en esas carpetas se queda.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\quitar_descargas.ps1"""; RunOnceId: "QuitarDescargas"; Flags: runhidden waituntilterminated
 
 [Code]
 // Lo que el equipo puede usar para la traduccion: RAM, AVX2 y la memoria de la
@@ -460,6 +468,59 @@ begin
     FileExists(ExpandConstant('{sys}\msvcp140.dll'));
 end;
 
+function MismoContenido(const A, B: String): Boolean;
+begin
+  try
+    Result := GetSHA256OfFile(A) = GetSHA256OfFile(B);
+  except
+    Result := False;
+  end;
+end;
+
+// Guarda una copia de Origen en copia_de_config_anterior con un nombre libre
+// (settings.psd1, settings-1.psd1...), sin tocar las que ya haya. Copia: la
+// ruta que hizo; vacia si no hacia falta (no hay Origen o, con Repetida False,
+// ya hay una copia igual). Devuelve False si no se pudo.
+function GuardarCopia(const Origen: String; const Repetida: Boolean; var Copia: String): Boolean;
+var
+  Carpeta, Nombre, Extension, Destino: String;
+  I: Integer;
+begin
+  Copia := '';
+  Result := True;
+  if not FileExists(Origen) then Exit;
+  Carpeta := ExpandConstant('{app}\copia_de_config_anterior');
+  Extension := ExtractFileExt(Origen);
+  Nombre := ChangeFileExt(ExtractFileName(Origen), '');
+  Result := False;
+  if not ForceDirectories(Carpeta) then Exit;
+  for I := 0 to 999 do
+  begin
+    Destino := Carpeta + '\' + Nombre;
+    if I > 0 then Destino := Destino + '-' + IntToStr(I);
+    Destino := Destino + Extension;
+    if FileExists(Destino) then
+    begin
+      if not Repetida and MismoContenido(Origen, Destino) then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end
+    else if not DirExists(Destino) then
+    begin
+      if FileCopy(Origen, Destino, True) then
+      begin
+        Result := MismoContenido(Origen, Destino);
+        if Result then Copia := Destino else DeleteFile(Destino);
+        Exit;
+      end;
+      // Si no la creo otro proceso justo ahora, es que no se puede escribir.
+      if not FileExists(Destino) then Exit;
+    end;
+  end;
+end;
+
 // Al actualizar, el proceso residente tiene los archivos en uso: se cierra antes.
 // Y los diccionarios de fabrica se reemplazan por los nuevos: se guarda una copia
 // de los actuales por si la persona los habia editado a mano (lo suyo, sus
@@ -479,6 +540,16 @@ begin
     Result := CustomMessage('SilentNoVc');
     Exit;
   end;
+  // La copia, antes de cerrar el lector: si falla, no se cambio nada.
+  for I := 0 to 1 do
+  begin
+    if I = 0 then Nombre := 'terms_es.tsv' else Nombre := 'terms_en.tsv';
+    if not GuardarCopia(ExpandConstant('{app}\config\') + Nombre, False, Copia) then
+    begin
+      Result := FmtMessage(CustomMessage('BackupFailedSetup'), [Nombre]);
+      Exit;
+    end;
+  end;
   if FileExists(ExpandConstant('{app}\cerrar_read_aloud.vbs')) then
   begin
     Exec(ExpandConstant('{sys}\wscript.exe'), '"' + ExpandConstant('{app}\cerrar_read_aloud.vbs') + '"', '', SW_HIDE, ewWaitUntilTerminated, Codigo);
@@ -496,17 +567,6 @@ begin
       '', SW_HIDE, ewWaitUntilTerminated, Codigo);
   end;
 
-  if DirExists(ExpandConstant('{app}\config')) then
-  begin
-    Copia := ExpandConstant('{app}\copia_de_config_anterior');
-    ForceDirectories(Copia);
-    for I := 0 to 1 do
-    begin
-      if I = 0 then Nombre := 'terms_es.tsv' else Nombre := 'terms_en.tsv';
-      if FileExists(ExpandConstant('{app}\config\') + Nombre) then
-        FileCopy(ExpandConstant('{app}\config\') + Nombre, Copia + '\' + Nombre, False);
-    end;
-  end;
   Result := '';
 end;
 
@@ -769,85 +829,121 @@ begin
   else if CodigoDeSetup <> 0 then Result := 101;
 end;
 
-// Una instalación antigua puede haber registrado settings.psd1 para borrarlo.
-// Guardar una copia antes de ejecutar ese registro. No sobrescribir copias previas.
+// ---------------------------------------------------------------------------
+// Al desinstalar, los datos de la persona se quedan salvo que responda No.
+// En silencio nadie responde: se quedan.
+// ---------------------------------------------------------------------------
 var
   CopiaAjustes: String;
 
-function InitializeUninstall: Boolean;
+// Carpeta (dentro de la instalacion) es un enlace a otro sitio.
+function EsEnlace(const Carpeta: String): Boolean;
 var
-  Origen, Carpeta: String;
-  I: Integer;
+  Datos: TFindRec;
 begin
-  Result := True;
-  Origen := ExpandConstant('{app}\config\settings.psd1');
-  if not FileExists(Origen) then Exit;
-  Carpeta := ExpandConstant('{app}\copia_de_config_anterior');
   Result := False;
-  if not ForceDirectories(Carpeta) then Exit;
-  for I := 1 to 1000 do
+  if FindFirst(ExpandConstant('{app}\') + Carpeta, Datos) then
   begin
-    CopiaAjustes := Carpeta + '\settings-' + IntToStr(I) + '.psd1';
-    if not FileExists(CopiaAjustes) then
-    begin
-      Result := FileCopy(Origen, CopiaAjustes, True);
-      Exit;
-    end;
+    // $400 = FILE_ATTRIBUTE_REPARSE_POINT
+    Result := (Datos.Attributes and $400) <> 0;
+    FindClose(Datos);
   end;
+end;
+
+// Borra una carpeta de la instalacion y dice si ya no esta. DelTree quita un
+// enlace sin entrar en el, pero seguiria por uno que este mas arriba: con
+// read_aloud_piper enlazada a otro disco, no se borra nada de alla.
+function Borrar(const Carpeta: String): Boolean;
+begin
+  Result := False;
+  if (Pos('read_aloud_piper\', Carpeta) = 1) and EsEnlace('read_aloud_piper') then Exit;
+  Result := DelTree(ExpandConstant('{app}\') + Carpeta, True, True, True);
+  if not Result and DirExists(ExpandConstant('{app}\') + Carpeta) then
+  begin
+    Sleep(1500);
+    Result := DelTree(ExpandConstant('{app}\') + Carpeta, True, True, True);
+  end;
+end;
+
+// Las versiones hasta la 1.11.0-rc.12 anotaron settings.psd1 entre lo que borra
+// el desinstalador, y esa nota sigue en su registro: se guarda una copia antes.
+// Corre ya confirmada la desinstalacion y antes de borrar nada: cancelar no
+// deja copias, y si una falla no se desinstala.
+procedure GuardarAntesDeBorrar;
+var
+  I: Integer;
+  Nombre, Copia: String;
+begin
+  for I := 0 to 2 do
+  begin
+    case I of
+      0: Nombre := 'settings.psd1';
+      1: Nombre := 'terms_es.tsv';
+    else
+      Nombre := 'terms_en.tsv';
+    end;
+    if not GuardarCopia(ExpandConstant('{app}\config\') + Nombre, I = 0, Copia) then
+    begin
+      if CopiaAjustes <> '' then DeleteFile(CopiaAjustes);
+      SuppressibleMsgBox(FmtMessage(CustomMessage('BackupFailed'), [Nombre]), mbError, MB_OK, IDOK);
+      Abort;
+    end;
+    if I = 0 then CopiaAjustes := Copia;
+  end;
+end;
+
+// Devuelve settings.psd1 a su sitio. La copia solo se borra si lo que quedo es
+// igual; si no, se quedan los dos.
+procedure DevolverAjustes;
+var
+  Destino: String;
+begin
+  if CopiaAjustes = '' then Exit;
+  Destino := ExpandConstant('{app}\config\settings.psd1');
+  if not FileExists(Destino) and ForceDirectories(ExpandConstant('{app}\config')) then
+    FileCopy(CopiaAjustes, Destino, True);
+  if MismoContenido(CopiaAjustes, Destino) then
+    DeleteFile(CopiaAjustes)
+  else
+    SuppressibleMsgBox(FmtMessage(CustomMessage('SettingsRecovery'), [CopiaAjustes]), mbError, MB_OK, IDOK);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Conservar: Boolean;
 begin
+  if CurUninstallStep = usUninstall then GuardarAntesDeBorrar;
   if CurUninstallStep = usPostUninstall then
   begin
-    // Solo una respuesta negativa explícita autoriza a borrar datos.
+    // Lo primero: si algo de abajo falla, los ajustes ya estan en su sitio.
+    DevolverAjustes;
+    // Solo un No explicito autoriza a borrar datos.
     Conservar := True;
     if not UninstallSilent then
       Conservar := MsgBox(CustomMessage('KeepData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON1) <> IDNO;
-    if not DelTree(ExpandConstant('{app}\read_aloud_piper\bin'), True, True, True) then
-    begin
-      Sleep(1500);
-      DelTree(ExpandConstant('{app}\read_aloud_piper\bin'), True, True, True);
-    end;
-    DelTree(ExpandConstant('{app}\read_aloud_piper\voices'), True, True, True);
-    DelTree(ExpandConstant('{app}\read_aloud_piper\tmp'), True, True, True);
-    // translateLocally también puede estar instalado por separado. No cambiar
-    // su registro ni su directorio compartido.
-    if not DelTree(ExpandConstant('{app}\read_aloud_piper\traduccion'), True, True, True) then
-    begin
-      Sleep(1500);
-      DelTree(ExpandConstant('{app}\read_aloud_piper\traduccion'), True, True, True);
-    end;
-    // El diccionario del panel (unos 50 MB): datos que bajo setup.ps1, no
-    // del usuario (su archivo de Anki esta en Documentos).
-    DelTree(ExpandConstant('{app}\read_aloud_piper\diccionario'), True, True, True);
+    // Para saber por /LOG que desinstalador corrio: los anteriores no lo dicen.
+    if Conservar then Log('Read Aloud: se conservan los datos') else Log('Read Aloud: la persona pidio borrar los datos');
+    // El motor y los temporales son siempre de Read Aloud. Las voces, los
+    // traductores y los diccionarios que bajo ya los quito quitar_descargas.ps1.
+    // La clave y la carpeta de translateLocally son compartidas con el programa
+    // del mismo nombre: no se tocan.
+    Borrar('read_aloud_piper\bin');
+    Borrar('read_aloud_piper\tmp');
     // Los archivos de la pagina de avance de la instalacion.
     DeleteFile(ExpandConstant('{app}\read_aloud_piper\runtime\progreso_instalacion.txt'));
     DeleteFile(ExpandConstant('{app}\read_aloud_piper\runtime\progreso_instalacion.txt.codigo'));
     DeleteFile(ExpandConstant('{app}\read_aloud_piper\runtime\progreso_medir.txt.codigo'));
-    if Conservar then
+    if not Conservar then
     begin
-      if CopiaAjustes <> '' then
-      begin
-        if FileExists(ExpandConstant('{app}\config\settings.psd1')) then
-          DeleteFile(CopiaAjustes)
-        else if ForceDirectories(ExpandConstant('{app}\config')) and
-                FileCopy(CopiaAjustes, ExpandConstant('{app}\config\settings.psd1'), True) then
-          DeleteFile(CopiaAjustes)
-        else
-          SuppressibleMsgBox(CustomMessage('SettingsRecovery'), mbError, MB_OK, IDOK);
-      end;
-    end
-    else
-    begin
-      DelTree(ExpandConstant('{app}\copia_de_config_anterior'), True, True, True);
-      DelTree(ExpandConstant('{app}\read_aloud_piper'), True, True, True);
-      DelTree(ExpandConstant('{app}\config'), True, True, True);
+      Borrar('copia_de_config_anterior');
+      Borrar('read_aloud_piper');
+      Borrar('config');
     end;
+    // Solo si quedo vacia.
     RemoveDir(ExpandConstant('{app}'));
-    if DirExists(ExpandConstant('{app}\read_aloud_piper\bin')) or DirExists(ExpandConstant('{app}\read_aloud_piper\traduccion')) then
+    if FileExists(ExpandConstant('{app}\read_aloud_piper\bin\piper\piper.exe')) or
+       FileExists(ExpandConstant('{app}\read_aloud_piper\traduccion\llama\llama-server.exe')) or
+       FileExists(ExpandConstant('{app}\read_aloud_piper\traduccion\translateLocally\translateLocally.exe')) then
       SuppressibleMsgBox(CustomMessage('LockedLeft'), mbInformation, MB_OK, IDOK);
   end;
 end;
