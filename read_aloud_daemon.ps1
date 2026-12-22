@@ -7649,7 +7649,7 @@ $timer.Add_Tick({
     while (($procesados -eq 0 -or $turnoAudio.ElapsedMilliseconds -lt 12) -and
         $sync.SynthDone.TryDequeue([ref]$done)) {
         $procesados++
-        if ((Split-Path -Leaf ([string]$done.Wav)) -like 'muestra_*') { Receive-VoiceSample $done; continue }
+        if (([string]$done.Wav) -like '*\muestra_*') { Receive-VoiceSample $done; continue }
         # Un audio que ya no se va a oir se borra: el de otra lectura, el del
         # calentamiento (indices negativos) y el de una lectura detenida, que
         # el hilo de voz termina de generar aunque ya no haya frases. Lo que

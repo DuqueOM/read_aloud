@@ -15,7 +15,9 @@ Describe 'Presupuesto de memoria del traductor basico' {
         $events=New-Object 'Collections.Generic.List[string]'
         $proc=[pscustomobject]@{HasExited=$false;PrivateMemorySize64=2GB}
         $proc | Add-Member ScriptMethod Refresh { }
-        $t=@{Bergamot=@{Process=$proc}}
+        $t=@{Bergamot=@{Process=$proc;Threads=4}}
+        $script:tope=4
+        function Get-ThreadLimit { $script:tope }
         $model=@{Path='local'}
     }
     It 'cierra antes de volver a abrir y usa el mismo traductor' {
@@ -26,6 +28,12 @@ Describe 'Presupuesto de memoria del traductor basico' {
         $proc.PrivateMemorySize64=2GB-1
         Reset-BergamotIfNeeded $model
         $events.Count | Should -Be 0
+    }
+    It 'un perfil con otro tope de hilos lo vuelve a abrir' {
+        $proc.PrivateMemorySize64=100MB
+        $script:tope=2
+        Reset-BergamotIfNeeded $model
+        $events.ToArray() | Should -Be @('cambio el perfil del equipo','local')
     }
     It 'no reabre al salir ni si el proceso ha terminado' {
         $sync.Stopping=$true
