@@ -188,7 +188,14 @@ salto y una vuelta atrás, el hueco del medio va antes que el resto.
 
 Hasta dónde llega por delante lo decide el ajuste `ReadAhead` ([ADR
 0023](adr/0023-generacion-anticipada.md)): el pulso calcula el último fragmento
-que toca (`Update-ReadAhead`) y el hilo de voz deja el resto en la cola.
+que toca (`Update-ReadAhead`) y el hilo de voz deja el resto en la cola. Antes de
+cada grupo mira además si cabe en el disco (`Test-AudioRoom`).
+
+Un motor de voz que deja de contestar se cierra (`Read-EngineLine`). No cuenta el
+tiempo, sino el avance: el procesador que gasta Piper o Kokoro, o el archivo
+`qwen.latido` que el servidor de la voz propia toca en cada paso. Parado, se
+cierra a los 120 s, o a los 3 s (20 s la voz propia) si ya se pidió otra lectura;
+trabajando, tiene hasta 10 minutos por frase.
 
 ## Las pausas que marcan la estructura
 

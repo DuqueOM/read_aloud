@@ -215,17 +215,22 @@ function Get-AheadLimit {
     return $i
 }
 
+function Get-AudioCacheRoomMiB {
+    # Hasta cuanto puede ocupar el audio guardado: 0 si no se guarda, -1 sin tope.
+    if ([double]$settings.AudioCacheMinutes -le 0) { return 0.0 }
+    if ([double]$settings.AudioCacheMB -le 0) { return -1.0 }
+    return [double]$settings.AudioCacheMB
+}
+
 function Update-ReadAheadPolicy {
     # Vuelve a decidir la modalidad: al empezar, al cambiar el ajuste y cada
     # 15 s, por si se desenchufa el equipo o se llena el disco.
     $a = $state.Ahead
     $a.Next = $a.Clock.ElapsedMilliseconds + 15000
-    $libre = -1.0
-    try { $libre = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($paths.TmpDir))).AvailableFreeSpace / 1MB } catch { }
+    $libre = Get-FreeMiB $paths.TmpDir
     $bateria = $false
     try { $bateria = [string][Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -eq 'Offline' } catch { }
-    # Un segundo de audio ocupa como mucho 48 KB.
-    $falta = [Math]::Max(0.0, $state.Total - $state.ReadyDuration) * 48000 / 1MB
+    $falta = Get-AudioNeedMiB -Seconds ($state.Total - $state.ReadyDuration) -CacheMiB (Get-AudioCacheRoomMiB)
     $p = Get-ReadAheadPolicy -Mode ([string]$settings.ReadAhead) -DeviceProfile $script:perfil -OnBattery $bateria -FreeMiB $libre -NeedMiB $falta
     $antes = $a.Policy
     $a.Policy = $p
@@ -242,6 +247,9 @@ function Update-ReadAhead {
     $a = $state.Ahead
     if ($state.Chunks.Count -eq 0) { return }
     if ($null -eq $a.Policy -or $a.Clock.ElapsedMilliseconds -ge $a.Next) { Update-ReadAheadPolicy }
+    $i = [Math]::Max(0, $state.PlayIndex)
+    if ($state.WaitTarget -ge 0) { $i = $state.WaitTarget } elseif ($state.WaitingForNext) { $i = [Math]::Min($state.PlayIndex + 1, $state.Chunks.Count - 1) }
+    $sync.AheadAt = $i
     if ($a.Policy.Seconds -eq 0) {
         if ($sync.AheadLimit -ne [int]::MaxValue) {
             $sync.AheadFloor = 0
@@ -250,8 +258,6 @@ function Update-ReadAhead {
         }
         return
     }
-    $i = [Math]::Max(0, $state.PlayIndex)
-    if ($state.WaitTarget -ge 0) { $i = $state.WaitTarget } elseif ($state.WaitingForNext) { $i = [Math]::Min($state.PlayIndex + 1, $state.Chunks.Count - 1) }
     # En segundos de escucha: al doble de velocidad se gasta el doble.
     $segundos = $a.Policy.Seconds * [Math]::Max(1.0, [double]$script:speed)
     $clave = '{0}/{1}/{2}/{3}' -f $i, $state.Chunks.Count, $state.Estimates.Version, $segundos
@@ -279,12 +285,15 @@ function Reset-ReadAhead {
     $a.Current = -1
     $a.Limit = 2
     if ($Apply -and $state.Chunks.Count -gt 0) { Update-ReadAhead; Request-NextAudio; return }
+    $sync.AheadAt = 0
     $sync.AheadFloor = 0
     $sync.AheadLimit = 2
 }
 
 function Get-ReadAheadNotice {
-    # El aviso del reproductor si se pidio Completa y el disco no lo permite.
+    # El aviso del reproductor si el disco no deja seguir, o si se pidio
+    # Completa y no la permite. Es una linea fija: no se repite.
+    if ($sync.DiskWait -eq 'next' -and $state.Chunks.Count -gt 0 -and -not $state.Finished) { return (T 'Sin espacio en el disco: la lectura sigue sola en cuanto lo haya') }
     $p = $state.Ahead.Policy
     if ($null -eq $p -or $p.Mode -ne 'full' -or $p.Why -ne 'disk' -or $state.Finished) { return '' }
     if ($p.Seconds -ge 60) { return (T 'Queda poco espacio en el disco: se preparan {0} min por delante') -f [int]($p.Seconds / 60) }

@@ -401,6 +401,59 @@ Describe 'Cuanto se prepara por delante' {
         $p.Why | Should -Be $Por
     }
 
+    It 'el audio cuenta lo que ocupa de verdad, con su copia guardada (<Seg> s, tope <Tope>)' -ForEach @(
+        @{ Seg = 3600; Tope = 0; MiB = 165 }
+        @{ Seg = 3600; Tope = 300; MiB = 330 }
+        @{ Seg = 7200; Tope = 300; MiB = 630 }
+        @{ Seg = 7200; Tope = -1; MiB = 659 }
+        @{ Seg = -5; Tope = 300; MiB = 0 }
+    ) {
+        [Math]::Round((Get-AudioNeedMiB -Seconds $Seg -CacheMiB $Tope)) | Should -Be $MiB
+    }
+
+    It 'con <Libre> MB libres, lo que toca oir <Toca> y lo de mas adelante <Lejos>' -ForEach @(
+        @{ Libre = -1; Toca = $true; Lejos = $true }
+        @{ Libre = 5000; Toca = $true; Lejos = $true }
+        @{ Libre = 517; Toca = $true; Lejos = $false }
+        @{ Libre = 300; Toca = $true; Lejos = $false }
+        @{ Libre = 260; Toca = $false; Lejos = $false }
+        @{ Libre = 0; Toca = $false; Lejos = $false }
+    ) {
+        Test-AudioRoom -FreeMiB $Libre -NeedMiB 6 -Near $true | Should -Be $Toca
+        Test-AudioRoom -FreeMiB $Libre -NeedMiB 6 -Near $false | Should -Be $Lejos
+    }
+
+    It 'si el disco para la voz, el reproductor lo dice, tambien en Automatica, y al volver el sitio lo quita' {
+        Start-Speaking -Text $texto
+        $sync.DiskWait = 'next'
+        Get-ReadAheadNotice | Should -Match 'Sin espacio en el disco'
+        $sync.DiskWait = 'ahead'
+        Get-ReadAheadNotice | Should -Be ''
+        $sync.DiskWait = ''
+        Get-ReadAheadNotice | Should -Be ''
+    }
+
+    It 'con <Libre> MB libres copia lo guardado de golpe: <Copia>' -ForEach @(@{ Libre = 400.0; Copia = $false }, @{ Libre = 9000.0; Copia = $true }) {
+        $script:copias = 0
+        function Copy-AudioFromCache { $script:copias++; $true }
+        function Get-SynthAudioKey { 'clave' }
+        $script:synthConfig.AudioCache.Minutes = 10
+        $paths.AudioCacheDir = $TestDrive
+        $hay = $Libre
+        Mock Get-FreeMiB { $hay }.GetNewClosure()
+        Start-Speaking -Text $texto; Step-Todo
+        $script:copias -gt 0 | Should -Be $Copia
+    }
+
+    It 'el hilo de voz mira el disco antes de sacar el trabajo y recorta lo guardado tambien trabajando' {
+        $d = [IO.File]::ReadAllText((Join-Path $raiz 'read_aloud_daemon.ps1')) -replace "`r`n", "`n"
+        $bucle = $d.Substring($d.IndexOf('    while (-not $sync.Stopping) {'))
+        $mira = $bucle.IndexOf('$sinSitio = -not (Test-AudioRoom'); $saca = $bucle.IndexOf('$sync.SynthJobs.TryDequeue([ref]$job)')
+        $mira | Should -BeGreaterThan 0
+        $mira | Should -BeLessThan $saca
+        $bucle.IndexOf('Clear-AudioCache') | Should -BeLessThan $saca
+    }
+
     It 'sin saber el espacio libre no se restringe' {
         (Get-ReadAheadPolicy -Mode 'full' -FreeMiB -1 -NeedMiB 9000).Effective | Should -Be 'full'
     }

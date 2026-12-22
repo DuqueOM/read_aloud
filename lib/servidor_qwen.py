@@ -81,6 +81,7 @@ argumentos.add_argument(
     help="carpeta donde se guarda el ancla de cada voz; sin ella no se lee por bloques",
 )
 argumentos.add_argument("--cancelar", default="", help="archivo con el `turno` del grupo que ya no hace falta")
+argumentos.add_argument("--latido", default="", help="archivo cuya fecha cambia mientras se genera: el lector no lo toma por colgado")
 argumentos.add_argument(
     "--prueba", default="", help="lee una frase con --voz, la guarda en este WAV y termina: 0 si la voz sirve"
 )
@@ -353,6 +354,22 @@ def turno_cancelado(turno: str) -> bool:
         return False
 
 
+ultimo_latido = 0.0
+
+
+def latir() -> None:
+    """Marca que se sigue generando, una vez por segundo como mucho."""
+    global ultimo_latido
+    ahora = time.monotonic()
+    if not opciones.latido or ahora - ultimo_latido < 1:
+        return
+    ultimo_latido = ahora
+    try:
+        Path(opciones.latido).touch()
+    except OSError:
+        pass
+
+
 def guardar_ancla(archivo: Path, codigos, texto: str) -> None:
     """Una escritura truncada nunca reemplaza la referencia anterior."""
     with tempfile.NamedTemporaryFile(dir=archivo.parent, suffix=".part", delete=False) as temporal:
@@ -409,6 +426,7 @@ class Voces:
         self.turno = ""
 
         def revisar(*_):
+            latir()
             if turno_cancelado(self.turno):
                 raise Cancelado
 

@@ -11,6 +11,7 @@ BeforeAll {
     $funcion = [regex]::Match($script:daemon, '(?s)\n    function Invoke-SynthBatch \{.*?\n    \}\n').Value
     $funcion | Should -Not -BeNullOrEmpty
     . ([scriptblock]::Create($funcion))
+    function Write-SynthLog { }
     function Get-JobMilliseconds { param($Job) 0 }
     function Send-SynthDone { param($Job, $Ok, $ErrorText, $Engine, $Group, $GroupId) $script:avisos.Add(@{ Index = $Job.Index; Ok = $Ok }) }
     function Get-PiperProcess { param($Lang, $Key) throw 'se cerro' }
@@ -82,6 +83,57 @@ Describe 'Una voz que se queda colgada' {
         $t.Escribe.Dispose()
     }
 
+    It 'un motor lento que sigue trabajando no se toma por colgado' {
+        $t = New-Tuberia
+        $script:cpu = 0
+        $r = [Diagnostics.Stopwatch]::StartNew()
+        # 0,8 s sin contestar bastarian; trabajando, solo lo para el tope.
+        { Read-EngineLine -Reader $t.Lee -Seconds 1.5 -MaxSeconds 4 -Progress { $script:cpu += 400; $script:cpu } } | Should -Throw '*no responde*'
+        $r.Elapsed.TotalSeconds | Should -BeGreaterThan 3.5
+        $r.Restart()
+        { Read-EngineLine -Reader $t.Lee -Seconds 1.5 -MaxSeconds 60 -Progress { $script:cpu += 5; $script:cpu } } | Should -Throw
+        $r.Elapsed.TotalSeconds | Should -BeLessThan 5
+        $t.Escribe.Dispose()
+    }
+
+    It 'al cerrar el lector no se espera nada' {
+        $t = New-Tuberia
+        $r = [Diagnostics.Stopwatch]::StartNew()
+        { Read-EngineLine -Reader $t.Lee -Seconds 60 -Closing { $true } } | Should -Throw '*se cierra*'
+        $r.Elapsed.TotalSeconds | Should -BeLessThan 2
+        $t.Escribe.Dispose()
+    }
+
+    It 'colgado con <Caso>: <Que>' -ForEach @(
+        @{ Caso = 'otra lectura esperando'; Key = 'kokoro'; Gen = 2; Que = 'no repite la frase ni cuenta como fallo'; Abre = 1; Cancela = $true }
+        @{ Caso = 'la voz propia'; Key = 'qwen'; Gen = 1; Que = 'no la vuelve a cargar con alguien esperando'; Abre = 1; Cancela = $false }
+        @{ Caso = 'Kokoro'; Key = 'kokoro'; Gen = 1; Que = 'lo intenta otra vez, y no mas'; Abre = 2; Cancela = $false }
+    ) {
+        $cfg = @{ Qwen = @{ Dirs = @{}; BeatFile = (Join-Path $TestDrive 'latido') }; EventLog = '' }
+        $sync = @{ Generation = $Gen; Speed = 1.0; Stopping = $false }
+        $script:avisos = New-Object System.Collections.Generic.List[object]
+        $script:abiertos = 0
+        $processes = @{}
+        function Get-EngineText { param($Engine, $Lang, $Text) $Text }
+        function Get-PiperProcess {
+            param($Lang, $Key)
+            if (-not $processes.ContainsKey($Key)) {
+                $script:abiertos++
+                $p = [pscustomobject]@{ StandardOutput = $null }
+                $p | Add-Member ScriptMethod Kill { }
+                $processes[$Key] = @{ Process = $p; Writer = (New-Object IO.StringWriter) }
+            }
+            return $processes[$Key]
+        }
+        function Read-EngineLine { throw 'El motor de voz no responde.' }
+        $r = Invoke-SynthBatch -Key $Key -Batch (New-Lote)
+        $script:abiertos | Should -Be $Abre
+        [bool]$r.Canceled | Should -Be $Cancela
+        $r.Hung | Should -BeTrue
+        $r.Batch.Count | Should -Be 2
+        $processes.Count | Should -Be 0
+    }
+
     It 'el lector cierra el proceso colgado y repite la frase con otro' {
         $cfg = @{ Qwen = @{ Dirs = @{} }; EventLog = '' }
         $sync = @{ Generation = 1; Speed = 1.0; Stopping = $false }
@@ -105,7 +157,7 @@ Describe 'Una voz que se queda colgada' {
             return $processes[$Key]
         }
         $real = ${function:Read-EngineLine}
-        function Read-EngineLine { param($Reader, $Seconds, $Abandoned) $Seconds | Should -Be 120; & $real -Reader $Reader -Seconds 0.5 }
+        function Read-EngineLine { param($Reader, $Seconds, $Progress, $Abandoned, $AbandonedSeconds, $Closing) $Seconds | Should -Be 120; [void](& $Progress); & $real -Reader $Reader -Seconds 0.5 -Closing $Closing }
         $lote = New-Object System.Collections.Generic.List[object]
         $lote.Add(@{ Generation = 1; Index = 0; Lang = 'es'; Text = 'Hola.'; Wav = $bueno })
         [void](Invoke-SynthBatch -Key 'es' -Batch $lote -Final)

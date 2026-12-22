@@ -28,6 +28,16 @@ velocidad se prepara el doble.
 - **Salvo el disco.** Si preparar todo dejara menos de 1 GB libre, 15 min; con
   menos de 1 GB libre, 3 min; con menos de 512 MB, 30 s. Si se pidió Completa, el
   reproductor lo avisa. Se vuelve a mirar cada 15 s.
+- **Y el hilo de voz lo comprueba antes de cada grupo,** porque otro programa
+  puede llenar el disco entre dos revisiones. Reserva un minuto de audio, más de
+  lo que lleva cualquier grupo. Por debajo de 512 MB solo genera la frase que
+  toca oír y las dos siguientes; por debajo de 256 MB no escribe nada: la lectura
+  se queda donde está, lo dice en una línea fija y sigue sola cuando hay sitio.
+- **Con menos de 1 GB libre no se guarda audio para releer** y se borra el que hay.
+  Lo guardado se recorta a su tope (`AudioCacheMB`) también mientras se genera:
+  antes solo al descansar la voz, y una lectura larga ocupaba el doble. Por eso se
+  medían unos 300 MB por hora y no los 165 del audio (48 000 bytes por segundo
+  con la voz propia y Kokoro, 44 100 con Piper).
 - **Los trabajos siguen en la cola.** El residente publica desde qué fragmento y
   hasta cuál toca (`AheadFloor`, `AheadLimit`) y el hilo de voz no pasa de ahí,
   tampoco al formar los grupos de la voz propia. No se cancela ni se vuelve a

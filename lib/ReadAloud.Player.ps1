@@ -171,22 +171,68 @@ function Get-JobOrder {
 }
 
 function Read-EngineLine {
-    # La siguiente linea de un motor de voz, sin esperarla para siempre: si el
-    # proceso sigue vivo pero no contesta en Seconds, lanza un error y quien
-    # llama lo cierra. Con Abandoned cierto (ya nadie espera ese audio) basta
-    # con AbandonedSeconds. Cuenta tramos y no reloj: con el equipo suspendido
+    # La siguiente linea de un motor de voz, sin esperarla para siempre.
+    # Progress devuelve una cuenta que solo crece mientras el motor trabaja (su
+    # procesador, en ms, o la hora de su latido): uno lento pero sano no se
+    # toma por colgado. Se rinde tras Seconds sin avanzar, tras MaxSeconds
+    # aunque avance, o antes si Abandoned (ya nadie espera ese audio) o Closing
+    # (el lector se cierra). Cuenta tramos y no reloj: con el equipo suspendido
     # no pasa el tiempo.
-    param([IO.TextReader]$Reader, [double]$Seconds, [scriptblock]$Abandoned = { $false }, [double]$AbandonedSeconds = 15)
+    param([IO.TextReader]$Reader, [double]$Seconds, [double]$MaxSeconds = 600, [scriptblock]$Progress = $null,
+          [scriptblock]$Abandoned = { $false }, [double]$AbandonedSeconds = 3, [scriptblock]$Closing = { $false })
     $linea = $Reader.ReadLineAsync()
     $tramo = 250
-    $esperado = 0
+    $total = 0
+    $quieto = 0
+    $antes = $(if ($Progress) { [long](& $Progress) } else { 0 })
     while (-not $linea.Wait($tramo)) {
-        $esperado += $tramo
-        if ($esperado -ge 1000 * $Seconds -or ($esperado -ge 1000 * $AbandonedSeconds -and (& $Abandoned))) {
-            throw 'El motor de voz no responde.'
+        $total += $tramo
+        $quieto += $tramo
+        if (& $Closing) { throw 'El lector se cierra.' }
+        if ($Progress -and $total % 1000 -eq 0) {
+            $ahora = [long](& $Progress)
+            # Menos de 50 ms de trabajo en un segundo es estar parado.
+            if ($ahora - $antes -ge 50) { $quieto = 0 }
+            $antes = $ahora
         }
+        if ($quieto -ge 1000 * $Seconds -or $total -ge 1000 * $MaxSeconds) { throw 'El motor de voz no responde.' }
+        if (($quieto -ge 1000 * $AbandonedSeconds -or $total -ge 10000 * $AbandonedSeconds) -and (& $Abandoned)) { throw 'El motor de voz no responde.' }
     }
     return $linea.Result
+}
+
+# --------------------------------------------------------------------------
+# El disco. El hilo de voz mira el espacio antes de cada grupo y el
+# reproductor, antes de copiar audio guardado (docs\adr\0023).
+# --------------------------------------------------------------------------
+# MB que quedan libres siempre: con lo que se prepara por adelantado, y con las
+# frases que tocan ya. Por debajo del segundo no se escribe nada.
+$script:RA_DiskAheadMiB = 512
+$script:RA_DiskMinimumMiB = 256
+
+function Get-FreeMiB {
+    # Espacio libre del disco de esa carpeta, o -1 si no se sabe.
+    param([string]$Path)
+    try { return [double]((New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Path))).AvailableFreeSpace / 1MB) } catch { return -1.0 }
+}
+
+function Get-AudioNeedMiB {
+    # Lo que ocupan esos segundos de audio. Las voces escriben 16 bits mono: a
+    # 24 kHz la propia y Kokoro (48000 bytes por segundo), a 22 kHz Piper. Cada
+    # frase tiene ademas su copia en el audio guardado, hasta CacheMiB (0, no se
+    # guarda; negativo, sin tope).
+    param([double]$Seconds, [double]$CacheMiB = 0)
+    $audio = [Math]::Max(0.0, $Seconds) * 48000 / 1MB
+    if ($CacheMiB -lt 0) { return 2 * $audio }
+    return $audio + [Math]::Min($audio, $CacheMiB)
+}
+
+function Test-AudioRoom {
+    # Si cabe lo que se va a escribir. Near: hace falta para seguir oyendo. Sin
+    # saber el espacio (-1) no se restringe.
+    param([double]$FreeMiB, [double]$NeedMiB, [bool]$Near)
+    if ($FreeMiB -lt 0) { return $true }
+    return ($FreeMiB - $NeedMiB) -ge $(if ($Near) { $script:RA_DiskMinimumMiB } else { $script:RA_DiskAheadMiB })
 }
 
 function Test-JobTooFar {

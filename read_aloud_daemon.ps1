@@ -385,6 +385,10 @@ $sync.PriorityJump = $false
 # Los fragmentos que toca generar: de Floor a Limit (ReadAhead).
 $sync.AheadFloor = 0
 $sync.AheadLimit = 2
+# El que suena o se espera, y si el disco detiene la voz: 'next', no cabe ni lo
+# que toca oir; 'ahead', solo se espera con lo que va por delante; '', no.
+$sync.AheadAt = 0
+$sync.DiskWait = ''
 # El grupo que la voz propia esta generando: @{ Turno; Generation; Indexes }, o
 # $null. Si deja de hacer falta, se cancela (Stop-UselessGroup).
 $sync.SynthGroup = $null
@@ -528,6 +532,8 @@ $synthScript = {
     $processes = @{}
     $cacheWatch = @{ Next = [DateTime]::UtcNow.AddSeconds(60) }
     $basicWatch = @{ Used = [DateTime]::UtcNow }
+    # Con menos de 1 GB libre no se guarda audio para releer, y se borra el que hay.
+    $script:discoJusto = $false
     # Por que el ultimo fragmento pedido a Qwen se lee con Piper (Get-SynthKey).
     $script:piperReason = ''
 
@@ -556,6 +562,7 @@ $synthScript = {
             '--clave', $clave
             '--reserva', ('"' + $q.ReserveFile + '"')
             '--cancelar', ('"' + $q.CancelFile + '"')
+            '--latido', ('"' + $q.BeatFile + '"')
             $(if ($q.Blocks) { '--anclas'; '"' + $q.AnchorDir + '"' })
         ) -join ' '
 
@@ -719,6 +726,8 @@ $synthScript = {
     function New-KokoroProcess {
         $psi = New-KokoroStartInfo -PiperDir $cfg.PiperDir -ModelDir $cfg.Kokoro.Dir -Script $cfg.Kokoro.Script -SentenceSilence $cfg.SentenceSilence
         $process = [Diagnostics.Process]::Start($psi)
+        # Al salir se cierra con los de Piper si el hilo de voz no alcanzo.
+        $sync.PiperProcesses['kokoro'] = $process
         $writer = New-Object IO.StreamWriter($process.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
         $writer.AutoFlush = $true
         return @{ Process = $process; Writer = $writer }
@@ -791,7 +800,7 @@ $synthScript = {
             $Ok = $false
             $ErrorText = 'WAV vacio o incompleto'
         }
-        if ($Cacheable -and !$Substituted -and $Ok -and $Job.Index -ge 0 -and [double]$c.Minutes -gt 0) {
+        if ($Cacheable -and !$Substituted -and $Ok -and $Job.Index -ge 0 -and [double]$c.Minutes -gt 0 -and -not $script:discoJusto) {
             try {
                 $clave = Get-SynthAudioKey -Config $cfg -Engine $Engine -Lang $Job.Lang -Text (Get-EngineText -Engine $Engine -Lang $Job.Lang -Text $Job.Text) -SentVoice $SentVoice
                 if ($clave) { [void](Save-AudioToCache -Wav $Job.Wav -CacheDir $c.Dir -Key $clave) }
@@ -845,6 +854,8 @@ $synthScript = {
         $medidas = $null
         $intentos = 0
         $fallidos = 0
+        $abandonado = $false
+        $colgado = $false
         # Cada grupo, un turno que no se repite, tampoco al reiniciar.
         $turno = $(if ($Key -eq 'qwen') { [string][DateTime]::UtcNow.Ticks } else { '' })
 
@@ -874,9 +885,13 @@ $synthScript = {
                 # del grupo, para no repetirlos si hay que reintentar.
                 while ($Batch.Count -gt 0) {
                     $b = $Batch[0]
-                    # La voz propia puede estar cargando y hace grupos: se le da mas.
-                    $produced = $(if ($Key -eq 'qwen') { Read-EngineLine -Reader $engine.Process.StandardOutput -Seconds 300 }
-                        else { Read-EngineLine -Reader $engine.Process.StandardOutput -Seconds 120 -Abandoned { $b.Generation -ne $sync.Generation -or $sync.Stopping } })
+                    # La voz propia avisa en un archivo de cada paso que da (su
+                    # python.exe es un lanzador y no gasta procesador), y puede
+                    # estar cargando: se le da mas al dejar un grupo.
+                    $avance = $(if ($Key -eq 'qwen') { { [IO.File]::GetLastWriteTimeUtc($cfg.Qwen.BeatFile).Ticks } }
+                        else { { try { $engine.Process.Refresh(); $engine.Process.TotalProcessorTime.TotalMilliseconds } catch { 0 } } })
+                    $produced = Read-EngineLine -Reader $engine.Process.StandardOutput -Seconds 120 -Progress $avance -Closing { $sync.Stopping } `
+                        -Abandoned { $b.Generation -ne $sync.Generation } -AbandonedSeconds $(if ($Key -eq 'qwen') { 20 } else { 3 })
                     if ($null -eq $produced) { throw 'El motor de voz cerro la salida sin generar audio.' }
                     if ($null -eq $primeroMs) { $primeroMs = $reloj.ElapsedMilliseconds }
                     $salida = ConvertFrom-SynthOutput $produced
@@ -913,11 +928,17 @@ $synthScript = {
                     try { $processes[$Key].Process.Kill() } catch { }
                     $processes.Remove($Key)
                 }
+                # Si ya es otra lectura, no se repite; y una voz propia que se
+                # colgo no se vuelve a cargar con alguien esperando.
+                $abandonado = $primero.Index -ge 0 -and $primero.Generation -ne $sync.Generation
+                $colgado = $errorText -like '*no responde.'
+                if ($colgado) { Write-SynthLog "El motor de voz ($engineName) dejo de responder y se cerro." }
+                if ($abandonado -or $sync.Stopping -or ($colgado -and $Key -eq 'qwen')) { break }
             }
         }
 
         $sync.SynthGroup = $null
-        $cancelado = $null -ne $medidas -and [bool]$medidas.cancelado
+        $cancelado = $abandonado -or ($null -ne $medidas -and [bool]$medidas.cancelado)
 
         foreach ($b in $Batch.ToArray()) {
             if ($keep) {
@@ -957,7 +978,7 @@ $synthScript = {
                 energia      = Get-PowerState
             } })
         }
-        return @{ Batch = $failed; Error = $errorText; Canceled = $cancelado }
+        return @{ Batch = $failed; Error = $errorText; Canceled = $cancelado; Hung = $colgado }
     }
 
     function Invoke-BasicVoice {
@@ -971,7 +992,8 @@ $synthScript = {
         $basicWatch.Used = [DateTime]::UtcNow
         if ((Get-BasicKey $Job.Lang) -eq 'kokoro') {
             $r = Invoke-SynthBatch -Key 'kokoro' -Batch $uno -Info $Info
-            if ($r.Batch.Count -eq 0) { return }
+            # Abandonada porque ya es otra lectura: no es un fallo de Kokoro.
+            if ($r.Batch.Count -eq 0 -or $r.Canceled) { return }
             if ($r.Error) {
                 $cfg.Kokoro.Active = $false
                 Write-SynthLog "La voz Kokoro no responde ($($r.Error)); se sigue con Piper."
@@ -988,6 +1010,10 @@ $synthScript = {
         # cargado: si la voz propia no lo esta, suena la basica, y lo que se
         # abra para la muestra se cierra despues. No toca la lectura en curso.
         param($Job)
+        if (-not (Test-AudioRoom -FreeMiB (Get-FreeMiB $Job.Wav) -NeedMiB 1 -Near $true)) {
+            Send-SynthDone -Job $Job -Ok $false -ErrorText 'Sin espacio en el disco.'
+            return
+        }
         $abiertos = @($processes.Keys)
         $key = Get-BasicKey $Job.Lang
         if ($cfg.Engines[$Job.Lang] -eq 'qwen' -and -not $sync.QwenHold -and (Test-QwenReady) -and -not (Test-GpuBusyFile -BusyFile $cfg.Qwen.BusyFile)) { $key = 'qwen' }
@@ -1032,7 +1058,7 @@ $synthScript = {
     # 0: se le cerro la entrada; 4 y 5: cedio la tarjeta; 3: --inactivo.
     $qwenIdleExit = 3
     $qwenCleanExits = @(0, 3, 4, 5)
-    $qwenWatch = @{ Next = [DateTime]::UtcNow; LastExit = $null; Failures = 0; Room = $true; RoomUntil = [DateTime]::MinValue }
+    $qwenWatch = @{ Next = [DateTime]::UtcNow; LastExit = $null; Failures = 0; Hung = $false; Room = $true; RoomUntil = [DateTime]::MinValue }
 
     function Reset-SynthProcesses {
         # Los ajustes de voz cambiaron: se cierran solo los procesos que lo
@@ -1150,22 +1176,46 @@ $synthScript = {
             $elegido = Get-NextAllowedJob -Jobs $sync.SynthJobs.ToArray() -Generation $sync.Generation -Floor $sync.AheadFloor -Limit $sync.AheadLimit
             $lejos = $elegido -lt 0
         }
+
+        # El disco, antes de cada grupo y no solo al decidir la modalidad: otro
+        # programa puede llenarlo entre medias. Lo que no cabe espera en la
+        # cola. Un minuto de audio es mas de lo que lleva cualquier grupo.
+        $sinSitio = $false
+        $libre = Get-FreeMiB $cfg.AudioCache.Dir
+        $justo = $libre -ge 0 -and $libre -lt 1024
+        if ($justo -and -not $script:discoJusto) { $cacheWatch.Next = [DateTime]::UtcNow }
+        $script:discoJusto = $justo
+        if (-not $lejos -and $sync.SynthJobs.TryPeek([ref]$job) -and $job.Generation -eq $sync.Generation) {
+            $pedido = $sync.Priority -ge 0 -and $sync.PriorityGen -eq $sync.Generation
+            $toca = $(if ($pedido) { [int]$sync.Priority } elseif ($elegido -ge 0) { $elegido } else { [int]$job.Index })
+            $cerca = ($pedido -and $sync.PriorityJump) -or ($toca -ge $sync.AheadAt -and $toca -le $sync.AheadAt + 2)
+            $sinSitio = -not (Test-AudioRoom -FreeMiB $libre -NeedMiB (Get-AudioNeedMiB -Seconds 60) -Near $cerca)
+            $detiene = $(if (-not $sinSitio) { '' } elseif ($cerca) { 'next' } else { 'ahead' })
+            if ($sync.DiskWait -ne $detiene) {
+                $sync.DiskWait = $detiene
+                Write-SynthLog $(if ($detiene) { 'Poco espacio en el disco ({0:N0} MB): {1}.' -f $libre, $(if ($cerca) { 'la voz espera a que haya sitio' } else { 'solo se genera lo que toca oir' }) } else { 'Hay sitio en el disco: la voz sigue.' })
+            }
+        } elseif (-not $lejos) {
+            $sync.DiskWait = ''
+        }
         $job = $null
 
-        if ($lejos -or -not $sync.SynthJobs.TryDequeue([ref]$job)) {
+        # El audio guardado: lo caducado y lo que pasa del tope se borra tambien
+        # con la voz trabajando; en una lectura larga crecia sin limite.
+        if ([DateTime]::UtcNow -ge $cacheWatch.Next) {
+            $cacheWatch.Next = [DateTime]::UtcNow.AddSeconds(60)
+            try {
+                [void](Clear-AudioCache -CacheDir $cfg.AudioCache.Dir -Minutes $(if ($script:discoJusto) { 0 } else { [double]$cfg.AudioCache.Minutes }) -MaxBytes ([long]$cfg.AudioCache.MaxBytes))
+            } catch { }
+        }
+
+        if ($lejos -or $sinSitio -or -not $sync.SynthJobs.TryDequeue([ref]$job)) {
             if ([DateTime]::UtcNow -ge $qwenWatch.Next) {
                 $qwenWatch.Next = [DateTime]::UtcNow.AddSeconds(30)
                 Restore-QwenProcess
                 Close-IdleKokoro
             }
-            # Sin nada que generar, el audio guardado caducado se borra.
-            if ([DateTime]::UtcNow -ge $cacheWatch.Next) {
-                $cacheWatch.Next = [DateTime]::UtcNow.AddSeconds(60)
-                try {
-                    [void](Clear-AudioCache -CacheDir $cfg.AudioCache.Dir -Minutes ([double]$cfg.AudioCache.Minutes) -MaxBytes ([long]$cfg.AudioCache.MaxBytes))
-                } catch { }
-            }
-            [void]$sync.SynthSignal.WaitOne(5000)
+            [void]$sync.SynthSignal.WaitOne($(if ($sinSitio) { 2000 } else { 5000 }))
             continue
         }
 
@@ -1259,7 +1309,14 @@ $synthScript = {
             continue
         }
         if ($key -eq 'qwen' -and $leftover.Batch.Count -gt 0) {
-            if ($leftover.Error -and -not $sync.QwenHold) {
+            if ($leftover.Hung -and -not $qwenWatch.Hung) {
+                # La primera vez que se cuelga: esta lectura sigue con la basica
+                # y la voz propia se vuelve a abrir en segundo plano.
+                $qwenWatch.Hung = $true
+                $script:rutaBasica = 'qwen_fallo'
+                $qwenWatch.Next = [DateTime]::UtcNow.AddSeconds(30)
+                Write-SynthLog 'La voz Qwen dejo de responder y se cerro: esta lectura sigue con la basica.'
+            } elseif ($leftover.Error -and -not $sync.QwenHold) {
                 # El proceso no responde ni al reabrirlo: el resto de la sesion
                 # se lee con Piper, en vez de esperar a Qwen en cada frase.
                 foreach ($lang in @($cfg.Engines.Keys)) { $cfg.Engines[$lang] = 'piper' }
@@ -1335,6 +1392,7 @@ $synthConfig = @{
             # lo cuenta como otro programa (lib\servidor_qwen.py --reserva).
             ReserveFile = (Join-Path $paths.RuntimeDir 'traductor_tarjeta')
             CancelFile  = (Join-Path $paths.RuntimeDir 'qwen.cancelar')
+            BeatFile    = (Join-Path $paths.RuntimeDir 'qwen.latido')
             WaitSeconds = [double]$settings.QwenLoadWaitSeconds
             Batch       = [Math]::Max(1, [int]$settings.QwenBatch)
             BatchChars  = [int]$settings.QwenBatchChars
@@ -6090,7 +6148,9 @@ function Add-ReadingChunk {
     $minutosGuardado = [double]$synthConfig.AudioCache.Minutes
     if (!$Fresh -and $minutosGuardado -gt 0) {
         $clave = Get-SynthAudioKey -Config $synthConfig -Engine $plannedEngine -Lang $Item.Lang -Text (Get-EngineText -Engine $plannedEngine -Lang $Item.Lang -Text $Item.Text)
-        if ($clave) {
+        # Con poco disco no se copia de golpe todo lo guardado de un texto largo.
+        if ($index % 32 -eq 0) { $script:copiarGuardado = Test-AudioRoom -FreeMiB (Get-FreeMiB $paths.TmpDir) -NeedMiB (Get-AudioNeedMiB -Seconds 600) }
+        if ($clave -and $script:copiarGuardado) {
             $guardado = Copy-AudioFromCache -CacheDir $paths.AudioCacheDir -Key $clave -Destination $wav -Minutes $minutosGuardado
         }
     }

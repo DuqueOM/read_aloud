@@ -446,7 +446,9 @@ salto a algo sin preparar pasa delante de todo y siempre se puede volver atrás.
 | Bajo demanda | Unos 30 s |
 
 Los minutos son de escucha: a 2x se prepara el doble. Siempre queda 1 GB libre en
-el disco; si por eso no se puede preparar todo, el reproductor lo dice. Los
+el disco; si por eso no se puede preparar todo, el reproductor lo dice. Si otro
+programa sigue llenándolo, por debajo de 512 MB solo se genera lo que toca oír, y
+por debajo de 256 MB la lectura espera y sigue sola cuando vuelve a haber sitio. Los
 motivos, en el [ADR 0023](adr/0023-generacion-anticipada.md).
 
 **Rendimiento**, solo con la voz propia de Qwen3-TTS:

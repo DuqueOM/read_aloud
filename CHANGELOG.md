@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Pressing forward or back several times in a row moves that far, also while the audio is still being generated. In a long sentence it used to stay in the same place.
 - Going back after a reading ends continues from there. Play used to start over, and the previous sentence was read alone and then stopped.
+- Audio kept for replay is trimmed to its limit (`AudioCacheMB`) while a long text is being generated too. It used to grow until the voice was idle, so long readings took twice the disk space.
+- Read Aloud checks the free disk space before writing each group of sentences. Below 512 MB it only generates what is about to be heard; below 256 MB it stops writing, says so, and continues by itself when there is space.
+- A slow voice process that is still working is no longer mistaken for a stuck one. If it is really stuck, stopping or asking for another reading replaces it after 3 seconds instead of 15, and closing Read Aloud does not wait for it.
 - If a voice process stops answering, it is closed and the sentence is generated again. The player used to stay on "Preparing the audio..." and no other reading worked until Read Aloud was restarted.
 - Clicking the gear while Settings is open closes it. It used to close and open again.
 - After jumping ahead and going back, the sentences in between are generated next. They used to wait until the rest of the text was generated. The same applies to a sentence whose audio failed.
