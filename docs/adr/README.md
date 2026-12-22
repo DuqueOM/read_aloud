@@ -34,3 +34,4 @@ Laptop de 8 GB.
 | [0019](0019-preparar-y-entrenar-una-voz-local.md) | Preparar, probar y entrenar una voz local en Windows con CPU o NVIDIA CUDA; tono estable, lectura por bloques y personalidades | Propuesta |
 | [0020](0020-voz-kokoro-sin-tarjeta.md) | Kokoro como voz básica donde el equipo la genera con holgura, con Piper siempre de respaldo | Aceptada |
 | [0021](0021-lectura-por-bloques.md) | Leer por bloques con una misma ancla, para que el tono no salte entre frases | Aceptada |
+| [0022](0022-perfiles-del-equipo.md) | Perfiles del equipo (automático, limitado, equilibrado y máximo), una sola voz por lectura y muestra corta | Propuesta |

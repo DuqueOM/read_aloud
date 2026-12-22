@@ -38,6 +38,9 @@ lectura a propósito y hay que actualizar la prueba.
 | `test_qwen_bloques.py` | `lib\qwen_bloques.py` (ADR 0021), con audio hecho en la prueba: qué frases van juntas, dónde se corta un bloque, cuándo no se acepta el corte y qué ancla se elige. Corre con `python -m unittest discover -s tests` y pide `numpy`. |
 | `SpeechPlan.Tests.ps1` | El plan completo de cada texto de `fixtures\textos` contra `fixtures\planes`, y una prueba de humo de `read_aloud.ps1 -ShowPlan`. |
 | `Ajustes.Tests.ps1` | El panel de ajustes, leído como XML sin abrir ventanas: sus páginas, las guías, Reiniciar y la marca del texto pequeño |
+| `Perfiles.Tests.ps1` | Los perfiles del equipo: qué decide cada uno y qué se elegiría con distinta RAM y tarjeta (cifras simuladas), una sola voz por lectura y la muestra corta |
+| `Tarjeta.Tests.ps1` | Que la memoria se mire en la tarjeta que usa la voz, y cuándo cuenta la marca de los pasos pesados |
+| `CesionVoz.Tests.ps1` | La cesión de la tarjeta entre la voz propia y el traductor: cuándo se cierra la voz, si el aviso de «lista» es de ese arranque y qué pasa al cancelar |
 | `Componentes.Tests.ps1` | Cada pieza que se baja aparte (voces, traductores, diccionario): su estado, lo que se va al quitarla, las sumas de lo extraído y las opciones guardadas |
 | `VentanaAjustes.Tests.ps1` | La ventana de Ajustes cargada de verdad, sin abrirla (`VentanaAjustes.ps1`): las opciones de la 1.6.1 guardan y aplican lo mismo, las páginas, el buscador, la página de un idioma y la de descargas |
 | `Barra.Tests.ps1` | La barra del reproductor angosta: el reparto de los controles y la ventana de verdad, dibujada sin mostrarla. |

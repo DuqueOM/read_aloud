@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Computer profiles in Settings, Models and computer: Automatic, Limited computer, Balanced and Maximum. A profile does not overwrite your settings; the ones it decides are shown as disabled and come back with Automatic. Maximum first shows how much memory it can use and asks for confirmation.
+- Settings explain which voice and translator would be used right now, and why a better one is not.
+- A short sample of the current voice in Settings. It can be cancelled, pauses and resumes what was being read, and never loads the custom voice.
+
+### Changed
+
+- A reading that starts with the basic voice keeps it until the end instead of switching when the custom voice finishes loading. The next reading uses the custom voice.
+
+### Fixed
+
+- With several NVIDIA cards, free memory is measured on the same card the voice uses. The largest card used to be measured while the voice loaded on the first one.
+- A leftover GPU mark whose process number was reused by another program no longer keeps the custom voice from loading. A mark that is still being written counts as busy.
+- If continuous audio fails while a reading is paused, the backup player no longer starts playing on its own.
+- Stopping a reading also stops generating the rest of it. The voice used to keep working in the background until the end of the text.
+- A "voice ready" signal left by an earlier start of the custom voice is ignored.
+
 ## [1.11.0-rc.11] - 2026-12-22
 
 Local release candidate.

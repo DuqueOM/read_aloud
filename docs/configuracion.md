@@ -97,6 +97,7 @@ grabación).
 | `QwenLoadWaitSeconds` | `6` | Si se lee mientras Qwen aún carga, espera hasta esos segundos desde que arrancó; después lee con Piper hasta que Qwen esté listo, en vez de quedarse mudo. En los ajustes (Idiomas y voces, opciones avanzadas) es «Si la voz propia aún está cargando»: «Leer con Piper mientras tanto» (6) o «Esperar a la voz propia» (120) |
 | `QwenReopen` | `$true` | Volver a cargar Qwen en cuanto la tarjeta queda libre, tras cederla |
 | `QwenReopenFreeGB` | `6` | Memoria libre de la tarjeta que hace falta para volver a cargarlo |
+| `DeviceProfile` | `'auto'` | Cuánto del equipo se usa: `'auto'`, `'limited'`, `'balanced'` o `'maximum'` (ver [Perfil del equipo](#perfil-del-equipo)) |
 | `Performance` | `'rapido'` | `'rapido'` deja la voz cargada; `'ahorro'` la carga al leer y la libera tras `SaverIdleMinutes` (ver [Panel de ajustes](#panel-de-ajustes)) |
 | `SaverIdleMinutes` | `5` | En ahorro, minutos sin leer tras los que se libera la voz |
 
@@ -367,6 +368,8 @@ cerrándola.
 | Pronunciación | Tu diccionario, por idioma y por voz | En la próxima lectura |
 | Atajos de teclado | Cada atajo, con "Restablecer atajos" | Al momento |
 | Modelos y equipo | Descargas y reparación (abajo) y «Medir este equipo» | Al terminar |
+| Modelos y equipo | Perfil del equipo; Máximo pide confirmación | En unos segundos; el traductor, en la próxima traducción |
+| Modelos y equipo | Muestra corta: una frase con la voz que leería ahora | Al momento; no cambia nada |
 | Modelos y equipo | Rendimiento de la voz propia: rápido o ahorro de recursos, y en ahorro, a los cuántos minutos sin leer se libera; qué hacer si aún está cargando | En unos segundos (se recargan las voces) |
 | Modelos y equipo | Prioridad de la tarjeta, volver sola a la voz propia y tras cuántos minutos, modelo del traductor y dónde corre | En la próxima traducción |
 | Acerca de | Actualizar solo o solo avisar, buscar actualizaciones, copiar el diagnóstico, la guía y «Reiniciar Read Aloud» | Al momento |
@@ -408,6 +411,22 @@ de síntesis: al cambiarlos, el lector cierra esos procesos y abre otros con lo
 nuevo (tras 0,7 s sin más cambios, para agrupar varios). Si estaba leyendo, el
 fragmento en curso termina y los siguientes salen con la voz nueva; lo demás
 (reproductor, atajos, bandeja) no se toca.
+
+#### Perfil del equipo
+
+Decide cuánta memoria, procesador y tarjeta gráfica puede usar Read Aloud. No
+cambia tus ajustes: los que decide el perfil se ven apagados, y vuelven con
+Automático. Ninguno cierra tus programas ni carga lo que no cabe.
+
+| Perfil | Lee con | Traduce con |
+|---|---|---|
+| Automático | Lo que digan tus ajustes. Con hasta 4,5 GB de RAM o 2 procesadores lógicos, lo más ligero donde no hayas elegido tú | Lo mismo |
+| Equipo limitado | Piper | El traductor básico, en el procesador y con poca prioridad |
+| Equilibrado | La voz de siempre | Lo mejor que quepa sin cerrar tu voz ni poner dos modelos pesados en la tarjeta |
+| Máximo | La voz de siempre, sin liberarla por inactividad | El mejor instalado que quepa; tu voz puede cerrarse mientras traduce. Antes dice cuánta memoria puede ocupar y pide un sí |
+
+Debajo, la nota dice con qué se leería y se traduciría en ese momento y por qué.
+Los motivos, en el [ADR 0022](adr/0022-perfiles-del-equipo.md).
 
 **Rendimiento**, solo con la voz propia de Qwen3-TTS:
 

@@ -867,14 +867,14 @@ function Select-TranslationCombo {
 
 function Get-TranslationPreview {
     # Para explicar la eleccion en Ajustes, sin textos: con que se traduciria
-    # (Id, Voice, Where, Engine) y Blocked, el mejor permitido que no cabe, con
-    # su motivo (Kind) y las cifras.
+    # (Id, Voice, Where, Engine) y Blocked, el mejor traductor de mas calidad
+    # que no cabe, con su motivo (Kind) y las cifras.
     param([hashtable]$Selection)
 
     $c = $Selection.Combo
     $r = @{ Id = ''; Voice = ''; Where = ''; Engine = ''; Blocked = $null }
     if ($null -ne $c) { $r.Id = [string]$c.Translator.Id; $r.Voice = [string]$c.Voice; $r.Where = [string]$c.Where; $r.Engine = [string]$c.Translator.Engine }
-    $mejor = @($Selection.Candidates | Where-Object { $_.Allowed -and -not $_.Fits -and ($null -eq $c -or $_.Score -gt $c.Score -or -not $c.Allowed) } |
+    $mejor = @($Selection.Candidates | Where-Object { $_.Allowed -and -not $_.Fits -and ($null -eq $c -or [double]$_.Translator.Quality -gt [double]$c.Translator.Quality) } |
             Sort-Object { [double]$_.Score } -Descending) | Select-Object -First 1
     if ($null -ne $mejor) {
         $r.Blocked = @{ Id = [string]$mejor.Translator.Id; Where = [string]$mejor.Where; Kind = [string]$mejor.Kind; NeedMiB = [double]$mejor.NeedMiB; HaveMiB = [double]$mejor.HaveMiB }

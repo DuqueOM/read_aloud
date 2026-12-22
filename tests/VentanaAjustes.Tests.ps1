@@ -89,7 +89,7 @@ Describe 'Las opciones de la 1.6.1' {
     # revision de la traduccion (1.11.0).
     It 'no sobra ningun control sin ajuste ni ningun ajuste sin control' {
         foreach ($g in $gruposAjustes.Keys) { $script:controlesAjuste.ContainsKey($g) | Should -BeTrue -Because $g }
-        $gruposAjustes.Count | Should -Be (34 + 1)
+        $gruposAjustes.Count | Should -Be (34 + 2)
     }
 
     It 'leer tablas y diagramas guarda ReadTables' {

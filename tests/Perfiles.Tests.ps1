@@ -101,6 +101,14 @@ Describe 'Que se elige en cada equipo (simulado)' {
         (Get-TranslationPreview (Get-Eleccion -Perfil 'limited' -RamTotal 4096 -RamLibre 2500 -Nucleos 2)).Blocked | Should -BeNullOrEmpty
     }
 
+    It 'no dice que no cabe el mismo traductor que ya eligio con otra voz' {
+        $e = Get-Eleccion -Perfil 'maximum' -RamTotal 32768 -RamLibre 2000 -Nucleos 8 -TarjetaLibre 2000 -TarjetaUsada 6151 -Voz $true
+        $v = Get-TranslationPreview $e
+        $v.Id | Should -Be 'hymt2-7b'
+        @($e.Candidates | Where-Object { $_.Translator.Id -eq 'hymt2-7b' -and -not $_.Fits }).Count | Should -BeGreaterThan 0
+        $v.Blocked | Should -BeNullOrEmpty
+    }
+
     It 'el coste de Maximo: turnos si no caben juntos, la suma si caben' {
         $voz = New-VoiceState -Available $true -Loaded $true
         $c = Get-ProfileCost -Translators $instalados -Voice $voz -GpuTotalMiB 8151
@@ -156,6 +164,30 @@ Describe 'La voz no cambia a mitad de una lectura' {
         Get-Tramo 0 -1 | Should -Be 'es'
         $script:toca = 'qwen'
         Get-Tramo 0 0 | Should -Be 'qwen'
+    }
+}
+
+Describe 'Detener una lectura' {
+    BeforeAll {
+        # Solo el trozo de Stop-Playback que suelta lo pendiente.
+        $f = $arbol.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Stop-Playback' }, $true)
+        $si = $f.Find({ param($n) $n -is [Management.Automation.Language.IfStatementAst] -and $n.Extent.Text -match 'Stop-UselessGroup' }, $true)
+        $script:soltar = [scriptblock]::Create($si.Extent.Text)
+        function Stop-UselessGroup { $script:cancelados += [int](Test-GroupUseless -Group $sync.SynthGroup -Generation $sync.Generation) }
+    }
+
+    It '<Reason>: cancela lo que se estaba generando (<Cancela>)' -ForEach @(
+        @{ Reason = 'detenida'; Cancela = 1; Generacion = 4 }
+        @{ Reason = 'salida'; Cancela = 1; Generacion = 4 }
+        @{ Reason = 'reemplazada'; Cancela = 0; Generacion = 3 }
+    ) {
+        $script:cancelados = 0
+        $sync = @{ Generation = 3; SynthGroup = @{ Generation = 3; Indexes = @(9, 10) } }
+        $state = @{ Generation = 3 }
+        . $soltar
+        $cancelados | Should -Be $Cancela
+        $sync.Generation | Should -Be $Generacion
+        $state.Generation | Should -Be $Generacion
     }
 }
 

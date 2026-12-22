@@ -4190,6 +4190,14 @@ function Stop-Playback {
         $p.Volume = $script:volume
     }
 
+    # Lo que faltaba por generar ya no se va a oir: sin esto, la voz seguia
+    # hasta el final del texto. Una lectura que reemplaza a otra ya la cambia.
+    if ($Reason -ne 'reemplazada') {
+        $sync.Generation++
+        $state.Generation = $sync.Generation
+        Stop-UselessGroup
+    }
+
     $state.PreloadIndex = -1
 
     $state.IsPlaying = $false
