@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A reading that already played in your custom voice never switches to the basic voice on its own. If the voice fails, memory is short or the graphics card is taken, the audio that is ready keeps playing, the player says what it is waiting for, and "Use the basic voice" continues from the same sentence.
+- The custom voice does not load when Windows cannot report how much memory is free.
 - The custom voice does not start loading with less than 2.4 GB of free memory (`QwenMinFreeRamMB`), because loading it takes up to 1.4 GB for a few seconds. The player says so, reads with the basic voice until the end of that reading, and loads the custom voice by itself when there is room. A voice that is already loaded stays.
 - Uninstalling removes what Read Aloud downloaded and keeps what you added by hand to the same folders: other Piper voices, `.gguf` models, translation pairs or dictionaries.
 

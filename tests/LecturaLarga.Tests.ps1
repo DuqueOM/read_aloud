@@ -426,11 +426,28 @@ Describe 'Cuanto se prepara por delante' {
     It 'si la voz propia espera RAM, el reproductor lo dice mientras se lee, y se quita solo' {
         Start-Speaking -Text $texto
         $sync.VoiceRamWait = $true
+        Get-ReadAheadNotice | Should -Be '' -Because 'aun no suena la basica'
+        $state.PlayIndex = 0; $state.Chunks[0].AlternateVoice = $true
         Get-ReadAheadNotice | Should -Match '^Poca memoria libre: lee la voz b.sica$'
         $state.Finished = $true
         Get-ReadAheadNotice | Should -Be ''
         $state.Finished = $false; $sync.VoiceRamWait = $false
         Get-ReadAheadNotice | Should -Be ''
+    }
+
+    It 'si la lectura espera a su voz, lo dice solo al quedarse sin audio: <Motivo>' -ForEach @(
+        @{ Motivo = 'ram_justa'; Dice = 'memoria libre' }, @{ Motivo = 'cedida_al_traductor'; Dice = 'traducci' }, @{ Motivo = 'qwen_fallo'; Dice = 'vuelve a intentar' }
+        @{ Motivo = 'qwen_cargando'; Dice = 'cargando' }, @{ Motivo = 'tarjeta_llena'; Dice = 'tarjeta' }, @{ Motivo = 'tarjeta_ocupada'; Dice = 'tarjeta' }
+    ) {
+        Start-Speaking -Text $texto
+        $sync.VoiceWait = @{ Generation = $state.Generation; Reason = $Motivo }
+        $state.WaitingForNext = $false
+        Get-VoiceWaitNotice | Should -Be '' -Because 'lo ya generado sigue sonando'
+        $state.WaitingForNext = $true
+        Get-VoiceWaitNotice | Should -Match $Dice
+        $sync.VoiceWait.Generation--
+        Get-VoiceWaitNotice | Should -Be ''
+        $sync.VoiceWait = $null
     }
 
     It 'si el disco para la voz, el reproductor lo dice, tambien en Automatica, y al volver el sitio lo quita' {

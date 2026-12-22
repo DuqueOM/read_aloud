@@ -394,6 +394,12 @@ $sync.AheadLimit = 2
 $sync.AheadAt = 0
 # Si la voz propia espera a que haya RAM para cargar (Test-QwenRam).
 $sync.VoiceRamWait = $false
+# Una lectura que ya sono con la voz propia no cambia a otra sin que la persona
+# lo pida. VoiceWait: @{ Generation; Reason } mientras la espera, o $null.
+# VoiceBasic: la lectura (y su RouteVersion) que la persona sigue con la basica.
+$sync.VoiceWait = $null
+$sync.VoiceBasic = ''
+$sync.OwnVoiceGen = -1
 $sync.DiskWait = ''
 # El grupo que la voz propia esta generando: @{ Turno; Generation; Indexes }, o
 # $null. Si deja de hacer falta, se cancela (Stop-UselessGroup).
@@ -542,6 +548,11 @@ $synthScript = {
     $script:discoJusto = $false
     # Por que el ultimo fragmento pedido a Qwen se lee con Piper (Get-SynthKey).
     $script:piperReason = ''
+    # La voz de la lectura en curso (Set-ReadingRoute): de cual es, por que lee
+    # la basica y si ya sono la propia.
+    $script:rutaDe = ''
+    $script:rutaBasica = ''
+    $script:rutaPropia = $false
 
     function New-QwenProcess {
         $q = $cfg.Qwen
@@ -685,43 +696,89 @@ $synthScript = {
         $cabe = Test-RamForVoice -FreeMiB $libre -NeedMiB $cfg.Qwen.MinRamMB -Blocked ([bool]$sync.VoiceRamWait)
         if ($cabe -eq [bool]$sync.VoiceRamWait) {
             $sync.VoiceRamWait = -not $cabe
-            Write-SynthLog $(if ($cabe) { 'Ya hay RAM para la voz Qwen ({0:N0} MB libres).' -f $libre } else { 'Poca RAM libre ({0:N0} MB) para cargar la voz Qwen: se lee con la basica hasta que haya.' -f $libre })
+            Write-SynthLog $(if ($cabe) { 'Ya hay RAM para la voz Qwen ({0:N0} MB libres).' -f $libre } elseif ($libre -le 0) { 'No se pudo leer la RAM libre: la voz Qwen no se carga hasta saberla.' } else { 'Poca RAM libre ({0:N0} MB) para cargar la voz Qwen: se lee con la basica hasta que haya.' -f $libre })
         }
         return $cabe
+    }
+
+    function Set-ReadingRoute {
+        # Otra lectura empieza sin voz decidida. Un cambio pedido por la persona
+        # (RouteVersion) la vuelve a elegir, pero si ya sono la propia y sigue
+        # elegida, se la espera igual.
+        param($Job)
+        $ruta = '{0}/{1}' -f $Job.Generation, $sync.RouteVersion
+        if ($script:rutaDe -eq $ruta) { return }
+        if (-not $script:rutaDe.StartsWith('{0}/' -f $Job.Generation)) { $script:rutaPropia = $false }
+        # El audio guardado de la voz propia tambien cuenta como que ya sono.
+        if ($sync.OwnVoiceGen -eq $Job.Generation) { $script:rutaPropia = $true }
+        $script:rutaDe = $ruta
+        $script:rutaBasica = ''
+    }
+
+    function Get-VoiceWait {
+        # Por que espera una lectura que ya sono con la voz propia ('' si no
+        # espera). Mientras, la voz se vuelve a abrir en cuanto se puede. No
+        # espera si la persona eligio seguir con la basica o cambio de voz.
+        param($Job)
+        if ($null -eq $Job -or $Job.Index -lt 0 -or $Job.Generation -ne $sync.Generation) { return '' }
+        Set-ReadingRoute -Job $Job
+        if ($script:rutaBasica -or -not $script:rutaPropia -or $cfg.Engines[$Job.Lang] -ne 'qwen') { return '' }
+        if ($sync.VoiceBasic -eq $script:rutaDe) { $script:rutaBasica = 'elegida'; return '' }
+        if ($sync.QwenHold) { return 'cedida_al_traductor' }
+        if (Test-GpuBusyFile -BusyFile $cfg.Qwen.BusyFile) { return 'tarjeta_ocupada' }
+        if ($processes.ContainsKey('qwen')) {
+            $p = $processes['qwen'].Process
+            if (-not $p.HasExited) { return $(if (Test-QwenReady) { '' } else { 'qwen_cargando' }) }
+            $processes.Remove('qwen')
+            if ($qwenCleanExits -notcontains $p.ExitCode) { Set-VoiceBackoff }
+        }
+        if ([DateTime]::UtcNow -lt $qwenWatch.WaitUntil) { return 'qwen_fallo' }
+        if (-not (Test-QwenRoom)) { return $(if ($sync.VoiceRamWait) { 'ram_justa' } else { 'tarjeta_llena' }) }
+        try { [void](Get-PiperProcess -Lang $Job.Lang -Key 'qwen') } catch { Set-VoiceBackoff; return 'qwen_fallo' }
+        return 'qwen_cargando'
+    }
+
+    function Set-VoiceBackoff {
+        # Cada fallo seguido espera el doble, hasta media hora: cargarla ocupa
+        # la tarjeta y la memoria.
+        $qwenWatch.Failures = [Math]::Min(6, $qwenWatch.Failures + 1)
+        $qwenWatch.WaitUntil = [DateTime]::UtcNow.AddSeconds(30 * [Math]::Pow(2, $qwenWatch.Failures - 1))
+        Write-SynthLog ('La voz Qwen fallo; la lectura la espera y se vuelve a abrir en {0:N0} s.' -f ($qwenWatch.WaitUntil - [DateTime]::UtcNow).TotalSeconds)
+    }
+
+    function Add-BackToQueue {
+        # Devuelve a la cola lo que no se genero, para que siga en su sitio.
+        param($Jobs)
+        $primero = -1
+        foreach ($b in @($Jobs)) {
+            if ($b.Generation -ne $sync.Generation) { continue }
+            if ($primero -lt 0 -or $b.Index -lt $primero) { $primero = [int]$b.Index }
+            $sync.SynthJobs.Enqueue($b)
+        }
+        # Un salto pendiente ya ordena la cola.
+        if ($primero -ge 0 -and ($sync.Priority -lt 0 -or $sync.PriorityGen -ne $sync.Generation)) {
+            $sync.PriorityJump = $false
+            $sync.PriorityGen = $sync.Generation
+            $sync.Priority = $primero
+        }
     }
 
     function Get-ReadingKey {
         # Una lectura que empezo con la voz basica sigue con ella hasta el
         # final, aunque la voz propia termine de cargar o recupere la tarjeta:
         # cambiar de voz a mitad distrae mas. Vuelve a elegir si la persona
-        # cambia un ajuste o pide la voz propia. De la propia a la basica si se
-        # pasa, cuando otro paso pide la tarjeta o la voz falla.
+        # cambia un ajuste o pide la voz propia. La que ya sono con la propia
+        # tampoco cambia: devuelve 'espera' (Get-VoiceWait).
         param($Job)
         if ($Job.Index -lt 0) { return (Get-SynthKey -Lang $Job.Lang) }
-        $ruta = '{0}/{1}' -f $Job.Generation, $sync.RouteVersion
-        if ($script:rutaDe -ne $ruta) { $script:rutaDe = $ruta; $script:rutaBasica = ''; $script:rutaPropia = $false }
+        Set-ReadingRoute -Job $Job
+        if (-not $script:rutaBasica -and (Get-VoiceWait -Job $Job)) { return 'espera' }
         if ($script:rutaBasica) {
             $script:piperReason = $(if ($cfg.Engines[$Job.Lang] -eq 'qwen') { $script:rutaBasica } else { '' })
             return (Get-BasicKey $Job.Lang)
         }
         $key = Get-SynthKey -Lang $Job.Lang
-        if ($script:rutaPropia -and $script:piperReason -in 'qwen_cargando', 'ram_justa') {
-            # La voz se habia cerrado por falta de uso (una pausa larga, o audio
-            # de sobra por delante) y vuelve a cargar, o espera a que haya RAM:
-            # se la espera, en vez de seguir con otra a mitad.
-            $hasta = [DateTime]::UtcNow.AddSeconds(90)
-            while ([DateTime]::UtcNow -lt $hasta -and -not $sync.Stopping -and -not $sync.QwenHold -and $Job.Generation -eq $sync.Generation) {
-                if (-not $processes.ContainsKey('qwen') -or $processes['qwen'].Process.HasExited) {
-                    if ($script:piperReason -ne 'ram_justa') { break }
-                    if (Test-QwenRoom) {
-                        $script:piperReason = 'qwen_cargando'
-                        try { [void](Get-PiperProcess -Lang $Job.Lang -Key 'qwen') } catch { break }
-                    }
-                } elseif (Test-QwenReady) { $key = 'qwen'; $script:piperReason = ''; break }
-                Start-Sleep -Milliseconds 100
-            }
-        }
-        if ($key -eq 'qwen') { $script:rutaPropia = $true }
+        if ($key -ne 'qwen' -and $script:rutaPropia -and $cfg.Engines[$Job.Lang] -eq 'qwen') { return 'espera' }
         $script:rutaBasica = $script:piperReason
         return $key
     }
@@ -1083,7 +1140,7 @@ $synthScript = {
     # 0: se le cerro la entrada; 4 y 5: cedio la tarjeta; 3: --inactivo.
     $qwenIdleExit = 3
     $qwenCleanExits = @(0, 3, 4, 5)
-    $qwenWatch = @{ Next = [DateTime]::UtcNow; LastExit = $null; Failures = 0; Hung = $false; Room = $true; RoomUntil = [DateTime]::MinValue }
+    $qwenWatch = @{ Next = [DateTime]::UtcNow; LastExit = $null; Failures = 0; Hung = $false; Room = $true; RoomUntil = [DateTime]::MinValue; WaitUntil = [DateTime]::MinValue }
 
     function Reset-SynthProcesses {
         # Los ajustes de voz cambiaron: se cierran solo los procesos que lo
@@ -1225,6 +1282,15 @@ $synthScript = {
         } elseif (-not $lejos) {
             $sync.DiskWait = ''
         }
+        # Una lectura que ya sono con la voz propia la espera, en vez de seguir
+        # con otra. Lo que toca se queda en la cola.
+        $espera = ''
+        if (-not $lejos -and -not $sinSitio -and $sync.SynthJobs.TryPeek([ref]$job)) { $espera = Get-VoiceWait -Job $job }
+        $avisada = $(if ($null -ne $sync.VoiceWait) { [string]$sync.VoiceWait.Reason } else { '' })
+        if ($espera -ne $avisada -or ($espera -and $sync.VoiceWait.Generation -ne $job.Generation)) {
+            $sync.VoiceWait = $(if ($espera) { @{ Generation = $job.Generation; Reason = $espera } } else { $null })
+            Write-SynthLog $(if ($espera) { "La lectura espera a su voz ($espera)." } else { 'La lectura deja de esperar a su voz.' })
+        }
         $job = $null
 
         # El audio guardado: lo caducado y lo que pasa del tope se borra tambien
@@ -1240,13 +1306,13 @@ $synthScript = {
             }
         }
 
-        if ($lejos -or $sinSitio -or -not $sync.SynthJobs.TryDequeue([ref]$job)) {
+        if ($lejos -or $sinSitio -or $espera -or -not $sync.SynthJobs.TryDequeue([ref]$job)) {
             if ([DateTime]::UtcNow -ge $qwenWatch.Next) {
                 $qwenWatch.Next = [DateTime]::UtcNow.AddSeconds(30)
                 Restore-QwenProcess
                 Close-IdleKokoro
             }
-            [void]$sync.SynthSignal.WaitOne($(if ($sinSitio) { 2000 } else { 5000 }))
+            [void]$sync.SynthSignal.WaitOne($(if ($espera) { 500 } elseif ($sinSitio) { 2000 } else { 5000 }))
             continue
         }
 
@@ -1292,6 +1358,12 @@ $synthScript = {
         $pedido = [string]$cfg.Engines[$job.Lang]
         $relojMotor = [Diagnostics.Stopwatch]::StartNew()
         $key = Get-ReadingKey -Job $job
+        if ($key -eq 'espera') {
+            # La voz se fue entre mirarla y pedirla.
+            Add-BackToQueue $job
+            [void]$sync.SynthSignal.WaitOne(500)
+            continue
+        }
         $info = @{ Requested = $pedido; Reason = $script:piperReason; Limit = 1; Jump = $esSalto; WaitMs = $relojMotor.ElapsedMilliseconds }
         $batch = New-Object System.Collections.Generic.List[object]
         $batch.Add($job)
@@ -1330,6 +1402,7 @@ $synthScript = {
         }
 
         # Lo que Qwen no pudo generar se lee con Piper, para no dejar huecos.
+        $grupoPedido = $batch.Count
         $leftover = $(if ($key -eq 'qwen') { Invoke-SynthBatch -Key $key -Batch $batch -Info $info } else { Invoke-BasicVoice -Job $job -Info $info })
         if ($key -eq 'qwen' -and $leftover.Canceled) {
             # Cancelado por un salto o por otra lectura: lo que falte vuelve a la
@@ -1339,7 +1412,14 @@ $synthScript = {
             }
             continue
         }
+        if ($key -eq 'qwen' -and $leftover.Batch.Count -lt $grupoPedido -and $job.Index -ge 0) { $script:rutaPropia = $true }
         if ($key -eq 'qwen' -and $leftover.Batch.Count -gt 0) {
+            if ($leftover.Error -and $script:rutaPropia -and $job.Index -ge 0) {
+                # Ya sono la voz propia: lo que falta la espera, no se lee con otra.
+                if (-not $sync.QwenHold) { Set-VoiceBackoff }
+                Add-BackToQueue $leftover.Batch.ToArray()
+                continue
+            }
             if ($leftover.Hung -and -not $qwenWatch.Hung) {
                 # La primera vez que se cuelga: esta lectura sigue con la basica
                 # y la voz propia se vuelve a abrir en segundo plano.
@@ -2536,9 +2616,9 @@ $translateScript = {
 
         # La vuelta a la voz propia, nunca a mitad de una lectura.
         $vuelta = Get-VoiceReturnState -VoiceYielded ([bool]$sync.QwenHold) -Priority ([string]$tcfg.Priority) -AutoReturn ([bool]$tcfg.AutoReturn) `
-            -Minutes ([double]$tcfg.ReturnMinutes) -LastTranslation $t.LastTranslation -Now $ahora -Reading ([bool]$sync.Reading) -Unused ([bool]$t.VoiceUnused)
+            -Minutes ([double]$tcfg.ReturnMinutes) -LastTranslation $t.LastTranslation -Now $ahora -Reading ([bool]$sync.Reading -and $null -eq $sync.VoiceWait) -Unused ([bool]$t.VoiceUnused -or $null -ne $sync.VoiceWait)
         if ($vuelta.Due) {
-            $porque = $(if ($t.VoiceUnused) { 'el traductor que usaba la tarjeta fallo' } elseif ([string]$tcfg.Priority -eq 'voice') { 'la prioridad es Voz propia' } else { '{0:N0} min sin traducir' -f [double]$tcfg.ReturnMinutes })
+            $porque = $(if ($null -ne $sync.VoiceWait) { 'una lectura a medias la espera' } elseif ($t.VoiceUnused) { 'el traductor que usaba la tarjeta fallo' } elseif ([string]$tcfg.Priority -eq 'voice') { 'la prioridad es Voz propia' } else { '{0:N0} min sin traducir' -f [double]$tcfg.ReturnMinutes })
             Restore-Voice -Why $porque
         }
 
@@ -3107,6 +3187,9 @@ $xaml = @'
       <Button x:Name="BtnVoiceBack" Grid.Column="1" Content="Volver ahora" FontFamily="Segoe UI" FontSize="11"
               Foreground="#9AE6B4" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="6,1"
               ToolTip="Volver a la voz propia"/>
+      <Button x:Name="BtnVoiceBasic" Grid.Column="1" Content="Seguir con la b&#225;sica" FontFamily="Segoe UI" FontSize="11" Visibility="Collapsed"
+              Foreground="#9AE6B4" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="6,1"
+              ToolTip="No esperar a tu voz: el resto de esta lectura sigue con la voz b&#225;sica"/>
     </Grid>
     <!-- La barra de controles (1.5.6). Es una rejilla para poder repartirla:
          en una fila o, si el reproductor es angosto, la etiqueta y la posicion
@@ -3339,7 +3422,7 @@ $ui = @{}
 foreach ($name in @('Root','LangBadge','BtnBack','BtnPlay','BtnFwd','BtnSpeed','BufferBar','Seek','TimeLabel','BtnText','BtnClose','TextPanel','TextView','Bar','Bordes',
                     'Asa','Zoom','BtnSettings','SpeedPopup','SpeedList','Escala',
                     'BtnVolume','VolumePopup','VolumeLabel','VolumeFader',
-                    'BtnTranslate','BtnCopyTranslation','BtnSubtitles','VoiceNotice','VoiceNoticeText','BtnVoiceBack','AlternateVoice','BtnRetryVoice',
+                    'BtnTranslate','BtnCopyTranslation','BtnSubtitles','VoiceNotice','VoiceNoticeText','BtnVoiceBack','BtnVoiceBasic','AlternateVoice','BtnRetryVoice',
                     'BtnPin','DictPopup','DictScroll','DictBody','PrepNotice','SeekTrack',
                     'BarLeft','BarPosition','BarRight','SeekArea','ExtrasTranslation','ExtrasWindow',
                     'BordesAlto','BtnMore','MorePopup','MoreCopy','MoreCopyIcon','MoreSubtitles',
@@ -6259,6 +6342,8 @@ function Add-ReadingChunk {
     }
 
     if ($guardado) {
+        # Lo primero que se va a oir es la voz propia (Set-ReadingRoute).
+        if ($index -eq 0 -and $plannedEngine -eq 'qwen') { $sync.OwnVoiceGen = $generation }
         $sync.SynthDone.Enqueue(@{
             Generation = $generation
             Index      = $index
@@ -7474,6 +7559,7 @@ function Restart-AlternateVoice {
 
 $ui.BtnRetryVoice.Add_Click({ Restart-AlternateVoice $ui.BtnRetryVoice.Tag })
 $ui.BtnVoiceBack.Add_Click({ Request-VoiceReturn })
+$ui.BtnVoiceBasic.Add_Click({ Select-BasicVoice })
 
 # El menu "..." de la barra angosta. Se coloca con su borde derecho en el del
 # boton, y cada opcion pulsa el boton que no cupo. Como las otras listas, un
@@ -7797,7 +7883,10 @@ function Update-VoiceNotice {
     $s = $sync.TranslateStatus
     $texto = ''
     $boton = $false
-    if ([DateTime]::UtcNow -lt $script:voiceBackUntil) {
+    $espera = Get-VoiceWaitNotice
+    if ($espera) {
+        $texto = $espera
+    } elseif ([DateTime]::UtcNow -lt $script:voiceBackUntil) {
         $texto = T 'Vuelve la voz propia: tarda unos segundos en cargar'
     } elseif ($null -ne $s) {
         $aviso = Format-VoiceReturnNotice -VoiceHeld ([bool]$s.VoiceHeld) -ReturnActive ([bool]$s.ReturnActive) -SecondsLeft ([double]$s.ReturnSecondsLeft)
@@ -7816,11 +7905,20 @@ function Update-VoiceNotice {
         $ui.VoiceNoticeText.Text = $texto
         $ui.VoiceNoticeText.ToolTip = $texto
         $ui.BtnVoiceBack.Visibility = $(if ($boton) { 'Visible' } else { 'Collapsed' })
+        $ui.BtnVoiceBasic.Visibility = $(if ($espera) { 'Visible' } else { 'Collapsed' })
         $ui.VoiceNotice.Visibility = 'Visible'
     }
     # El aviso suma o quita una linea, o dos en un reproductor angosto: la
     # ventana no debe crecer hacia abajo.
     Restore-PlayerCorner
+}
+
+function Select-BasicVoice {
+    # No esperar a la voz propia: la lectura sigue donde esta con la basica.
+    # Vale solo para esta lectura, y hasta que se pida otra voz.
+    $sync.VoiceBasic = '{0}/{1}' -f $state.Generation, $sync.RouteVersion
+    [void]$sync.SynthSignal.Set()
+    Write-DaemonLog 'La lectura sigue con la voz basica: pedido a mano.'
 }
 
 function Request-VoiceReturn {

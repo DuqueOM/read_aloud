@@ -167,7 +167,13 @@ Tampoco se empieza a cargar con menos de `QwenMinFreeRamMB` de RAM libre: la
 carga se lleva hasta 1.4 GB durante unos segundos. El reproductor lo dice, y la
 voz se carga sola cuando hay 400 MB más de ese límite. La lectura que ya empezó
 con la voz básica sigue con ella hasta el final. Una vez cargada, la voz no se
-cierra por falta de RAM.
+cierra por falta de RAM. Si Windows no deja leer la RAM libre, tampoco se carga.
+
+Una lectura que ya sonó con tu voz no cambia a otra por su cuenta. Si la voz
+falla, falta memoria o la tarjeta está ocupada, suena lo que ya está generado,
+el reproductor dice qué espera y ofrece «Seguir con la básica», que continúa en
+la misma frase. Detener también vale. Mientras espera, la voz se vuelve a abrir
+en cuanto se puede; si falla al cargar, cada intento tarda más en repetirse.
 
 Mientras un paso pesado de la voz personalizada (transcribir, separar,
 entrenar) usa la tarjeta, deja su número de proceso en `gpu_ocupada`, en la
@@ -596,7 +602,7 @@ arranque escribe un `inicio`: para unir eventos, cuenta los `inicio` que van.
 | `inicio` | Al arrancar el lector | `version`, `motores`, `rendimiento`, `qwen_lote`, `energia` |
 | `lectura` | Cuando el texto entero está partido en fragmentos: enseguida en uno corto, mientras ya suena en uno largo | `lectura`, `via` (`atajo`, `tuberia` o `ajustes`), `traduccion`, `idioma`, `idiomas`, `fragmentos`, `guardados` (frases con audio guardado), `estimado_s`, `plan_ms`, `primer_lote_ms`, `ventana_ms`, `plan_completo`, `anticipada` (la modalidad que valía), `qwen_listo`, `velocidad`, rasgos del texto, `energia` |
 | `fragmento` | Al llegar el audio de una frase | `i`, `motor` (`guardado` si se copió del audio guardado), `grupo`, `audio_s` frente a `estimado_s`, `margen_s` (audio que quedaba antes de necesitarla; 0 si se la esperaba, negativo si quedó atrás tras un salto), `cambiado`, rasgos del texto |
-| `grupo` | Al terminar de generar un grupo | `grupo`, `ms` (cuándo se mandó), `motor` y `pedido`, `motivo` (por qué Piper en vez de Qwen: `qwen_cargando`, `tarjeta_ocupada`, `tarjeta_llena`, `ram_justa`, `cedida_al_traductor`, `qwen_fallo`), `tamano`, `tope`, `salto`, `espera_motor_ms`, `gen_ms`, `descartado` (su lectura ya se había reemplazado), `cancelado` (se soltó a medias porque ya no hacía falta), `servidor`, `energia` |
+| `grupo` | Al terminar de generar un grupo | `grupo`, `ms` (cuándo se mandó), `motor` y `pedido`, `motivo` (por qué Piper en vez de Qwen: `qwen_cargando`, `tarjeta_ocupada`, `tarjeta_llena`, `ram_justa`, `cedida_al_traductor`, `qwen_fallo`, `elegida`), `tamano`, `tope`, `salto`, `espera_motor_ms`, `gen_ms`, `descartado` (su lectura ya se había reemplazado), `cancelado` (se soltó a medias porque ya no hacía falta), `servidor`, `energia` |
 | `espera` | Al llegar el audio que se esperaba, o al cortarse la espera | `i`, `clase` (`arranque`, `frase`, `salto`, o `traduccion` y `plan` si se esperaba más texto), `s`, `cortada`, `motor`, `grupo`, `tamano` |
 | `accion` | Pausa, sigue, salto, velocidad, panel | `accion`, `via` (`raton`, `atajo`, `tuberia`), `posicion_s`; en un salto, `origen` (`atras`, `adelante`, `barra`, `texto`, `frase_anterior`, `frase_siguiente`, `inicio`), `hasta_s` y `listo` |
 | `fin` | Al terminar, detener, reemplazar o cerrar | `motivo`, `posicion_s`, `total_s`, `listos`, `esperas`, `espera_max_s`, `arranque_s`, `primer_avance_ms`, `saltos`, `velocidad`, `salida` (`continua` o `wpf`), `reaperturas` (veces que hubo que abrir otra vez el dispositivo) |

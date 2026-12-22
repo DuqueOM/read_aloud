@@ -149,7 +149,7 @@ Describe 'Ceder la tarjeta con el servidor de la voz en cada estado' {
         @{ Ram = 2400.0; Espera = $false; Abre = $true; Que = 'abre la propia' }
         @{ Ram = 2799.0; Espera = $true; Abre = $false; Que = 'sigue con la basica' }
         @{ Ram = 2800.0; Espera = $true; Abre = $true; Que = 'abre la propia' }
-        @{ Ram = 0.0; Espera = $false; Abre = $true; Que = 'abre la propia (no se pudo leer)' }
+        @{ Ram = 0.0; Espera = $false; Abre = $false; Que = 'usa la basica (no se pudo leer)' }
     ) {
         param($Ram, $Espera, $Abre)
         $qwenWatch = @{ LastExit = 3; Failures = 0; Next = [DateTime]::UtcNow; Room = $true; RoomUntil = [DateTime]::MinValue }

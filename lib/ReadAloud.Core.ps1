@@ -597,10 +597,14 @@ function Get-QwenVoice {
 
 function Get-RamAvailableMiB {
     # La RAM disponible, la misma cifra que el contador \Memory\Available
-    # MBytes (GlobalMemoryStatusEx). 0 si no se puede leer.
+    # MBytes (GlobalMemoryStatusEx); si falla, la de WMI. 0 si no se puede leer.
     try {
         Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction Stop
-        return [double]((New-Object Microsoft.VisualBasic.Devices.ComputerInfo).AvailablePhysicalMemory / 1MB)
+        $mib = [double]((New-Object Microsoft.VisualBasic.Devices.ComputerInfo).AvailablePhysicalMemory / 1MB)
+        if ($mib -gt 0) { return $mib }
+    } catch { $mib = 0.0 }
+    try {
+        return [double]((Get-CimInstance -ClassName Win32_OperatingSystem -OperationTimeoutSec 3 -ErrorAction Stop).FreePhysicalMemory / 1KB)
     } catch {
         return 0.0
     }
@@ -611,9 +615,11 @@ function Test-RamForVoice {
     # lleva hasta 1,4 GB durante unos segundos, y Windows necesita 1 GB para
     # los demas programas. Una vez que no cabe, hace falta bastante mas para
     # intentarlo: con la RAM justo en el limite no se abre y se cierra sin parar.
-    # NeedMiB 0: sin limite. FreeMiB 0: no se pudo leer, y no la bloquea.
+    # NeedMiB 0: sin limite. FreeMiB 0: no se pudo leer de ninguna forma; no se
+    # sabe si cabe, y no se carga.
     param([double]$FreeMiB, [double]$NeedMiB, [bool]$Blocked)
-    if ($NeedMiB -le 0 -or $FreeMiB -le 0) { return $true }
+    if ($NeedMiB -le 0) { return $true }
+    if ($FreeMiB -le 0) { return $false }
     return $FreeMiB -ge ($NeedMiB + $(if ($Blocked) { 400 } else { 0 }))
 }
 

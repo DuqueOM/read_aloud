@@ -290,12 +290,32 @@ function Reset-ReadAhead {
     $sync.AheadLimit = 2
 }
 
+function Test-BasicPlaying {
+    # Si lo que suena no es la voz que se pidio.
+    $i = $state.PlayIndex
+    return -not $state.Finished -and $i -ge 0 -and $i -lt $state.Chunks.Count -and [bool]$state.Chunks[$i].AlternateVoice
+}
+
+function Get-VoiceWaitNotice {
+    # Lo que dice el reproductor cuando la lectura se quedo sin audio porque
+    # espera a la voz propia. Lo ya generado sigue sonando sin avisar.
+    $w = $sync.VoiceWait
+    if ($null -eq $w -or $w.Generation -ne $state.Generation -or -not $state.WaitingForNext -or $state.Finished) { return '' }
+    switch ($w.Reason) {
+        'ram_justa' { return (T 'Tu voz espera a que haya memoria libre') }
+        'cedida_al_traductor' { return (T 'Tu voz vuelve al terminar la traduccion') }
+        'qwen_fallo' { return (T 'Tu voz fallo: se vuelve a intentar') }
+        'qwen_cargando' { return (T 'Tu voz se esta cargando') }
+    }
+    return (T 'Tu voz espera a que se libere la tarjeta grafica')
+}
+
 function Get-ReadAheadNotice {
     # El aviso del reproductor si el disco no deja seguir, o si se pidio
     # Completa y no la permite. Es una linea fija: no se repite.
     if ($sync.DiskWait -eq 'next' -and $state.Chunks.Count -gt 0 -and -not $state.Finished) { return (T 'Sin espacio en el disco: sigue en cuanto lo haya') }
-    # La RAM, solo mientras se oye: en reposo no hace falta saberlo.
-    if ($sync.VoiceRamWait -and $state.Chunks.Count -gt 0 -and -not $state.Finished) { return (T ('Poca memoria libre: lee la voz b' + [char]0xE1 + 'sica')) }
+    # La RAM, solo mientras se oye la basica: no antes de que suene.
+    if ($sync.VoiceRamWait -and (Test-BasicPlaying)) { return (T ('Poca memoria libre: lee la voz b' + [char]0xE1 + 'sica')) }
     $p = $state.Ahead.Policy
     if ($null -eq $p -or $p.Mode -ne 'full' -or $p.Why -ne 'disk' -or $state.Finished) { return '' }
     if ($p.Seconds -ge 60) { return (T 'Queda poco espacio en el disco: se preparan {0} min por delante') -f [int]($p.Seconds / 60) }

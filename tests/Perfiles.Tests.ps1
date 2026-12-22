@@ -8,7 +8,7 @@ BeforeAll {
     foreach ($m in 'Core', 'Translate', 'Player', 'Profiles') { . (Join-Path $raiz "lib\ReadAloud.$m.ps1") }
     $errores = $null
     $script:arbol = [Management.Automation.Language.Parser]::ParseFile((Join-Path $raiz 'read_aloud_daemon.ps1'), [ref]$null, [ref]$errores)
-    foreach ($nombre in 'Get-ReadingKey', 'Invoke-VoiceSample', 'Start-VoiceSample', 'Receive-VoiceSample', 'Stop-VoiceSample') {
+    foreach ($nombre in 'Get-ReadingKey', 'Get-VoiceWait', 'Set-ReadingRoute', 'Set-VoiceBackoff', 'Add-BackToQueue', 'Invoke-VoiceSample', 'Start-VoiceSample', 'Receive-VoiceSample', 'Stop-VoiceSample') {
         $f = $arbol.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nombre }, $true)
         . ([scriptblock]::Create($f.Extent.Text))
     }
@@ -129,11 +129,28 @@ Describe 'Que se elige en cada equipo (simulado)' {
 Describe 'La voz no cambia a mitad de una lectura' {
     BeforeEach {
         $cfg = @{ Engines = @{ es = 'qwen'; en = 'qwen' } }
-        $sync = @{ RouteVersion = 0 }
-        $script:rutaDe = ''; $script:rutaBasica = ''; $script:piperReason = ''; $script:toca = 'qwen'
+        $sync = @{ RouteVersion = 0; Generation = 1; QwenHold = $false; VoiceBasic = ''; VoiceRamWait = $false; OwnVoiceGen = -1; Priority = -1; PriorityGen = 0 }
+        $cfg.Qwen = @{ BusyFile = '' }
+        $qwenCleanExits = @(0, 3, 4, 5)
+        $qwenWatch = @{ Failures = 0; WaitUntil = [DateTime]::MinValue }
+        $processes = @{ qwen = @{ Process = @{ HasExited = $false; ExitCode = 0 } } }
+        $script:lista = $true; $script:cabe = $true; $script:ocupada = $false; $script:abre = 0
+        function Test-GpuBusyFile { param($BusyFile) $ocupada }
+        function Test-QwenReady { $processes.ContainsKey('qwen') -and $lista }
+        function Test-QwenRoom { $cabe }
+        function Write-SynthLog { param($Message) }
+        function Get-PiperProcess { param($Lang, $Key) $script:abre++; $processes['qwen'] = @{ Process = @{ HasExited = $false; ExitCode = 0 } } }
+        $script:rutaPropia = $false; $script:rutaDe = ''; $script:rutaBasica = ''; $script:piperReason = ''; $script:toca = 'qwen'
         function Get-BasicKey { param($Lang) $Lang }
         function Get-SynthKey { param($Lang) if ($toca -eq 'qwen') { $script:piperReason = ''; return 'qwen' }; $script:piperReason = $toca; return $Lang }
-        function Get-Tramo { param([int]$Lectura, [int]$Indice, $Lang = 'es') Get-ReadingKey -Job @{ Generation = $Lectura; Index = $Indice; Lang = $Lang } }
+        function Get-Tramo {
+            param([int]$Lectura, [int]$Indice, $Lang = 'es')
+            $sync.Generation = $Lectura
+            $k = Get-ReadingKey -Job @{ Generation = $Lectura; Index = $Indice; Lang = $Lang }
+            if ($k -eq 'qwen') { $script:rutaPropia = $true }
+            return $k
+        }
+        function Get-Espera { param([int]$Indice = 1, $Lang = 'es') Get-VoiceWait -Job @{ Generation = $sync.Generation; Index = $Indice; Lang = $Lang } }
     }
 
     It 'empieza con la basica porque la propia carga, y sigue asi hasta la lectura siguiente' {
@@ -146,46 +163,89 @@ Describe 'La voz no cambia a mitad de una lectura' {
         Get-Tramo 2 0 | Should -Be 'qwen'
     }
 
-    It 'si otro paso pide la tarjeta pasa a la basica y no vuelve a mitad' {
+    It 'la que ya sono con la propia la espera: <Motivo>' -ForEach @(
+        @{ Motivo = 'tarjeta_ocupada' }, @{ Motivo = 'cedida_al_traductor' }, @{ Motivo = 'ram_justa' }, @{ Motivo = 'tarjeta_llena' }, @{ Motivo = 'qwen_cargando' }
+    ) {
         Get-Tramo 1 0 | Should -Be 'qwen'
-        $script:toca = 'tarjeta_ocupada'
-        Get-Tramo 1 1 | Should -Be 'es'
-        $script:toca = 'qwen'
-        Get-Tramo 1 2 | Should -Be 'es'
+        switch ($Motivo) {
+            'tarjeta_ocupada' { $script:ocupada = $true }
+            'cedida_al_traductor' { $sync.QwenHold = $true }
+            'qwen_cargando' { $script:lista = $false }
+            default { $processes.Clear(); $script:cabe = $false; $sync.VoiceRamWait = $Motivo -eq 'ram_justa' }
+        }
+        1..3 | ForEach-Object { Get-Espera | Should -Be $Motivo; Get-Tramo 1 1 | Should -Be 'espera' }
+        $script:ocupada = $false; $sync.QwenHold = $false; $script:cabe = $true
+        if (-not $processes.Count) { Get-Espera | Should -Be 'qwen_cargando' -Because 'se abre sola en cuanto cabe'; $abre | Should -Be 1 }
+        $script:lista = $true
+        Get-Espera | Should -Be ''
+        Get-Tramo 1 1 | Should -Be 'qwen'
     }
 
-    It 'si la voz se cerro por falta de uso, la lectura la espera en vez de cambiar' {
-        $sync.Generation = 1
-        $script:espera = 0
-        $processes = @{ qwen = @{ Process = @{ HasExited = $false } } }
-        function Test-QwenReady { return (++$script:espera) -ge 3 }
-        Get-Tramo 1 0 | Should -Be 'qwen'
-        $script:toca = 'qwen_cargando'
-        Get-Tramo 1 1 | Should -Be 'qwen'
-        $espera | Should -Be 3
-        # Si no llega a cargar, sigue la basica.
-        $processes.qwen.Process.HasExited = $true
-        Get-Tramo 1 2 | Should -Be 'es'
-    }
-
-    It 'si al volver de una pausa larga falta RAM, espera a que haya y sigue con la misma voz' {
-        $sync.Generation = 1
-        $processes = @{}
-        $script:vueltas = 0; $script:abre = 0
-        function Test-QwenReady { return $processes.ContainsKey('qwen') }
-        function Test-QwenRoom { return (++$script:vueltas) -ge 4 }
-        function Get-PiperProcess { param($Lang, $Key) $script:abre++; $processes['qwen'] = @{ Process = @{ HasExited = $false } } }
-        Get-Tramo 1 0 | Should -Be 'qwen'
-        $script:toca = 'ram_justa'
-        Get-Tramo 1 1 | Should -Be 'qwen'
-        $vueltas | Should -Be 4
+    It 'si se cerro por falta de uso se abre otra vez, y no cuenta como fallo' {
+        [void](Get-Tramo 1 0)
+        $processes.qwen.Process = @{ HasExited = $true; ExitCode = 3 }
+        $script:lista = $false
+        Get-Espera | Should -Be 'qwen_cargando'
         $abre | Should -Be 1
-        # Una lectura que empieza sin RAM usa la basica hasta el final, sin esperar.
-        $sync.Generation = 2; $processes.Clear(); $script:vueltas = -1000
-        Get-Tramo 2 0 | Should -Be 'es'
-        $script:toca = 'qwen'
-        Get-Tramo 2 1 | Should -Be 'es'
-        $vueltas | Should -Be -1000
+        $qwenWatch.Failures | Should -Be 0
+    }
+
+    It 'si falla al cargar no se reabre sin parar: cada vez espera mas' {
+        [void](Get-Tramo 1 0)
+        foreach ($n in 1..3) {
+            $processes.qwen = @{ Process = @{ HasExited = $true; ExitCode = 1 } }
+            1..5 | ForEach-Object { Get-Espera | Should -Be 'qwen_fallo' }
+            $qwenWatch.Failures | Should -Be $n
+            ($qwenWatch.WaitUntil - [DateTime]::UtcNow).TotalSeconds | Should -BeGreaterThan (30 * [Math]::Pow(2, $n - 1) - 5)
+            $qwenWatch.WaitUntil = [DateTime]::MinValue
+        }
+        $abre | Should -Be 0
+    }
+
+    It 'la persona puede seguir con la basica, solo en esa lectura' {
+        [void](Get-Tramo 1 0)
+        $sync.QwenHold = $true
+        Get-Espera | Should -Not -Be ''
+        $sync.VoiceBasic = '1/0'
+        Get-Espera | Should -Be ''
+        Get-Tramo 1 1 | Should -Be 'es'
+        $piperReason | Should -Be 'elegida'
+        $sync.QwenHold = $false
+        Get-Tramo 1 2 | Should -Be 'es'
+        Get-Tramo 2 0 | Should -Be 'qwen'
+    }
+
+    It 'no espera si se eligio otra voz, si es otra lectura ni para el idioma que no la usa' {
+        [void](Get-Tramo 1 0)
+        $sync.QwenHold = $true
+        Get-VoiceWait -Job @{ Generation = 7; Index = 1; Lang = 'es' } | Should -Be ''
+        Get-VoiceWait -Job $null | Should -Be ''
+        $sync.RouteVersion++
+        Get-Espera | Should -Be 'cedida_al_traductor' -Because 'un ajuste que no cambia la voz no la pierde'
+        $cfg.Engines.es = 'piper'
+        Get-Espera | Should -Be ''
+        $sync.Generation = 2
+        Get-Espera 0 'en' | Should -Be '' -Because 'esta lectura aun no sono'
+    }
+
+    It 'si empezo con audio guardado de la propia, la espera para seguir' {
+        $sync.OwnVoiceGen = 1; $script:lista = $false
+        Get-Tramo 1 5 | Should -Be 'espera'
+        $sync.OwnVoiceGen = -1
+        $script:toca = 'qwen_cargando'
+        Get-Tramo 2 0 | Should -Be 'es' -Because 'sin nada sonado empieza enseguida con la basica'
+    }
+
+    It 'lo que no se genero vuelve a su sitio, sin pisar un salto ni traer otra lectura' {
+        $sync.SynthJobs = New-Object 'Collections.Concurrent.ConcurrentQueue[object]'
+        Add-BackToQueue @(@{ Generation = 1; Index = 6 }, @{ Generation = 1; Index = 5 }, @{ Generation = 0; Index = 2 })
+        $sync.SynthJobs.Count | Should -Be 2
+        $sync.Priority | Should -Be 5
+        $sync.PriorityJump | Should -BeFalse
+        $sync.Priority = 40; $sync.PriorityJump = $true
+        Add-BackToQueue @{ Generation = 1; Index = 7 }
+        $sync.Priority | Should -Be 40
+        $sync.PriorityJump | Should -BeTrue
     }
 
     It 'un cambio pedido por la persona vale para la lectura en curso' {
