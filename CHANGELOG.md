@@ -13,6 +13,7 @@ Local release candidate.
 
 ### Fixed
 
+- Wait for Piper to finish writing each audio file. On a busy computer the end of a sentence could be cut off, and the shortened audio was kept for later readings.
 - Setup checks Visual C++ first. On a clean Windows the permission prompt used to appear after the voice downloads, and if nobody answered it in time the installation was left incomplete.
 - Turn off ONNX Runtime telemetry before the custom voice loads. The Linux build tried to reach Microsoft from the voice process; that code was not found in the Windows build we reviewed.
 - Custom Qwen voices say the connecting word in percent ranges such as "10-15%".

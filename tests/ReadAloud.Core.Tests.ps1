@@ -564,6 +564,43 @@ Describe 'Resolve-VoiceEngine' {
     }
 }
 
+Describe 'Wait-WavDuration' {
+    BeforeAll {
+        function New-Wav([string]$Path, [int]$Bytes) {
+            $w = New-Object IO.BinaryWriter([IO.File]::Create($Path))
+            $w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([uint32](36 + $Bytes)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt '))
+            $w.Write([uint32]16); $w.Write([uint16]1); $w.Write([uint16]1); $w.Write([uint32]1000); $w.Write([uint32]2000); $w.Write([uint16]2); $w.Write([uint16]16)
+            $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([uint32]$Bytes); $w.Write((New-Object byte[] $Bytes)); $w.Dispose()
+        }
+        function Get-Cut([string]$Path, [int]$Bytes) {
+            $b = [IO.File]::ReadAllBytes($Path); [IO.File]::WriteAllBytes($Path, $b[0..($b.Length - $Bytes - 1)]); return ,$b[($b.Length - $Bytes)..($b.Length - 1)]
+        }
+    }
+
+    It 'espera el ultimo trozo que el motor escribe despues de avisar' {
+        $f = Join-Path $TestDrive 'tarde.wav'; New-Wav $f 2000
+        [byte[]]$resto = Get-Cut $f 500
+        Get-WavDuration -Path $f | Should -Be 0
+        $ps = [PowerShell]::Create().AddScript({ param($f, $r) Start-Sleep -Milliseconds 300; $s = [IO.File]::Open($f, 'Append', 'Write', 'ReadWrite'); $s.Write($r, 0, $r.Length); $s.Dispose() }).AddArgument($f).AddArgument($resto)
+        $h = $ps.BeginInvoke()
+        try { Wait-WavDuration -Path $f | Should -Be 1 } finally { [void]$ps.EndInvoke($h); $ps.Dispose() }
+    }
+
+    It 'no espera sin fin si nunca se completa, ni si el archivo no existe o no es audio' {
+        $f = Join-Path $TestDrive 'cortado.wav'; New-Wav $f 2000; [void](Get-Cut $f 500)
+        Wait-WavDuration -Path $f -TimeoutMs 100 | Should -Be 0
+        $otro = Join-Path $TestDrive 'texto.wav'; [IO.File]::WriteAllText($otro, 'x' * 100)
+        $t = [Diagnostics.Stopwatch]::StartNew()
+        Wait-WavDuration -Path $otro | Should -Be 0
+        Wait-WavDuration -Path (Join-Path $TestDrive 'no_esta.wav') | Should -Be 0
+        $t.ElapsedMilliseconds | Should -BeLessThan 2000
+    }
+
+    It 'el hilo de voz espera el audio completo antes de guardarlo' {
+        [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1')) | Should -Match 'Wait-WavDuration -Path \$Job\.Wav'
+    }
+}
+
 Describe 'Get-WavDuration' {
     It 'no anuncia audio cuando el WAV esta truncado' {
         $f = Join-Path $TestDrive 'truncado.wav'
