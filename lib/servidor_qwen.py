@@ -630,12 +630,12 @@ def ram_disponible() -> int:
 
 
 class SinRetenerRam:
-    """Durante la carga, devuelve a Windows las paginas del archivo de pesos.
+    """Mientras se prepara la voz, devuelve a Windows la RAM que ya no usa.
 
     Los pesos se leen con el archivo mapeado en memoria: van a la tarjeta, pero
-    lo ya copiado sigue contando como RAM en uso, unos 4 GB por unos segundos.
-    Con poca RAM libre, Windows se la quitaria a los demas programas. Las
-    paginas siguen en la cache del disco: si hicieran falta, vuelven sin leerlo."""
+    lo ya copiado sigue contando como RAM en uso por unos segundos, y grabar los
+    grafos deja despues 1 GB que casi no se vuelve a tocar. Con poca RAM libre,
+    Windows se la quitaria a los demas programas. Lo que haga falta vuelve solo."""
 
     def __enter__(self):
         self._fin = threading.Event()
@@ -1105,12 +1105,9 @@ def probar() -> int:
     return 0
 
 
-def main() -> int:
-    if opciones.prueba:
-        return probar()
-    inicio = time.perf_counter()
-    with SinRetenerRam():
-        voces = cargar(Path(opciones.voz))
+def preparar(inicio: float) -> Voces:
+    """Carga el modelo y lo calienta: ninguna lectura debe pagar esa espera."""
+    voces = cargar(Path(opciones.voz))
     log(f"pesos listos en {time.perf_counter() - inicio:.1f} s")
     # El modelo chico se graba una vez por tamano de grupo; se hace aqui para
     # que ninguna lectura pague esa espera.
@@ -1141,6 +1138,15 @@ def main() -> int:
     for idioma in qwen_bloques.FRASES_ANCLA:
         voces.ancla(voces.defecto, idioma)
     log(f"modelo cargado en {time.perf_counter() - inicio:.1f} s")
+    return voces
+
+
+def main() -> int:
+    if opciones.prueba:
+        return probar()
+    inicio = time.perf_counter()
+    with SinRetenerRam():
+        voces = preparar(inicio)
     marcar_listo()
     otros_al_cargar = memoria_de_otros_gb()
     log(f"memoria de la tarjeta en uso por otros al cargar: {otros_al_cargar:.1f} GB")
