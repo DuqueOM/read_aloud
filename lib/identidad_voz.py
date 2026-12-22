@@ -15,6 +15,7 @@ import numpy as np
 
 VENTANA_S = 2.0
 PASO_S = 1.0
+MINIMO_S = 1.5  # lo mas corto que se puede calibrar (ver leer_minimo)
 MAX_REPETIDAS = 2  # frases por grupo: una mala racha no deja la lectura sin audio
 
 
@@ -30,25 +31,51 @@ def leer_umbral(carpeta: Path) -> float | None:
         return None
 
 
-def ventanas(audio: np.ndarray, tasa: int) -> list[np.ndarray]:
-    """Ventanas con voz, sin el silencio de los extremos. Vacia si es corto."""
+def leer_minimo(carpeta: Path) -> float:
+    """Desde que duracion se mide una frase. Menos de dos segundos, solo si la
+    calibracion de esa voz comprobo que el mismo umbral sirve."""
+    try:
+        minimo = float(json.loads((carpeta / "identidad.json").read_text(encoding="utf-8"))["minimo_s"])
+        return minimo if MINIMO_S <= minimo <= VENTANA_S else VENTANA_S
+    except (OSError, ValueError, TypeError, KeyError):
+        return VENTANA_S
+
+
+def ventanas(audio: np.ndarray, tasa: int, minimo: float = VENTANA_S) -> list[np.ndarray]:
+    """Ventanas con voz, sin el silencio de los extremos. Vacia si es corto.
+    Entre `minimo` y dos segundos, la frase entera es la unica ventana."""
     voz = np.flatnonzero(np.abs(audio) > 0.02 * np.max(np.abs(audio), initial=0.0))
     if not voz.size:
         return []
     audio = audio[voz[0] : voz[-1] + 1]
     largo, paso = int(VENTANA_S * tasa), int(PASO_S * tasa)
     if len(audio) < largo:
-        return []
+        return [audio] if len(audio) >= int(minimo * tasa) else []
     return [audio[i : i + largo] for i in [*range(0, len(audio) - largo, paso), len(audio) - largo]]
 
 
 def peor_parecido(
-    audio: np.ndarray, tasa: int, parecidos: Callable[[list[np.ndarray], int], list[float]]
+    audio: np.ndarray,
+    tasa: int,
+    parecidos: Callable[[list[np.ndarray], int], list[float]],
+    minimo: float = VENTANA_S,
 ) -> float | None:
     """El parecido de la peor ventana. None es que no se pudo saber."""
-    trozos = ventanas(audio, tasa)
+    trozos = ventanas(audio, tasa, minimo)
     valores = parecidos(trozos, tasa) if trozos else []
     return min(valores) if valores and all(np.isfinite(valores)) else None
+
+
+def agudos_db(audio: np.ndarray, tasa: int) -> float:
+    """Energia de 4 a 8 kHz frente al total. Solo para el registro: ayuda a
+    distinguir despues una toma opaca de la voz correcta de un cambio de voz."""
+    if not len(audio):
+        return float("nan")
+    potencia = np.abs(np.fft.rfft(audio)) ** 2
+    hz = np.fft.rfftfreq(len(audio), 1 / tasa)
+    return float(
+        10 * np.log10((potencia[(hz >= 4000) & (hz < 8000)].sum() + 1e-12) / (potencia[hz >= 100].sum() + 1e-12))
+    )
 
 
 def vigilar(

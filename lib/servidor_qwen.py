@@ -387,6 +387,7 @@ class Voces:
         self.defecto = ""
         self.vectores: dict[str, torch.Tensor] = {}
         self.umbrales: dict[str, float] = {}  # solo las voces calibradas
+        self.minimos: dict[str, float] = {}  # desde que duracion se mide cada una
         self.sustituidas: set[str] = set()
         self.huellas: dict[str, str] = {}
         self.anclas: dict[tuple[str, str], object] = {}
@@ -445,6 +446,7 @@ class Voces:
         umbral = identidad_voz.leer_umbral(carpeta)
         if umbral is not None:
             self.umbrales[clave] = umbral
+            self.minimos[clave] = identidad_voz.leer_minimo(carpeta)
         return clave
 
     def ancla(self, clave: str, idioma: str):
@@ -883,7 +885,8 @@ def vigilar_voz(voces: Voces, ordenes: list[dict]) -> tuple[list[int], int]:
         if turno_cancelado(voces.turno):
             raise Cancelado
         audio, tasa = sf.read(archivo or ordenes[i]["output_file"], dtype="float32")
-        return identidad_voz.peor_parecido(audio, tasa, lambda x, t: parecidos(voces, clave_de(i), x, t))
+        minimo = voces.minimos.get(clave_de(i), identidad_voz.VENTANA_S)
+        return identidad_voz.peor_parecido(audio, tasa, lambda x, t: parecidos(voces, clave_de(i), x, t), minimo)
 
     def repetir(i: int) -> float | None:
         archivo = Path(ordenes[i]["output_file"])
@@ -891,9 +894,11 @@ def vigilar_voz(voces: Voces, ordenes: list[dict]) -> tuple[list[int], int]:
         suelta = {k: v for k, v in ordenes[i].items() if k != "bloque"}
         try:
             antes = medir(i)
+            agudos = identidad_voz.agudos_db(*sf.read(str(archivo), dtype="float32"))
             generar(voces, [{**suelta, "output_file": str(otra)}])
             nuevo = medir(i, str(otra))
-            log(f"voz dudosa en la posicion {i}: {antes:.3f}, otra toma {nuevo if nuevo is None else round(nuevo, 3)}")
+            otra_medida = "sin medir" if nuevo is None else f"{nuevo:.3f}"
+            log(f"voz dudosa en la posicion {i}: {antes:.3f}, agudos {agudos:.0f} dB, otra toma {otra_medida}")
             if nuevo is None or nuevo <= antes:
                 return antes
             otra.replace(archivo)

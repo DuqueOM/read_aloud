@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - If the translation model on the GPU crashes, the custom voice comes back after the current reading instead of 15 minutes later.
 - A long translation releases the GPU between two parts when a training step marks it as busy. The rest is translated on the processor.
 
+### Changed
+
+- The voice identity check can cover sentences of 1.5 to 2 seconds. It applies only after calibrating the voice again, if the calibration confirms that the same threshold works. The log also records how much treble a doubtful take has.
+
 ## [1.11.0-rc.10] - 2026-12-21
 
 Local release candidate.

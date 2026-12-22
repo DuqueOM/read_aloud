@@ -43,9 +43,26 @@ class Reglas(unittest.TestCase):
         self.assertEqual(identidad_voz.ventanas(tono(1.9), TASA), [])
         self.assertEqual(identidad_voz.ventanas(np.zeros(9000), TASA), [])
 
+    def test_una_frase_corta_solo_se_mide_si_la_voz_lo_calibro(self):
+        self.assertEqual([len(t) for t in identidad_voz.ventanas(tono(1.7), TASA, 1.5)], [1700])
+        self.assertEqual(identidad_voz.ventanas(tono(1.4), TASA, 1.5), [])
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(identidad_voz.leer_minimo(Path(d)), 2.0)
+            for valor, esperado in [(1.5, 1.5), (0.2, 2.0), (3, 2.0), ("x", 2.0), (None, 2.0)]:
+                (Path(d) / "identidad.json").write_text(json.dumps({"minimo_s": valor}), encoding="utf-8")
+                self.assertEqual(identidad_voz.leer_minimo(Path(d)), esperado)
+
+    def test_agudos_de_una_toma_opaca(self):
+        t = np.arange(48000) / 24000
+        grave, agudo = np.sin(2 * np.pi * 500 * t), np.sin(2 * np.pi * 5000 * t)
+        self.assertAlmostEqual(identidad_voz.agudos_db(grave + agudo, 24000), -3.0, 1)
+        self.assertLess(identidad_voz.agudos_db(grave + 0.01 * agudo, 24000), -35)
+
     def test_la_peor_ventana_ve_un_cambio_al_final(self):
         audio = np.concatenate([tono(6, 0.9), tono(2, 0.3)])
-        self.assertAlmostEqual(identidad_voz.peor_parecido(audio, TASA, lambda xs, t: [float(x.mean()) for x in xs]), 0.3, 5)
+        self.assertAlmostEqual(
+            identidad_voz.peor_parecido(audio, TASA, lambda xs, t: [float(x.mean()) for x in xs]), 0.3, 5
+        )
         self.assertIsNone(identidad_voz.peor_parecido(audio, TASA, lambda xs, t: [float("nan")] * len(xs)))
 
     def test_umbral_solo_si_es_valido(self):
@@ -62,7 +79,9 @@ class Reglas(unittest.TestCase):
 
     def test_repite_una_vez_y_con_tope(self):
         repetir = Mock(side_effect=[0.95, 0.5])
-        dudosas, veces = identidad_voz.vigilar(list(range(5)), lambda i: 0.9, [0.99, 0.1, 0.2, 0.3, None].__getitem__, repetir)
+        dudosas, veces = identidad_voz.vigilar(
+            list(range(5)), lambda i: 0.9, [0.99, 0.1, 0.2, 0.3, None].__getitem__, repetir
+        )
         self.assertEqual((dudosas, veces), ([2, 3], 2))
         self.assertEqual([c.args[0] for c in repetir.call_args_list], [1, 2])
         medir = Mock()
@@ -91,7 +110,7 @@ class Servidor(unittest.TestCase):
             "MuestraTarjeta": lambda: NS(terminar=lambda: None),
         }  # fmt: skip
         exec(compile(ast.Module(partes, []), "servidor", "exec", annotations.compiler_flag), self.e)
-        self.voces = NS(umbrales={"a": 0.9}, defecto="a", sustituidas=set(), turno="")
+        self.voces = NS(umbrales={"a": 0.9}, minimos={}, defecto="a", sustituidas=set(), turno="")
         self.ordenes = [{"output_file": str(self.d / f"{i}.wav"), "bloque": 1, "turno": "t"} for i in range(3)]
 
     def generar(self, voces, ordenes):
