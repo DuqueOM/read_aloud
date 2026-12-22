@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- If continuous audio fails in the middle of a sentence, the file player continues from where it stopped. It gets a file with only the rest of the sentence instead of seeking inside the whole one, which could repeat or skip up to a second. A short silence while it opens can remain.
+- If the audio device disappears just as another file is opened and then comes back, the new file plays instead of the previous one.
 - A silent uninstall keeps your settings, history, pronunciation dictionary and configuration copies. It used to delete them without asking. Only answering No to the question deletes them, and the question now lists what would be deleted.
 - Uninstalling keeps `config/settings.psd1`, also after updating from a version that had marked it for removal. If a copy cannot be saved first, nothing is uninstalled.
 - Updating no longer replaces an earlier copy in `copia_de_config_anterior`. Dictionaries edited by hand survived one update but were lost in the next.

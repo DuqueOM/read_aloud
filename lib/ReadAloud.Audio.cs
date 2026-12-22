@@ -129,6 +129,32 @@ namespace ReadAloud
             return ready;
         }
 
+        // Lo que falta de una frase, en otro WAV que se oye desde el principio:
+        // buscar un punto dentro del archivo con MediaPlayer no es exacto.
+        // Devuelve el segundo en que empieza, o -1 si no se pudo.
+        public static double Cut(string path, double from, string target)
+        {
+            PcmTape tape = new PcmTape();
+            if (tape.Add(path) < 0) return -1;
+            int rate = tape.Rate, all = (int)tape.Length;
+            // Al menos 150 ms: de un archivo mas corto puede no llegar nada.
+            int start = (int)Math.Max(0, Math.Min(Math.Round(from * rate), all - rate * 15 / 100));
+            short[] rest = new short[all - start];
+            tape.Read(start, rest, 0, rest.Length);
+            // Entrada de 3 ms, para que el corte no suene a chasquido.
+            int fade = start == 0 ? 0 : Math.Min(rate * 3 / 1000, rest.Length);
+            for (int i = 0; i < fade; i++) rest[i] = (short)(rest[i] * i / fade);
+            byte[] raw = new byte[rest.Length * 2];
+            Buffer.BlockCopy(rest, 0, raw, 0, raw.Length);
+            using (BinaryWriter w = new BinaryWriter(File.Create(target)))
+            {
+                w.Write(0x46464952); w.Write(36 + raw.Length); w.Write(0x45564157); w.Write(0x20746d66); w.Write(16);
+                w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
+                w.Write(0x61746164); w.Write(raw.Length); w.Write(raw);
+            }
+            return start / (double)rate;
+        }
+
         // Carga lo que viene en los proximos segundos y suelta lo ya oido.
         public void Keep(long position)
         {
@@ -231,6 +257,19 @@ namespace ReadAloud
         }
     }
 
+    // Por donde salen las muestras. En la app, waveOut; en las pruebas, un
+    // dispositivo simulado, para ver que se entrega y donde se corta sin sonar.
+    public interface IPcmDevice : IDisposable
+    {
+        int Rate { get; }
+        bool HasRoom { get; }
+        long Played { get; }
+        void Write(short[] samples, int count);
+        void Pause();
+        void Restart();
+        void Reset();
+    }
+
     public sealed class PcmStream : IDisposable
     {
         const int Buffers = 5;              // 5 de 40 ms: 200 ms por delante
@@ -240,6 +279,7 @@ namespace ReadAloud
         const int RetryMs = 300, MaxRetries = 12;
 
         readonly SynchronizationContext ui;
+        readonly Func<int, IPcmDevice> openDevice;
         readonly object gate = new object();
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         Thread worker;
@@ -262,7 +302,12 @@ namespace ReadAloud
         public event EventHandler MediaEnded;
         public event EventHandler MediaFailed;
 
-        public PcmStream(SynchronizationContext ui) { this.ui = ui; }
+        public PcmStream(SynchronizationContext ui) : this(ui, null) { }
+        public PcmStream(SynchronizationContext ui, Func<int, IPcmDevice> device)
+        {
+            this.ui = ui;
+            openDevice = device ?? delegate(int rate) { return new WaveOut(rate, Buffers, wake); };
+        }
 
         public Uri Source { get { return source; } }
         public bool Ended { get { return ended; } }
@@ -396,7 +441,7 @@ namespace ReadAloud
 
         void Run()
         {
-            WaveOut device = null;
+            IPcmDevice device = null;
             PcmTempo tempo = null;
             PcmTape current = null;
             Queue<Sent> sent = new Queue<Sent>();
@@ -421,13 +466,16 @@ namespace ReadAloud
                     if (now != seen)
                     {
                         // Otro archivo u otro punto: lo que quedaba en cola no suena.
+                        // Antes de vaciar: si el dispositivo ya no esta, Reset falla
+                        // y se seguiria con el archivo y la cola de antes.
                         seen = now;
-                        // Si ya se entrego todo no se vacia: cortaria los ultimos
-                        // milisegundos, que aun estan en el mezclador de Windows.
-                        if (device != null && sent.Count > 0) { device.Reset(); paused = false; written = 0; }
-                        sent.Clear(); played = written;
+                        bool queued = sent.Count > 0;
+                        sent.Clear(); if (queued) written = 0; played = written;
                         current = t; tempo = null; fresh = true; retries = 0;
                         quiet.Restart(); stall.Restart();
+                        // Si ya se entrego todo no se vacia: cortaria los ultimos
+                        // milisegundos, que aun estan en el mezclador de Windows.
+                        if (device != null && queued) { device.Reset(); paused = false; }
                     }
                     if (t == null || !play || end)
                     {
@@ -452,7 +500,7 @@ namespace ReadAloud
                     if (device == null)
                     {
                         if (retries > 0 && retry.ElapsedMilliseconds < RetryMs) { wake.WaitOne(50); continue; }
-                        device = new WaveOut(t.Rate, Buffers, wake);
+                        device = openDevice(t.Rate);
                         paused = false; stall.Restart();
                     }
                     if (tempo == null)
@@ -510,6 +558,9 @@ namespace ReadAloud
                     // Auriculares desconectados, servicio de audio reiniciado...
                     // Se reabre donde iba; si no se puede, decide la interfaz.
                     lastError = e.Message;
+                    // Hasta donde se oyo de verdad: lo que quedaba en cola no suena.
+                    if (device != null && sent.Count > 0) { try { resumeAt = Heard(device, sent, ref played, resumeAt); } catch { } }
+                    Publish(now, resumeAt);
                     if (device != null) { try { device.Dispose(); } catch { } device = null; }
                     sent.Clear(); written = 0; played = 0; tempo = null; fresh = true; paused = false;
                     retry.Restart();
@@ -526,7 +577,7 @@ namespace ReadAloud
         }
 
         // Muestra de la tira que esta sonando, segun el reloj del dispositivo.
-        static double Heard(WaveOut device, Queue<Sent> sent, ref long played, double last)
+        static double Heard(IPcmDevice device, Queue<Sent> sent, ref long played, double last)
         {
             if (sent.Count == 0) return last;
             played = Math.Max(played, device.Played);
@@ -545,7 +596,7 @@ namespace ReadAloud
 
     // waveOut sobre el dispositivo predeterminado: Windows convierte el formato
     // y pasa el sonido al nuevo dispositivo si el predeterminado cambia.
-    sealed class WaveOut : IDisposable
+    sealed class WaveOut : IPcmDevice
     {
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         struct Format { public ushort Tag, Channels; public int Rate, Bytes; public ushort Frame, Bits, Extra; }
@@ -570,7 +621,7 @@ namespace ReadAloud
         readonly IntPtr[] headers;
         readonly int capacity;
         IntPtr handle;
-        public readonly int Rate;
+        public int Rate { get; private set; }
 
         public WaveOut(int rate, int buffers, AutoResetEvent wake)
         {

@@ -12,7 +12,7 @@ Describe 'Comprobaciones de audio del H3 sin dispositivo' {
         $script:edicion = (Get-Process -Id $PID).Path
     }
 
-    It '<_> termina sin fallos' -ForEach @('continuo-local', 'continuo-panel', 'respaldo-local', 'pausa-panel', 'reserva-panel', 'pausa-actualizacion') {
+    It '<_> termina sin fallos' -ForEach @('continuo-local', 'continuo-panel', 'fallo-simulado', 'respaldo-local', 'pausa-panel', 'reserva-panel', 'pausa-actualizacion') {
         $antes = $env:POWERSHELL_TELEMETRY_OPTOUT
         $env:POWERSHELL_TELEMETRY_OPTOUT = '1'
         try {

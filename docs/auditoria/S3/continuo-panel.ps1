@@ -7,7 +7,7 @@ $errors = $null
 $tree = [Management.Automation.Language.Parser]::ParseFile("$Root/read_aloud_daemon.ps1", [ref]$null, [ref]$errors)
 if ($errors.Count) { throw $errors[0] }
 foreach ($name in 'Set-AudioOutput', 'Add-LiveChunks', 'Get-ActivePlayer', 'Get-IdlePlayer', 'Get-PlayerSlot', 'Find-Settle', 'Stop-Settle',
-    'Start-Settle', 'Suspend-Settle', 'Step-PcmPosition', 'Get-GlobalPosition', 'Get-ActivePosition', 'Update-Offsets', 'Open-NextChunk', 'Start-Chunk',
+    'Start-Settle', 'Suspend-Settle', 'Step-PcmPosition', 'Get-GlobalPosition', 'Get-ActivePosition', 'Update-Offsets', 'Open-NextChunk', 'Start-Chunk', 'Start-RestOfChunk',
     'Switch-ToPreloaded', 'Invoke-Seek', 'Toggle-Playback', 'Resume-ActivePlayer', 'Update-SettleForSpeed', 'Complete-Playback') {
     $fn = $tree.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
     . ([scriptblock]::Create($fn.Extent.Text))
@@ -121,6 +121,49 @@ foreach ($playing in $true, $false) {
     & $events.add_MediaEnded $live $null
     Confirm-Result ($state.PlayIndex -eq 2) 'aviso atrasado'
 }
+# Con el archivo en disco, lo que falta de la frase va en otro que se abre desde
+# el principio: el reloj, la pausa, el salto y el relevo siguen igual.
+Add-Type -Path "$Root/lib/ReadAloud.Audio.cs"
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ('ra-resto-' + [guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($tmp)
+try {
+    $wav = [byte[]](New-Object 'byte[]' 48044)
+    [Text.Encoding]::ASCII.GetBytes('RIFF').CopyTo($wav, 0); [BitConverter]::GetBytes(48036).CopyTo($wav, 4); [Text.Encoding]::ASCII.GetBytes('WAVEfmt ').CopyTo($wav, 8)
+    [BitConverter]::GetBytes(16).CopyTo($wav, 16); [BitConverter]::GetBytes(65537).CopyTo($wav, 20); [BitConverter]::GetBytes(24000).CopyTo($wav, 24)
+    [BitConverter]::GetBytes(48000).CopyTo($wav, 28); [BitConverter]::GetBytes(1048578).CopyTo($wav, 32); [Text.Encoding]::ASCII.GetBytes('data').CopyTo($wav, 36); [BitConverter]::GetBytes(48000).CopyTo($wav, 40)
+    [IO.File]::WriteAllBytes("$tmp\2.wav", $wav)
+    foreach ($caso in @(@(1.0, $true), @(1.0, $false), @(1.5, $true), @(0.9, $false))) {
+        $vel, $playing = $caso
+        Reset-Case; $script:speed = $vel; $state.Chunks[2].Wav = "$tmp\2.wav"; Start-Case; Step-To 1.9
+        # Ya suena la frase 2 y el pulso aun no lo vio.
+        $players[0].Position = [timespan]::FromSeconds(2.4)
+        if (!$playing) { Toggle-Playback }
+        & $events.add_MediaFailed $players[0] $null
+        $w = $players[0]
+        Confirm-Result ($w.Source.LocalPath -eq "$tmp\2_resto.wav" -and $state.PlayIndex -eq 2 -and [Math]::Abs((Get-GlobalPosition) - 2.4) -lt 1e-3) "resto a $vel"
+        Confirm-Result ((Get-Item "$tmp\2_resto.wav").Length -eq 44 + 28800) 'solo lo que falta'
+        & $events.add_MediaOpened $w $null
+        Confirm-Result ($w.Position.TotalSeconds -eq 0) 'desde el principio, sin buscar'
+        $r = Find-Settle -Slot 0
+        if ($vel -ne 1.0 -and $playing) { Confirm-Result ($r.Target -eq 0 -and $r.Mode -eq 'sonar') 'arranque callado en el corte'; Stop-Settle }
+        else { Confirm-Result ($w.Playing -eq $playing) 'mismo estado' }
+        $w.Position = [timespan]::FromSeconds(0.3); Step-PcmPosition
+        Confirm-Result ([Math]::Abs((Get-GlobalPosition) - 2.7) -lt 1e-3 -and $state.PlayIndex -eq 2) 'reloj y palabra sobre la frase entera'
+        if (!$playing) { continue }
+        Confirm-Result ($state.PreloadIndex -eq 3) 'precarga la siguiente'
+        & $events.add_MediaEnded $w $null
+        Confirm-Result ($state.PlayIndex -eq 3 -and $null -eq $state.ActivePcm) 'relevo a la frase siguiente'
+        # Volver dentro de la frase cortada abre la entera.
+        Start-RestOfChunk -Index 2 -Offset 0.6 -AutoPlay $true
+        & $events.add_MediaOpened (Get-ActivePlayer) $null
+        Invoke-Seek 2.1
+        Confirm-Result ((Get-ActivePlayer).Source.LocalPath -eq "$tmp\2.wav" -and [Math]::Abs((Get-GlobalPosition) - 2.1) -lt 1e-6) 'salto atras: la frase entera'
+        # Si lo que falta no se puede abrir, la entera en el mismo punto.
+        Start-RestOfChunk -Index 2 -Offset 0.6 -AutoPlay $true
+        & $events.add_MediaFailed (Get-ActivePlayer) $null
+        Confirm-Result ((Get-ActivePlayer).Source.LocalPath -eq "$tmp\2.wav" -and [Math]::Abs((Get-GlobalPosition) - 2.6) -lt 1e-3) 'resto que no abre'
+    }
+} finally { [IO.Directory]::Delete($tmp, $true) }
 # Lectura larga de principio a fin con un solo archivo abierto.
 Reset-Case 144 144; Start-Case
 for ($i = 0; $i -lt 144; $i++) {

@@ -4447,7 +4447,9 @@ function Start-Chunk {
     param(
         [int]$Index,
         [double]$Offset = 0.0,
-        [bool]$AutoPlay = $true
+        [bool]$AutoPlay = $true,
+        # Lo que falta de la frase, en otro archivo (Start-RestOfChunk).
+        $Rest = $null
     )
 
     if ($Index -lt 0 -or $Index -ge $state.Chunks.Count) { return }
@@ -4477,8 +4479,31 @@ function Start-Chunk {
         $state.ActivePcm = @{ Path = $chunk.Wav; First = $Index; Last = $Index; Live = $true; Full = $false
                               Starts = [Collections.Generic.List[double]][double[]]@(0.0); Wavs = [Collections.Generic.List[string]][string[]]@($chunk.Wav) }
     }
+    $archivo = $chunk.Wav
+    if ($null -ne $Rest) {
+        # Live en falso: no se le anade nada ni se salta dentro de el.
+        $archivo = $Rest.Path
+        $state.PendingSeek = $null
+        $state.ActivePcm = @{ Path = $archivo; First = $Index; Last = $Index; Live = $false; Full = $true
+                              Starts = [Collections.Generic.List[double]][double[]]@(-[double]$Rest.Start); Wavs = [Collections.Generic.List[string]][string[]]@($archivo) }
+    }
     Update-ModeBadge
-    (Get-ActivePlayer).Open([uri]$chunk.Wav)
+    (Get-ActivePlayer).Open([uri]$archivo)
+}
+
+function Start-RestOfChunk {
+    # Sigue una frase desde la mitad con el reproductor de archivos: lo que
+    # falta va en un WAV aparte que se abre desde el principio, porque buscar el
+    # punto dentro del entero repetia o se saltaba hasta un segundo.
+    param([int]$Index, [double]$Offset, [bool]$AutoPlay)
+
+    $wav = $state.Chunks[$Index].Wav
+    $resto = [IO.Path]::ChangeExtension($wav, $null).TrimEnd('.') + '_resto.wav'
+    $desde = -1.0
+    if ($Offset -gt 0.02) {
+        try { $desde = [ReadAloud.PcmTape]::Cut($wav, $Offset, $resto) } catch { Write-DaemonLog ('Audio: no se pudo cortar la frase ({0}).' -f $_.Exception.Message) }
+    }
+    Start-Chunk -Index $Index -Offset $(if ($desde -lt 0) { $Offset } else { 0.0 }) -AutoPlay $AutoPlay -Rest $(if ($desde -ge 0) { @{ Path = $resto; Start = $desde } })
 }
 
 function Invoke-SentenceStep {
@@ -7078,6 +7103,8 @@ function Connect-PlayerEvents {
         param($sender, $e)
         $slot = Get-PlayerSlot $sender
         $active = $slot -eq $state.Active
+        # El pulso pudo no haber visto aun que ya sonaba la frase siguiente.
+        if ($active) { Step-PcmPosition }
         $index = if ($active) { $state.PlayIndex } else { $state.PreloadIndex }
         if ($index -lt 0 -or $index -ge $state.Chunks.Count) { return }
         $chunk = $state.Chunks[$index]
@@ -7094,6 +7121,13 @@ function Connect-PlayerEvents {
             Write-DaemonLog ('Audio continuo: {0}. Sigue con el reproductor de respaldo.' -f $sender.LastError)
             $script:pcmFailures++
             Set-AudioOutput $false
+            Start-RestOfChunk -Index $index -Offset $at -AutoPlay $state.IsPlaying
+            return
+        }
+        if ($pack) {
+            # No pudo abrir lo que faltaba de la frase: la entera, en ese punto.
+            $at = Get-ActivePosition
+            $sender.Close()
             Start-Chunk -Index $index -Offset $at -AutoPlay $state.IsPlaying
             return
         }

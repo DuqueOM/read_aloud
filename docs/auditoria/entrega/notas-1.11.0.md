@@ -20,7 +20,7 @@ how numbers, ranges and currency are read.
 
 ### Known limitations
 
-- If continuous audio fails in the middle of a sentence, that sentence can have a gap of up to about one second and repeat up to about one second. If it fails while paused, playback may resume on its own. No text is lost.
+- If continuous audio fails in the middle of a sentence, there can be a short silence before the file player continues. If it fails while paused, playback may resume on its own. No text is lost.
 - The voice identity check only works after calibrating your custom voice.
 - The custom voice needs an NVIDIA card with at least 7 GB. GPU timings were measured on a single computer and will differ on yours.
 - The clean Windows installation was tested with rc.10; rc.11 was tested as an upgrade on one computer.
@@ -50,7 +50,7 @@ corrige cómo se leen las cifras, los rangos y las monedas.
 
 ### Limitaciones conocidas
 
-- Si el audio continuo falla en mitad de una frase, esa frase puede tener un hueco de hasta un segundo, más o menos, y repetir otro tanto. Si falla en pausa, puede reanudarse sola. No se pierde texto.
+- Si el audio continuo falla en mitad de una frase, puede haber un silencio corto antes de que siga el reproductor de respaldo. Si falla en pausa, puede reanudarse sola. No se pierde texto.
 - La comprobación de identidad de la voz solo funciona después de calibrar tu voz.
 - La voz propia necesita una tarjeta NVIDIA de al menos 7 GB. Los tiempos con tarjeta se midieron en un solo equipo y en el tuyo serán otros.
 - La instalación en un Windows limpio se probó con la rc.10; la rc.11 se probó como actualización en un equipo.

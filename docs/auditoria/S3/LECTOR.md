@@ -51,6 +51,21 @@ Red: 26 procesos vigilados durante las tres pausas, ninguna conexión externa.
 
 Cambio de altavoces a audífonos durante una lectura de 50,5 s, hecho por una persona: siguió bien. El registro da la lectura completa, 0 esperas y 0 reaperturas: Windows movió la salida sin cortarla. La vuelta al reproductor de archivos, para cuando el dispositivo falla del todo, solo está probada con un fallo simulado. El 22 de diciembre se provocó ese fallo a los 2,5 s dentro de una copia y se capturó la salida real: el reproductor de archivos siguió la frase, los 206 trozos con voz aparecen y se repiten 331 ms (`lector-cobertura.py`). La desconexión real de un dispositivo no se probó.
 
+## Fallo a mitad de frase, con dispositivo simulado
+
+22 de diciembre. `fallo-simulado.ps1` no suena ni abre la salida del equipo: un dispositivo simulado recibe una rampa, así que cada muestra dice su sitio. 45 casos, en Windows PowerShell 5.1 y en PowerShell 7: al principio, en la mitad y al final de la frase, a 0,75x, 0,9x, 1x, 1,25x, 1,5x y 2x, tras una pausa, tras un salto y con el dispositivo parado.
+
+| Medida | Resultado |
+|---|---|
+| Entregado y sin sonar cuando falla | De 140 a 200 ms, los cinco tramos de 40 ms. Se descarta y vuelve a sonar |
+| Punto en que sigue, a 1x | No falta nada; repite hasta 29 ms |
+| Punto en que sigue, a otra velocidad | Repite hasta 46 ms y se adelanta hasta 51 ms. A más de 1x cada tramo de 40 ms ya se salta parte de la frase |
+| Lectura sin fallo | Entregada entera, de la primera muestra a la última |
+
+El motor sabe dónde se cortó. Los 331 ms repetidos de la captura real no salen de ahí: lo que queda es la búsqueda del punto dentro del archivo, que hace el reproductor de Windows. Por eso ahora recibe un archivo con solo lo que falta de la frase y lo abre desde el principio, como cualquier otra. **Falta repetir la captura real con este cambio.** También sigue el silencio mientras abre ese archivo y, si el dispositivo no vuelve, hasta 4 s de intentos antes de cambiar.
+
+De los 70 ms del principio: lo entregado empieza en la primera muestra, así que el motor no los pierde. Si faltan, es después de entregarlos (Windows o el dispositivo) o en la captura. No se añadió un silencio de entrada, porque retrasaría todas las lecturas por algo sin demostrar.
+
 Escucha de una persona, el mismo día: aprobadas las uniones entre frases, «que conviene» y las cifras en español e inglés, con la voz propia y con Piper.
 
 Herramientas: `lector-fisico.ps1` (lanza la copia y le manda órdenes; suena), `Captura` (señal), `lector-analiza.py` (frases y uniones) y `lector-corte.py` (punto de la pausa). `lector-fisico.ps1` exige una copia con su propia tubería.
