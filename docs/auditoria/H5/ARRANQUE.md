@@ -27,6 +27,23 @@ El texto entero tarda más en quedar preparado porque se hace en tramos de unos 
 
 Tras saltar adelante y volver, las frases que quedaban sin generar en medio iban detrás de todo el resto del texto. Lo mismo un audio que había que rehacer. En un texto largo, la lectura podía quedarse esperando minutos. Ahora se generan en su lugar.
 
+## Qué queda y si conviene compilarlo
+
+Con 200 112 caracteres y 1484 fragmentos, en Windows PowerShell 5.1 (sin ventana ni voz, tercera pasada en las operaciones sueltas):
+
+| Pieza | Cuándo | Coste | ¿Se nota? |
+|---|---|---|---|
+| Idioma del documento | Una vez, antes de sonar | 373 ms | Es lo mayor que queda en el arranque |
+| Texto legible y bloques | Una vez, antes de sonar | 267 ms | Poco |
+| Partir y preparar una frase | En segundo plano | 3,0 ms | No: cada una da unos 8 s de audio |
+| Volver a estimar lo que falta | Con audio nuevo, hasta una décima parte del tiempo | 46 ms | No |
+| Reordenar la cola tras un salto | Una vez por salto, en el hilo de voz | 35 ms | No: el audio tarda unos 600 |
+| Posiciones, tope por delante y destino de un salto | En cada pulso o salto | menos de 1 ms | No |
+
+**No se pasa nada a C# ni a Rust.** Estimar y colocar en C# baja de 46 a 0,1 ms, pero compilarlo cuesta de 140 a 400 ms al abrir y la persona no notaría la diferencia. Lo que manda en la espera es la síntesis (Piper, Kokoro o Qwen), que ya es código nativo. Rust añadiría además un binario por arquitectura que firmar, instalar y actualizar. El audio continuo ya usa C# (`lib/ReadAloud.Audio.cs`), compilado en segundo plano: si alguna de estas piezas llegara a notarse, ese es el camino, sin dependencias nuevas.
+
+El siguiente paso útil sería decidir el idioma con una muestra del texto. Ahorraría unos 0,3 s con 200 000 caracteres, y puede cambiar el resultado en documentos mezclados. No se hizo: el objetivo de 5 s ya se cumple con 0,9.
+
 ## Cómo repetirlo
 
 `H5/arranque-fisico.ps1` dentro de `tools/prueba_acotada.ps1`. Las regresiones están en `tests/LecturaLarga.Tests.ps1`.

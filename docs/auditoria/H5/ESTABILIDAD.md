@@ -89,7 +89,7 @@ Un documento de 41 fragmentos quedó entero en pausa y el procesador volvió a c
 
 El coste de cada segundo de audio es el mismo se genere cuando se genere. Solo se desperdicia lo que no se llega a oír.
 
-Aparte: el arranque crece con el documento, porque el plan y el panel se arman en el hilo de la ventana antes de sonar.
+Aparte: el arranque crece con el documento, porque el plan y el panel se arman en el hilo de la ventana antes de sonar. Corregido después: con 200 000 caracteres empieza a sonar en 0,9 s ([ARRANQUE.md](ARRANQUE.md)).
 
 | Caracteres | Primer audio |
 |---|---|
