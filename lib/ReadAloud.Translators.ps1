@@ -356,18 +356,21 @@ function Test-LlamaServerHealth {
 
 function Wait-LlamaServerReady {
     # Espera a que el modelo cargue. Devuelve los segundos que tardo, o lanza
-    # un error si el proceso termina o pasa TimeoutSeconds.
+    # un error si el proceso termina, si Cancel devuelve $true o si pasa
+    # TimeoutSeconds.
     param(
         [Diagnostics.Process]$Process,
         [int]$Port,
         [double]$TimeoutSeconds = 180,
-        [hashtable]$Sync = $null
+        [hashtable]$Sync = $null,
+        [scriptblock]$Cancel = $null
     )
 
     $reloj = [Diagnostics.Stopwatch]::StartNew()
     while ($reloj.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         if ($Process.HasExited) { throw ('llama-server termino al cargar el modelo (codigo {0}).' -f $Process.ExitCode) }
         if ($null -ne $Sync -and $Sync.Stopping) { throw 'El lector se esta cerrando.' }
+        if ($null -ne $Cancel -and (& $Cancel)) { throw 'Ya no se pide ninguna traduccion.' }
         if (Test-LlamaServerHealth -Port $Port) { return $reloj.Elapsed.TotalSeconds }
         Start-Sleep -Milliseconds 150
     }

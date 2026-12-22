@@ -886,6 +886,8 @@ function Get-VoiceReturnState {
     #  - Con la prioridad Traduccion o Automatica y "Volver sola a la voz
     #    propia" activada, tras Minutes sin traducir.
     #  - Con la prioridad Voz propia, enseguida (se acaba de cambiar).
+    #  - Con Unused, en cuanto se pueda: el traductor al que le cedio la
+    #    tarjeta se cerro por un fallo y nadie la esta usando.
     #  - Nunca a mitad de una lectura: espera a que termine.
     # Devuelve Due (volver ya), Active (hay una cuenta atras) y SecondsLeft.
     param(
@@ -895,13 +897,14 @@ function Get-VoiceReturnState {
         [double]$Minutes = 15,
         [DateTime]$LastTranslation,
         [DateTime]$Now,
-        [bool]$Reading = $false
+        [bool]$Reading = $false,
+        [bool]$Unused = $false
     )
 
     $r = @{ Due = $false; Active = $false; SecondsLeft = -1.0 }
     if (-not $VoiceYielded) { return $r }
 
-    if ($Priority -eq 'voice') {
+    if ($Priority -eq 'voice' -or $Unused) {
         $r.SecondsLeft = 0.0
         $r.Due = -not $Reading
         return $r

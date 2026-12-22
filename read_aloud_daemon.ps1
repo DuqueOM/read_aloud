@@ -1266,6 +1266,10 @@ $translateScript = {
         Server          = $null
         Yielded         = $null
         LastTranslation = [DateTime]::Now
+        # La voz propia cedio la tarjeta y el traductor que la usaba fallo.
+        VoiceUnused     = $false
+        # Desde cuando no se pide ninguna traduccion (Test-TranslationAbandoned).
+        AbandonedSince  = $null
         Vulkan          = $null
         NextCheck       = [DateTime]::UtcNow
         NextRoomCheck   = [DateTime]::UtcNow
@@ -1374,8 +1378,18 @@ $translateScript = {
         Write-TranslateLog ('Traductor {0} ({1}) cerrado: {2}.' -f $s.Id, (Get-WhereName $s.Where), $Why)
     }
 
+    function Test-TranslationAbandoned {
+        # Si ya nadie espera una traduccion: se paro o se paso a otra lectura.
+        # Al pedir una traduccion nueva, TranslateWanted pasa un momento por 0;
+        # por eso tiene que seguir asi medio segundo. Si se pide otra, no se
+        # cancela: esa va a usar lo que se esta abriendo.
+        if ([int]$sync.TranslateWanted -ne 0) { $t.AbandonedSince = $null; return $false }
+        if ($null -eq $t.AbandonedSince) { $t.AbandonedSince = [DateTime]::UtcNow }
+        return ([DateTime]::UtcNow - $t.AbandonedSince).TotalMilliseconds -ge 500
+    }
+
     function Open-TranslateServer {
-        param([hashtable]$Translator, [string]$Where)
+        param([hashtable]$Translator, [string]$Where, [scriptblock]$Cancel = $null)
 
         $dispositivo = ''
         if ($Where -eq 'gpu') {
@@ -1389,7 +1403,7 @@ $translateScript = {
         $proceso = Start-LlamaServer -Exe $Translator.Server -Arguments $argumentos
         Register-TranslatorProcess -Process $proceso
         try {
-            $segundos = Wait-LlamaServerReady -Process $proceso -Port $puerto -TimeoutSeconds 180 -Sync $sync
+            $segundos = Wait-LlamaServerReady -Process $proceso -Port $puerto -TimeoutSeconds 180 -Sync $sync -Cancel $Cancel
         } catch {
             Register-TranslatorProcess -Process $proceso -Remove
             Stop-TranslatorProcess -Process $proceso -WaitMs 0
@@ -1412,6 +1426,7 @@ $translateScript = {
         }
         $t.Server = $s
         $t.Yielded = $null
+        if ($Where -eq 'gpu') { $t.VoiceUnused = $false }
     }
 
     function Open-Bergamot {
@@ -1448,7 +1463,9 @@ $translateScript = {
     function Request-VoiceYield {
         # La voz propia le cede la tarjeta: el hilo de voz la cierra entre dos
         # grupos. Se espera a que el proceso termine (hasta 30 s) para que su
-        # memoria quede libre de verdad. Devuelve $true si ya no esta.
+        # memoria quede libre de verdad, o a que Cancel diga que ya no hace
+        # falta. Devuelve $true si ya no esta.
+        param([scriptblock]$Cancel = $null)
         $sync.QwenHold = $true
         $t.LastTranslation = [DateTime]::Now
         [void]$sync.SynthSignal.Set()
@@ -1458,7 +1475,10 @@ $translateScript = {
             return $true
         }
         $reloj = [Diagnostics.Stopwatch]::StartNew()
-        while ((Test-QwenRunning) -and $reloj.Elapsed.TotalSeconds -lt 30 -and -not $sync.Stopping) { Start-Sleep -Milliseconds 200 }
+        while ((Test-QwenRunning) -and $reloj.Elapsed.TotalSeconds -lt 30 -and -not $sync.Stopping) {
+            if ($null -ne $Cancel -and (& $Cancel)) { return $false }
+            Start-Sleep -Milliseconds 200
+        }
         if (Test-QwenRunning) {
             Write-TranslateLog 'La voz propia no cedio la tarjeta en 30 s: se traduce sin ella por ahora.'
             return $false
@@ -1476,6 +1496,7 @@ $translateScript = {
         if (-not $sync.QwenHold) { return }
         if ($null -ne $t.Server -and $t.Server.Where -eq 'gpu') { Stop-TranslateServer -Why 'vuelve la voz propia' }
         $t.Yielded = $null
+        $t.VoiceUnused = $false
         $sync.QwenHold = $false
         $sync.QwenWake = $true
         [void]$sync.SynthSignal.Set()
@@ -1517,8 +1538,9 @@ $translateScript = {
     function Use-Combo {
         # Deja abierto lo que pide la combinacion y devuelve con cual se
         # traduce de verdad: si tras ceder la voz el modelo ya no cabe, se
-        # elige otra vez.
-        param([hashtable]$Combo, [hashtable]$Options, [object[]]$Translators, [int]$Number)
+        # elige otra vez. Con Cancel, deja de esperar a la voz o al modelo en
+        # cuanto nadie quiere la traduccion, y le devuelve la tarjeta a la voz.
+        param([hashtable]$Combo, [hashtable]$Options, [object[]]$Translators, [int]$Number, [scriptblock]$Cancel = $null)
 
         $voz = Get-VoiceSnapshot
         $paso = Get-TranslatorTransition -Combo $Combo -Server $t.Server -BergamotRunning (Test-BergamotAlive) -VoiceHeld ([bool]$sync.QwenHold) -QwenAvailable $voz.QwenAvailable -Priority $Options.Priority
@@ -1526,7 +1548,11 @@ $translateScript = {
         if ($sync.Stopping) { throw 'Cierre solicitado.' }
         $cedidaAqui = $false
         if ($paso.HoldVoice) {
-            if (!(Request-VoiceYield)) {
+            if (!(Request-VoiceYield -Cancel $Cancel)) {
+                if ($null -ne $Cancel -and (& $Cancel)) {
+                    Restore-Voice -Why 'ya no se pide la traduccion'
+                    throw 'Ya no se pide ninguna traduccion.'
+                }
                 if (!$sync.Stopping) { Restore-Voice -Why 'no se confirmo la cesion de la tarjeta' }
                 throw 'La voz sigue ocupando la tarjeta. No se carga otro modelo.'
             }
@@ -1564,9 +1590,13 @@ $translateScript = {
                     if (!$permiso.Fits) { throw ('La tarjeta ya no esta disponible: ' + $permiso.Reason) }
                 }
                 if ($sync.Stopping) { throw 'Cierre solicitado.' }
-                Open-TranslateServer -Translator $Combo.Translator -Where $Combo.Where
+                Open-TranslateServer -Translator $Combo.Translator -Where $Combo.Where -Cancel $Cancel
             } catch {
-                if ($cedidaAqui -and !$sync.Stopping) { Restore-Voice -Why 'no se pudo iniciar el traductor' }
+                if (!$sync.Stopping) {
+                    if ($null -ne $Cancel -and (& $Cancel)) { Restore-Voice -Why 'ya no se pide la traduccion' }
+                    elseif ($cedidaAqui) { Restore-Voice -Why 'no se pudo iniciar el traductor' }
+                    elseif ($sync.QwenHold -and $null -eq $t.Server) { $t.VoiceUnused = $true }
+                }
                 throw
             }
         }
@@ -1591,9 +1621,18 @@ $translateScript = {
             $t.BergamotLastUse = [DateTime]::Now
             return $texto
         }
+        # Una traduccion larga no debe seguir en la tarjeta si un paso pesado la
+        # marco como ocupada: la revision de cada 5 s no corre mientras tanto.
+        if ($t.Server.Where -eq 'gpu' -and (Test-GpuBusyFile -BusyFile $tcfg.BusyFile)) {
+            $t.Yielded = @{ Translator = $t.Server.Translator }
+            Stop-TranslateServer -Why 'cede la tarjeta: un paso pesado la marco como ocupada'
+            Send-TranslateEvent @{ Kind = 'translator'; State = 'yielded'; Reason = 'un paso pesado marco la tarjeta como ocupada' }
+            throw 'Un paso pesado marco la tarjeta como ocupada.'
+        }
         try {
             $r = Invoke-LlamaTranslate -Port $t.Server.Port -Family $Combo.Translator.Family -Text $Text -Source $Source -Target $Target -TimeoutSeconds $TimeoutSeconds
         } catch {
+            if ($t.Server.Where -eq 'gpu' -and $sync.QwenHold) { $t.VoiceUnused = $true }
             Stop-TranslateServer -Why ('fallo: {0}' -f $_.Exception.Message)
             throw
         }
@@ -1788,9 +1827,15 @@ $translateScript = {
         # Si todo estaba guardado no hace falta abrir ningun traductor.
         if ($faltan -gt 0) {
             $antes = $combo.Translator.Id
+            # Las de prueba de la tuberia (LogText) se terminan siempre.
+            $abandono = $(if ($Job.LogText) { $null } else { { Test-TranslationAbandoned } })
             try {
-                $combo = Use-Combo -Combo $combo -Options $opciones -Translators $instalados -Number $n
+                $combo = Use-Combo -Combo $combo -Options $opciones -Translators $instalados -Number $n -Cancel $abandono
             } catch {
+                if ($null -ne $abandono -and (& $abandono)) {
+                    Write-TranslateLog ('Traduccion {0}: se deja antes de empezar, porque ya no se pide.' -f $n)
+                    return
+                }
                 $basico = New-BasicCombo -Translators $instalados
                 if ($null -eq $basico -or $combo.Translator.Engine -eq 'bergamot') { throw }
                 Write-TranslateLog ('Traduccion {0}: no se pudo usar {1} ({2}); se usa el basico.' -f $n, $combo.Id, $_.Exception.Message)
@@ -2240,9 +2285,9 @@ $translateScript = {
 
         # La vuelta a la voz propia, nunca a mitad de una lectura.
         $vuelta = Get-VoiceReturnState -VoiceYielded ([bool]$sync.QwenHold) -Priority ([string]$tcfg.Priority) -AutoReturn ([bool]$tcfg.AutoReturn) `
-            -Minutes ([double]$tcfg.ReturnMinutes) -LastTranslation $t.LastTranslation -Now $ahora -Reading ([bool]$sync.Reading)
+            -Minutes ([double]$tcfg.ReturnMinutes) -LastTranslation $t.LastTranslation -Now $ahora -Reading ([bool]$sync.Reading) -Unused ([bool]$t.VoiceUnused)
         if ($vuelta.Due) {
-            $porque = $(if ([string]$tcfg.Priority -eq 'voice') { 'la prioridad es Voz propia' } else { '{0:N0} min sin traducir' -f [double]$tcfg.ReturnMinutes })
+            $porque = $(if ($t.VoiceUnused) { 'el traductor que usaba la tarjeta fallo' } elseif ([string]$tcfg.Priority -eq 'voice') { 'la prioridad es Voz propia' } else { '{0:N0} min sin traducir' -f [double]$tcfg.ReturnMinutes })
             Restore-Voice -Why $porque
         }
 
@@ -2251,6 +2296,7 @@ $translateScript = {
         if ($null -ne $t.Server) {
             if ($t.Server.Process.HasExited) {
                 $codigo = $t.Server.Process.ExitCode
+                if ($t.Server.Where -eq 'gpu' -and $sync.QwenHold) { $t.VoiceUnused = $true }
                 Stop-TranslateServer -Why ('termino solo, con el codigo {0}' -f $codigo)
             } else {
                 $queda = [bool]$sync.QwenHold -and $t.Server.Where -eq 'gpu'
