@@ -1050,10 +1050,10 @@ def probar() -> int:
     carpeta = Path(opciones.voz)
     try:
         idioma = json.loads((carpeta / "ajuste.json").read_text(encoding="utf-8")).get("idioma") or "es"
+        frase = qwen_bloques.FRASES_ANCLA.get(idioma, ["1, 2, 3, 4, 5, 6, 7, 8, 9, 10."])[0]
         with SinRetenerRam():
             voces = cargar(carpeta)
-        frase = qwen_bloques.FRASES_ANCLA.get(idioma, ["1, 2, 3, 4, 5, 6, 7, 8, 9, 10."])[0]
-        generar(voces, [{"text": frase, "lang": idioma, "output_file": opciones.prueba}])
+            generar(voces, [{"text": frase, "lang": idioma, "output_file": opciones.prueba}])
         audio, tasa = sf.read(opciones.prueba, dtype="float32")
     except Exception as error:
         log(f"la voz no sirve: {error!r}")

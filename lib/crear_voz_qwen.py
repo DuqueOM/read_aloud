@@ -130,7 +130,9 @@ def main() -> int:
         torch.cuda.empty_cache()
 
     qwen = cargar(opciones.modelo)
-    huella = qwen.create_voice_clone_prompt(ref_audio=str(referencia), x_vector_only_mode=True)[0].ref_spk_embedding
+    # Leer la referencia gasta mas RAM que cargar el modelo.
+    with SinRetenerRam():
+        huella = qwen.create_voice_clone_prompt(ref_audio=str(referencia), x_vector_only_mode=True)[0].ref_spk_embedding
 
     save_file({"voz": huella.detach().float().to("cpu").reshape(1, -1).contiguous()}, salida / "voz.safetensors")
     # Al final: una carpeta sin ajuste.json no cuenta como voz.
