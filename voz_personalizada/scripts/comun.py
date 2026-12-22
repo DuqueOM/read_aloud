@@ -14,6 +14,9 @@ import re
 import tomllib
 from pathlib import Path
 
+# ONNX Runtime (lo importan varias dependencias) puede traer su telemetria encendida.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+
 
 def _carpeta_de_trabajo() -> Path:
     for candidata in (os.environ.get("VOZ_TRABAJO"), os.getcwd()):

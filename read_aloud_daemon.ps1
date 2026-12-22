@@ -20,6 +20,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Lo heredan los motores que abre: ninguno manda telemetria de ONNX Runtime.
+$env:ORT_DISABLE_TELEMETRY = '1'
+
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Core.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Languages.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Text.ps1')

@@ -23,4 +23,6 @@ Hay otro registro local independiente. Para decidir cuándo sugerir que apoyes e
 
 ## Alcance de la revisión
 
+ONNX Runtime, que usa la voz de Qwen3-TTS, incluye en algunas compilaciones oficiales una telemetría hacia Microsoft que viene encendida. Read Aloud la apaga (`ORT_DISABLE_TELEMETRY`) antes de cargarlo. En la compilación de Linux lo comprobamos dentro de un contenedor sin red. En la de Windows revisada no encontramos ese envío.
+
 En las rutas revisadas del lector no encontramos un envío automático de esas métricas a los desarrolladores. Las bibliotecas y los motores de terceros pueden cambiar entre versiones. Esta descripción no certifica que todos los ejecutables funcionen aislados de Internet. La preparación de voces y el entrenamiento tienen dependencias propias y requieren una revisión separada.

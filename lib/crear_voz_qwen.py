@@ -84,6 +84,7 @@ def main() -> int:
             return 1
     os.environ["HF_HOME"] = opciones.hf_home
     os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
     if not marcar_tarjeta(opciones.marca):
         print("La tarjeta grafica esta ocupada por otro paso.", file=sys.stderr)

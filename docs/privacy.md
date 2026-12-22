@@ -23,4 +23,6 @@ A separate local file, `runtime/apoyo.json`, stores a usage count and up to ten 
 
 ## Scope
 
+ONNX Runtime, used by the Qwen3-TTS voice, includes telemetry to Microsoft in some official builds, on by default. Read Aloud turns it off (`ORT_DISABLE_TELEMETRY`) before loading it. We checked the Linux build inside a container with no network. We did not find that code in the Windows build we reviewed.
+
 We found no automatic transmission of these metrics to the developers in the reader code we reviewed. Third-party libraries and engines can change between versions. This review does not certify network isolation for every executable. Voice preparation and training have their own dependencies and need separate review.

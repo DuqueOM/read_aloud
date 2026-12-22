@@ -92,6 +92,8 @@ os.dup2(registro.fileno(), sys.stderr.fileno())
 sys.stdout = sys.stderr = registro
 os.environ["HF_HOME"] = opciones.hf_home
 os.environ["HF_HUB_OFFLINE"] = "1"
+# ONNX Runtime (lo importa qwen_tts) puede traer su telemetria encendida.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
 import numpy as np
 import soundfile as sf

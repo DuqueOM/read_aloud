@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Turn off ONNX Runtime telemetry before the custom voice loads. The Linux build tried to reach Microsoft from the voice process; that code was not found in the Windows build we reviewed.
+- Screen readers get the visible text of buttons that have one, the text panel has a name, and buttons that change state update their name.
+- The player's "Hide the text" button was in Spanish in the English interface, and several Spanish player texts were missing accents.
+- Gray text in the player, settings and dictionary meets a 4.5:1 contrast ratio in both themes.
+- The Spanish installer summary shows the setup type in Spanish.
+- `NOTICE` lists the German, Portuguese and Italian voices.
+
 ## [1.11.0-rc.6] - 2026-12-21
 
 Local release candidate.

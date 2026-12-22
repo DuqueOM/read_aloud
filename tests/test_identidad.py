@@ -26,6 +26,14 @@ def tono(segundos, nivel=0.5):
     return np.full(int(segundos * TASA), nivel, dtype=np.float32)
 
 
+class Telemetria(unittest.TestCase):
+    def test_se_apaga_antes_de_cargar_las_bibliotecas(self) -> None:
+        for nombre in ("servidor_qwen.py", "crear_voz_qwen.py"):
+            texto = (LIB / nombre).read_text(encoding="utf-8")
+            apagada = texto.index('os.environ["ORT_DISABLE_TELEMETRY"] = "1"')
+            self.assertLess(apagada, texto.index("qwen_tts import"), nombre)
+
+
 class Reglas(unittest.TestCase):
     def test_ventanas_sin_silencio_y_hasta_el_final(self):
         audio = np.concatenate([np.zeros(500), tono(4.5), np.zeros(700)])
