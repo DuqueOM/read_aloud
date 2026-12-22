@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Computer profiles in Settings, Models and computer: Automatic, Limited computer, Balanced and Maximum. A profile does not overwrite your settings; the ones it decides are shown as disabled and come back with Automatic. Maximum first shows how much memory it can use and asks for confirmation.
+- Computer profiles in Settings, Models and computer: Automatic, Limited computer, Balanced and Maximum. A profile does not overwrite your settings; the ones it decides are shown as disabled and come back with Automatic. Maximum first shows how much memory it can use and asks for confirmation. It uses the best installed translator that fits, and closes the custom voice while translating if both do not.
 - Settings explain which voice and translator would be used right now, and why a better one is not.
 - A short sample of the current voice in Settings. It can be cancelled, pauses and resumes what was being read, and never loads the custom voice.
 

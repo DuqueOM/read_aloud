@@ -23,7 +23,7 @@ BeforeAll {
         param([string]$Perfil, [double]$RamTotal, [double]$RamLibre, [int]$Nucleos, [double]$TarjetaLibre = -1, [double]$TarjetaUsada = 0, [bool]$Voz = $false, [bool]$Cargada = $Voz, [bool]$Ocupada = $false)
         $s = @{ BasicVoice = 'auto'; TranslateQuality = 'auto'; TranslatePriority = 'auto'; TranslateDevice = 'auto' }
         $p = Get-ProfilePolicy -Name $Perfil -RamTotalMiB $RamTotal -Processors $Nucleos -Settings $s
-        $o = @{ Quality = (Get-ProfileValue $p $s 'TranslateQuality'); Priority = (Get-ProfileValue $p $s 'TranslatePriority'); Where = (Get-ProfileValue $p $s 'TranslateDevice'); SingleOwner = $p.SingleOwner }
+        $o = @{ Quality = (Get-ProfileValue $p $s 'TranslateQuality'); Priority = (Get-ProfileValue $p $s 'TranslatePriority'); Where = (Get-ProfileValue $p $s 'TranslateDevice'); SingleOwner = $p.SingleOwner; BestTranslator = $p.BestTranslator }
         $equipo = @{ RamAvailableMiB = $RamLibre; GpuFreeMiB = $TarjetaLibre; GpuUsedMiB = $TarjetaUsada; GpuBusy = $Ocupada; PhysicalCores = $Nucleos }
         $conVoz = $Voz -and $p.GpuAllowed
         return Select-TranslationCombo -Translators $instalados -Device $equipo -Voice (New-VoiceState -Available $conVoz -Loaded ($conVoz -and $Cargada)) -Options $o
@@ -67,9 +67,12 @@ Describe 'Que se elige en cada equipo (simulado)' {
         @{ Que = '4 nucleos y 8 GB sin tarjeta'; Perfil = 'limited'; RamTotal = 8192; RamLibre = 5000; Nucleos = 4; Combo = 'piper+bergamot@cpu' }
         @{ Que = '4 nucleos y 8 GB sin tarjeta'; Perfil = 'maximum'; RamTotal = 8192; RamLibre = 5000; Nucleos = 4; Combo = 'piper+hymt2-1.8b@cpu' }
         @{ Que = '4 nucleos y 8 GB casi llenos'; Perfil = 'maximum'; RamTotal = 8192; RamLibre = 1500; Nucleos = 4; Combo = 'piper+bergamot@cpu' }
-        @{ Que = 'tarjeta de 8 GB con la voz cargada'; Perfil = 'maximum'; RamTotal = 32768; RamLibre = 16000; Nucleos = 8; TarjetaLibre = 2000; TarjetaUsada = 6151; Voz = $true; Combo = 'qwen+hymt2-1.8b@cpu' }
+        @{ Que = 'tarjeta de 8 GB con la voz cargada'; Perfil = 'maximum'; RamTotal = 32768; RamLibre = 16000; Nucleos = 8; TarjetaLibre = 2000; TarjetaUsada = 6151; Voz = $true; Combo = 'piper+hymt2-7b@gpu' }
         @{ Que = 'tarjeta de 8 GB con la voz cargada y poca RAM'; Perfil = 'maximum'; RamTotal = 32768; RamLibre = 2000; Nucleos = 8; TarjetaLibre = 2000; TarjetaUsada = 6151; Voz = $true; Combo = 'piper+hymt2-7b@gpu' }
         @{ Que = 'tarjeta de 8 GB con la voz cargada'; Perfil = 'limited'; RamTotal = 32768; RamLibre = 16000; Nucleos = 8; TarjetaLibre = 2000; TarjetaUsada = 6151; Voz = $true; Combo = 'piper+bergamot@cpu' }
+        @{ Que = 'tarjeta de 24 GB: caben los dos'; Perfil = 'maximum'; RamTotal = 32768; RamLibre = 16000; Nucleos = 8; TarjetaLibre = 18000; TarjetaUsada = 6151; Voz = $true; Combo = 'qwen+hymt2-7b@gpu' }
+        @{ Que = 'sin tarjeta y con RAM para el 7B'; Perfil = 'maximum'; RamTotal = 65536; RamLibre = 40000; Nucleos = 8; Combo = 'piper+hymt2-7b@cpu' }
+        @{ Que = 'tarjeta ocupada y con RAM para el 7B, que frena la voz propia'; Perfil = 'maximum'; RamTotal = 65536; RamLibre = 40000; Nucleos = 8; TarjetaLibre = 2000; TarjetaUsada = 6151; Voz = $true; Ocupada = $true; Combo = 'qwen+hymt2-1.8b@cpu' }
         @{ Que = 'tarjeta de 8 GB que usa el entrenador'; Perfil = 'maximum'; RamTotal = 16384; RamLibre = 4000; Nucleos = 8; TarjetaLibre = 7000; TarjetaUsada = 1151; Ocupada = $true; Combo = 'piper+hymt2-1.8b@cpu' }
         @{ Que = 'tarjeta de 8 GB sin poder leerla'; Perfil = 'maximum'; RamTotal = 16384; RamLibre = 4000; Nucleos = 8; TarjetaLibre = -1; Combo = 'piper+hymt2-1.8b@cpu' }
     ) {

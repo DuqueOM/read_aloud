@@ -27,6 +27,10 @@ se ven apagados, y al volver a Automático valen los de siempre.
 - **Ningún perfil se salta los márgenes** de memoria ni la marca de los pasos
   pesados ([contrato-tarjeta.md](../contrato-tarjeta.md)). Lo que no cabe no se
   carga, tampoco en Máximo.
+- **Máximo elige primero el traductor.** El de más calidad que quepa sin hacer
+  esperar a mitad de la lectura; la voz propia se cierra mientras tanto si no hay
+  sitio para los dos. Con la nota conjunta de siempre, un rato con RAM libre
+  bastaba para que Máximo usara un traductor peor que Automático (medido).
 - **Máximo se confirma.** Antes de guardarlo dice cuánta memoria puede ocupar
   con lo que hay instalado, cuánta hay libre y si la voz propia tendrá que
   cerrarse mientras traduce el modelo grande. La respuesta por defecto es No.

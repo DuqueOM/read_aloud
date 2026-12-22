@@ -838,6 +838,17 @@ function Select-TranslationCombo {
         }
     }
 
+    if ($Options -and $Options.BestTranslator) {
+        # Perfil Maximo: primero la calidad de la traduccion y, entre las
+        # combinaciones de ese traductor, la de mejor nota. Sin las que hacen
+        # esperar a mitad de la lectura (el 7B en el procesador).
+        $seguidos = @($elegibles | Where-Object { [double]$_.Metrics.Slowdown -le 0.25 })
+        if ($seguidos.Count -gt 0) {
+            $tope = [double](($seguidos | ForEach-Object { [double]$_.Translator.Quality } | Measure-Object -Maximum).Maximum)
+            $elegibles = @($seguidos | Where-Object { [double]$_.Translator.Quality -eq $tope })
+        }
+    }
+
     $elegido = $null
     if ($elegibles.Count -gt 0) {
         $elegido = @(& $ordenar $elegibles)[0]

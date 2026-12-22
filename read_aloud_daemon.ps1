@@ -1597,7 +1597,7 @@ $translateScript = {
         # Los ajustes, con lo que pida la orden encima (para probar desde la
         # tuberia: quality, priority, model, where).
         param($Overrides)
-        $o = @{ Quality = [string]$tcfg.Quality; Priority = [string]$tcfg.Priority; Model = [string]$tcfg.Model; Where = [string]$tcfg.Where; SingleOwner = [bool]$tcfg.SingleOwner }
+        $o = @{ Quality = [string]$tcfg.Quality; Priority = [string]$tcfg.Priority; Model = [string]$tcfg.Model; Where = [string]$tcfg.Where; SingleOwner = [bool]$tcfg.SingleOwner; BestTranslator = [bool]$tcfg.BestTranslator }
         if ($Overrides) {
             foreach ($k in @('Quality', 'Priority', 'Model', 'Where')) {
                 if ($Overrides.ContainsKey($k) -and $null -ne $Overrides[$k]) { $o[$k] = [string]$Overrides[$k] }
@@ -1952,12 +1952,15 @@ $translateScript = {
         $primera = -1.0
         $deGuardado = 0
         $marcadas = 0
+        $dejada = {
+            Write-TranslateLog ('Traduccion {0}: se deja en la parte {1} de {2}, porque ya no se lee.' -f $n, ($i + 1), $partes.Parts.Count)
+            $t.LastTranslation = [DateTime]::Now
+        }
         for ($i = 0; $i -lt $partes.Parts.Count; $i++) {
             # El reproductor paso a otra lectura: el resto ya no hace falta.
             # Las de prueba de la tuberia (LogText) se terminan siempre.
             if (-not $Job.LogText -and [int]$sync.TranslateWanted -ne $n) {
-                Write-TranslateLog ('Traduccion {0}: se deja en la parte {1} de {2}, porque ya no se lee.' -f $n, ($i + 1), $partes.Parts.Count)
-                $t.LastTranslation = [DateTime]::Now
+                & $dejada
                 return
             }
             $p = $partes.Parts[$i]
@@ -1980,7 +1983,7 @@ $translateScript = {
                     $traducida = Invoke-PartTranslation -Combo $combo -Text $p.Text -Source $dir.Source -Target $dir.Target
                 } catch {
                     # El modelo de lenguaje fallo a mitad: lo que falta, con el basico.
-                    if (!$Job.LogText -and [int]$sync.TranslateWanted -ne $n) { return }
+                    if (!$Job.LogText -and [int]$sync.TranslateWanted -ne $n) { & $dejada; return }
                     $basico = New-BasicCombo -Translators $instalados
                     if ($null -eq $basico -or $combo.Translator.Engine -eq 'bergamot') { throw }
                     Write-TranslateLog ('Traduccion {0}: {1} fallo en la parte {2}; el resto con el basico.' -f $n, $combo.Translator.Id, ($i + 1))
@@ -2013,7 +2016,7 @@ $translateScript = {
             } else {
                 $decision = Complete-WorkerPart $delivery $ticket $p $combo $dir $Job $partClock $traducida $esGuardada
             }
-            if (!$decision -or (!$Job.LogText -and [int]$sync.TranslateWanted -ne $n)) { return }
+            if (!$decision -or (!$Job.LogText -and [int]$sync.TranslateWanted -ne $n)) { & $dejada; return }
             $traducida = if ($decision.Action -eq 'hide-subtitle') { $p.Text } else { $decision.Text }
             if (!$esGuardada -and $decision.Cacheable) {
                 if ([double]$tcfg.CacheMinutes -gt 0) {

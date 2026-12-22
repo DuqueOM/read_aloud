@@ -17,6 +17,8 @@ function Get-ProfilePolicy {
     #   GpuAllowed    si se puede cargar algo en la tarjeta
     #   SingleOwner   un solo modelo pesado en la tarjeta: la voz propia o el
     #                 traductor, nunca los dos
+    #   BestTranslator  el traductor de mas calidad que quepa, aunque la voz
+    #                 propia tenga que cerrarse mientras traduce
     #   MaxThreads    tope de hilos del traductor (0, sin tope)
     #   LowPriority   el traductor, por debajo de los demas programas
     # Automatico se decide por lo que el equipo tiene, no por lo que queda
@@ -26,7 +28,7 @@ function Get-ProfilePolicy {
 
     $id = ([string]$Name).ToLowerInvariant()
     if ($script:RA_Profiles -notcontains $id) { $id = 'auto' }
-    $p = @{ Id = $id; Limited = $false; Overrides = @{}; GpuAllowed = $true; SingleOwner = $false; MaxThreads = 0; LowPriority = $false }
+    $p = @{ Id = $id; Limited = $false; Overrides = @{}; GpuAllowed = $true; SingleOwner = $false; BestTranslator = $false; MaxThreads = 0; LowPriority = $false }
     $pequeno = ($RamTotalMiB -gt 0 -and $RamTotalMiB -le 4608) -or ($Processors -gt 0 -and $Processors -le 2)
     $hilos = [Math]::Max(1, [Math]::Min(2, $Processors - 1))
     switch ($id) {
@@ -45,6 +47,7 @@ function Get-ProfilePolicy {
             $p.Overrides = @{ TranslatePriority = 'voice'; TranslateDevice = 'auto' }
         }
         'maximum' {
+            $p.BestTranslator = $true
             $p.Overrides = @{ Performance = 'rapido'; TranslateQuality = 'high'; TranslatePriority = 'auto'; TranslateDevice = 'auto' }
         }
     }
@@ -100,6 +103,6 @@ function Update-ProfileOptions {
     $translateConfig.Quality = [string](Get-ProfileValue $script:perfil $settings 'TranslateQuality')
     $translateConfig.Priority = [string](Get-ProfileValue $script:perfil $settings 'TranslatePriority')
     $translateConfig.Where = [string](Get-ProfileValue $script:perfil $settings 'TranslateDevice')
-    foreach ($k in 'GpuAllowed', 'SingleOwner', 'MaxThreads', 'LowPriority') { $translateConfig[$k] = $script:perfil[$k] }
+    foreach ($k in 'GpuAllowed', 'SingleOwner', 'BestTranslator', 'MaxThreads', 'LowPriority') { $translateConfig[$k] = $script:perfil[$k] }
     $translateConfig.Refresh = $true
 }
