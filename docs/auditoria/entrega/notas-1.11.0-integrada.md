@@ -1,6 +1,6 @@
 # Borrador de las notas de la 1.11.0 integrada
 
-Sin publicar. Describe la rc.13, que reúne la rc.11, la rc.12 y lo que vino después. En el release va el texto en inglés.
+Sin publicar. Describe la rc.14, que reúne las anteriores y lo que vino después. En el release va el texto en inglés.
 
 ## English
 
@@ -16,7 +16,7 @@ or disk space.
 - Reading ahead is configurable, from everything to about 30 seconds.
 - Read Aloud checks the free disk space before writing audio. It stops before filling the disk and continues by itself when there is space.
 - A voice process that stops answering is replaced, and the reading continues. Stopping always answers at once.
-- Loading the custom voice leaves much more system memory free, and it does not start with less than 2.4 GB free.
+- Loading the custom voice leaves much more system memory free, and it does not start with less than 2.4 GB free. Adding a new voice follows the same limit.
 - A reading that already played in your custom voice waits for it instead of switching to another one. You can continue with the basic voice from the same sentence with one button.
 - Uninstalling keeps your settings, history and dictionaries unless you answer that you want them deleted. A silent uninstall keeps them too.
 - The speed, volume and "..." menus work with the keyboard, with a visible focus.

@@ -1,4 +1,4 @@
-# Candidata 1.11.0-rc.13: probar en diez minutos
+# Candidata 1.11.0-rc.14: probar en diez minutos
 
 Solo local y sin publicar. Tiene su carpeta, su tubería y su mutex: no toca la
 versión habitual ni las candidatas anteriores, no activa atajos globales y no
@@ -19,6 +19,10 @@ busca actualizaciones. Lee con las voces básicas de español e inglés.
 | 3 | Cambia el perfil y la generación anticipada durante una lectura | No se corta |
 
 La [prueba con Narrador](narrador.md) va aparte y toma cinco minutos.
+
+## Qué cambia respecto de la rc.13
+
+- Agregar o crear una voz de Qwen comprueba antes la memoria libre y gasta menos. Tampoco se puede ver en esta copia.
 
 ## Qué cambia respecto de la rc.12
 
