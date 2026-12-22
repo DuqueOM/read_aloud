@@ -215,7 +215,7 @@ Paso 'Espacio pulsa la opcion, una vez' ($script:tuerca -eq 1 -and -not $ui.More
 $script:dichos = New-Object Collections.Generic.List[string]
 function Send-LiveRegion { param($Element) if ($Element.IsVisible -and $Element.Text) { $script:dichos.Add($Element.Text) } }
 $script:voiceBackUntil = [DateTime]::MinValue; $script:voiceNoticeText = $null
-$state.Chunks = @(1); $state.Finished = $false
+$state.Chunks = @(@{ AlternateVoice = $true }); $state.Finished = $false; $state.PlayIndex = 0; $state.WaitingForNext = $false
 foreach ($espera in $false, $true, $true, $true, $false, $false, $true) { $sync.VoiceRamWait = $espera; 1..5 | ForEach-Object { Update-VoiceNotice }; Espera 15 }
 Paso 'el aviso de poca memoria se dice una vez cada vez que aparece' ($script:dichos.Count -eq 2) ($script:dichos -join ' | ')
 Paso 'y esta a la vista' ($ui.VoiceNotice.IsVisible -and $ui.VoiceNoticeText.Text)
@@ -223,6 +223,15 @@ foreach ($texto in ('Poca memoria libre: lee la voz b{0}sica' -f [char]0xE1), 'S
     $ui.VoiceNoticeText.Text = (T $texto) -f 45
     foreach ($ancho in $anchos) { $script:panelAncho = $ancho; Update-BarLayout; Espera 40; Test-Recortes $window "$($texto.Substring(0, 12))..., reproductor de $([int]$ui.Bar.Width)" }
 }
+# La lectura que espera a su voz: el aviso y su boton caben y se alcanzan.
+$sync.VoiceRamWait = $false; $state.WaitingForNext = $true
+foreach ($motivo in 'ram_justa', 'cedida_al_traductor', 'qwen_fallo', 'qwen_cargando', 'tarjeta_llena') {
+    $sync.VoiceWait = @{ Generation = $state.Generation; Reason = $motivo }; Update-VoiceNotice
+    foreach ($ancho in $anchos) { $script:panelAncho = $ancho; Update-BarLayout; Espera 40; Test-Recortes $window "espera por $motivo, reproductor de $([int]$ui.Bar.Width)" }
+}
+Paso 'el boton de seguir con la basica se ve y toma el foco' ($ui.BtnVoiceBasic.IsVisible -and [Windows.Input.Keyboard]::Focus($ui.BtnVoiceBasic) -eq $ui.BtnVoiceBasic) (Get-Etiqueta ([Windows.Input.Keyboard]::FocusedElement))
+$sync.VoiceWait = $null; $state.WaitingForNext = $false; Update-VoiceNotice
+Paso 'y se va al terminar la espera' (-not $ui.BtnVoiceBasic.IsVisible)
 # El medidor de recortes ve uno puesto a proposito.
 $era = $ui.BtnSpeed.Content; $ui.BtnSpeed.Content = 'demasiado largo'; Espera 30; $habia = $script:fallos; Test-Recortes $window 'a proposito'
 if ($script:fallos -eq $habia + 1) { $script:fallos = $habia; $lineas.RemoveAt($lineas.Count - 1) } else { Paso 'el medidor ve un texto cortado' $false }

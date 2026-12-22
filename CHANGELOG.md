@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The custom voice does not start loading with less than 2.4 GB of free memory (`QwenMinFreeRamMB`), because loading it takes up to 1.4 GB for a few seconds. The player says so, reads with the basic voice until the end of that reading, and loads the custom voice by itself when there is room. A voice that is already loaded stays.
 - Uninstalling removes what Read Aloud downloaded and keeps what you added by hand to the same folders: other Piper voices, `.gguf` models, translation pairs or dictionaries.
 
+### Added
+
+- Importing a custom voice exported as a package (`paquete.json`) checks its format version and the SHA-256 of every file before copying anything. Voices without a package still import as before.
+
 ### Fixed
 
 - The player's speed, volume and "..." menus work with the keyboard. Before, the volume could not be changed and the "..." options could not be reached. Opening one with Space moves the focus into it, the arrow keys move or change the value, Escape closes it, and the focus returns to its button.

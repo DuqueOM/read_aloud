@@ -44,6 +44,7 @@ lectura a propósito y hay que actualizar la prueba.
 | `CopiaAislada.Tests.ps1` | `tools/copia_aislada.ps1`, la copia desechable para probar el lector de verdad: a medio hacer, o si alguien repone un archivo original, no arranca (código 64) ni toca los atajos, la tubería o el mutex de siempre |
 | `PruebaAcotada.Tests.ps1` | Las pruebas pesadas van con presupuesto (`tools\prueba_acotada.ps1`): memoria, procesos, disco, tarjeta y tiempo. Ninguna graba la salida del equipo ni otros programas |
 | `Tarjeta.Tests.ps1` | Que la memoria se mire en la tarjeta que usa la voz, y cuándo cuenta la marca de los pasos pesados |
+| `EsperaVoz.Tests.ps1` | El hilo de voz entero con motores en memoria: una lectura que ya sonó con la voz propia la espera, sigue en orden y solo pasa a la básica si se pide. |
 | `CesionVoz.Tests.ps1` | La cesión de la tarjeta entre la voz propia y el traductor: cuándo se cierra la voz, si el aviso de «lista» es de ese arranque y qué pasa al cancelar |
 | `Componentes.Tests.ps1` | Cada pieza que se baja aparte (voces, traductores, diccionario): su estado, lo que se va al quitarla, las sumas de lo extraído y las opciones guardadas |
 | `VentanaAjustes.Tests.ps1` | La ventana de Ajustes cargada de verdad, sin abrirla (`VentanaAjustes.ps1`): las opciones de la 1.6.1 guardan y aplican lo mismo, las páginas, el buscador, la página de un idioma y la de descargas. Y el teclado, el foco, los avisos y los recortes de texto en un escritorio de Windows aparte (`docs/auditoria/H5/teclado-aislado.ps1`) |
