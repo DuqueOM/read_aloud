@@ -198,6 +198,17 @@ Describe 'Lo que dice setup.ps1 al crear una voz de Qwen3-TTS' {
     }
 }
 
+Describe 'La pagina de avance del instalador' {
+    # setup.ps1 reescribe el archivo de avance mientras el asistente lo lee.
+    It 'si no puede leer el avance, deja en pantalla lo ultimo que leyo' {
+        $iss = [IO.File]::ReadAllText((Join-Path $raiz 'instalador\read_aloud.iss')) -replace "`r", ''
+        $bucle = [regex]::Match($iss, '(?s)while not FileExists\(ArchivoCodigo\) do\n    begin\n(.*?)\n    end;').Groups[1].Value
+        $bucle | Should -Not -BeNullOrEmpty
+        $antes = ($bucle -split 'if LoadStringsFromFile')[0]
+        $antes | Should -Not -Match ':='
+    }
+}
+
 Describe 'Lo que copia el instalador' {
     # La 1.6.0 salio sin config\idiomas: la linea de config no entraba en las
     # subcarpetas y, sin esos datos, no se reconoce bien el idioma del texto.

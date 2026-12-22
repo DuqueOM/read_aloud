@@ -595,14 +595,17 @@ begin
     Inicio := GetTickCount;
     InicioPaso := Inicio;
     PasoAnterior := '';
+    // Si setup.ps1 esta escribiendo el avance justo al leerlo, se deja en
+    // pantalla lo ultimo que se leyo.
+    Texto := TextoFijo;
+    Detalle := '';
+    BajadoKB := 0;
+    TotalKB := 0;
     while not FileExists(ArchivoCodigo) do
     begin
-      Texto := TextoFijo;
-      Detalle := '';
-      BajadoKB := 0;
-      TotalKB := 0;
       if LoadStringsFromFile(ArchivoAvance, Lineas) then
       begin
+        Texto := TextoFijo;
         Paso := ValorDe(Lineas, 'paso');
         if Paso <> PasoAnterior then
         begin
