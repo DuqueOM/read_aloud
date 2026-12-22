@@ -1,5 +1,6 @@
 // Ejecuta un programa y mide lo que Windows recibe de el y de sus hijos.
 // Uso: Captura.exe programa argumentos...   Sin microfono. Solo guarda el audio si CAPTURA_WAV da la ruta.
+// CAPTURA_SISTEMA guarda ademas lo que sale por el dispositivo: si falta algo solo en la del proceso, lo perdio la medida.
 // Informa de cada tramo con senal: inicio, duracion y mayor hueco interior.
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -19,6 +20,21 @@ recorder.DataAvailable += (buffer, flags, _, _) =>
     lock (gate)
         for (int i = 0; i < data.Length; i += 2) pcm.Add(silent ? (short)0 : data[i]);
 };
+var all = new List<short>(rate * 120);
+string systemPath = Environment.GetEnvironmentVariable("CAPTURA_SISTEMA") ?? "";
+WasapiRecorder? system = null;
+if (systemPath.Length > 0)
+{
+    system = new WasapiRecorderBuilder().WithFormat(new WaveFormat(rate, 16, 2)).WithLoopbackCapture().BuildAsync().GetAwaiter().GetResult();
+    system.DataAvailable += (buffer, flags, _, _) =>
+    {
+        var data = MemoryMarshal.Cast<byte, short>(buffer);
+        bool silent = (flags & AudioClientBufferFlags.Silent) != 0;
+        lock (all)
+            for (int i = 0; i < data.Length; i += 2) all.Add(silent ? (short)0 : data[i]);
+    };
+    system.StartRecording();
+}
 recorder.StartRecording();
 var info = new ProcessStartInfo(args[0]) { UseShellExecute = false };
 foreach (string a in args.Skip(1)) info.ArgumentList.Add(a);
@@ -26,6 +42,15 @@ using var child = Process.Start(info)!;
 child.WaitForExit();
 Thread.Sleep(300);
 recorder.StopRecording();
+if (system is not null)
+{
+    system.StopRecording();
+    short[] y;
+    lock (all) y = all.ToArray();
+    using var file = new WaveFileWriter(systemPath, new WaveFormat(rate, 16, 1));
+    file.WriteSamples(y, 0, y.Length);
+    system.Dispose();
+}
 
 short[] x;
 lock (gate) x = pcm.ToArray();
