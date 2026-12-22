@@ -172,7 +172,9 @@ try {
             $job.Engine='piper'
             $sync.SynthDone.Enqueue($job)
         }
-        while($sync.SynthDone.Count) { & $pulse }
+        # El calculo de los tiempos puede quedar para un pulso posterior.
+        $limite=[Diagnostics.Stopwatch]::StartNew()
+        while(($sync.SynthDone.Count -or $state.Estimates.Dirty) -and $limite.Elapsed.TotalSeconds -lt 60) { & $pulse }
         Check-Result ($state.ReadyDuration -ge 144 -and $state.ReadyDuration -eq $state.Total) 'reserva completa'
         Start-Chunk -Index 0
         & $events.add_MediaOpened $players[0] $null
