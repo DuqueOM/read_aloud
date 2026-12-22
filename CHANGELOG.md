@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read Aloud checks the free disk space before writing each group of sentences. Below 512 MB it only generates what is about to be heard; below 256 MB it stops writing, says so, and continues by itself when there is space.
 - A slow voice process that is still working is no longer mistaken for a stuck one. If it is really stuck, stopping or asking for another reading replaces it after 3 seconds instead of 15, and closing Read Aloud does not wait for it.
 - If a voice process stops answering, it is closed and the sentence is generated again. The player used to stay on "Preparing the audio..." and no other reading worked until Read Aloud was restarted.
+- Loading the custom voice no longer takes almost all the system memory, and it keeps much less of it afterwards.
+- Screen readers are told when a notice in the player or in Settings changes, such as "Preparing the audio..." or running out of disk space. The notices were on screen but never announced.
 - Clicking the gear while Settings is open closes it. It used to close and open again.
 - After jumping ahead and going back, the sentences in between are generated next. They used to wait until the rest of the text was generated. The same applies to a sentence whose audio failed.
 - With several NVIDIA cards, free memory is measured on the same card the voice uses. The largest card used to be measured while the voice loaded on the first one.

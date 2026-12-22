@@ -1,11 +1,12 @@
 # Generacion anticipada con un documento sintetico largo: que se prepara durante
 # una pausa, que cuesta y cuanto tardan los saltos. Suena (bajo). App: copia de
 # tools\copia_aislada.ps1 con la orden lab-salto (Invoke-Seek a i, un fragmento).
+# -Card: con la voz propia. -NoWarmup: sin abrir Piper de antemano (340 MB).
 #   1. lee 2 s y pausa -Hold s, midiendo cada segundo
 #   2. en pausa: salto a algo listo y a algo pendiente (del final); luego sigue
 #   3. sonando: salto a algo listo y a algo pendiente
 #   4. Detener, y que no quede trabajo ni audio
-param([Parameter(Mandatory)][string]$App, [int]$Sentences = 240, [int]$Hold = 25, [double]$Volume = 0.04, [switch]$Card, [string]$Mode = 'auto', [string]$Out = '')
+param([Parameter(Mandatory)][string]$App, [int]$Sentences = 240, [int]$Hold = 25, [double]$Volume = 0.04, [switch]$Card, [switch]$NoWarmup, [string]$Mode = 'auto', [string]$Out = '')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\..\..\tools\prueba_acotada.ps1')
 Assert-BoundedTest
@@ -61,7 +62,7 @@ function Jump([string]$Que, [int]$i) {
 $quien = 'el farero', 'la maestra', 'un viajero', 'la ingeniera', 'el panadero', 'una vecina', 'el cartero'; $hace = 'reviso', 'anoto', 'comparo', 'explico', 'ordeno', 'midio'; $que = 'los mapas de la costa', 'las cuentas del taller', 'el horario de los trenes', 'las semillas del huerto', 'los libros de la sala'; $cuando = 'antes de la lluvia', 'al final de la tarde', 'durante el invierno', 'cuando abrio el mercado'
 $texto = (0..($Sentences - 1) | ForEach-Object { $f = "En la jornada $($_ + 1), $($quien[$_ % 7]) $($hace[$_ % 6]) $($que[$_ % 5]) $($cuando[$_ % 4]) y despues conto a los demas lo que habia encontrado."; if ($_ % 5 -eq 4) { "$f`n`n" } else { "$f " } }) -join ''
 $smi = Start-Process nvidia-smi -ArgumentList '--query-gpu=memory.used,utilization.gpu', '--format=csv,noheader,nounits', '-lms', '500' -RedirectStandardOutput "$run\smi.txt" -PassThru -WindowStyle Hidden
-$d = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', "`"$App\read_aloud_daemon.ps1`"" -PassThru -WindowStyle Hidden
+$d = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', "`"$App\read_aloud_daemon.ps1`"", $(if ($NoWarmup) { '-NoWarmup' } else { '-Verbose:$false' }) -PassThru -WindowStyle Hidden
 $filas = New-Object System.Collections.Generic.List[object]
 try {
     if (!(Wait { Test-Path "\\.\pipe\$($p.PipeName)" } 30)) { throw 'no abrio su tuberia' }

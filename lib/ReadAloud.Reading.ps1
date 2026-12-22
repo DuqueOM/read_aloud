@@ -293,7 +293,7 @@ function Reset-ReadAhead {
 function Get-ReadAheadNotice {
     # El aviso del reproductor si el disco no deja seguir, o si se pidio
     # Completa y no la permite. Es una linea fija: no se repite.
-    if ($sync.DiskWait -eq 'next' -and $state.Chunks.Count -gt 0 -and -not $state.Finished) { return (T 'Sin espacio en el disco: la lectura sigue sola en cuanto lo haya') }
+    if ($sync.DiskWait -eq 'next' -and $state.Chunks.Count -gt 0 -and -not $state.Finished) { return (T 'Sin espacio en el disco: sigue en cuanto lo haya') }
     $p = $state.Ahead.Policy
     if ($null -eq $p -or $p.Mode -ne 'full' -or $p.Why -ne 'disk' -or $state.Finished) { return '' }
     if ($p.Seconds -ge 60) { return (T 'Queda poco espacio en el disco: se preparan {0} min por delante') -f [int]($p.Seconds / 60) }

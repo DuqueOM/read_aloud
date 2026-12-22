@@ -42,6 +42,10 @@ $env:ORT_DISABLE_TELEMETRY = '1'
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Components.ps1')
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.SettingsDownloads.ps1')
 
+# powershell.exe se declara para un .NET anterior al 4.7.1 y WPF arranca con la
+# accesibilidad de entonces, que no sabe avisar de un texto que cambia
+# (Enable-LiveRegion). Hay que decirlo antes de cargarla; solo toca este proceso.
+[AppContext]::SetSwitch('Switch.UseLegacyAccessibilityFeatures', $false)
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName PresentationFramework
@@ -3043,7 +3047,7 @@ $xaml = @'
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
-      <TextBlock Grid.Column="0" Text="Se est&#225; usando otra voz" AutomationProperties.LiveSetting="Polite"
+      <TextBlock Grid.Column="0" Text="Se est&#225; usando otra voz"
                  Foreground="#E6E6EA" FontFamily="Segoe UI" FontSize="12" VerticalAlignment="Center"
                  TextWrapping="Wrap" Margin="2,0,6,0"/>
       <Button x:Name="BtnRetryVoice" Grid.Column="1" Content="Regenerar" FontSize="12"
@@ -3304,6 +3308,7 @@ foreach ($name in @('Root','LangBadge','BtnBack','BtnPlay','BtnFwd','BtnSpeed','
                     'MoreCopyText','MoreSubtitlesText')) {
     $ui[$name] = $window.FindName($name)
 }
+Enable-LiveRegion $ui.PrepNotice, $ui.VoiceNoticeText, $ui.AlternateVoice.Children[0]
 
 # Opacidad: translucida en reposo, para no tapar del todo lo que hay detras, y
 # opaca mientras la usas. Un clic sobre ella la activa y un clic en cualquier

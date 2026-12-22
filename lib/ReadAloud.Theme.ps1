@@ -248,3 +248,29 @@ function Save-AppIconFile {
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     [IO.File]::WriteAllBytes($Path, $out.ToArray())
 }
+
+# --------------------------------------------------------------------------
+# Lectores de pantalla. LiveSetting solo marca un texto: Narrador no lo dice si
+# ademas no se le avisa de que cambio, y WPF no lo hace por su cuenta.
+# --------------------------------------------------------------------------
+
+function Send-LiveRegion {
+    # Avisa de que cambio un texto que esta a la vista. Sin un lector de
+    # pantalla escuchando no hace nada.
+    param($Element)
+    if (-not $Element.IsVisible -or -not $Element.Text) { return }
+    if (-not [Windows.Automation.Peers.AutomationPeer]::ListenerExists('LiveRegionChanged')) { return }
+    $par = [Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($Element)
+    if ($null -ne $par) { $par.RaiseAutomationEvent('LiveRegionChanged') }
+}
+
+function Enable-LiveRegion {
+    # Esos textos se anuncian al cambiar y al aparecer, sin mover el foco.
+    param([object[]]$Element)
+    $texto = [ComponentModel.DependencyPropertyDescriptor]::FromProperty([Windows.Controls.TextBlock]::TextProperty, [Windows.Controls.TextBlock])
+    foreach ($e in $Element) {
+        [Windows.Automation.AutomationProperties]::SetLiveSetting($e, 'Polite')
+        $texto.AddValueChanged($e, { param($origen) Send-LiveRegion $origen })
+        $e.Add_IsVisibleChanged({ param($origen) Send-LiveRegion $origen })
+    }
+}

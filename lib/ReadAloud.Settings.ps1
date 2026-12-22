@@ -738,7 +738,7 @@ $xamlAjustes = @'
                   <TextBox x:Name="TradGlosario" AutomationProperties.Name="Nombres que se conservan" Style="{StaticResource Campo}"
                            AcceptsReturn="True" MinLines="2" MaxLines="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
                   <Button x:Name="TradGuardar" Content="Guardar" HorizontalAlignment="Right" Padding="12,5" Background="#333B82F6"/>
-                  <TextBlock x:Name="TradGlosarioEstado" TextWrapping="Wrap" Foreground="#E6E6EA" FontSize="12" AutomationProperties.LiveSetting="Polite"/>
+                  <TextBlock x:Name="TradGlosarioEstado" TextWrapping="Wrap" Foreground="#E6E6EA" FontSize="12"/>
                 </StackPanel>
               </HeaderedContentControl>
               <HeaderedContentControl x:Name="TradSubtitulosFila" Style="{StaticResource Fila}" Header="Modo subtítulos"
@@ -868,7 +868,7 @@ $xamlAjustes = @'
                 </ComboBox>
               </HeaderedContentControl>
               <ContentControl Style="{StaticResource Bloque}">
-                <TextBlock x:Name="PerfilNota" Style="{StaticResource Nota}" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock x:Name="PerfilNota" Style="{StaticResource Nota}"/>
               </ContentControl>
               <HeaderedContentControl x:Name="AnticipadaFila" Style="{StaticResource Fila}" Header="Generación anticipada"
                                       AutomationProperties.HelpText="Cuánto audio se prepara por delante de lo que suena, también en pausa. Más permite saltar sin esperar; menos gasta menos procesador, batería y disco.">
@@ -881,7 +881,7 @@ $xamlAjustes = @'
                 </ComboBox>
               </HeaderedContentControl>
               <ContentControl Style="{StaticResource Bloque}">
-                <TextBlock x:Name="AnticipadaNota" Style="{StaticResource Nota}" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock x:Name="AnticipadaNota" Style="{StaticResource Nota}"/>
               </ContentControl>
               <HeaderedContentControl x:Name="MuestraFila" Style="{StaticResource Fila}" Header="Muestra corta"
                                       AutomationProperties.HelpText="Una frase con la voz que leería ahora. Si hay una lectura, se pausa y sigue después.">
@@ -1063,6 +1063,7 @@ foreach ($m in [regex]::Matches($xamlAjustes, '\sx:Name="(\w+)"')) {
     $control = $ajustesVentana.FindName($m.Groups[1].Value)
     if ($null -ne $control) { $aj[$m.Groups[1].Value] = $control }
 }
+Enable-LiveRegion $aj.PerfilNota, $aj.AnticipadaNota, $aj.TradGlosarioEstado
 
 $invariante = [Globalization.CultureInfo]::InvariantCulture
 # Mientras el panel se llena con los valores actuales, los cambios de los

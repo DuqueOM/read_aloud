@@ -297,6 +297,25 @@ Describe 'Paginas y menu' {
         } finally { $settings.TranslateAutoReturn = $antes; Update-TraduccionPanel }
     }
 
+    It 'los avisos se anuncian al cambiar, y solo si estan a la vista' {
+        foreach ($n in 'PerfilNota', 'AnticipadaNota', 'TradGlosarioEstado') { [string][Windows.Automation.AutomationProperties]::GetLiveSetting($aj[$n]) | Should -Be 'Polite' }
+        $script:dichos = 0
+        Mock Send-LiveRegion { $script:dichos++ }
+        $antes = $aj.AnticipadaNota.Text
+        $aj.AnticipadaNota.Text = 'otra cosa'
+        $script:dichos | Should -Be 1
+        $aj.AnticipadaNota.Text = 'otra cosa'
+        $script:dichos | Should -Be 1
+        $aj.AnticipadaNota.Text = $antes
+    }
+
+    It 'el lector pide la accesibilidad nueva antes de cargar WPF: sin ella no se anuncia nada' {
+        $codigo = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'read_aloud_daemon.ps1'))
+        $pide = $codigo.IndexOf("[AppContext]::SetSwitch('Switch.UseLegacyAccessibilityFeatures', `$false)")
+        $pide | Should -BeGreaterThan 0
+        $pide | Should -BeLessThan $codigo.IndexOf('Add-Type')
+    }
+
     It 'cada control tiene nombre para los lectores de pantalla' {
         # Los botones de cada pieza toman su nombre al mirar su estado.
         Show-Pagina 'descargas'
