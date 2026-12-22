@@ -37,6 +37,13 @@ Describe 'Las casillas de idiomas del asistente' {
         $linea | Should -Match ("diccionario {0} MB" -f [int][Math]::Round($dicc / 1e6))
     }
 
+    It 'el tipo de instalacion del resumen sale en el idioma del asistente' {
+        $iss = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\instalador\read_aloud.iss'), [Text.Encoding]::UTF8)
+        $iss | Should -Match 'Description: "\{cm:TipoElegido\}"; Flags: iscustom'
+        $iss | Should -Match '(?m)^es\.TipoElegido=Personalizada'
+        $iss | Should -Match '(?m)^en\.TipoElegido=Custom'
+    }
+
     It 'el espanol es fijo, el ingles viene marcado y los demo no' {
         $script:iss | Should -Match '(?m)^Name: "lang_es";.*Flags: fixed'
         $script:iss | Should -Match '(?m)^Name: "lang_en";.*Types: custom'

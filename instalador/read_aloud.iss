@@ -58,6 +58,8 @@ en.SelectComponentsLabel2=You can add or remove languages later in Settings > La
 [CustomMessages]
 ; Los tamanos de las casillas de idiomas salen de config\idiomas.psd1; la
 ; prueba tests\Instalador.Idiomas.Tests.ps1 falla si no coinciden.
+es.TipoElegido=Personalizada
+en.TipoElegido=Custom
 es.LangEs=Español (siempre): voz de 63 MB
 en.LangEs=Spanish (always): 63 MB voice
 es.LangEn=English: voz de 114 MB
@@ -204,7 +206,7 @@ es.FailReason=Motivo: %1
 en.FailReason=Reason: %1
 
 [Types]
-Name: "custom"; Description: "Custom"; Flags: iscustom
+Name: "custom"; Description: "{cm:TipoElegido}"; Flags: iscustom
 
 ; Los idiomas (ADR 0018): el español fijo, el inglés marcado y los demo
 ; desmarcados. Al actualizar no se preguntan (se cambian en Ajustes).
