@@ -60,7 +60,7 @@ function Get-ThemePalette {
             Mode = 'light'
             PanelBg = '#F2F6F6F8'; PopupBg = '#F8F6F6F8'; SettingsBg = '#F7F6F6F8'; TextPanelBg = '#FFFFFFFF'
             Text1 = '#1F1F24'; Text2 = '#2A2A30'; Text3 = '#33333A'; Text4 = '#4A4A52'
-            TextDim = '#8A8A94'; TextNote = '#6B6B75'; TextCurrent = '#000000'; TextOnButton = '#1F1F24'
+            TextDim = '#6E6E78'; TextNote = '#5C5C66'; TextCurrent = '#000000'; TextOnButton = '#1F1F24'
             Overlay = '000000'
             AccentText = $a.TextLight; AccentBase = $a.BaseLight; AccentSoft = $a.SoftLight
             Warning = '#B45309'
@@ -70,7 +70,7 @@ function Get-ThemePalette {
         Mode = 'dark'
         PanelBg = '#F21B1B1F'; PopupBg = '#F81B1B1F'; SettingsBg = '#F71B1B1F'; TextPanelBg = '#FF26262B'
         Text1 = '#E6E6EA'; Text2 = '#D8D8DC'; Text3 = '#D0D0D6'; Text4 = '#C8C8CC'
-        TextDim = '#7C7C84'; TextNote = '#8A8A94'; TextCurrent = '#FFFFFF'; TextOnButton = 'White'
+        TextDim = '#8E8E97'; TextNote = '#9C9CA6'; TextCurrent = '#FFFFFF'; TextOnButton = 'White'
         Overlay = 'FFFFFF'
         AccentText = $a.Text; AccentBase = $a.Base; AccentSoft = $a.Soft
         Warning = '#F6C177'
