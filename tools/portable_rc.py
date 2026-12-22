@@ -123,7 +123,7 @@ def build(live, out):
             if BASE in rel.parents and digest(files[rel]) != value:
                 raise ValueError(rel)
             lines.append(f"{value}  {rel.as_posix()}\n")
-    (out / "SHA256SUMS.txt").write_text("".join(lines), encoding="utf-8")
+    (out / "SHA256SUMS.txt").write_text("".join(lines), encoding="utf-8", newline="\n")
     print(out, len(lines))
 
 
