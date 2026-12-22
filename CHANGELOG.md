@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0-rc.7] - 2026-12-21
+
+Local release candidate.
+
 ### Fixed
 
 - Turn off ONNX Runtime telemetry before the custom voice loads. The Linux build tried to reach Microsoft from the voice process; that code was not found in the Windows build we reviewed.
