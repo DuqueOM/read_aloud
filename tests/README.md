@@ -40,6 +40,7 @@ lectura a propósito y hay que actualizar la prueba.
 | `Ajustes.Tests.ps1` | El panel de ajustes, leído como XML sin abrir ventanas: sus páginas, las guías, Reiniciar y la marca del texto pequeño |
 | `Perfiles.Tests.ps1` | Los perfiles del equipo: qué decide cada uno y qué se elegiría con distinta RAM y tarjeta (cifras simuladas), una sola voz por lectura y la muestra corta |
 | `CopiaAislada.Tests.ps1` | `tools/copia_aislada.ps1`, la copia desechable para probar el lector de verdad: a medio hacer, o si alguien repone un archivo original, no arranca (código 64) ni toca los atajos, la tubería o el mutex de siempre |
+| `PruebaAcotada.Tests.ps1` | Las pruebas pesadas van con presupuesto (`tools\prueba_acotada.ps1`): memoria, procesos, disco, tarjeta y tiempo. Ninguna graba la salida del equipo ni otros programas |
 | `Tarjeta.Tests.ps1` | Que la memoria se mire en la tarjeta que usa la voz, y cuándo cuenta la marca de los pasos pesados |
 | `CesionVoz.Tests.ps1` | La cesión de la tarjeta entre la voz propia y el traductor: cuándo se cierra la voz, si el aviso de «lista» es de ese arranque y qué pasa al cancelar |
 | `Componentes.Tests.ps1` | Cada pieza que se baja aparte (voces, traductores, diccionario): su estado, lo que se va al quitarla, las sumas de lo extraído y las opciones guardadas |

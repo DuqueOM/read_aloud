@@ -3,6 +3,8 @@
 # copia aislada con las dos cosas activas y -Busy, su propia marca de ocupada.
 param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Busy, [string]$Cases = 'normal,cancela,dos,recarga,cae,marca')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\..\..\tools\prueba_acotada.ps1')
+Assert-BoundedTest
 . (Join-Path $App 'lib\ReadAloud.Core.ps1')
 $run = "$App\read_aloud_piper\runtime"; $log = "$run\daemon.log"
 $pipe = [regex]::Match([IO.File]::ReadAllText("$App\lib\ReadAloud.Core.ps1"), "'(read_aloud_pipe_[^']+)'").Groups[1].Value
@@ -11,7 +13,7 @@ New-Item -ItemType Directory -Force $run, "$App\read_aloud_piper\tmp" | Out-Null
 @{ Speed = 1.5; Volume = 0.06; TextPanel = $true } | ConvertTo-Json | Set-Content -LiteralPath (Get-ReadAloudPaths).StateFile -Encoding UTF8
 function Send($Body) { if ((Send-ReadAloudCommand -PipeName $pipe -Command $Body -TimeoutMs 8000) -ne 'ok') { throw "Sin respuesta a $($Body.cmd)" } }
 function Lines { if (!(Test-Path $log)) { return @() }; $s = New-Object IO.StreamReader([IO.File]::Open($log, 'Open', 'Read', 'ReadWrite')); try { @($s.ReadToEnd() -split "`r?`n" | Where-Object { $_ }) } finally { $s.Dispose() } }
-function Wait([scriptblock]$Que, [double]$S) { $r = [Diagnostics.Stopwatch]::StartNew(); while ($r.Elapsed.TotalSeconds -lt $S) { if (& $Que) { return [Math]::Round($r.Elapsed.TotalSeconds, 1) }; Start-Sleep -Milliseconds 100 }; return -1 }
+function Wait([scriptblock]$Que, [double]$S) { $r = [Diagnostics.Stopwatch]::StartNew(); while ($r.Elapsed.TotalSeconds -lt $S) { Assert-BoundedTest; if (& $Que) { return [Math]::Round($r.Elapsed.TotalSeconds, 1) }; Start-Sleep -Milliseconds 100 }; return -1 }
 function Hits([int]$N, [string]$Re) { @(Lines | Select-Object -Skip $N | Where-Object { $_ -match $Re }).Count }
 function Voice([double]$S = 90) { Wait { Test-Path "$run\qwen.listo" } $S }
 $chico = 'The museum opens at nine. Tickets cost ten dollars. Children under six enter for free.'

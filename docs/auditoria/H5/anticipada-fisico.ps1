@@ -7,6 +7,8 @@
 #   4. Detener, y que no quede trabajo ni audio
 param([Parameter(Mandatory)][string]$App, [int]$Sentences = 240, [int]$Hold = 25, [double]$Volume = 0.04, [switch]$Card, [string]$Out = '')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\..\..\tools\prueba_acotada.ps1')
+Assert-BoundedTest
 . (Join-Path $App 'copia_aislada.ps1')
 $falta = Get-IsolationGap -App $App
 if ($falta.Count) { throw "La copia no esta aislada: $($falta -join ', ')" }
@@ -29,7 +31,7 @@ function Events {
     }
     $script:todos
 }
-function Wait([scriptblock]$q, [double]$s) { $r = [Diagnostics.Stopwatch]::StartNew(); while ($r.Elapsed.TotalSeconds -lt $s) { if (& $q) { return $true }; Start-Sleep -Milliseconds 40 }; return $false }
+function Wait([scriptblock]$q, [double]$s) { $r = [Diagnostics.Stopwatch]::StartNew(); while ($r.Elapsed.TotalSeconds -lt $s) { Assert-BoundedTest; if (& $q) { return $true }; Start-Sleep -Milliseconds 40 }; return $false }
 function Ready { $h = @{}; foreach ($e in Events) { if ($e.tipo -eq 'fragmento' -and $e.ok) { $h[[int]$e.i] = [double]$e.audio_s } }; return $h }
 function Sample {
     $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, PrivatePageCount, KernelModeTime, UserModeTime); $ids = @($d.Id)

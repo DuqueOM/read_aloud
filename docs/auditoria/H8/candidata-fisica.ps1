@@ -4,6 +4,8 @@
 # mutex. -Usual es la instalacion habitual: solo se mira que nada cambie en ella.
 param([Parameter(Mandatory)][string]$App, [string]$Usual)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\..\..\tools\prueba_acotada.ps1')
+Assert-BoundedTest
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 . (Join-Path $App 'lib\ReadAloud.Core.ps1')
 $base = Join-Path $App 'read_aloud_piper'; $run = "$base\runtime"; $tmp = "$base\tmp"
@@ -13,7 +15,7 @@ if (!$pipe -or $mutex -eq 'read_aloud_daemon_v2') { throw 'La copia no tiene tub
 "tuberia $pipe, mutex $mutex"
 $mal = 0
 function Check([string]$Que, [bool]$Ok, [string]$Dato = '') { if (!$Ok) { $script:mal++ }; '{0} {1} {2}' -f $(if ($Ok) { 'OK   ' } else { 'FALLA' }), $Que, $Dato }
-function Wait([scriptblock]$Que, [double]$S) { $r = [Diagnostics.Stopwatch]::StartNew(); while ($r.Elapsed.TotalSeconds -lt $S) { if (& $Que) { return $true }; Start-Sleep -Milliseconds 40 }; return $false }
+function Wait([scriptblock]$Que, [double]$S) { $r = [Diagnostics.Stopwatch]::StartNew(); while ($r.Elapsed.TotalSeconds -lt $S) { Assert-BoundedTest; if (& $Que) { return $true }; Start-Sleep -Milliseconds 40 }; return $false }
 function Send($Body) { if ((Send-ReadAloudCommand -PipeName $pipe -Command $Body -TimeoutMs 5000) -ne 'ok') { throw "Sin respuesta a $($Body.cmd)" } }
 function Read-Events { foreach ($f in Get-ChildItem $run -Filter 'eventos_*' -ErrorAction SilentlyContinue) {
     $s = New-Object IO.StreamReader([IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite'))

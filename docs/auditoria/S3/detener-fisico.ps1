@@ -4,6 +4,8 @@
 # lee otra frase, para ver que la voz sigue viva.
 param([Parameter(Mandatory)][string]$App, [double[]]$At = @(0.4, 1.5, 3), [double]$Watch = 6, [double]$Volume = 0.04, [switch]$Card)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\..\..\tools\prueba_acotada.ps1')
+Assert-BoundedTest
 . (Join-Path $App 'copia_aislada.ps1')
 $falta = Get-IsolationGap -App $App
 if ($falta.Count) { throw "La copia no esta aislada: $($falta -join ', ')" }
@@ -15,7 +17,7 @@ Get-ChildItem $p.TmpDir -File -Recurse -ErrorAction SilentlyContinue | Remove-It
 function Send($b) { if ((Send-ReadAloudCommand -PipeName $p.PipeName -Command $b -TimeoutMs 8000) -ne 'ok') { throw "sin respuesta a $($b.cmd)" } }
 function Read-Shared([string]$f) { if (!(Test-Path $f)) { return }; $s = New-Object IO.StreamReader([IO.File]::Open($f, 'Open', 'Read', 'ReadWrite')); try { $s.ReadToEnd() -split "`r?`n" | Where-Object { $_ } } finally { $s.Dispose() } }
 function Events { foreach ($f in Get-ChildItem $run -Filter 'eventos_*') { Read-Shared $f.FullName | ForEach-Object { $_ | ConvertFrom-Json } } }
-function Wait([scriptblock]$q, [double]$s) { $r = [Diagnostics.Stopwatch]::StartNew(); while ($r.Elapsed.TotalSeconds -lt $s) { if (& $q) { return $true }; Start-Sleep -Milliseconds 40 }; return $false }
+function Wait([scriptblock]$q, [double]$s) { $r = [Diagnostics.Stopwatch]::StartNew(); while ($r.Elapsed.TotalSeconds -lt $s) { Assert-BoundedTest; if (& $q) { return $true }; Start-Sleep -Milliseconds 40 }; return $false }
 function Cpu { $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, KernelModeTime, UserModeTime); $ids = @($d.Id); do { $n = $ids.Count; $ids = @($all | Where-Object { $ids -contains $_.ProcessId -or $ids -contains $_.ParentProcessId } | ForEach-Object { $_.ProcessId } | Select-Object -Unique) } while ($ids.Count -ne $n); (($all | Where-Object { $ids -contains $_.ProcessId } | ForEach-Object { $_.KernelModeTime + $_.UserModeTime }) | Measure-Object -Sum).Sum / 1e7 }
 $d = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', "`"$App\read_aloud_daemon.ps1`"" -PassThru -WindowStyle Hidden
 $mal = 0

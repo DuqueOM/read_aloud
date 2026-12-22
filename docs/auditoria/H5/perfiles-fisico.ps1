@@ -11,6 +11,8 @@
 param([Parameter(Mandatory)][string]$App, [ValidateSet('medir', 'cambios', 'falta', 'vuelve')][string]$Mode = 'medir',
     [ValidateSet('auto', 'limited', 'balanced', 'maximum')][string]$Profile = 'auto', [int]$Fill = 0, [double]$Volume = 0.04, [string]$Out = '')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\..\..\tools\prueba_acotada.ps1')
+Assert-BoundedTest
 . (Join-Path $App 'copia_aislada.ps1')
 $falta = Get-IsolationGap -App $App
 if ($falta.Count) { throw "La copia no esta aislada: $($falta -join ', ')" }
@@ -28,7 +30,7 @@ function Send($b) { if ((Send-ReadAloudCommand -PipeName $pipe -Command $b -Time
 function Read-Shared([string]$f) { if (!(Test-Path $f)) { return @() }; $s = New-Object IO.StreamReader([IO.File]::Open($f, 'Open', 'Read', 'ReadWrite')); try { @($s.ReadToEnd() -split "`r?`n" | Where-Object { $_ }) } finally { $s.Dispose() } }
 function Lines { Read-Shared $log }
 function Events { foreach ($f in Get-ChildItem $run -Filter 'eventos_*') { Read-Shared $f.FullName | ForEach-Object { $_ | ConvertFrom-Json } } }
-function Wait([scriptblock]$q, [double]$s) { $r = [Diagnostics.Stopwatch]::StartNew(); while ($r.Elapsed.TotalSeconds -lt $s) { if (& $q) { return [Math]::Round($r.Elapsed.TotalSeconds, 1) }; Start-Sleep -Milliseconds 60 }; return -1 }
+function Wait([scriptblock]$q, [double]$s) { $r = [Diagnostics.Stopwatch]::StartNew(); while ($r.Elapsed.TotalSeconds -lt $s) { Assert-BoundedTest; if (& $q) { return [Math]::Round($r.Elapsed.TotalSeconds, 1) }; Start-Sleep -Milliseconds 60 }; return -1 }
 # Memoria: la tarjeta entera cada 250 ms, y la privada del lector con sus hijos.
 $smi = Start-Process nvidia-smi -ArgumentList '--query-gpu=memory.used', '--format=csv,noheader,nounits', '-lms', '250' -RedirectStandardOutput "$run\smi.txt" -PassThru -WindowStyle Hidden
 Start-Sleep -Milliseconds 700; $base = [int](Read-Shared "$run\smi.txt")[-1]; $script:desde = 0

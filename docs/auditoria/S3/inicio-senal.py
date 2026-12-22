@@ -9,6 +9,7 @@ lo mismo, no se sabe. No se graba el dispositivo: recogeria lo que suene de otro
 """
 
 import argparse
+import ctypes
 import os
 import subprocess
 import sys
@@ -20,6 +21,15 @@ from scipy.signal import fftconvolve
 
 RATE = 48000
 W = 480  # 10 ms
+
+
+def exige_presupuesto():
+    """Solo dentro de tools/prueba_acotada.ps1: con tope de memoria y de procesos."""
+    info = (ctypes.c_ubyte * 144)()
+    if ctypes.windll.kernel32.QueryInformationJobObject(None, 9, info, 144, None):
+        if int.from_bytes(bytes(info[16:20]), "little") & 0x208 == 0x208:
+            return
+    sys.exit("Prueba sin presupuesto de recursos: se lanza con tools/prueba_acotada.ps1")
 
 
 def senal():
@@ -88,6 +98,7 @@ def main():
     a = a.parse_args()
     if a.probar:
         return probar()
+    exige_presupuesto()
     d = Path(a.carpeta)
     d.mkdir(parents=True, exist_ok=True)
     x = senal()

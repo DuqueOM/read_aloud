@@ -5,6 +5,8 @@ param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Text, [
     [ValidateSet('seguido', 'pausa', 'salto', 'velocidad', 'traduce', 'traduce-pausa', 'traduce-vuelve', 'rapido')][string]$Case = 'seguido',
     [double]$Speed = 1.0, [double]$Volume = 0.15, [double]$Hold = 62, [int]$Limit = 150, [int]$Times = 1, [int]$Warm = 6, [double]$At = 0, [double]$Gap = 4, [switch]$Wpf, [string]$Capture, [string]$Then)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\..\..\tools\prueba_acotada.ps1')
+Assert-BoundedTest
 $run = Join-Path $App 'read_aloud_piper\runtime'; $tmp = Join-Path $App 'read_aloud_piper\tmp'
 . (Join-Path $App 'lib\ReadAloud.Core.ps1')
 $pipe = [regex]::Match([IO.File]::ReadAllText((Join-Path $App 'lib\ReadAloud.Core.ps1')), "'(read_aloud_pipe_[^']+)'").Groups[1].Value
@@ -37,6 +39,7 @@ try {
     Send @{ cmd = $(if ($Case -like 'traduce*') { 'translate-read' } else { 'speak' }); text = $body }
     "orden_ms=$($clock.ElapsedMilliseconds)"; $clock.Restart()
     while ($clock.Elapsed.TotalSeconds -lt $Limit) {
+        Assert-BoundedTest
         Save-Wavs; $t = $clock.Elapsed.TotalSeconds
         $at = $(if ($At) { $At } elseif ($Case -like 'traduce*') { 9 } else { 5 })
         if ($Case -like '*pausa') {

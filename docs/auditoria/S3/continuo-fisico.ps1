@@ -2,6 +2,8 @@
 # y aislado.py. Casos: seguido, pausa, rapido, salto, wpf (referencia).
 param([string]$Case = 'seguido', [double]$Speed = 1, [double]$Hold = 62, [string]$Log)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\..\..\tools\prueba_acotada.ps1')
+Assert-BoundedTest
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $source = Join-Path $root 'lib\ReadAloud.Audio.cs'
 if (![IO.File]::Exists($source)) { $source = Join-Path $root '..\..\..\lib\ReadAloud.Audio.cs' }

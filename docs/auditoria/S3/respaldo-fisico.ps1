@@ -5,6 +5,8 @@
 param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Keep, [Parameter(Mandatory)][string]$Capture,
     [ValidateSet('medio', 'pausa', 'salto', 'despues')][string]$Case = 'medio', [double]$Volume = 0.05)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\..\..\tools\prueba_acotada.ps1')
+Assert-BoundedTest
 $texto = 'Avanzamos en cuatro hitos y corregimos varios fallos que aparecieron durante la semana pasada en el equipo. Despues revisamos los resultados con calma, uno por uno. La reunion termino antes de lo previsto.'
 Remove-Item $Keep -Recurse -Force -ErrorAction SilentlyContinue; [void](New-Item -ItemType Directory $Keep)
 $run = "$App\read_aloud_piper\runtime"; $tmp = "$App\read_aloud_piper\tmp"; $falla = "$App\falla"
