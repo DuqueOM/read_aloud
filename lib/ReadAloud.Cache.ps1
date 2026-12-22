@@ -159,7 +159,9 @@ function Save-AudioToCache {
 
 function Copy-AudioFromCache {
     # Si la frase tiene audio guardado y vigente, lo copia a Destination y
-    # renueva su plazo. Devuelve $true si lo copio.
+    # renueva su plazo. Devuelve $true si lo copio. Un WAV incompleto (la
+    # 1.10.3 podia guardarlos asi) cuenta como si no estuviera: ni se copia ni
+    # se renueva, y lo reemplaza el que se genere.
     param(
         [string]$CacheDir,
         [string]$Key,
@@ -173,6 +175,7 @@ function Copy-AudioFromCache {
     try {
         if (-not [IO.File]::Exists($origen)) { return $false }
         if (-not (Test-CacheFresh -LastUsed ([IO.File]::GetLastWriteTime($origen)) -Now $Now -Minutes $Minutes)) { return $false }
+        if ((Get-WavDuration -Path $origen) -le 0) { return $false }
         [IO.File]::Copy($origen, $Destination, $true)
         [IO.File]::SetLastWriteTime($origen, $Now)
         return $true

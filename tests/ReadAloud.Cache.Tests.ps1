@@ -4,7 +4,16 @@
 # (lib\ReadAloud.Cache.ps1).
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Core.ps1')
     . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Cache.ps1')
+    # Un WAV mono de 16 bits con Datos bytes de audio.
+    function New-WavBytes([int]$Datos) {
+        $m = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter($m); $a = [Text.Encoding]::ASCII
+        $w.Write($a.GetBytes('RIFF')); $w.Write([uint32](36 + $Datos)); $w.Write($a.GetBytes('WAVEfmt ')); $w.Write([uint32]16)
+        $w.Write([uint16]1); $w.Write([uint16]1); $w.Write([uint32]1000); $w.Write([uint32]2000); $w.Write([uint16]2); $w.Write([uint16]16)
+        $w.Write($a.GetBytes('data')); $w.Write([uint32]$Datos); $w.Write((New-Object byte[] $Datos))
+        return , $m.ToArray()
+    }
     $ahora = [DateTime]'2026-11-27T10:00:00'
     $sonido = @{ LengthScale = 1.06; NoiseScale = 0.667; NoiseW = 0.8; SentenceSilence = 0.36 }
 }
@@ -107,7 +116,7 @@ Describe 'Audio guardado en disco' {
     BeforeEach {
         $cache = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         $wav = Join-Path $TestDrive 'frase.wav'
-        [IO.File]::WriteAllBytes($wav, [byte[]](1..100))
+        [IO.File]::WriteAllBytes($wav, (New-WavBytes 56))
         $clave = Get-AudioCacheKey -Engine 'piper' -Voice 'v' -Lang 'es' -Text 'Hola.' -Sound $sonido
     }
 
@@ -116,6 +125,41 @@ Describe 'Audio guardado en disco' {
         $destino = Join-Path $TestDrive 'copia.wav'
         Copy-AudioFromCache -CacheDir $cache -Key $clave -Destination $destino -Minutes 10 -Now $ahora.AddMinutes(9) | Should -BeTrue
         [IO.File]::ReadAllBytes($destino).Length | Should -Be 100
+    }
+
+    It 'un audio guardado a medias (<Caso>) no se usa ni se renueva, y el nuevo lo reemplaza' -ForEach @(
+        @{ Caso = 'la cabecera anuncia mas'; Quedan = 80 }
+        @{ Caso = 'cabecera parcial'; Quedan = 30 }
+        @{ Caso = 'vacio'; Quedan = 0 }
+    ) {
+        [void][IO.Directory]::CreateDirectory($cache)
+        $guardado = Get-AudioCachePath -CacheDir $cache -Key $clave
+        $roto = New-Object byte[] $Quedan
+        [Array]::Copy((New-WavBytes 56), $roto, $Quedan)
+        [IO.File]::WriteAllBytes($guardado, $roto)
+        [IO.File]::SetLastWriteTime($guardado, $ahora)
+        $destino = Join-Path $TestDrive ([guid]::NewGuid().ToString('N') + '.wav')
+        Copy-AudioFromCache -CacheDir $cache -Key $clave -Destination $destino -Minutes 10 -Now $ahora.AddMinutes(9) | Should -BeFalse
+        Test-Path -LiteralPath $destino | Should -BeFalse
+        [IO.File]::GetLastWriteTime($guardado) | Should -Be $ahora
+        Save-AudioToCache -Wav $wav -CacheDir $cache -Key $clave -Now $ahora.AddMinutes(9) | Should -BeTrue
+        Copy-AudioFromCache -CacheDir $cache -Key $clave -Destination $destino -Minutes 10 -Now $ahora.AddMinutes(18) | Should -BeTrue
+        [IO.File]::ReadAllBytes($destino).Length | Should -Be 100
+    }
+
+    It 'uno valido pero mas corto no se distingue por la cabecera' {
+        [void](Save-AudioToCache -Wav $wav -CacheDir $cache -Key $clave -Now $ahora)
+        Copy-AudioFromCache -CacheDir $cache -Key $clave -Destination (Join-Path $TestDrive 'corto.wav') -Minutes 10 -Now $ahora | Should -BeTrue
+    }
+
+    It 'con el guardado abierto en exclusiva se genera de nuevo, sin error' {
+        [void](Save-AudioToCache -Wav $wav -CacheDir $cache -Key $clave -Now $ahora)
+        $h = [IO.File]::Open((Get-AudioCachePath -CacheDir $cache -Key $clave), 'Open', 'ReadWrite', 'None')
+        try {
+            Copy-AudioFromCache -CacheDir $cache -Key $clave -Destination (Join-Path $TestDrive 'c.wav') -Minutes 10 -Now $ahora | Should -BeFalse
+            Save-AudioToCache -Wav $wav -CacheDir $cache -Key $clave -Now $ahora | Should -BeFalse
+        } finally { $h.Dispose() }
+        @(Get-ChildItem -LiteralPath $cache -Filter '*.part').Count | Should -Be 0
     }
 
     It 'cada uso renueva el plazo' {
