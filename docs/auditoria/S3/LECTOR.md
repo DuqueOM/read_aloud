@@ -49,7 +49,7 @@ No cubre: arrastrar los bordes con el ratón, varios monitores ni otra escala de
 
 Red: 26 procesos vigilados durante las tres pausas, ninguna conexión externa.
 
-Cambio de altavoces a audífonos durante una lectura de 50,5 s, hecho por una persona: siguió bien. El registro da la lectura completa, 0 esperas y 0 reaperturas: Windows movió la salida sin cortarla. La vuelta al reproductor de archivos, para cuando el dispositivo falla del todo, solo está probada con un fallo simulado.
+Cambio de altavoces a audífonos durante una lectura de 50,5 s, hecho por una persona: siguió bien. El registro da la lectura completa, 0 esperas y 0 reaperturas: Windows movió la salida sin cortarla. La vuelta al reproductor de archivos, para cuando el dispositivo falla del todo, solo está probada con un fallo simulado. El 22 de diciembre se provocó ese fallo a los 2,5 s dentro de una copia y se capturó la salida real: el reproductor de archivos siguió la frase, los 206 trozos con voz aparecen y se repiten 331 ms (`lector-cobertura.py`). La desconexión real de un dispositivo no se probó.
 
 Escucha de una persona, el mismo día: aprobadas las uniones entre frases, «que conviene» y las cifras en español e inglés, con la voz propia y con Piper.
 
