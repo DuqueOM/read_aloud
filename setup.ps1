@@ -1420,6 +1420,10 @@ function Install-DictionaryReverseDownload {
 # --------------------------------------------------------------------------
 function Install-SetupVoices {
     # Piper, la voz de cada idioma activo (el espanol primero) y su prueba.
+    # Visual C++ va primero: si falta, Windows pide permiso, y tras bajar las
+    # voces quien instala ya no suele estar delante y el permiso caduca.
+    Write-Step 'Visual C++ (lo que necesita Piper para arrancar)' 'vcredist'
+    Install-VcRuntime
     Write-Step 'Motor Piper' 'motor'
     Install-Piper
     foreach ($lang in @($planIdiomas.Install)) {
@@ -1427,9 +1431,6 @@ function Install-SetupVoices {
         if ($lang -eq 'en') { Write-Host '    sin esta voz, el texto en ingles se lee con acento espanol' -ForegroundColor DarkGray }
         Install-Voice -Name (Get-SetupVoiceName -Lang $lang)
     }
-
-    Write-Step 'Visual C++ (lo que necesita Piper para arrancar)' 'vcredist'
-    Install-VcRuntime
 
     Write-Step 'Prueba de funcionamiento' 'prueba'
     if (-not (Test-Installation) -and -not (Repair-PiperEngine)) { throw (Get-VoiceTestFailureText) }

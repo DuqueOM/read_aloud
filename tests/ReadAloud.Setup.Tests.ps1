@@ -34,8 +34,14 @@ Describe 'ConvertTo-AsciiText' {
 }
 
 Describe 'Get-SetupStepPlan' {
+    It 'setup.ps1 pide el permiso de Visual C++ antes de bajar nada mas' {
+        $t = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\setup.ps1'), [Text.Encoding]::UTF8)
+        $t.IndexOf("' 'vcredist'") | Should -BeGreaterThan 0
+        $t.IndexOf("' 'vcredist'") | Should -BeLessThan $t.IndexOf("Write-Step 'Motor Piper' 'motor'")
+    }
+
     It 'por defecto: el motor, las dos voces, la prueba, la traduccion basica y el diccionario' {
-        Get-SetupStepPlan | Should -Be @('motor', 'voz_es', 'voz_en', 'vcredist', 'prueba', 'trad_basica', 'diccionario', 'indice')
+        Get-SetupStepPlan | Should -Be @('vcredist', 'motor', 'voz_es', 'voz_en', 'prueba', 'trad_basica', 'diccionario', 'indice')
     }
 
     It 'con la alta y el 7B, sus pasos; sin ingles, sin la voz inglesa' {
@@ -50,9 +56,9 @@ Describe 'Get-SetupStepPlan' {
     }
 
     It 'con -Languages, la voz de cada idioma en su orden, el espanol siempre (ADR 0018)' {
-        Get-SetupStepPlan -Languages @('es', 'en', 'fr') -Translation $false -Dictionary $false | Should -Be @('motor', 'voz_es', 'voz_en', 'voz_fr', 'vcredist', 'prueba')
-        Get-SetupStepPlan -Languages @('fr') -Translation $false -Dictionary $false | Should -Be @('motor', 'voz_es', 'voz_fr', 'vcredist', 'prueba')
-        Get-SetupStepPlan -Languages @('es', 'fr', 'fr') -Translation $false -Dictionary $false | Should -Be @('motor', 'voz_es', 'voz_fr', 'vcredist', 'prueba')
+        Get-SetupStepPlan -Languages @('es', 'en', 'fr') -Translation $false -Dictionary $false | Should -Be @('vcredist', 'motor', 'voz_es', 'voz_en', 'voz_fr', 'prueba')
+        Get-SetupStepPlan -Languages @('fr') -Translation $false -Dictionary $false | Should -Be @('vcredist', 'motor', 'voz_es', 'voz_fr', 'prueba')
+        Get-SetupStepPlan -Languages @('es', 'fr', 'fr') -Translation $false -Dictionary $false | Should -Be @('vcredist', 'motor', 'voz_es', 'voz_fr', 'prueba')
     }
 }
 

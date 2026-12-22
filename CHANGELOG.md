@@ -13,6 +13,7 @@ Local release candidate.
 
 ### Fixed
 
+- Setup checks Visual C++ first. On a clean Windows the permission prompt used to appear after the voice downloads, and if nobody answered it in time the installation was left incomplete.
 - Turn off ONNX Runtime telemetry before the custom voice loads. The Linux build tried to reach Microsoft from the voice process; that code was not found in the Windows build we reviewed.
 - Custom Qwen voices say the connecting word in percent ranges such as "10-15%".
 - Screen readers get the visible text of buttons that have one, the text panel has a name, and buttons that change state update their name.
