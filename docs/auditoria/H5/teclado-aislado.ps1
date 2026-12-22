@@ -219,8 +219,8 @@ $state.Chunks = @(1); $state.Finished = $false
 foreach ($espera in $false, $true, $true, $true, $false, $false, $true) { $sync.VoiceRamWait = $espera; 1..5 | ForEach-Object { Update-VoiceNotice }; Espera 15 }
 Paso 'el aviso de poca memoria se dice una vez cada vez que aparece' ($script:dichos.Count -eq 2) ($script:dichos -join ' | ')
 Paso 'y esta a la vista' ($ui.VoiceNotice.IsVisible -and $ui.VoiceNoticeText.Text)
-foreach ($texto in 'Poca memoria libre: lee la voz básica', 'Sin espacio en el disco: sigue en cuanto lo haya', 'Queda poco espacio en el disco: se preparan {0} min por delante') {
-    $ui.VoiceNoticeText.Text = (T $texto.Replace('\u00e1', [string][char]0xE1)) -f 45
+foreach ($texto in ('Poca memoria libre: lee la voz b{0}sica' -f [char]0xE1), 'Sin espacio en el disco: sigue en cuanto lo haya', 'Queda poco espacio en el disco: se preparan {0} min por delante') {
+    $ui.VoiceNoticeText.Text = (T $texto) -f 45
     foreach ($ancho in $anchos) { $script:panelAncho = $ancho; Update-BarLayout; Espera 40; Test-Recortes $window "$($texto.Substring(0, 12))..., reproductor de $([int]$ui.Bar.Width)" }
 }
 # El medidor de recortes ve uno puesto a proposito.

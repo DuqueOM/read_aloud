@@ -46,7 +46,7 @@ lectura a propósito y hay que actualizar la prueba.
 | `Tarjeta.Tests.ps1` | Que la memoria se mire en la tarjeta que usa la voz, y cuándo cuenta la marca de los pasos pesados |
 | `CesionVoz.Tests.ps1` | La cesión de la tarjeta entre la voz propia y el traductor: cuándo se cierra la voz, si el aviso de «lista» es de ese arranque y qué pasa al cancelar |
 | `Componentes.Tests.ps1` | Cada pieza que se baja aparte (voces, traductores, diccionario): su estado, lo que se va al quitarla, las sumas de lo extraído y las opciones guardadas |
-| `VentanaAjustes.Tests.ps1` | La ventana de Ajustes cargada de verdad, sin abrirla (`VentanaAjustes.ps1`): las opciones de la 1.6.1 guardan y aplican lo mismo, las páginas, el buscador, la página de un idioma y la de descargas |
+| `VentanaAjustes.Tests.ps1` | La ventana de Ajustes cargada de verdad, sin abrirla (`VentanaAjustes.ps1`): las opciones de la 1.6.1 guardan y aplican lo mismo, las páginas, el buscador, la página de un idioma y la de descargas. Y el teclado, el foco, los avisos y los recortes de texto en un escritorio de Windows aparte (`docs/auditoria/H5/teclado-aislado.ps1`) |
 | `Barra.Tests.ps1` | La barra del reproductor angosta: el reparto de los controles y la ventana de verdad, dibujada sin mostrarla. |
 | `Actualizar.Tests.ps1` | «Actualizar solo»: cómo se actualiza cada copia (con el instalador o con git, en repositorios de verdad), cuándo se aplica y el ajuste en el panel. |
 | `CheckTerms.Tests.ps1` | Que `tools/check_terms.ps1 -Historial` mire solo lo que falta por subir, encuentre un término en un commit o en su mensaje, use la lista de la copia principal desde una carpeta de trabajo y avise si no hay lista. |
