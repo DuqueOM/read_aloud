@@ -92,8 +92,13 @@ function Espera([int]$Ms = 30) {
 }
 
 # Windows apunta aqui cada tecla del teclado; las de esta prueba no pasan por el.
+# Un Ctrl pulsado de verdad al arrancar se quedaria puesto en este hilo toda la
+# prueba: la tecla se suelta en el otro escritorio.
+Add-Type -Name Teclas -Namespace Aparte -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetKeyboardState(byte[] teclas);'
+$sueltas = New-Object byte[] 256
 $reciente = [Windows.Input.InputManager].GetProperty('MostRecentInputDevice', [Reflection.BindingFlags]'Instance, Public, NonPublic')
 function Tecla([string]$K) {
+    [void][Aparte.Teclas]::SetKeyboardState($sueltas)
     $reciente.SetValue([Windows.Input.InputManager]::Current, [Windows.Input.Keyboard]::PrimaryDevice, $null)
     # Como si llegara del teclado a la ventana que tiene el foco.
     # WPF saca de cada una la definitiva, si nadie la atendio.
