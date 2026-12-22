@@ -8,9 +8,10 @@ BeforeAll {
     . (Join-Path $raiz 'lib\ReadAloud.Core.ps1')
     . (Join-Path $raiz 'lib\ReadAloud.Translate.ps1')
     . (Join-Path $raiz 'lib\ReadAloud.Translators.ps1')
+    $script:daemon = [IO.File]::ReadAllText((Join-Path $raiz 'read_aloud_daemon.ps1')) -replace "`r`n", "`n"
     $errores = $null
     $arbol = [Management.Automation.Language.Parser]::ParseFile((Join-Path $raiz 'read_aloud_daemon.ps1'), [ref]$null, [ref]$errores)
-    foreach ($nombre in 'Test-TranslationAbandoned', 'Request-VoiceYield', 'Restore-Voice', 'New-BasicCombo', 'Use-Combo', 'Invoke-PartTranslation', 'Invoke-TranslateMaintenance') {
+    foreach ($nombre in 'Close-QwenForTranslation', 'Test-TranslationAbandoned', 'Request-VoiceYield', 'Restore-Voice', 'New-BasicCombo', 'Use-Combo', 'Invoke-PartTranslation', 'Invoke-TranslateMaintenance') {
         $f = $arbol.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nombre }, $true)
         . ([scriptblock]::Create($f.Extent.Text))
     }
@@ -79,7 +80,7 @@ Describe 'La voz propia, el traductor y el entrenador en la tarjeta' {
         $basico = @{ Id = 'bergamot'; Engine = 'bergamot'; FileMiB = 80; CacheMiB = 0; Pairs = @() }
         $tcfg = @{ BusyFile = (Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))); Smi = ''; Priority = 'auto'; AutoReturn = $true; ReturnMinutes = 15; IdleMinutes = 10; CacheMinutes = 0; QwenReady = $true }
         $sync = [hashtable]::Synchronized(@{ QwenHold = $false; QwenWake = $false; Stopping = $false; TranslateWanted = 1; Reading = $false; SynthSignal = (New-Object Threading.AutoResetEvent $false) })
-        $t = @{ Server = $null; Bergamot = $null; BergamotLastUse = [DateTime]::Now; Yielded = $null; LastTranslation = [DateTime]::Now; VoiceUnused = $false; AbandonedSince = $null
+        $t = @{ Server = $null; Bergamot = $null; BergamotLastUse = [DateTime]::Now; Yielded = $null; LastTranslation = [DateTime]::Now; VoiceUnused = $false; AbandonedSince = $null; Abandoned = $false
                 NextRoomCheck = [DateTime]::UtcNow; NextCacheClean = [DateTime]::MaxValue; NextCaps = [DateTime]::MaxValue; Installed = @(); PriorityNeeded = $true; HasNvidia = $true }
         $memoria = @{}
         $sim = @{ VoiceRunning = $true; YieldMs = 100; HoldAt = $null; LoadMs = 50; LoadFails = $false; Crash = $false; FreeMiB = 2000; ModelStarts = 0; BasicStarts = 0; DoubleLoad = $false; Second = $null
@@ -136,6 +137,38 @@ Describe 'La voz propia, el traductor y el entrenador en la tarjeta' {
         Test-TranslationAbandoned | Should -BeFalse
         Start-Sleep -Milliseconds 600
         Test-TranslationAbandoned | Should -BeTrue
+    }
+
+    It 'una vez abandonada, la respuesta no cambia hasta el trabajo siguiente' {
+        # Visto con la tarjeta real: la voz volvia y, al llegar otra peticion en
+        # ese momento, el trabajo viejo seguia con el traductor basico.
+        $sync.TranslateWanted = 0
+        [void](Test-TranslationAbandoned)
+        Start-Sleep -Milliseconds 600
+        Test-TranslationAbandoned | Should -BeTrue
+        $sync.TranslateWanted = 2
+        Test-TranslationAbandoned | Should -BeTrue
+        [regex]::Match($daemon, '(?s)\n    function Invoke-TranslateJob \{.*?\n    \}\n').Value | Should -Match '\$t\.Abandoned = \$false'
+    }
+
+    It 'al reemplazar una traduccion por otra, siempre hay una pedida' {
+        $f = [regex]::Match($daemon, '(?s)\nfunction Start-TranslationRequest \{.*?\n\}\n').Value
+        $f | Should -Match 'Stop-Playback -KeepWindow -Reason ''reemplazada'' -NextTranslation \$id'
+        $f.IndexOf('$id = $script:translateCount') | Should -BeLessThan $f.IndexOf('Stop-Playback -KeepWindow')
+        [regex]::Match($daemon, '(?s)\nfunction Stop-Playback \{.*?\n\}\n').Value | Should -Match '\$sync\.TranslateWanted = \$NextTranslation'
+    }
+
+    It 'la voz que aun carga se cierra ya; la que esta lista termina su grupo' {
+        function Write-SynthLog { param($Message) }
+        function Test-QwenReady { $listo }
+        foreach ($listo in $true, $false) {
+            $p = New-Object psobject -Property @{ Muerto = $false }
+            $p | Add-Member ScriptMethod Kill { $this.Muerto = $true }
+            $processes = @{ qwen = @{ Process = $p; Writer = (New-Object IO.StringWriter) } }
+            Close-QwenForTranslation
+            $p.Muerto | Should -Be (-not $listo)
+            $processes.ContainsKey('qwen') | Should -BeFalse
+        }
     }
 
     It 'si el modelo no carga, la voz recupera la tarjeta' {

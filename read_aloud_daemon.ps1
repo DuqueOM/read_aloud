@@ -555,7 +555,11 @@ $synthScript = {
         # tarjeta al traductor: se le cierra la entrada, termina con el codigo
         # 0 y Restore-QwenProcess no la reabre hasta que se suelte QwenHold.
         if (-not $processes.ContainsKey('qwen')) { return }
+        $lista = Test-QwenReady
         try { $processes['qwen'].Writer.Close() } catch { }
+        # Mientras carga (unos 25 s) no mira su entrada, y aun no genera nada
+        # que se pueda perder: se cierra ya, en vez de esperar a que termine.
+        if (-not $lista) { try { $processes['qwen'].Process.Kill() } catch { } }
         $processes.Remove('qwen')
         Write-SynthLog 'La voz propia cede la tarjeta grafica al traductor: se lee con Piper hasta que vuelva.'
     }
@@ -1270,6 +1274,7 @@ $translateScript = {
         VoiceUnused     = $false
         # Desde cuando no se pide ninguna traduccion (Test-TranslationAbandoned).
         AbandonedSince  = $null
+        Abandoned       = $false
         Vulkan          = $null
         NextCheck       = [DateTime]::UtcNow
         NextRoomCheck   = [DateTime]::UtcNow
@@ -1380,12 +1385,14 @@ $translateScript = {
 
     function Test-TranslationAbandoned {
         # Si ya nadie espera una traduccion: se paro o se paso a otra lectura.
-        # Al pedir una traduccion nueva, TranslateWanted pasa un momento por 0;
-        # por eso tiene que seguir asi medio segundo. Si se pide otra, no se
-        # cancela: esa va a usar lo que se esta abriendo.
+        # Si se pide otra, no se cancela: esa va a usar lo que se esta abriendo.
+        # Una vez que se da por abandonada, lo sigue estando hasta el trabajo
+        # siguiente, para que quien pregunte despues reciba la misma respuesta.
+        if ($t.Abandoned) { return $true }
         if ([int]$sync.TranslateWanted -ne 0) { $t.AbandonedSince = $null; return $false }
         if ($null -eq $t.AbandonedSince) { $t.AbandonedSince = [DateTime]::UtcNow }
-        return ([DateTime]::UtcNow - $t.AbandonedSince).TotalMilliseconds -ge 500
+        $t.Abandoned = ([DateTime]::UtcNow - $t.AbandonedSince).TotalMilliseconds -ge 500
+        return $t.Abandoned
     }
 
     function Open-TranslateServer {
@@ -1772,6 +1779,8 @@ $translateScript = {
 
         $reloj = [Diagnostics.Stopwatch]::StartNew()
         $n = [int]$Job.Id
+        $t.AbandonedSince = $null
+        $t.Abandoned = $false
         if (-not [bool]$tcfg.Enabled) { throw 'la traduccion esta desactivada en los ajustes' }
         $texto = [string]$Job.Text
         if ([string]::IsNullOrWhiteSpace($texto)) { throw 'no hay texto que traducir' }
@@ -4020,8 +4029,10 @@ function Stop-UselessGroup {
 
 function Stop-Playback {
     # Reason, para los registros: 'detenida', 'reemplazada' (llego otra
-    # lectura) o 'salida' (se cierra Read Aloud).
-    param([switch]$KeepWindow, [string]$Reason = 'detenida')
+    # lectura) o 'salida' (se cierra Read Aloud). NextTranslation, la
+    # traduccion que la reemplaza: asi el hilo de traduccion no cree, ni por un
+    # momento, que ya no se pide ninguna y le devuelve la tarjeta a la voz.
+    param([switch]$KeepWindow, [string]$Reason = 'detenida', [int]$NextTranslation = 0)
 
     Write-AudioWaitSummary -Reason $Reason
 
@@ -4065,7 +4076,7 @@ function Stop-Playback {
     # Una traduccion a medias deja de interesar: el hilo de traduccion la
     # corta en la parte siguiente.
     $state.Translation = $null
-    $sync.TranslateWanted = 0
+    $sync.TranslateWanted = $NextTranslation
     Update-TranslateButtons
 
     if (-not $KeepWindow) { Hide-PlayerWindow }
@@ -6120,7 +6131,9 @@ function Start-TranslationRequest {
 
     $reloj = [Diagnostics.Stopwatch]::StartNew()
     $inicio = [Diagnostics.Stopwatch]::GetTimestamp()
-    Stop-Playback -KeepWindow -Reason 'reemplazada'
+    $script:translateCount++
+    $id = $script:translateCount
+    Stop-Playback -KeepWindow -Reason 'reemplazada' -NextTranslation $id
 
     $sync.Generation = $sync.Generation + 1
     Stop-UselessGroup
@@ -6129,8 +6142,6 @@ function Start-TranslationRequest {
     $state.AudioWaits = New-AudioWaitCounts -Generation $state.Generation
     $state.ReadingStart = $inicio
 
-    $script:translateCount++
-    $id = $script:translateCount
     $state.Translation = @{
         Id           = $id
         Original     = $Text

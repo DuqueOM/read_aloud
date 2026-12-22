@@ -18,6 +18,7 @@ Local release candidate.
 - A silent installation without Visual C++ stops before changing anything (exit code 7). The permission prompt used to open where nobody could see it, and the installer waited and then reported success. Automatic updates only notify in that case, and "Download and install" opens the wizard.
 - The installer exits with 101 when no voice works and 102 when part of the translation, dictionary or Kokoro is missing, instead of 0.
 - Stopping a translation while the custom voice is releasing the GPU or the translation model is loading now cancels it and gives the GPU back. It used to load the model anyway and keep the custom voice paused for 15 minutes. A second translation requested meanwhile keeps what is already loading.
+- Asking for a translation while the custom voice is still loading no longer waits for it to finish. That wait could add about 25 seconds.
 - If the translation model on the GPU crashes, the custom voice comes back after the current reading instead of 15 minutes later.
 - A long translation releases the GPU between two parts when a training step marks it as busy. The rest is translated on the processor.
 
