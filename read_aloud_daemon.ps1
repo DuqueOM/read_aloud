@@ -6772,6 +6772,10 @@ function Connect-PlayerEvents {
         if ($state.IsPlaying) {
             $sender.Play()
             Set-PlayIcon -Playing $true
+        } else {
+            # En pausa hay que decirlo: a un MediaPlayer recien abierto, ponerle
+            # la velocidad (abajo) lo echa a sonar.
+            $sender.Pause()
         }
 
         # MediaPlayer vuelve a 1x con cada archivo nuevo; se reaplica despues

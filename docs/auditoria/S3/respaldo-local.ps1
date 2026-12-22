@@ -77,6 +77,23 @@ try {
     Check-Result ($state.IsPlaying -and $players[1].Opens -eq 1) 'continuar'
     Start-Chunk -Index 3 -Offset 0.3 -AutoPlay $false
     Check-Result (!$state.ActivePcm -and $state.PendingSeek -eq 0.3 -and (Get-ActivePlayer).Source.LocalPath -eq $chunks[3].Wav) 'salto'
+    # Un MediaPlayer recien abierto suena al ponerle la velocidad, salvo si se pauso.
+    $real=New-PlayerDouble
+    $real|Add-Member NoteProperty Suena $false
+    $real|Add-Member NoteProperty Pausado $false
+    $real.PSObject.Properties.Remove('SpeedRatio')
+    $real|Add-Member ScriptProperty SpeedRatio {1} {if(!$this.Pausado){$this.Suena=$true}}
+    $real|Add-Member -Force ScriptMethod Play {$this.Suena=$true;$this.Pausado=$false}
+    $real|Add-Member -Force ScriptMethod Pause {$this.Suena=$false;$this.Pausado=$true}
+    $antes=$players[$state.Active];$players[$state.Active]=$real
+    foreach($suena in $false,$true){
+        $real.Suena=$false;$real.Pausado=$false
+        Start-Chunk -Index 3 -Offset 0.3 -AutoPlay $suena
+        & $events.add_MediaOpened $real $null
+        Check-Result ($real.Suena -eq $suena -and $real.Position.TotalSeconds -eq 0.3) "abrir en el punto, sonando=$suena"
+    }
+    $players[$state.Active]=$antes
+    $state.IsPlaying=$true
     foreach($speedCase in 0.9,1.25){
         $script:speed=$speedCase
         Start-Chunk -Index 0
