@@ -2,7 +2,7 @@
 # cierra con sus propios accesos .vbs, lee, traduce, pausa, salta y cancela.
 # Suena bajo. -App es una copia desechable del paquete, con su propia tuberia y
 # mutex. -Usual es la instalacion habitual: solo se mira que nada cambie en ella.
-param([Parameter(Mandatory)][string]$App, [string]$Usual)
+param([Parameter(Mandatory)][string]$App, [string]$Usual, [double]$Volume = 0.08)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\..\..\tools\prueba_acotada.ps1')
 Assert-BoundedTest
@@ -52,7 +52,7 @@ $antes = Snap
 try {
     '--- primer arranque'
     New-Item -ItemType Directory -Force $run, $tmp | Out-Null
-    @{ Speed = 1.5; Volume = 0.08; TextPanel = $true } | ConvertTo-Json | Set-Content -LiteralPath (Get-ReadAloudPaths).StateFile -Encoding UTF8
+    @{ Speed = 1.5; Volume = $Volume; TextPanel = $true } | ConvertTo-Json | Set-Content -LiteralPath (Get-ReadAloudPaths).StateFile -Encoding UTF8
     Open-App
     Read-It 'lee en espanol' @{ cmd = 'speak'; text = $es }
     Read-It 'lee en ingles' @{ cmd = 'speak'; text = $en }
@@ -71,7 +71,7 @@ try {
     '--- segunda apertura'
     Open-App
     Read-It 'lee otra vez, con lo guardado' @{ cmd = 'speak'; text = $es }
-    $v = Get-Content -Raw (Get-ReadAloudPaths).StateFile | ConvertFrom-Json; Check 'conserva velocidad y volumen' ($v.Speed -eq 1.5 -and $v.Volume -eq 0.08) "$($v.Speed) y $($v.Volume)"
+    $v = Get-Content -Raw (Get-ReadAloudPaths).StateFile | ConvertFrom-Json; Check 'conserva velocidad y volumen' ($v.Speed -eq 1.5 -and $v.Volume -eq $Volume) "$($v.Speed) y $($v.Volume)"
     '--- cierre a mitad de una lectura'
     Send @{ cmd = 'speak'; text = $largo }; Start-Sleep 3
     Close-App

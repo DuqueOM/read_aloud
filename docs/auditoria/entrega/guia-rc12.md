@@ -18,10 +18,14 @@ ni busca actualizaciones.
 
 ## Actualizar y volver atrás con el instalador
 
-1. Guarda una copia de `read_aloud_piper\runtime\ajustes.json` y de `config\terms_*.tsv` si los cambiaste.
-2. Instala la candidata sobre la anterior. Conserva voces, ajustes y diccionario.
-3. Para volver, desinstala conservando tus datos e instala la versión anterior. Abre los ajustes de la nueva y pasa por alto lo que no conoce.
-4. Antes de volver a la 1.10.3 de verdad, apaga la actualización automática.
+1. Instala la candidata sobre la anterior. Conserva voces, ajustes y términos propios.
+2. Para volver, instala la versión anterior encima. También los conserva, y pasa por alto las opciones que no conoce.
+3. Si prefieres desinstalar antes, responde que sí cuando pregunte por tus datos. Las voces se borran siempre y se vuelven a descargar.
+4. No desinstales en modo silencioso si quieres conservar algo: borra los datos sin preguntar.
+5. Antes de volver a la 1.10.3 de verdad, apaga la actualización automática.
+
+Comprobado con la rc.11 y la rc.12 el 22 de diciembre, con ajustes sintéticos y
+sin descargas: `docs/auditoria/H8/actualizar-prueba.ps1`.
 
 ## Prueba de diez minutos
 

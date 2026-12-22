@@ -34,7 +34,7 @@ or disk space.
 ### Going back to 1.10.3
 
 1. Turn off automatic updates in Settings, About, or 1.11.0 will be installed again.
-2. Quit Read Aloud from the tray icon and uninstall it, keeping your data when asked.
+2. Quit Read Aloud from the tray icon and uninstall it, keeping your data when asked. The voices are downloaded again.
 3. Install `ReadAloud-Setup-1.10.3.exe` from the 1.10.3 release.
 
 1.10.3 opens settings files from 1.11.0 and ignores the options it does not know, including profiles and reading ahead.
