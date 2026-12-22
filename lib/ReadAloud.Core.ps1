@@ -592,6 +592,16 @@ function Get-QwenVoice {
     return $voice
 }
 
+function Test-ReadyMark {
+    # Si el aviso de "voz cargada" es del servidor que arranco con esa clave.
+    # Uno de otro arranque (que se cerro a la fuerza, o que aun cargaba cuando
+    # se abrio el siguiente) no cuenta.
+    param([string]$Path, [string]$Key)
+
+    if (-not $Key -or -not $Path -or -not [IO.File]::Exists($Path)) { return $false }
+    try { return [IO.File]::ReadAllText($Path).Trim() -ceq $Key } catch { return $false }
+}
+
 function Get-NvidiaVramGB {
     # Memoria de la tarjeta NVIDIA mas grande del equipo, en GB, o 0 si no hay
     # ninguna. nvidia-smi viene con el controlador de NVIDIA; sin el, no hay

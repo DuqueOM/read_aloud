@@ -69,6 +69,7 @@ argumentos.add_argument("--marca", default="", help="archivo que otro paso deja 
 argumentos.add_argument(
     "--listo", default="", help="archivo que se crea cuando el modelo ya esta cargado y se borra al terminar"
 )
+argumentos.add_argument("--clave", default="", help="lo que se escribe en --listo, para saber de que proceso es")
 argumentos.add_argument(
     "--reserva",
     default="",
@@ -999,8 +1000,19 @@ def marcar_listo() -> None:
     mientras este archivo no exista, lee con Piper. Se borra al terminar."""
     if not opciones.listo:
         return
-    Path(opciones.listo).write_text(str(os.getpid()), encoding="ascii")
-    atexit.register(lambda: Path(opciones.listo).unlink(missing_ok=True))
+    archivo = Path(opciones.listo)
+    archivo.write_text(opciones.clave or str(os.getpid()), encoding="ascii")
+    atexit.register(quitar_listo, archivo, opciones.clave or str(os.getpid()))
+
+
+def quitar_listo(archivo: Path, clave: str) -> None:
+    """Un servidor que tarda en cerrarse no debe borrar el aviso del que ya lo
+    reemplazo: Read Aloud seguiria leyendo con Piper con la voz ya cargada."""
+    try:
+        if archivo.read_text(encoding="ascii").strip() == clave:
+            archivo.unlink()
+    except OSError:
+        pass
 
 
 def probar() -> int:

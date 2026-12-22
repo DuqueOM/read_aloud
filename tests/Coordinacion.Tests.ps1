@@ -177,6 +177,27 @@ Describe 'La voz propia, el traductor y el entrenador en la tarjeta' {
         $sync.QwenHold | Should -BeFalse
     }
 
+    It 'cancelar y volver a pedir a los <Ms> ms: <Que>' -TestCases @(
+        @{ Ms = 250; Que = 'sigue la misma carga'; Cargas = 1; Corta = $false }
+        @{ Ms = 1100; Que = 'la primera se corta y la segunda carga de nuevo'; Cargas = 2; Corta = $true }
+    ) {
+        $sim.LoadMs = 2500
+        $a = Set-WantedLater -Value 0 -Ms 500
+        $b = Set-WantedLater -Value 2 -Ms (500 + $Ms)
+        $cortada = $false
+        try { [void](Invoke-TestUse) } catch { $cortada = $_.Exception.Message -like '*Ya no se pide*' }
+        $cortada | Should -Be $Corta
+        # Cortada o no, la tarjeta tiene un solo dueno.
+        $sync.QwenHold | Should -Be (-not $Corta)
+        [void]$b.Ps.EndInvoke($b.Run); [void]$a.Ps.EndInvoke($a.Run); $a.Ps.Dispose(); $b.Ps.Dispose()
+        # Lo que hace Invoke-TranslateJob al empezar el trabajo siguiente.
+        $t.Abandoned = $false; $t.AbandonedSince = $null
+        $sim.LoadMs = 50
+        (Invoke-TestUse).Translator.Id | Should -Be 'hymt2-7b'
+        $sim.ModelStarts | Should -Be $Cargas
+        $sync.QwenHold | Should -BeTrue
+    }
+
     It 'si tras ceder la voz no hay memoria, no carga nada y la voz vuelve' {
         $sim.FreeMiB = 0
         { Invoke-TestUse } | Should -Throw '*Ningun traductor cabe*'

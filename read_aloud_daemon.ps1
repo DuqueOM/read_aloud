@@ -385,6 +385,7 @@ $sync.TranslateStatus = @{}
 $sync.QwenHold = $false
 $sync.QwenWake = $false
 $sync.QwenProcess = $null
+$sync.QwenKey = ''
 $sync.Reading = $false
 # La traduccion que el reproductor esta leyendo (su Id), o 0. El hilo de
 # traduccion corta una que ya no se lee.
@@ -512,6 +513,8 @@ $synthScript = {
         $voz = [string]$q.Start.Dir
         if (-not $voz) { $voz = [string]$q.VoiceDir }
         if (-not $voz -or -not (Test-Path -LiteralPath ([IO.Path]::Combine($voz, 'ajuste.json')))) { $voz = [string](@($q.Dirs.Values) | Select-Object -First 1) }
+        # Cada arranque tiene su clave: el aviso de otro servidor no vale.
+        $clave = [guid]::NewGuid().ToString('N')
         $qwenArgs = @(
             ('"' + $q.Script + '"')
             '--voz', ('"' + $voz + '"')
@@ -522,6 +525,7 @@ $synthScript = {
             '--lote', $q.Batch
             '--marca', ('"' + $q.BusyFile + '"')
             '--listo', ('"' + $q.ReadyFile + '"')
+            '--clave', $clave
             '--reserva', ('"' + $q.ReserveFile + '"')
             '--cancelar', ('"' + $q.CancelFile + '"')
             $(if ($q.Blocks) { '--anclas'; '"' + $q.AnchorDir + '"' })
@@ -545,9 +549,10 @@ $synthScript = {
         $writer.AutoFlush = $true
         # El hilo de traduccion mira si la voz propia esta abierta, para
         # saber cuanta tarjeta ocupa y esperar a que la ceda.
+        $sync.QwenKey = $clave
         $sync.QwenProcess = $process
 
-        return @{ Process = $process; Writer = $writer }
+        return @{ Process = $process; Writer = $writer; Key = $clave }
     }
 
     function Close-QwenForTranslation {
@@ -624,7 +629,7 @@ $synthScript = {
     function Test-QwenReady {
         if (-not $processes.ContainsKey('qwen')) { return $false }
         if ($processes['qwen'].Process.HasExited) { return $false }
-        return (Test-Path -LiteralPath $cfg.Qwen.ReadyFile)
+        return (Test-ReadyMark -Path $cfg.Qwen.ReadyFile -Key ([string]$processes['qwen'].Key))
     }
 
     function Get-BatchLimit {
@@ -1014,6 +1019,8 @@ $synthScript = {
         if ($qwenWatch.LastExit -eq $qwenIdleExit) { return }
         if (Test-GpuBusy -BusyFile $cfg.Qwen.BusyFile) { return }
         if ((Get-NvidiaFreeGB) -lt $cfg.Qwen.ReopenFreeGB) { return }
+        # Mirar la memoria tarda: si el traductor pidio la tarjeta mientras, no.
+        if ($sync.QwenHold) { return }
         $qwenWatch.LastExit = $null
         $processes['qwen'] = New-QwenProcess
         Write-SynthLog 'La tarjeta grafica quedo libre: se vuelve a cargar la voz Qwen.'
@@ -1336,7 +1343,7 @@ $translateScript = {
         # esta cargada si ya aviso que termino de cargar: mientras carga, la
         # regla de memoria la trata como si aun tuviera que ocupar su sitio.
         $disponible = [bool]$tcfg.QwenReady -and (@($tcfg.Engines.Values) -contains 'qwen')
-        $cargada = $disponible -and -not $sync.QwenHold -and (Test-QwenRunning) -and [IO.File]::Exists($tcfg.QwenReadyFile)
+        $cargada = $disponible -and -not $sync.QwenHold -and (Test-QwenRunning) -and (Test-ReadyMark -Path $tcfg.QwenReadyFile -Key ([string]$sync.QwenKey))
         return New-VoiceState -Available $disponible -Loaded $cargada
     }
 
@@ -6676,7 +6683,7 @@ function Write-ReadingEvent {
         plan_ms    = $PlanMs
         primer_lote_ms = $FirstBatchMs
         motores    = [ordered]@{ es = $engines['es']; en = $engines['en'] }
-        qwen_listo = $(if ($engines.Values -contains 'qwen') { Test-Path -LiteralPath $synthConfig.Qwen.ReadyFile } else { $null })
+        qwen_listo = $(if ($engines.Values -contains 'qwen') { Test-ReadyMark -Path $synthConfig.Qwen.ReadyFile -Key ([string]$sync.QwenKey) } else { $null })
         velocidad  = $script:speed
         panel      = $script:panelVisible
     }
