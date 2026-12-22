@@ -57,7 +57,9 @@ Describe 'Format-SpokenNumbers' {
 
     It 'Qwen recibe el nexo del rango en <Lang>: <De>' -ForEach @(
         @{ Lang = 'es'; De = 'mide entre 5^8 km y cuesta $20^$30'; A = 'mide entre 5 y 8 kil~metros y cuesta 20 d~lares a 30 d~lares' }
-        @{ Lang = 'es'; De = 'tarda 2-3 horas, del 10^15 %'; A = 'tarda 2 a 3 horas, del 10 - 15 %' }
+        @{ Lang = 'es'; De = 'tarda 2-3 horas, del 10^15 %'; A = 'tarda 2 a 3 horas, del 10 a 15 %' }
+        @{ Lang = 'es'; De = 'un 10-15% y 5%-10%, entre 0,5^1,5 %'; A = 'un 10 a 15% y 5%-10%, entre 0,5 y 1,5 %' }
+        @{ Lang = 'en'; De = '10^15% arrive late'; A = '10 to 15% arrive late' }
         @{ Lang = 'en'; De = 'it is 5^8 km and costs $20^$30'; A = 'it is 5 to 8 km and costs $20 to $30' }
         @{ Lang = 'en'; De = 'on 2026-12-19, 10-2=8'; A = 'on 2026-12-19, 10-2=8' }
     ) {

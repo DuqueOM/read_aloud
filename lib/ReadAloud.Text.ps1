@@ -938,9 +938,9 @@ function Format-SpokenNumbers {
         # "Entre 5-8" es "entre 5 y 8".
         $union = $(if ($Text.Substring(0, $m.Index) -match '(?i)\b(?:entre|between)\s+$') { $y } else { $a })
         if ($SoloNexo) {
-            # Los porcentajes, los millares con espacio y los importes con
+            # Los pares con dos signos ("5%-10%"), los millares con espacio y los importes con
             # centavos los escribe en palabras qwen_bloques.py, ya medido.
-            if ($m.Value -match "%|\d${hueco}\d{3}|\d[.,]\d{3}[.,]\d") { return $m.Value }
+            if ($m.Groups['a'].Value -match '%' -or $m.Value -match "\d${hueco}\d{3}|\d[.,]\d{3}[.,]\d") { return $m.Value }
             return $m.Groups['a'].Value + $union + $m.Groups['b'].Value + $m.Groups['u'].Value
         }
         return (& $juntar $m.Groups['a'].Value) + $union + (& $juntar $m.Groups['b'].Value) + $m.Groups['u'].Value
