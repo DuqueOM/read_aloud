@@ -352,6 +352,7 @@ $script:RA_En = @{
     'Queda poco espacio en el disco, y se deja 1 GB libre.' = 'There is little disk space left, and 1 GB is kept free.'
     'Queda poco espacio en el disco: se preparan {0} min por delante' = 'Little disk space left: preparing {0} min ahead'
     'Queda poco espacio en el disco: se preparan {0} s por delante' = 'Little disk space left: preparing {0} s ahead'
+    'Poca memoria libre: lee la voz básica' = 'Low memory: the basic voice reads'
     'Sin espacio en el disco: sigue en cuanto lo haya' = 'No disk space: it continues when there is some'
     'Muestra corta' = 'Short sample'
     'Una frase con la voz que leería ahora. Si hay una lectura, se pausa y sigue después.' = 'One sentence with the voice that would read now. If something is being read, it pauses and continues afterwards.'

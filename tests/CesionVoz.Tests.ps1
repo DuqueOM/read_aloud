@@ -7,7 +7,7 @@ BeforeAll {
     . (Join-Path $raiz 'lib\ReadAloud.Core.ps1')
     $errores = $null
     $script:arbol = [Management.Automation.Language.Parser]::ParseFile((Join-Path $raiz 'read_aloud_daemon.ps1'), [ref]$null, [ref]$errores)
-    foreach ($nombre in 'Close-QwenForTranslation', 'Test-QwenReady', 'Restore-QwenProcess', 'Test-QwenRoom', 'Get-SynthKey') {
+    foreach ($nombre in 'Close-QwenForTranslation', 'Test-QwenReady', 'Restore-QwenProcess', 'Test-QwenRoom', 'Test-QwenRam', 'Get-SynthKey') {
         $f = $arbol.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nombre }, $true)
         . ([scriptblock]::Create($f.Extent.Text))
     }
@@ -41,8 +41,11 @@ while ($null -ne ($linea = [Console]::In.ReadLine())) {
 Describe 'Ceder la tarjeta con el servidor de la voz en cada estado' {
     BeforeEach {
         $script:abiertos = New-Object Collections.ArrayList
-        $cfg = @{ Qwen = @{ ReadyFile = (Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))); Reopen = $true; BusyFile = ''; ReopenFreeGB = 6 }; Engines = @{ es = 'qwen' } }
+        $cfg = @{ Qwen = @{ ReadyFile = (Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))); Reopen = $true; BusyFile = ''; ReopenFreeGB = 6; MinRamMB = 2400 }; Engines = @{ es = 'qwen' } }
         $processes = @{}
+        # La RAM del equipo que corre las pruebas no decide.
+        $script:ram = 8000.0
+        function Get-RamAvailableMiB { $script:ram }
     }
     AfterEach { foreach ($p in $abiertos) { if (-not $p.HasExited) { $p.Kill() }; $p.Dispose() } }
 
@@ -138,6 +141,58 @@ Describe 'Ceder la tarjeta con el servidor de la voz en cada estado' {
             $processes['qwen'].Nuevo | Should -BeTrue
         }
         $processes.Clear()
+    }
+
+    It 'con <Ram> MB de RAM libre, con espera <Espera>, la lectura <Que>' -TestCases @(
+        @{ Ram = 1400.0; Espera = $false; Abre = $false; Que = 'usa la basica' }
+        @{ Ram = 2399.0; Espera = $false; Abre = $false; Que = 'usa la basica' }
+        @{ Ram = 2400.0; Espera = $false; Abre = $true; Que = 'abre la propia' }
+        @{ Ram = 2799.0; Espera = $true; Abre = $false; Que = 'sigue con la basica' }
+        @{ Ram = 2800.0; Espera = $true; Abre = $true; Que = 'abre la propia' }
+        @{ Ram = 0.0; Espera = $false; Abre = $true; Que = 'abre la propia (no se pudo leer)' }
+    ) {
+        param($Ram, $Espera, $Abre)
+        $qwenWatch = @{ LastExit = 3; Failures = 0; Next = [DateTime]::UtcNow; Room = $true; RoomUntil = [DateTime]::MinValue }
+        $sync = @{ QwenHold = $false; Stopping = $false; VoiceRamWait = $Espera }
+        $cfg.Qwen.WaitSeconds = 0
+        $script:ram = $Ram; $script:abiertas = 0; $script:avisos = 0
+        function Test-GpuBusyFile { param($BusyFile) $false }
+        function Get-NvidiaFreeGB { 7.0 }
+        function Get-BasicKey { param($Lang) $Lang }
+        function Write-SynthLog { param($Message) if ($Message -match 'RAM') { $script:avisos++ } }
+        function Get-PiperProcess { param($Lang, $Key) $script:abiertas++; $processes['qwen'] = New-Servidor -Listo ''; $processes['qwen'] }
+        1..4 | ForEach-Object { Get-SynthKey -Lang 'es' | Should -Be 'es' }
+        $piperReason | Should -Be $(if ($Abre) { 'qwen_cargando' } else { 'ram_justa' })
+        ($abiertas -gt 0) | Should -Be $Abre
+        $sync.VoiceRamWait | Should -Be (-not $Abre)
+        $avisos | Should -Be $(if ($Espera -eq (-not $Abre)) { 0 } else { 1 }) -Because 'el registro lo dice una vez por cambio'
+        if (-not $Abre) {
+            # En reposo se carga sola, pero solo con margen de sobra.
+            $qwenIdleExit = 3
+            function New-QwenProcess { @{ Nuevo = $true } }
+            $script:ram = 2700.0; Restore-QwenProcess
+            $processes.Count | Should -Be 0
+            $script:ram = 2900.0; Restore-QwenProcess
+            $processes['qwen'].Nuevo | Should -BeTrue
+            $sync.VoiceRamWait | Should -BeFalse
+        }
+        $processes.Clear()
+    }
+
+    It 'una voz ya cargada no se cierra ni se deja de usar por falta de RAM' {
+        $qwenWatch = @{ LastExit = $null; Failures = 0; Next = [DateTime]::UtcNow; Room = $true; RoomUntil = [DateTime]::MinValue }
+        $sync = @{ QwenHold = $false; Stopping = $false; VoiceRamWait = $false }
+        function Test-GpuBusyFile { param($BusyFile) $false }
+        $processes['qwen'] = New-Servidor
+        Wait-Listo
+        $script:ram = 300.0
+        Get-SynthKey -Lang 'es' | Should -Be 'qwen'
+        Restore-QwenProcess
+        $processes['qwen'].Process.HasExited | Should -BeFalse
+    }
+
+    It 'con QwenMinFreeRamMB en 0 no hay limite de RAM' {
+        Test-RamForVoice -FreeMiB 100 -NeedMiB 0 -Blocked $true | Should -BeTrue
     }
 
     It 'si el traductor pide la tarjeta mientras se mira la memoria, la voz no se abre' {

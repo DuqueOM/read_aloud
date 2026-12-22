@@ -17,17 +17,6 @@
 # Foto del equipo.
 # --------------------------------------------------------------------------
 
-function Get-RamAvailableMiB {
-    # La RAM disponible, la misma cifra que el contador \Memory\Available
-    # MBytes (GlobalMemoryStatusEx). 0 si no se puede leer.
-    try {
-        Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction Stop
-        return [double]((New-Object Microsoft.VisualBasic.Devices.ComputerInfo).AvailablePhysicalMemory / 1MB)
-    } catch {
-        return 0.0
-    }
-}
-
 function Get-PhysicalCoreCount {
     # Los nucleos fisicos de todos los procesadores. Si WMI no responde, la
     # mitad de los procesadores logicos.

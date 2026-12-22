@@ -138,6 +138,7 @@ function Get-ReadAloudSettings {
         QwenMinVramGB       = 7
         QwenReopen          = $true
         QwenReopenFreeGB    = 6
+        QwenMinFreeRamMB    = 2400
         DeviceProfile       = 'auto'
         ReadAhead           = 'auto'
         Performance         = 'rapido'
@@ -592,6 +593,28 @@ function Get-QwenVoice {
     }
 
     return $voice
+}
+
+function Get-RamAvailableMiB {
+    # La RAM disponible, la misma cifra que el contador \Memory\Available
+    # MBytes (GlobalMemoryStatusEx). 0 si no se puede leer.
+    try {
+        Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction Stop
+        return [double]((New-Object Microsoft.VisualBasic.Devices.ComputerInfo).AvailablePhysicalMemory / 1MB)
+    } catch {
+        return 0.0
+    }
+}
+
+function Test-RamForVoice {
+    # Si la voz propia se puede cargar sin dejar el equipo sin RAM. Cargarla se
+    # lleva hasta 1,4 GB durante unos segundos, y Windows necesita 1 GB para
+    # los demas programas. Una vez que no cabe, hace falta bastante mas para
+    # intentarlo: con la RAM justo en el limite no se abre y se cierra sin parar.
+    # NeedMiB 0: sin limite. FreeMiB 0: no se pudo leer, y no la bloquea.
+    param([double]$FreeMiB, [double]$NeedMiB, [bool]$Blocked)
+    if ($NeedMiB -le 0 -or $FreeMiB -le 0) { return $true }
+    return $FreeMiB -ge ($NeedMiB + $(if ($Blocked) { 400 } else { 0 }))
 }
 
 function Test-ReadyMark {

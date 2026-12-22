@@ -423,6 +423,16 @@ Describe 'Cuanto se prepara por delante' {
         Test-AudioRoom -FreeMiB $Libre -NeedMiB 6 -Near $false | Should -Be $Lejos
     }
 
+    It 'si la voz propia espera RAM, el reproductor lo dice mientras se lee, y se quita solo' {
+        Start-Speaking -Text $texto
+        $sync.VoiceRamWait = $true
+        Get-ReadAheadNotice | Should -Match '^Poca memoria libre: lee la voz b.sica$'
+        $state.Finished = $true
+        Get-ReadAheadNotice | Should -Be ''
+        $state.Finished = $false; $sync.VoiceRamWait = $false
+        Get-ReadAheadNotice | Should -Be ''
+    }
+
     It 'si el disco para la voz, el reproductor lo dice, tambien en Automatica, y al volver el sitio lo quita' {
         Start-Speaking -Text $texto
         $sync.DiskWait = 'next'

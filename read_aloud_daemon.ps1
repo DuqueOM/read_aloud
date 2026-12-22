@@ -392,6 +392,8 @@ $sync.AheadLimit = 2
 # El que suena o se espera, y si el disco detiene la voz: 'next', no cabe ni lo
 # que toca oir; 'ahead', solo se espera con lo que va por delante; '', no.
 $sync.AheadAt = 0
+# Si la voz propia espera a que haya RAM para cargar (Test-QwenRam).
+$sync.VoiceRamWait = $false
 $sync.DiskWait = ''
 # El grupo que la voz propia esta generando: @{ Turno; Generation; Indexes }, o
 # $null. Si deja de hacer falta, se cancela (Stop-UselessGroup).
@@ -615,6 +617,7 @@ $synthScript = {
         # La voz propia le cede la tarjeta al traductor. Se cierra al empezar
         # la vuelta siguiente del bucle, nunca a mitad de un grupo.
         if ($sync.QwenHold) {
+            $sync.VoiceRamWait = $false
             $script:piperReason = 'cedida_al_traductor'
             return (Get-BasicKey $Lang)
         }
@@ -631,7 +634,7 @@ $synthScript = {
         }
         if (Test-QwenReady) { return 'qwen' }
         if (-not (Test-QwenRoom)) {
-            $script:piperReason = 'tarjeta_llena'
+            $script:piperReason = $(if ($sync.VoiceRamWait) { 'ram_justa' } else { 'tarjeta_llena' })
             return (Get-BasicKey $Lang)
         }
 
@@ -669,9 +672,22 @@ $synthScript = {
             $qwenWatch.RoomUntil = [DateTime]::UtcNow.AddSeconds(5)
             if ($antes -and -not $qwenWatch.Room) { Write-SynthLog ('La voz Qwen no cabe en la tarjeta grafica (quedan {0:N1} GB): se lee con la basica hasta que haya sitio.' -f $libre) }
         }
+        $cabe = $qwenWatch.Room -and (Test-QwenRam)
         # Si se habia cerrado por falta de uso, esta lectura ya la pidio.
-        if (-not $qwenWatch.Room) { $qwenWatch.LastExit = $null }
-        return $qwenWatch.Room
+        if (-not $cabe) { $qwenWatch.LastExit = $null }
+        return $cabe
+    }
+
+    function Test-QwenRam {
+        # Si hay RAM para cargar la voz. Solo se mira antes de abrirla: una vez
+        # cargada no se cierra por esto. Leerla no cuesta nada.
+        $libre = Get-RamAvailableMiB
+        $cabe = Test-RamForVoice -FreeMiB $libre -NeedMiB $cfg.Qwen.MinRamMB -Blocked ([bool]$sync.VoiceRamWait)
+        if ($cabe -eq [bool]$sync.VoiceRamWait) {
+            $sync.VoiceRamWait = -not $cabe
+            Write-SynthLog $(if ($cabe) { 'Ya hay RAM para la voz Qwen ({0:N0} MB libres).' -f $libre } else { 'Poca RAM libre ({0:N0} MB) para cargar la voz Qwen: se lee con la basica hasta que haya.' -f $libre })
+        }
+        return $cabe
     }
 
     function Get-ReadingKey {
@@ -689,14 +705,19 @@ $synthScript = {
             return (Get-BasicKey $Job.Lang)
         }
         $key = Get-SynthKey -Lang $Job.Lang
-        if ($script:rutaPropia -and $script:piperReason -eq 'qwen_cargando') {
+        if ($script:rutaPropia -and $script:piperReason -in 'qwen_cargando', 'ram_justa') {
             # La voz se habia cerrado por falta de uso (una pausa larga, o audio
-            # de sobra por delante) y vuelve a cargar: se la espera, en vez de
-            # seguir con otra a mitad.
+            # de sobra por delante) y vuelve a cargar, o espera a que haya RAM:
+            # se la espera, en vez de seguir con otra a mitad.
             $hasta = [DateTime]::UtcNow.AddSeconds(90)
-            while ([DateTime]::UtcNow -lt $hasta -and -not $sync.Stopping -and -not $sync.QwenHold -and $Job.Generation -eq $sync.Generation -and
-                $processes.ContainsKey('qwen') -and -not $processes['qwen'].Process.HasExited) {
-                if (Test-QwenReady) { $key = 'qwen'; $script:piperReason = ''; break }
+            while ([DateTime]::UtcNow -lt $hasta -and -not $sync.Stopping -and -not $sync.QwenHold -and $Job.Generation -eq $sync.Generation) {
+                if (-not $processes.ContainsKey('qwen') -or $processes['qwen'].Process.HasExited) {
+                    if ($script:piperReason -ne 'ram_justa') { break }
+                    if (Test-QwenRoom) {
+                        $script:piperReason = 'qwen_cargando'
+                        try { [void](Get-PiperProcess -Lang $Job.Lang -Key 'qwen') } catch { break }
+                    }
+                } elseif (Test-QwenReady) { $key = 'qwen'; $script:piperReason = ''; break }
                 Start-Sleep -Milliseconds 100
             }
         }
@@ -1084,6 +1105,8 @@ $synthScript = {
             try { $processes[$key].Process.Kill() } catch { }
             $processes.Remove($key)
         }
+        # Con otra voz elegida, el aviso ya no toca; con la misma, se vuelve a mirar.
+        $sync.VoiceRamWait = $false
         if ($Plan.Qwen -eq 'restart' -or $Plan.Qwen -eq 'start') {
             $qwenWatch.LastExit = $null
             $qwenWatch.Failures = 0
@@ -1137,7 +1160,7 @@ $synthScript = {
         if ($sync.QwenHold) { return }
         if ($qwenWatch.LastExit -eq $qwenIdleExit) { return }
         if (Test-GpuBusyFile -BusyFile $cfg.Qwen.BusyFile) { return }
-        if ((Get-NvidiaFreeGB) -lt $cfg.Qwen.ReopenFreeGB) { return }
+        if ((Get-NvidiaFreeGB) -lt $cfg.Qwen.ReopenFreeGB -or -not (Test-QwenRam)) { return }
         # Mirar la memoria tarda: si el traductor pidio la tarjeta mientras, no.
         if ($sync.QwenHold) { return }
         $qwenWatch.LastExit = $null
@@ -1409,6 +1432,7 @@ $synthConfig = @{
             IdleMinutes = $(if ($ahorro) { [double]$settings.SaverIdleMinutes } else { [double]$settings.QwenIdleMinutes }).ToString($invariant)
             Reopen      = (-not $ahorro) -and [bool]$settings.QwenReopen
             ReopenFreeGB= [double]$settings.QwenReopenFreeGB
+            MinRamMB    = [double]$settings.QwenMinFreeRamMB
             Smi         = $(if ($vramGB -gt 0) { (Get-Command 'nvidia-smi' -ErrorAction SilentlyContinue).Source } else { '' })
         }
 }

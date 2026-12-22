@@ -92,6 +92,10 @@
     QwenReopen = $true
     QwenReopenFreeGB = 6
 
+    # La RAM libre que hace falta para empezar a cargar Qwen (MB). Con menos se
+    # lee con la voz basica y se carga sola cuando la haya. 0 = sin limite.
+    QwenMinFreeRamMB = 2400
+
     # Cuanto del equipo puede usar Read Aloud: 'auto' (decide por el equipo y
     # respeta los ajustes de abajo), 'limited' (sin tarjeta grafica y con lo mas
     # ligero), 'balanced' (un solo modelo pesado en la tarjeta) o 'maximum' (lo

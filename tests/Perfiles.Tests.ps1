@@ -168,6 +168,26 @@ Describe 'La voz no cambia a mitad de una lectura' {
         Get-Tramo 1 2 | Should -Be 'es'
     }
 
+    It 'si al volver de una pausa larga falta RAM, espera a que haya y sigue con la misma voz' {
+        $sync.Generation = 1
+        $processes = @{}
+        $script:vueltas = 0; $script:abre = 0
+        function Test-QwenReady { return $processes.ContainsKey('qwen') }
+        function Test-QwenRoom { return (++$script:vueltas) -ge 4 }
+        function Get-PiperProcess { param($Lang, $Key) $script:abre++; $processes['qwen'] = @{ Process = @{ HasExited = $false } } }
+        Get-Tramo 1 0 | Should -Be 'qwen'
+        $script:toca = 'ram_justa'
+        Get-Tramo 1 1 | Should -Be 'qwen'
+        $vueltas | Should -Be 4
+        $abre | Should -Be 1
+        # Una lectura que empieza sin RAM usa la basica hasta el final, sin esperar.
+        $sync.Generation = 2; $processes.Clear(); $script:vueltas = -1000
+        Get-Tramo 2 0 | Should -Be 'es'
+        $script:toca = 'qwen'
+        Get-Tramo 2 1 | Should -Be 'es'
+        $vueltas | Should -Be -1000
+    }
+
     It 'un cambio pedido por la persona vale para la lectura en curso' {
         $script:toca = 'qwen_cargando'
         Get-Tramo 1 0 | Should -Be 'es'

@@ -97,6 +97,7 @@ grabación).
 | `QwenLoadWaitSeconds` | `6` | Si se lee mientras Qwen aún carga, espera hasta esos segundos desde que arrancó; después lee con Piper hasta que Qwen esté listo, en vez de quedarse mudo. En los ajustes (Idiomas y voces, opciones avanzadas) es «Si la voz propia aún está cargando»: «Leer con Piper mientras tanto» (6) o «Esperar a la voz propia» (120) |
 | `QwenReopen` | `$true` | Volver a cargar Qwen en cuanto la tarjeta queda libre, tras cederla |
 | `QwenReopenFreeGB` | `6` | Memoria libre de la tarjeta que hace falta para volver a cargarlo |
+| `QwenMinFreeRamMB` | `2400` | RAM libre, en MB, que hace falta para empezar a cargarlo; `0` es sin límite |
 | `DeviceProfile` | `'auto'` | Cuánto del equipo se usa: `'auto'`, `'limited'`, `'balanced'` o `'maximum'` (ver [Perfil del equipo](#perfil-del-equipo)) |
 | `ReadAhead` | `'auto'` | Cuánto audio se prepara por delante: `'auto'`, `'full'`, `'balanced'`, `'limited'` o `'demand'` (ver [Generación anticipada](#generación-anticipada)) |
 | `Performance` | `'rapido'` | `'rapido'` deja la voz cargada; `'ahorro'` la carga al leer y la libera tras `SaverIdleMinutes` (ver [Panel de ajustes](#panel-de-ajustes)) |
@@ -161,6 +162,12 @@ vuelve a cargar en cuanto la tarjeta tiene `QwenReopenFreeGB` libres. Si se
 cerró por `QwenIdleMinutes`, en cambio, espera a la lectura siguiente. Una
 lectura tampoco la abre si quedan menos de 4 GB libres, que es lo que ocupan sus
 pesos: se lee con la voz básica hasta que haya sitio.
+
+Tampoco se empieza a cargar con menos de `QwenMinFreeRamMB` de RAM libre: la
+carga se lleva hasta 1.4 GB durante unos segundos. El reproductor lo dice, y la
+voz se carga sola cuando hay 400 MB más de ese límite. La lectura que ya empezó
+con la voz básica sigue con ella hasta el final. Una vez cargada, la voz no se
+cierra por falta de RAM.
 
 Mientras un paso pesado de la voz personalizada (transcribir, separar,
 entrenar) usa la tarjeta, deja su número de proceso en `gpu_ocupada`, en la
@@ -589,7 +596,7 @@ arranque escribe un `inicio`: para unir eventos, cuenta los `inicio` que van.
 | `inicio` | Al arrancar el lector | `version`, `motores`, `rendimiento`, `qwen_lote`, `energia` |
 | `lectura` | Cuando el texto entero está partido en fragmentos: enseguida en uno corto, mientras ya suena en uno largo | `lectura`, `via` (`atajo`, `tuberia` o `ajustes`), `traduccion`, `idioma`, `idiomas`, `fragmentos`, `guardados` (frases con audio guardado), `estimado_s`, `plan_ms`, `primer_lote_ms`, `ventana_ms`, `plan_completo`, `anticipada` (la modalidad que valía), `qwen_listo`, `velocidad`, rasgos del texto, `energia` |
 | `fragmento` | Al llegar el audio de una frase | `i`, `motor` (`guardado` si se copió del audio guardado), `grupo`, `audio_s` frente a `estimado_s`, `margen_s` (audio que quedaba antes de necesitarla; 0 si se la esperaba, negativo si quedó atrás tras un salto), `cambiado`, rasgos del texto |
-| `grupo` | Al terminar de generar un grupo | `grupo`, `ms` (cuándo se mandó), `motor` y `pedido`, `motivo` (por qué Piper en vez de Qwen: `qwen_cargando`, `tarjeta_ocupada`, `tarjeta_llena`, `cedida_al_traductor`, `qwen_fallo`), `tamano`, `tope`, `salto`, `espera_motor_ms`, `gen_ms`, `descartado` (su lectura ya se había reemplazado), `cancelado` (se soltó a medias porque ya no hacía falta), `servidor`, `energia` |
+| `grupo` | Al terminar de generar un grupo | `grupo`, `ms` (cuándo se mandó), `motor` y `pedido`, `motivo` (por qué Piper en vez de Qwen: `qwen_cargando`, `tarjeta_ocupada`, `tarjeta_llena`, `ram_justa`, `cedida_al_traductor`, `qwen_fallo`), `tamano`, `tope`, `salto`, `espera_motor_ms`, `gen_ms`, `descartado` (su lectura ya se había reemplazado), `cancelado` (se soltó a medias porque ya no hacía falta), `servidor`, `energia` |
 | `espera` | Al llegar el audio que se esperaba, o al cortarse la espera | `i`, `clase` (`arranque`, `frase`, `salto`, o `traduccion` y `plan` si se esperaba más texto), `s`, `cortada`, `motor`, `grupo`, `tamano` |
 | `accion` | Pausa, sigue, salto, velocidad, panel | `accion`, `via` (`raton`, `atajo`, `tuberia`), `posicion_s`; en un salto, `origen` (`atras`, `adelante`, `barra`, `texto`, `frase_anterior`, `frase_siguiente`, `inicio`), `hasta_s` y `listo` |
 | `fin` | Al terminar, detener, reemplazar o cerrar | `motivo`, `posicion_s`, `total_s`, `listos`, `esperas`, `espera_max_s`, `arranque_s`, `primer_avance_ms`, `saltos`, `velocidad`, `salida` (`continua` o `wpf`), `reaperturas` (veces que hubo que abrir otra vez el dispositivo) |
