@@ -641,3 +641,17 @@ Describe 'Select-ReadableText' {
         [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\lib\ReadAloud.Core.ps1')) | Should -Match 'ReadTables\s+= \$false'
     }
 }
+
+Describe 'Preparar una frase no repite trabajo' {
+    It 'los patrones de las cifras se arman una vez y solo se crea el evaluador si hay algo que cambiar' {
+        [object]::ReferenceEquals((Get-SpokenNumberPatterns), (Get-SpokenNumberPatterns)) | Should -BeTrue
+        $f = [string](Get-Command Format-SpokenNumbers).Definition
+        # Un reemplazo estatico con un bloque crea el evaluador en cada frase.
+        [regex]::Matches($f, '\[regex\]::Replace\(\$t').Count | Should -Be 0
+        [regex]::Matches($f, '\.IsMatch\(\$t\)').Count | Should -Be ([regex]::Matches($f, 'MatchEvaluator\]\{').Count)
+    }
+
+    It 'caben en la cache de .NET las expresiones que usa cada frase' {
+        [regex]::CacheSize | Should -BeGreaterOrEqual 256
+    }
+}

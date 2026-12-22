@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Preparing the text of a reading is about four times faster per sentence. The result is the same.
 - A reading that starts with the basic voice keeps it until the end instead of switching when the custom voice finishes loading. The next reading uses the custom voice.
 
 ### Fixed

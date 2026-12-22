@@ -451,6 +451,10 @@ function Get-DocumentLanguage {
     return $Fallback
 }
 
+# .NET guarda solo 15 expresiones de las que se usan sin objeto propio, y
+# preparar una frase usa mas: las volvia a analizar en cada una.
+if ([regex]::CacheSize -lt 256) { [regex]::CacheSize = 256 }
+
 # Los perfiles de config\idiomas, al cargar este archivo. Sin la carpeta (una
 # copia rota), ningun idioma se decide y se lee con el de respaldo.
 if ($PSScriptRoot) { Import-LanguageProfiles -DataDir (Join-Path (Split-Path -Parent $PSScriptRoot) 'config\idiomas') }
@@ -905,6 +909,39 @@ function Expand-Units {
     return $t
 }
 
+function Get-SpokenNumberPatterns {
+    # Los patrones de Format-SpokenNumbers, armados una vez. Crear el evaluador
+    # de PowerShell cuesta mucho mas que buscar: por eso se pregunta antes con
+    # IsMatch, y una frase sin cifras que cambiar no lo paga.
+    if ($null -ne $script:RA_SpokenNumbers) { return $script:RA_SpokenNumbers }
+
+    $hueco = '[ \u00A0\u202F]'
+    $numero = "(?:[1-9]\d{0,2}(?:${hueco}\d{3})+(?!\d)|\d+(?:[.,:]\d+)*)"
+    $medida = '(?:%|[\u20AC\u00A3]|(?:km/h|[kcm]?m|[km]?g|m?l|[kmgt]b|[kmg]?hz|k?wh?|USD|EUR|MXN|' +
+        'pesos|euros|d\u00F3lares|dollars|pounds|c\u00E9ntimos|centavos|cents|metros|meters|kil\u00F3metros|kilometers|miles|' +
+        'cent\u00EDmetros|centimeters|mil\u00EDmetros|millimeters|kilos|kilogramos|kilograms|gramos|grams|litros|liters|grados|degrees|' +
+        'segundos|seconds|minutos|minutes|min|horas|hours|d\u00EDas|days|semanas|weeks|meses|months|a\u00F1os|years|' +
+        'personas|people|veces|times|palabras|words|puntos|points|millones|million|mil|thousand)(?![\p{L}\p{N}]))'
+    $moneda = '[$\u20AC\u00A3]'
+    # Un rango: raya corta entre dos numeros, o guion si el segundo lleva una
+    # medida, una moneda o los dos son horas. Si sigue otro guion o un igual, no.
+    $rango = "(?<![\p{L}\p{N}_.,:/+\-\u2212\u2010-\u2014$])(?<!\d$hueco)(?<a>${moneda}?${numero}(?:${hueco}?$medida)?)" +
+        "(?<g>${hueco}*\u2013${hueco}*|[-\u2010\u2011]|${hueco}+-${hueco}+)(?<b>(?<m>$moneda)?$numero)(?<u>${hueco}?$medida)?" +
+        "(?![\p{L}\p{N}_]|[.,:/]\d|${hueco}*[-+=/\u2212\u2010-\u2014]${hueco}*\d|${hueco}*=)"
+    $script:RA_SpokenNumbers = @{
+        Hueco         = $hueco
+        Rango         = New-Object regex($rango, 'IgnoreCase')
+        # Millares con espacio delante de una medida.
+        Millares      = New-Object regex("(?<![\p{L}\p{N}_.,:/+])(?<!\d$hueco)[1-9]\d{0,2}(?:${hueco}\d{3})+(?=${hueco}?(?:de\s+)?$medida)", 'IgnoreCase')
+        MillaresFijos = New-Object regex('(?<![\p{L}\p{N}_.,:/+])(?<!\d[ \u00A0\u202F])[1-9]\d{0,2}(?:[\u00A0\u202F]\d{3})+(?![\p{N}]|[ \u00A0\u202F]\d)')
+        Comas         = New-Object regex('(?<![\p{L}\p{N}_.,])\d{1,3}(?:,\d{3}){2,}(?![\p{N}]|,\d)')
+        Pesos         = New-Object regex('(?<![\p{L}\p{N}_.,])(?:(?<=\$ ?)[1-9]\d{0,2},\d{3}|[1-9]\d{0,2},\d{3}(?=(?:\.\d{2})?\s?(?:pesos|d\u00F3lares|USD|MXN)(?!\p{L})))(?![\p{N},])', 'IgnoreCase')
+        Dolares       = New-Object regex('(?<![\p{L}\p{N}$])\$(\d+(?:,\d{3})*(?:\.\d+)?)(\s+(?:thousand|million|billion|trillion))?(?![\p{L}\p{N}]|[.,]\d)', 'IgnoreCase')
+        Medidas       = New-Object regex('(?<=(\d))\s?(km|kg)(?![\p{L}\p{N}/])')
+    }
+    return $script:RA_SpokenNumbers
+}
+
 function Format-SpokenNumbers {
     # Piper y Kokoro leen las cifras con su propio diccionario, que falla en
     # estas formas (medido en espanol y en ingles): "10 000 metros" sale "diez
@@ -915,23 +952,13 @@ function Format-SpokenNumbers {
     param([string]$Text, [string]$Lang, [switch]$SoloNexo)
 
     if ($Lang -notin 'es', 'en' -or $Text -notmatch '\d') { return $Text }
-    $hueco = '[ \u00A0\u202F]'
-    $numero = "(?:[1-9]\d{0,2}(?:${hueco}\d{3})+(?!\d)|\d+(?:[.,:]\d+)*)"
-    $medida = '(?:%|[\u20AC\u00A3]|(?:km/h|[kcm]?m|[km]?g|m?l|[kmgt]b|[kmg]?hz|k?wh?|USD|EUR|MXN|' +
-        'pesos|euros|d\u00F3lares|dollars|pounds|c\u00E9ntimos|centavos|cents|metros|meters|kil\u00F3metros|kilometers|miles|' +
-        'cent\u00EDmetros|centimeters|mil\u00EDmetros|millimeters|kilos|kilogramos|kilograms|gramos|grams|litros|liters|grados|degrees|' +
-        'segundos|seconds|minutos|minutes|min|horas|hours|d\u00EDas|days|semanas|weeks|meses|months|a\u00F1os|years|' +
-        'personas|people|veces|times|palabras|words|puntos|points|millones|million|mil|thousand)(?![\p{L}\p{N}]))'
-    $moneda = '[$\u20AC\u00A3]'
+    $n = Get-SpokenNumberPatterns
+    $hueco = $n.Hueco
     $juntar = { param($v) [regex]::Replace($v, "(?<=\d)${hueco}(?=\d{3})", '') }
     $a, $y = $(if ($Lang -eq 'es') { ' a ', ' y ' } else { ' to ', ' and ' })
 
-    # Un rango: raya corta entre dos numeros, o guion si el segundo lleva una
-    # medida, una moneda o los dos son horas. Si sigue otro guion o un igual, no.
-    $rango = "(?<![\p{L}\p{N}_.,:/+\-\u2212\u2010-\u2014$])(?<!\d$hueco)(?<a>${moneda}?${numero}(?:${hueco}?$medida)?)" +
-        "(?<g>${hueco}*\u2013${hueco}*|[-\u2010\u2011]|${hueco}+-${hueco}+)(?<b>(?<m>$moneda)?$numero)(?<u>${hueco}?$medida)?" +
-        "(?![\p{L}\p{N}_]|[.,:/]\d|${hueco}*[-+=/\u2212\u2010-\u2014]${hueco}*\d|${hueco}*=)"
-    $t = [regex]::Replace($Text, $rango, {
+    $t = $Text
+    if ($n.Rango.IsMatch($t)) { $t = $n.Rango.Replace($t, [Text.RegularExpressions.MatchEvaluator]{
         param($m)
         $horas = $m.Groups['a'].Value -match '^\d{1,2}:\d{2}$' -and $m.Groups['b'].Value -match '^\d{1,2}:\d{2}$'
         if ($m.Groups['g'].Value -notmatch '\u2013' -and -not $m.Groups['u'].Success -and -not $m.Groups['m'].Success -and -not $horas) { return $m.Value }
@@ -944,28 +971,28 @@ function Format-SpokenNumbers {
             return $m.Groups['a'].Value + $union + $m.Groups['b'].Value + $m.Groups['u'].Value
         }
         return (& $juntar $m.Groups['a'].Value) + $union + (& $juntar $m.Groups['b'].Value) + $m.Groups['u'].Value
-    }, 'IgnoreCase')
+    }) }
     if ($SoloNexo) { return $t }
 
     # Millares con espacio delante de una medida, o con un espacio que no parte.
-    $t = [regex]::Replace($t, "(?<![\p{L}\p{N}_.,:/+])(?<!\d$hueco)[1-9]\d{0,2}(?:${hueco}\d{3})+(?=${hueco}?(?:de\s+)?$medida)", { param($m) & $juntar $m.Value }, 'IgnoreCase')
-    $t = [regex]::Replace($t, '(?<![\p{L}\p{N}_.,:/+])(?<!\d[ \u00A0\u202F])[1-9]\d{0,2}(?:[\u00A0\u202F]\d{3})+(?![\p{N}]|[ \u00A0\u202F]\d)', { param($m) & $juntar $m.Value })
+    if ($n.Millares.IsMatch($t)) { $t = $n.Millares.Replace($t, [Text.RegularExpressions.MatchEvaluator]{ param($m) & $juntar $m.Value }) }
+    if ($n.MillaresFijos.IsMatch($t)) { $t = $n.MillaresFijos.Replace($t, [Text.RegularExpressions.MatchEvaluator]{ param($m) & $juntar $m.Value }) }
     if ($Lang -eq 'es') {
-        $t = [regex]::Replace($t, '(?<![\p{L}\p{N}_.,])\d{1,3}(?:,\d{3}){2,}(?![\p{N}]|,\d)', { param($m) $m.Value.Replace(',', '') })
+        if ($n.Comas.IsMatch($t)) { $t = $n.Comas.Replace($t, [Text.RegularExpressions.MatchEvaluator]{ param($m) $m.Value.Replace(',', '') }) }
         # "10,000 pesos" (la coma de Mexico) son miles: una moneda no lleva tres
         # decimales. Sin moneda no se sabe, y queda igual.
-        $t = [regex]::Replace($t, '(?<![\p{L}\p{N}_.,])(?:(?<=\$ ?)[1-9]\d{0,2},\d{3}|[1-9]\d{0,2},\d{3}(?=(?:\.\d{2})?\s?(?:pesos|d\u00F3lares|USD|MXN)(?!\p{L})))(?![\p{N},])', { param($m) $m.Value.Replace(',', '') }, 'IgnoreCase')
+        if ($n.Pesos.IsMatch($t)) { $t = $n.Pesos.Replace($t, [Text.RegularExpressions.MatchEvaluator]{ param($m) $m.Value.Replace(',', '') }) }
     } else {
-        $t = [regex]::Replace($t, '(?<![\p{L}\p{N}$])\$(\d+(?:,\d{3})*(?:\.\d+)?)(\s+(?:thousand|million|billion|trillion))?(?![\p{L}\p{N}]|[.,]\d)', {
+        if ($n.Dolares.IsMatch($t)) { $t = $n.Dolares.Replace($t, [Text.RegularExpressions.MatchEvaluator]{
             param($m)
             $m.Groups[1].Value + $m.Groups[2].Value + $(if ($m.Groups[1].Value -eq '1' -and -not $m.Groups[2].Success) { ' dollar' } else { ' dollars' })
-        }, 'IgnoreCase')
+        }) }
         # No en el .json: otros idiomas toman de ahi lo que les falta.
-        $t = [regex]::Replace($t, '(?<=(\d))\s?(km|kg)(?![\p{L}\p{N}/])', {
+        if ($n.Medidas.IsMatch($t)) { $t = $n.Medidas.Replace($t, [Text.RegularExpressions.MatchEvaluator]{
             param($m)
             $uno = $t.Substring(0, $m.Index) -match '(?<![\d.,])1$'
             ' ' + $(if ($m.Groups[2].Value -eq 'km') { 'kilometer' } else { 'kilogram' }) + $(if (-not $uno) { 's' })
-        })
+        }) }
     }
     return $t
 }
