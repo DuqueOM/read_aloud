@@ -5,6 +5,8 @@
 
 BeforeAll {
     $raiz = Split-Path -Parent $PSScriptRoot
+    . (Join-Path $raiz 'lib\ReadAloud.Core.ps1')
+    . (Join-Path $raiz 'lib\ReadAloud.Player.ps1')
     $script:daemon = [IO.File]::ReadAllText((Join-Path $raiz 'read_aloud_daemon.ps1')) -replace "`r`n", "`n"
     $funcion = [regex]::Match($script:daemon, '(?s)\n    function Invoke-SynthBatch \{.*?\n    \}\n').Value
     $funcion | Should -Not -BeNullOrEmpty
@@ -43,5 +45,72 @@ Describe 'Una voz que se cae' {
 
     It 'lo que sobra de un grupo se recorre con ToArray' {
         $script:daemon | Should -Not -Match 'foreach \(\$b in @\(\$(leftover\.)?Batch\)\)'
+    }
+}
+
+Describe 'Una voz que se queda colgada' {
+    BeforeAll {
+        function New-Tuberia {
+            $s = New-Object IO.Pipes.AnonymousPipeServerStream
+            $c = New-Object IO.Pipes.AnonymousPipeClientStream('In', $s.ClientSafePipeHandle)
+            return @{ Escribe = (New-Object IO.StreamWriter $s); Lee = (New-Object IO.StreamReader $c) }
+        }
+    }
+
+    It 'lee cada linea en cuanto llega y reconoce el cierre' {
+        $t = New-Tuberia
+        $t.Escribe.WriteLine('uno'); $t.Escribe.WriteLine('dos'); $t.Escribe.Flush()
+        Read-EngineLine -Reader $t.Lee -Seconds 5 | Should -BeExactly 'uno'
+        Read-EngineLine -Reader $t.Lee -Seconds 5 | Should -BeExactly 'dos'
+        $t.Escribe.Dispose()
+        Read-EngineLine -Reader $t.Lee -Seconds 5 | Should -BeNullOrEmpty
+    }
+
+    It 'si no contesta, no espera para siempre' {
+        $t = New-Tuberia
+        $r = [Diagnostics.Stopwatch]::StartNew()
+        { Read-EngineLine -Reader $t.Lee -Seconds 0.5 } | Should -Throw '*no responde*'
+        $r.Elapsed.TotalSeconds | Should -BeLessThan 5
+        $t.Escribe.Dispose()
+    }
+
+    It 'si ya nadie espera ese audio, se rinde antes' {
+        $t = New-Tuberia
+        $r = [Diagnostics.Stopwatch]::StartNew()
+        { Read-EngineLine -Reader $t.Lee -Seconds 60 -Abandoned { $true } -AbandonedSeconds 0.5 } | Should -Throw '*no responde*'
+        $r.Elapsed.TotalSeconds | Should -BeLessThan 5
+        $t.Escribe.Dispose()
+    }
+
+    It 'el lector cierra el proceso colgado y repite la frase con otro' {
+        $cfg = @{ Qwen = @{ Dirs = @{} }; EventLog = '' }
+        $sync = @{ Generation = 1; Speed = 1.0; Stopping = $false }
+        $script:avisos = New-Object System.Collections.Generic.List[object]
+        $script:cerrados = 0; $script:abiertos = 0
+        $processes = @{}
+        $bueno = Join-Path $TestDrive 'a.wav'; [IO.File]::WriteAllText($bueno, 'x')
+        function Get-EngineText { param($Engine, $Lang, $Text) $Text }
+        function ConvertFrom-SynthOutput { param($x) @{ Metrics = $null; Path = $x } }
+        function Get-PiperProcess {
+            param($Lang, $Key)
+            if (-not $processes.ContainsKey($Key)) {
+                $script:abiertos++
+                $t = New-Tuberia
+                if ($script:abiertos -gt 1) { $t.Escribe.WriteLine($bueno); $t.Escribe.Flush() }
+                $p = [pscustomobject]@{ StandardOutput = $t.Lee; Tubo = $t }
+                $p | Add-Member ScriptMethod Kill { $script:cerrados++ }
+                $w = New-Object IO.StringWriter
+                $processes[$Key] = @{ Process = $p; Writer = $w }
+            }
+            return $processes[$Key]
+        }
+        $real = ${function:Read-EngineLine}
+        function Read-EngineLine { param($Reader, $Seconds, $Abandoned) $Seconds | Should -Be 120; & $real -Reader $Reader -Seconds 0.5 }
+        $lote = New-Object System.Collections.Generic.List[object]
+        $lote.Add(@{ Generation = 1; Index = 0; Lang = 'es'; Text = 'Hola.'; Wav = $bueno })
+        [void](Invoke-SynthBatch -Key 'es' -Batch $lote -Final)
+        $cerrados | Should -Be 1
+        $avisos.Count | Should -Be 1
+        $avisos[0].Ok | Should -BeTrue
     }
 }

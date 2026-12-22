@@ -170,6 +170,25 @@ function Get-JobOrder {
     return @($desde) + @($antes)
 }
 
+function Read-EngineLine {
+    # La siguiente linea de un motor de voz, sin esperarla para siempre: si el
+    # proceso sigue vivo pero no contesta en Seconds, lanza un error y quien
+    # llama lo cierra. Con Abandoned cierto (ya nadie espera ese audio) basta
+    # con AbandonedSeconds. Cuenta tramos y no reloj: con el equipo suspendido
+    # no pasa el tiempo.
+    param([IO.TextReader]$Reader, [double]$Seconds, [scriptblock]$Abandoned = { $false }, [double]$AbandonedSeconds = 15)
+    $linea = $Reader.ReadLineAsync()
+    $tramo = 250
+    $esperado = 0
+    while (-not $linea.Wait($tramo)) {
+        $esperado += $tramo
+        if ($esperado -ge 1000 * $Seconds -or ($esperado -ge 1000 * $AbandonedSeconds -and (& $Abandoned))) {
+            throw 'El motor de voz no responde.'
+        }
+    }
+    return $linea.Result
+}
+
 function Test-JobTooFar {
     # Si un fragmento de la lectura en curso aun no toca: esta mas alla de lo
     # que se prepara por delante (ReadAhead) o quedo atras tras un salto.

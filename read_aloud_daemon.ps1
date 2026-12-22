@@ -874,7 +874,9 @@ $synthScript = {
                 # del grupo, para no repetirlos si hay que reintentar.
                 while ($Batch.Count -gt 0) {
                     $b = $Batch[0]
-                    $produced = $engine.Process.StandardOutput.ReadLine()
+                    # La voz propia puede estar cargando y hace grupos: se le da mas.
+                    $produced = $(if ($Key -eq 'qwen') { Read-EngineLine -Reader $engine.Process.StandardOutput -Seconds 300 }
+                        else { Read-EngineLine -Reader $engine.Process.StandardOutput -Seconds 120 -Abandoned { $b.Generation -ne $sync.Generation -or $sync.Stopping } })
                     if ($null -eq $produced) { throw 'El motor de voz cerro la salida sin generar audio.' }
                     if ($null -eq $primeroMs) { $primeroMs = $reloj.ElapsedMilliseconds }
                     $salida = ConvertFrom-SynthOutput $produced
