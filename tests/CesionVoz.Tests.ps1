@@ -7,7 +7,7 @@ BeforeAll {
     . (Join-Path $raiz 'lib\ReadAloud.Core.ps1')
     $errores = $null
     $script:arbol = [Management.Automation.Language.Parser]::ParseFile((Join-Path $raiz 'read_aloud_daemon.ps1'), [ref]$null, [ref]$errores)
-    foreach ($nombre in 'Close-QwenForTranslation', 'Test-QwenReady', 'Restore-QwenProcess') {
+    foreach ($nombre in 'Close-QwenForTranslation', 'Test-QwenReady', 'Restore-QwenProcess', 'Test-QwenRoom', 'Get-SynthKey') {
         $f = $arbol.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nombre }, $true)
         . ([scriptblock]::Create($f.Extent.Text))
     }
@@ -105,6 +105,39 @@ Describe 'Ceder la tarjeta con el servidor de la voz en cada estado' {
         $p = $llamadas[0].Parent
         while ($null -ne $p -and $p -isnot [Management.Automation.Language.FunctionDefinitionAst]) { $p = $p.Parent }
         $p | Should -BeNullOrEmpty -Because 'se llama en el bucle, no dentro de una funcion'
+    }
+
+    It 'una lectura no abre la voz si no cabe en la tarjeta: <Libre> GB' -TestCases @(
+        @{ Libre = 0.3; Abre = $false }
+        @{ Libre = 1.4; Abre = $false }
+        @{ Libre = 3.9; Abre = $false }
+        @{ Libre = 4.1; Abre = $true }
+        @{ Libre = 0.0; Abre = $true }
+        @{ Libre = [double]::MaxValue; Abre = $true }
+    ) {
+        # 0.0 es que nvidia-smi no contesto; MaxValue, que no esta.
+        param($Libre, $Abre)
+        $qwenWatch = @{ LastExit = 3; Failures = 0; Next = [DateTime]::UtcNow; Room = $true; RoomUntil = [DateTime]::MinValue }
+        $sync = @{ QwenHold = $false; Stopping = $false }
+        $cfg.Qwen.WaitSeconds = 0
+        $script:piperReason = ''; $script:abiertas = 0; $script:miradas = 0
+        function Test-GpuBusyFile { param($BusyFile) $false }
+        function Get-NvidiaFreeGB { $script:miradas++; $Libre }
+        function Get-BasicKey { param($Lang) $Lang }
+        function Get-PiperProcess { param($Lang, $Key) $script:abiertas++; $processes['qwen'] = New-Servidor -Listo ''; $processes['qwen'] }
+        1..3 | ForEach-Object { Get-SynthKey -Lang 'es' | Should -Be 'es' }
+        $piperReason | Should -Be $(if ($Abre) { 'qwen_cargando' } else { 'tarjeta_llena' })
+        ($abiertas -gt 0) | Should -Be $Abre
+        $miradas | Should -Be 1 -Because 'mirar la tarjeta cuesta 100 ms y no se repite en cada frase'
+        # Se habia cerrado por falta de uso: esta lectura la pidio, y al haber
+        # sitio se abre sola.
+        if (-not $Abre) {
+            $qwenIdleExit = 3; $Libre = 7.0
+            function New-QwenProcess { @{ Nuevo = $true } }
+            Restore-QwenProcess
+            $processes['qwen'].Nuevo | Should -BeTrue
+        }
+        $processes.Clear()
     }
 
     It 'si el traductor pide la tarjeta mientras se mira la memoria, la voz no se abre' {

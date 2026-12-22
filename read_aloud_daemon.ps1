@@ -613,6 +613,10 @@ $synthScript = {
             return (Get-BasicKey $Lang)
         }
         if (Test-QwenReady) { return 'qwen' }
+        if (-not (Test-QwenRoom)) {
+            $script:piperReason = 'tarjeta_llena'
+            return (Get-BasicKey $Lang)
+        }
 
         # La voz Qwen aun carga (de 15 a 50 s segun lo fria que este la
         # cache del disco). Se le da un margen corto desde que arranco; pasado
@@ -631,6 +635,26 @@ $synthScript = {
         Write-SynthLog 'La voz Qwen aun esta cargando: se lee con Piper hasta que termine.'
         $script:piperReason = 'qwen_cargando'
         return (Get-BasicKey $Lang)
+    }
+
+    function Test-QwenRoom {
+        # Si vale la pena abrir la voz para esta lectura. Con menos de lo que
+        # ocupan sus pesos (4 GB) no cabe: Windows la reparte con la RAM, deja
+        # sin memoria a los demas programas y la frase tarda mas. Se lee con la
+        # basica y la voz se abre sola cuando hay sitio (Restore-QwenProcess).
+        # Una lectura de memoria fallida (0) no la bloquea.
+        if ($processes.ContainsKey('qwen') -and -not $processes['qwen'].Process.HasExited) { return $true }
+        if ([DateTime]::UtcNow -ge $qwenWatch.RoomUntil) {
+            $libre = Get-NvidiaFreeGB
+            $antes = $qwenWatch.Room
+            $qwenWatch.Room = $libre -le 0 -or $libre -ge [Math]::Min(4.0, $cfg.Qwen.ReopenFreeGB)
+            # nvidia-smi tarda unos 100 ms: no se repite en cada frase.
+            $qwenWatch.RoomUntil = [DateTime]::UtcNow.AddSeconds(5)
+            if ($antes -and -not $qwenWatch.Room) { Write-SynthLog ('La voz Qwen no cabe en la tarjeta grafica (quedan {0:N1} GB): se lee con la basica hasta que haya sitio.' -f $libre) }
+        }
+        # Si se habia cerrado por falta de uso, esta lectura ya la pidio.
+        if (-not $qwenWatch.Room) { $qwenWatch.LastExit = $null }
+        return $qwenWatch.Room
     }
 
     function Get-ReadingKey {
@@ -988,7 +1012,7 @@ $synthScript = {
     # 0: se le cerro la entrada; 4 y 5: cedio la tarjeta; 3: --inactivo.
     $qwenIdleExit = 3
     $qwenCleanExits = @(0, 3, 4, 5)
-    $qwenWatch = @{ Next = [DateTime]::UtcNow; LastExit = $null; Failures = 0 }
+    $qwenWatch = @{ Next = [DateTime]::UtcNow; LastExit = $null; Failures = 0; Room = $true; RoomUntil = [DateTime]::MinValue }
 
     function Reset-SynthProcesses {
         # Los ajustes de voz cambiaron: se cierran solo los procesos que lo

@@ -157,7 +157,9 @@ RAM. Para que ninguna lectura espere esa carga, se abre con el proceso
 residente y se queda abierto. Se cierra solo cuando otro programa empieza a
 usar 1.5 GB más de la tarjeta que cuando cargó, tras un minuto sin leer, y se
 vuelve a cargar en cuanto la tarjeta tiene `QwenReopenFreeGB` libres. Si se
-cerró por `QwenIdleMinutes`, en cambio, espera a la lectura siguiente.
+cerró por `QwenIdleMinutes`, en cambio, espera a la lectura siguiente. Una
+lectura tampoco la abre si quedan menos de 4 GB libres, que es lo que ocupan sus
+pesos: se lee con la voz básica hasta que haya sitio.
 
 Mientras un paso pesado de la voz personalizada (transcribir, separar,
 entrenar) usa la tarjeta, deja su número de proceso en `gpu_ocupada`, en la
@@ -566,7 +568,7 @@ arranque escribe un `inicio`: para unir eventos, cuenta los `inicio` que van.
 | `inicio` | Al arrancar el lector | `version`, `motores`, `rendimiento`, `qwen_lote`, `energia` |
 | `lectura` | Al empezar una lectura | `lectura`, `via` (`atajo`, `tuberia` o `ajustes`), `traduccion`, `idioma`, `idiomas`, `fragmentos`, `guardados` (frases con audio guardado), `estimado_s`, `plan_ms`, `primer_lote_ms`, `qwen_listo`, `velocidad`, rasgos del texto, `energia` |
 | `fragmento` | Al llegar el audio de una frase | `i`, `motor` (`guardado` si se copió del audio guardado), `grupo`, `audio_s` frente a `estimado_s`, `margen_s` (audio que quedaba antes de necesitarla; 0 si se la esperaba, negativo si quedó atrás tras un salto), `cambiado`, rasgos del texto |
-| `grupo` | Al terminar de generar un grupo | `grupo`, `ms` (cuándo se mandó), `motor` y `pedido`, `motivo` (por qué Piper en vez de Qwen: `qwen_cargando`, `tarjeta_ocupada`, `cedida_al_traductor`, `qwen_fallo`), `tamano`, `tope`, `salto`, `espera_motor_ms`, `gen_ms`, `descartado` (su lectura ya se había reemplazado), `cancelado` (se soltó a medias porque ya no hacía falta), `servidor`, `energia` |
+| `grupo` | Al terminar de generar un grupo | `grupo`, `ms` (cuándo se mandó), `motor` y `pedido`, `motivo` (por qué Piper en vez de Qwen: `qwen_cargando`, `tarjeta_ocupada`, `tarjeta_llena`, `cedida_al_traductor`, `qwen_fallo`), `tamano`, `tope`, `salto`, `espera_motor_ms`, `gen_ms`, `descartado` (su lectura ya se había reemplazado), `cancelado` (se soltó a medias porque ya no hacía falta), `servidor`, `energia` |
 | `espera` | Al llegar el audio que se esperaba, o al cortarse la espera | `i`, `clase` (`arranque`, `frase` o `salto`), `s`, `cortada`, `motor`, `grupo`, `tamano` |
 | `accion` | Pausa, sigue, salto, velocidad, panel | `accion`, `via` (`raton`, `atajo`, `tuberia`), `posicion_s`; en un salto, `origen` (`atras`, `adelante`, `barra`, `texto`, `frase_anterior`, `frase_siguiente`, `inicio`), `hasta_s` y `listo` |
 | `fin` | Al terminar, detener, reemplazar o cerrar | `motivo`, `posicion_s`, `total_s`, `listos`, `esperas`, `espera_max_s`, `arranque_s`, `primer_avance_ms`, `saltos`, `velocidad`, `salida` (`continua` o `wpf`), `reaperturas` (veces que hubo que abrir otra vez el dispositivo) |

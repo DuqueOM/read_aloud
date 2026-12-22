@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A leftover GPU mark whose process number was reused by another program no longer keeps the custom voice from loading. A mark that is still being written counts as busy.
 - If continuous audio fails while a reading is paused, the backup player no longer starts playing on its own.
 - Stopping a reading also stops generating the rest of it. The voice used to keep working in the background until the end of the text.
+- A reading no longer opens the custom voice when the GPU has less free memory than the model needs (4 GB). It used to fill the card and take system memory. The basic voice reads, and the custom voice loads when there is room.
 - A "voice ready" signal left by an earlier start of the custom voice is ignored.
 
 ## [1.11.0-rc.11] - 2026-12-22
