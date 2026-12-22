@@ -35,6 +35,7 @@ lectura a propósito y hay que actualizar la prueba.
 | `RutasPiper.Tests.ps1` | La ruta que recibe `piper.exe` cuando la carpeta del usuario tiene tildes o eñes, y el motivo que muestra la instalación si la prueba de la voz falla. |
 | `ReadAloud.Setup.Tests.ps1` | `lib\ReadAloud.Setup.ps1`: el archivo de avance, la descarga que cuenta lo bajado y la página del asistente que lo lee. |
 | `Instalador.Idiomas.Tests.ps1` | Los idiomas en el asistente y en Ajustes: las casillas, lo que baja agregar uno y las voces de un idioma sin voz alta. |
+| `test_carga.py` | Que cargar la voz propia no retenga RAM (`lib\servidor_qwen.py`): con poca libre devuelve lo ya leído, con de sobra no toca nada. Sin modelo ni tarjeta. |
 | `test_qwen_bloques.py` | `lib\qwen_bloques.py` (ADR 0021), con audio hecho en la prueba: qué frases van juntas, dónde se corta un bloque, cuándo no se acepta el corte y qué ancla se elige. Corre con `python -m unittest discover -s tests` y pide `numpy`. |
 | `SpeechPlan.Tests.ps1` | El plan completo de cada texto de `fixtures\textos` contra `fixtures\planes`, y una prueba de humo de `read_aloud.ps1 -ShowPlan`. |
 | `Ajustes.Tests.ps1` | El panel de ajustes, leído como XML sin abrir ventanas: sus páginas, las guías, Reiniciar y la marca del texto pequeño |

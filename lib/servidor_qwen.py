@@ -81,7 +81,9 @@ argumentos.add_argument(
     help="carpeta donde se guarda el ancla de cada voz; sin ella no se lee por bloques",
 )
 argumentos.add_argument("--cancelar", default="", help="archivo con el `turno` del grupo que ya no hace falta")
-argumentos.add_argument("--latido", default="", help="archivo cuya fecha cambia mientras se genera: el lector no lo toma por colgado")
+argumentos.add_argument(
+    "--latido", default="", help="archivo cuya fecha cambia mientras se genera: el lector no lo toma por colgado"
+)
 argumentos.add_argument(
     "--prueba", default="", help="lee una frase con --voz, la guarda en este WAV y termina: 0 si la voz sirve"
 )
@@ -96,6 +98,9 @@ os.environ["HF_HOME"] = opciones.hf_home
 os.environ["HF_HUB_OFFLINE"] = "1"
 # ONNX Runtime (lo importa qwen_tts) puede traer su telemetria encendida.
 os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+# OpenBLAS (numpy y scipy traen uno cada uno) aparta memoria por cada hilo del
+# procesador: con 24, 1,5 GB comprometidos. Aqui el trabajo va en la tarjeta.
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
 
 import numpy as np
 import soundfile as sf
@@ -611,6 +616,48 @@ class Voces:
         log(f"voz entrenada {'puesta' if lora else 'quitada'} en {time.perf_counter() - inicio:.2f} s")
 
 
+RAM_JUSTA = 3 * 1024**3  # con menos libre, la carga devuelve lo que ya copio
+
+
+def ram_disponible() -> int:
+    class Estado(ctypes.Structure):
+        _fields_ = [("largo", ctypes.c_uint32), ("uso", ctypes.c_uint32)] + [
+            (n, ctypes.c_uint64) for n in ("total", "libre", "p_total", "p_libre", "v_total", "v_libre", "extra")
+        ]
+
+    estado = Estado(largo=ctypes.sizeof(Estado))
+    return estado.libre if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(estado)) else RAM_JUSTA
+
+
+class SinRetenerRam:
+    """Durante la carga, devuelve a Windows las paginas del archivo de pesos.
+
+    Los pesos se leen con el archivo mapeado en memoria: van a la tarjeta, pero
+    lo ya copiado sigue contando como RAM en uso, unos 4 GB por unos segundos.
+    Con poca RAM libre, Windows se la quitaria a los demas programas. Las
+    paginas siguen en la cache del disco: si hicieran falta, vuelven sin leerlo."""
+
+    def __enter__(self):
+        self._fin = threading.Event()
+        self._hilo = threading.Thread(target=self._soltar, daemon=True)
+        self._hilo.start()
+        return self
+
+    def __exit__(self, *_):
+        self._fin.set()
+        self._hilo.join(2)
+
+    def _soltar(self) -> None:
+        proceso = ctypes.windll.kernel32.GetCurrentProcess
+        proceso.restype = ctypes.c_void_p
+        while not self._fin.wait(0.25):
+            try:
+                if ram_disponible() < RAM_JUSTA:
+                    ctypes.windll.psapi.EmptyWorkingSet(ctypes.c_void_p(proceso()))
+            except (AttributeError, OSError):
+                return
+
+
 def cargar(carpeta: Path) -> Voces:
     ajuste = json.loads((carpeta / "ajuste.json").read_text(encoding="utf-8"))
     # Desde la carpeta local de la cache: con el nombre del modelo, el
@@ -1062,7 +1109,8 @@ def main() -> int:
     if opciones.prueba:
         return probar()
     inicio = time.perf_counter()
-    voces = cargar(Path(opciones.voz))
+    with SinRetenerRam():
+        voces = cargar(Path(opciones.voz))
     log(f"pesos listos en {time.perf_counter() - inicio:.1f} s")
     # El modelo chico se graba una vez por tamano de grupo; se hace aqui para
     # que ninguna lectura pague esa espera.
