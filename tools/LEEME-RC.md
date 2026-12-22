@@ -1,4 +1,4 @@
-# Read Aloud 1.11.0-rc.11 para evaluación local
+# Read Aloud 1.11.0-rc.12 para evaluación local
 
 Esta copia usa Piper con Claude en español y Lessac en inglés. Traduce entre ambos idiomas con Bergamot. Tiene su propio proceso, ajustes, registros y caché. Los atajos globales siguen perteneciendo a la versión habitual. No instala accesos de inicio ni busca actualizaciones. La separación de datos no bloquea la red del sistema.
 
@@ -21,5 +21,8 @@ ContinuousAudio viene activado. Toda la lectura suena como una sola señal, sin 
 
 - Cambia de altavoces a audífonos durante una lectura. Debe seguir en la misma frase.
 - Pausa más de un minuto y continúa. Debe seguir donde calló.
+- Lee un documento de más de 50 páginas. Debe sonar en uno o dos segundos.
+- Pulsa avanzar varias veces seguidas. Debe avanzar todas, aunque aún no haya audio.
+- En Ajustes, Modelos y equipo, cambia el perfil y la generación anticipada durante una lectura. No debe cortarse.
 
 La prueba de Piper no valida las voces personalizadas de Qwen. No distribuir esta copia con los recursos locales. Los archivos generados en runtime y tmp pueden contener datos de lectura.

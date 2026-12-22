@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0-rc.12] - 2026-12-22
+
+Local release candidate. It adds everything finished after rc.11.
+
 ### Added
 
 - Computer profiles in Settings, Models and computer: Automatic, Limited computer, Balanced and Maximum. A profile does not overwrite your settings; the ones it decides are shown as disabled and come back with Automatic. Maximum first shows how much memory it can use and asks for confirmation. It uses the best installed translator that fits, and closes the custom voice while translating if both do not.
