@@ -3,10 +3,9 @@
 Uso: inicio-senal.py Captura.exe carpeta [--procesos 3] [--veces 8] [--frio] [--carga N]
      inicio-senal.py --probar      (comprueba el medidor, sin audio)
 
-Cada proceso va dentro de Captura, que guarda lo que Windows recibe de el y, si es
-uno solo, tambien lo que sale por el dispositivo. Si falta algo solo en la del
-proceso, lo perdio la medida; si falta en las dos, no llego a sonar. Con varios a
-la vez las senales se pisan en el dispositivo y solo vale la del proceso.
+Cada proceso va dentro de Captura, que guarda dos capturas independientes de lo que
+Windows recibe de el. Si no falta lo mismo en las dos, lo perdio la medida. Si falta
+lo mismo, no se sabe. No se graba el dispositivo: recogeria lo que suene de otros.
 """
 
 import argparse
@@ -99,15 +98,13 @@ def main():
     trabajo = [subprocess.Popen([sys.executable, "-I", "-S", "-c", OCUPA % (8 + a.veces * 2.0)]) for _ in range(a.carga)]
     hijos = []
     for k in range(a.procesos):
-        env = dict(os.environ, CAPTURA_WAV=str(d / f"proceso{k}.wav"))
-        if a.procesos == 1:
-            env["CAPTURA_SISTEMA"] = str(d / "dispositivo0.wav")
+        env = dict(os.environ, CAPTURA_WAV=str(d / f"primera{k}.wav"), CAPTURA_WAV2=str(d / f"segunda{k}.wav"))
         hijos.append(subprocess.Popen([a.captura, *ps], env=env, stdout=open(d / f"p{k}.txt", "w"), stderr=subprocess.STDOUT))
     for h in hijos:
         h.wait()
     for t in trabajo:
         t.kill()
-    for donde in ("proceso", "dispositivo") if a.procesos == 1 else ("proceso",):
+    for donde in ("primera", "segunda"):
         hallados = []
         for k in range(a.procesos):
             hallados += [(k, i + 1, *v[1:]) for i, v in enumerate(mide(carga(d / f"{donde}{k}.wav"), x))]

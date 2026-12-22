@@ -35,27 +35,40 @@ Con la tarjeta llena, Máximo tradujo con Bergamot y leyó con Piper. Ninguna le
 |---|---|
 | Pausa de 62 s | Silencio de 62,04 s; sigue a 3,6 ms de donde calló; 0 reaperturas |
 | Fallo de la salida durante la pausa (provocado) | 4,1 s de silencio, no se reanuda sola; al seguir termina con el respaldo |
-| Detener a los 0,4, 1,5 y 3 s, y en pausa (Piper) | Nada nuevo pasado 1 s, procesador al 0 %, sin WAV sueltos |
+| Detener a los 0,4, 1,5 y 3 s, y en pausa (Piper) | Nada nuevo pasado 1 s y sin WAV sueltos. A los 0,4 s acabó la frase que ya se generaba (0,16 s) y se descartó |
 | Igual a los 1,5 y 5 s, y en pausa (voz de la tarjeta) | Igual; la lectura siguiente funciona |
 
 Pendiente: desconectar un dispositivo de verdad.
 
 ## El principio que falta
 
-En la prueba de la pausa se perdieron unos 100 ms con voz al empezar (de los 90 a los 190 ms de la frase). Después todo cuadra a 0,0 ms, y el hueco acaba en un múltiplo de 10 ms, que es el periodo del motor de audio de Windows. No se perdió en el WAV ni en la cola del lector.
+A veces la captura no trae los primeros milisegundos de la primera lectura. El resto cuadra a 0,0 ms. El audio está entero en el WAV y el lector lo entrega.
 
-| Señal | Inicios | Con pérdida |
+| Lector completo, primera lectura tras abrirlo | Lecturas | Con pérdida |
 |---|---|---|
-| Lector completo, tras el hallazgo | 28 | 0 |
+| Una captura | 22 | 3 (100, 380 y 710 ms con voz) |
+| Dos capturas independientes a la vez, dos lectores arrancando juntos | 23 | 9 (10 a 390 ms) |
+
+En 4 de esas 9, las dos capturas del mismo lector no perdieron lo mismo: por ejemplo 60 ms una y nada la otra. Ahí **lo perdió la medida, al menos en parte**. En las otras 5 perdieron lo mismo (10 a 110 ms), justo donde Windows dejó de entregar datos a las dos. Para esas no se sabe si se oyó.
+
+Con señales sintéticas y procesos sencillos:
+
+| Caso | Inicios | Con pérdida |
+|---|---|---|
 | Procesos que se solapan, y otros dos pausando sin parar | 108 | 0 |
-| Primer inicio de tres procesos a la vez, procesador ocupado | 18 | 3 (20 a 30 ms) |
-| Inicios siguientes de esos procesos | 42 | 0 |
-| Primer inicio de tres procesos a la vez, sin carga | 15 | 0 |
-| Un solo proceso, procesador ocupado | 14 | 0 |
+| Tres procesos a la vez, procesador ocupado | 60 | 3 (20 a 30 ms), siempre el primer inicio |
+| Tres procesos a la vez, sin carga | 30 | 0 |
+| Un proceso, con y sin carga | 28 | 0 |
 
-Lo favorecen el primer uso del audio, el procesador ocupado y varios programas abriéndolo a la vez. No se sabe todavía si falta en el altavoz o solo en la captura por proceso: `Captura` ya guarda también la salida del dispositivo (`CAPTURA_SISTEMA`), pero no ha coincidido con una pérdida. Se repite con `S3/inicio-senal.py`.
+Aparte, una tanda agotó la memoria del equipo por un error del propio guion, ya corregido: solo sonaron 21 inicios de 30 y 2 perdieron 20 ms. No cuenta.
 
-Otra cosa es el retraso al soltar la tarjeta: abrir la salida (`waveOutOpen`) tardó 383 ms en vez de 10 a 40, y en cinco pasadas el audio avanzó entre 0,3 y más de 1,5 s después de estar lista la frase. No se pierde nada.
+Ocurre sobre todo al abrir el audio por primera vez con el equipo ocupado. No hay un fallo demostrado del lector y no se ha cambiado nada. Para cerrarlo hace falta una grabación por cable o una escucha, con el equipo en silencio. Grabar la salida del dispositivo no sirve: recoge también lo que suene de otros programas.
+
+Por lo mismo, los inicios incompletos que aparecen en `S3/LECTOR.md` no prueban que faltara sonido.
+
+## Retraso al soltar la tarjeta
+
+Abrir la salida (`waveOutOpen`) tardó 383 ms en vez de 10 a 40, y en cinco pasadas el audio avanzó entre 0,3 y más de 1,5 s después de estar lista la frase. No se pierde nada.
 
 ## Generación anticipada
 

@@ -26,7 +26,7 @@ function Save-Wavs { Get-ChildItem $tmp -Filter 'ra_*.wav' | ForEach-Object {
 $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $line = "-NoProfile -ExecutionPolicy Bypass -STA -File `"$App\read_aloud_daemon.ps1`""
 $info = New-Object Diagnostics.ProcessStartInfo($ps, $line)
-if ($Capture) { $info.FileName = $Capture; $info.Arguments = "`"$ps`" $line"; $info.EnvironmentVariables['CAPTURA_WAV'] = (Join-Path $Keep 'captura.wav'); $info.EnvironmentVariables['CAPTURA_SISTEMA'] = (Join-Path $Keep 'sistema.wav') }
+if ($Capture) { $info.FileName = $Capture; $info.Arguments = "`"$ps`" $line"; $info.EnvironmentVariables['CAPTURA_WAV'] = (Join-Path $Keep 'captura.wav'); $info.EnvironmentVariables['CAPTURA_WAV2'] = (Join-Path $Keep 'captura2.wav') }
 $info.UseShellExecute = $false; $info.CreateNoWindow = $true
 $d = [Diagnostics.Process]::Start($info)
 $clock = [Diagnostics.Stopwatch]::StartNew(); $done = $false; $step = 0; $mark = 0.0; $sent = 1
