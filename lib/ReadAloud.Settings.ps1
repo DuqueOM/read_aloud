@@ -2896,9 +2896,9 @@ $aj.BtnInstalarUpdate.Add_Click({
     if ($respuesta -ne 'Yes') { return }
 
     # Sin ventanas, como "Actualizar solo": el instalador vuelve a abrir Read
-    # Aloud al terminar. Si asi ya fallo dos veces con esta version, se abre el
+    # Aloud al terminar. Si asi ya fallo dos veces con esta version, o falta Visual C++, se abre el
     # asistente, que muestra que pasa.
-    if (Test-AutoInstallAllowed -State $script:estadoActualizaciones -Version ([string]$script:actualizacionRelease.tag_name)) {
+    if (Test-AutoInstallAllowed -State $script:estadoActualizaciones -Version ([string]$script:actualizacionRelease.tag_name) -VcRuntime (Test-VcRuntime)) {
         Set-ActualizarNota (T 'Descargando. Read Aloud se cierra, se actualiza y vuelve a abrirse solo en un minuto.')
         $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
         Start-AutoUpdate -Release $script:actualizacionRelease -Manual

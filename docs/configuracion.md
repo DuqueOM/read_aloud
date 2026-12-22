@@ -451,6 +451,18 @@ archivo en uso, un corte de luz), deja de insistir y solo avisa, como con
 «Actualizar solo» apagado. «Descargar e instalar» abre entonces el asistente
 del instalador.
 
+Si falta Visual C++, el instalador sin ventanas no cambia nada: el permiso de
+administrador saldría donde nadie lo ve. «Actualizar solo» entonces solo avisa,
+y «Descargar e instalar» abre el asistente, que sí lo pide. Códigos de salida
+del instalador, para quien lo corra con `/VERYSILENT`:
+
+| Código | Significado |
+|---|---|
+| 0 | Todo instalado |
+| 7 | Falta Visual C++ (o Windows no dejó empezar): no se cambió nada |
+| 101 | Los archivos están, pero no hay voz que funcione. El motivo, en `runtime\setup.log` |
+| 102 | Lee, pero falta algo de la traducción, del diccionario o de Kokoro |
+
 La suma SHA-256 asegura que el instalador es el del release, sin cambios en
 el camino; no lo firma nadie (el instalador no tiene firma de código). Si
 prefieres revisar cada versión antes de instalarla, apaga «Actualizar solo».

@@ -273,8 +273,11 @@ function Get-AutoUpdateKind {
 $script:RA_AutoInstallMaxAttempts = 2
 
 function Test-AutoInstallAllowed {
-    param($State, [string]$Version)
-    if ($State.Damaged) { return $false }
+    # VcRuntime: si falta Visual C++, el instalador sin ventanas no puede pedir
+    # el permiso de administrador (nadie lo ve y caduca). Se avisa, y "Descargar
+    # e instalar" abre el asistente, que si lo pide a la vista.
+    param($State, [string]$Version, [bool]$VcRuntime = $true)
+    if ($State.Damaged -or -not $VcRuntime) { return $false }
     if ([string]$State.AutoVersion -ne $Version) { return $true }
     return ([int]$State.AutoAttempts -lt $script:RA_AutoInstallMaxAttempts)
 }

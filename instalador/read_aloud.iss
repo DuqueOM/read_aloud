@@ -112,6 +112,8 @@ es.CauseDetail=Detalle: %1
 en.CauseDetail=Detail: %1
 es.CauseVc=Falta Microsoft Visual C++, que piper.exe necesita: instálalo desde https://aka.ms/vs/17/release/vc_redist.x64.exe y vuelve a intentarlo.
 en.CauseVc=Microsoft Visual C++, which piper.exe needs, is missing: install it from https://aka.ms/vs/17/release/vc_redist.x64.exe and try again.
+es.SilentNoVc=Falta Microsoft Visual C++ y una instalación silenciosa no puede pedir permiso para instalarlo. No se cambió nada. Instálalo desde https://aka.ms/vs/17/release/vc_redist.x64.exe, o abre este instalador sin /SILENT.
+en.SilentNoVc=Microsoft Visual C++ is missing and a silent installation cannot ask for permission to install it. Nothing was changed. Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe, or run this installer without /SILENT.
 es.LockedLeft=Algunos archivos de Read Aloud estaban en uso y no se pudieron borrar. Reinicia el equipo y borra la carpeta de instalacion a mano.
 en.LockedLeft=Some Read Aloud files were in use and could not be deleted. Restart the computer and delete the installation folder by hand.
 es.RunNow=Iniciar Read Aloud ahora
@@ -311,6 +313,7 @@ var
   RamMB: Integer;
   TieneAvx2: Boolean;
   VramMB: Integer;
+  CodigoDeSetup: Integer;
 
 function LeerVramNvidia: Integer;
 var
@@ -447,6 +450,14 @@ begin
   Result := Result + ' -UiLanguage ' + ActiveLanguage;
 end;
 
+// Las bibliotecas que necesita piper.exe (igual que Test-VcRuntime).
+function HayVisualC: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{sys}\vcruntime140.dll')) and
+    FileExists(ExpandConstant('{sys}\vcruntime140_1.dll')) and
+    FileExists(ExpandConstant('{sys}\msvcp140.dll'));
+end;
+
 // Al actualizar, el proceso residente tiene los archivos en uso: se cierra antes.
 // Y los diccionarios de fabrica se reemplazan por los nuevos: se guarda una copia
 // de los actuales por si la persona los habia editado a mano (lo suyo, sus
@@ -458,6 +469,14 @@ var
   Nombre: String;
   I: Integer;
 begin
+  // Sin ventanas, el permiso de administrador para Visual C++ sale donde nadie
+  // lo ve y caduca a los dos minutos. Se dice antes de cerrar el lector y de
+  // copiar nada: lo que hubiera instalado sigue como estaba (codigo 7).
+  if WizardSilent and not HayVisualC then
+  begin
+    Result := CustomMessage('SilentNoVc');
+    Exit;
+  end;
   if FileExists(ExpandConstant('{app}\cerrar_read_aloud.vbs')) then
   begin
     Exec(ExpandConstant('{sys}\wscript.exe'), '"' + ExpandConstant('{app}\cerrar_read_aloud.vbs') + '"', '', SW_HIDE, ewWaitUntilTerminated, Codigo);
@@ -716,6 +735,7 @@ begin
     Ok := EjecutarConAvance('-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\setup.ps1') + '" -NoStartupPrompt' +
       ' -ProgressFile "' + Runtime + '\progreso_instalacion.txt"' + ArgumentosDePiezas + Idiomas,
       Runtime + '\progreso_instalacion.txt', CustomMessage('ProgressStarting'), Codigo, Motivo);
+    if Ok then CodigoDeSetup := Codigo else CodigoDeSetup := 1;
     // 2: las voces estan, pero alguna parte de la traduccion o del diccionario no.
     if Ok and (Codigo = 2) then
       SuppressibleMsgBox(ConMotivo(CustomMessage('TranslationFailed'), Motivo), mbInformation, MB_OK, IDOK)
@@ -735,6 +755,16 @@ begin
       Exec(ExpandConstant('{sys}\wscript.exe'), '"' + ExpandConstant('{app}\iniciar_read_aloud.vbs') + '"',
         ExpandConstant('{app}'), SW_HIDE, ewNoWait, Codigo);
   end;
+end;
+
+// Si setup.ps1 no termino bien, el instalador no sale con 0: en silencio no se
+// ve ningun aviso. 101: sin voz que lea; 102: falta algo de la traduccion, del
+// diccionario o de Kokoro.
+function GetCustomSetupExitCode: Integer;
+begin
+  Result := 0;
+  if CodigoDeSetup = 2 then Result := 102
+  else if CodigoDeSetup <> 0 then Result := 101;
 end;
 
 // Al desinstalar se borra lo que bajo setup.ps1 (motor, voces, traduccion y

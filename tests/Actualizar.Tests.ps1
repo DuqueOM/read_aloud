@@ -218,6 +218,37 @@ Describe 'Actualizar solo en el panel de ajustes' {
     }
 }
 
+Describe 'Instalacion silenciosa sin Visual C++' {
+    It 'Actualizar solo no corre el instalador sin ventanas; con Visual C++, si' {
+        $e = @{ AutoVersion = ''; AutoAttempts = 0; Damaged = $false }
+        Test-AutoInstallAllowed -State $e -Version 'v1.6.0' -VcRuntime $false | Should -BeFalse
+        Test-AutoInstallAllowed -State $e -Version 'v1.6.0' -VcRuntime $true | Should -BeTrue
+        $script:daemonA | Should -Match 'Test-AutoInstallAllowed .+ -VcRuntime \(Test-VcRuntime\)'
+        $script:ajA | Should -Match 'Test-AutoInstallAllowed .+ -VcRuntime \(Test-VcRuntime\)'
+    }
+
+    It 'el instalador para antes de cerrar el lector y de copiar nada' {
+        $f = [regex]::Match($script:issA, '(?s)function PrepareToInstall.*?\nend;').Value
+        $f | Should -Match "if WizardSilent and not HayVisualC then\s+begin\s+Result := CustomMessage\('SilentNoVc'\);\s+Exit;"
+        $f.IndexOf('HayVisualC') | Should -BeLessThan $f.IndexOf('cerrar_read_aloud')
+        foreach ($i in 'es', 'en') { $script:issA | Should -Match "(?m)^$i\.SilentNoVc=.*vc_redist" }
+    }
+
+    It 'mira las mismas bibliotecas que Test-VcRuntime' {
+        $core = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\ReadAloud.Core.ps1'))
+        $f = [regex]::Match($core, '(?s)function Test-VcRuntime \{.*?\n\}').Value
+        $ps = @([regex]::Matches($f, "'(\w+\.dll)'") | ForEach-Object { $_.Groups[1].Value })
+        $g = [regex]::Match($script:issA, '(?s)function HayVisualC.*?\nend;').Value
+        $ps.Count | Should -Be 3
+        @([regex]::Matches($g, '\{sys\}\\(\w+\.dll)') | ForEach-Object { $_.Groups[1].Value }) | Should -Be $ps
+    }
+
+    It 'un fallo de setup.ps1 no sale con 0' {
+        $script:issA | Should -Match 'if Ok then CodigoDeSetup := Codigo else CodigoDeSetup := 1;'
+        $script:issA | Should -Match '(?s)function GetCustomSetupExitCode: Integer;.*?102.*?101'
+    }
+}
+
 Describe 'El instalador vuelve a abrir Read Aloud tras actualizarse solo' {
     It 'con /AUTOACTUALIZAR=1, aunque corra en silencio' {
         $script:issA | Should -Match "ExpandConstant\('\{param:AUTOACTUALIZAR\|0\}'\) = '1'"

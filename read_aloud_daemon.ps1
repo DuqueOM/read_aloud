@@ -7824,9 +7824,10 @@ function Step-UpdateCheck {
     if (Test-NewerVersion -Current $actual -Latest $release.tag_name) {
         # Con el instalador, si ya se intento instalar esta version las veces
         # del tope y se sigue en la anterior, no se insiste: se avisa.
-        $autoPermitida = ((Get-AutoUpdateKind -Root $paths.Root) -eq 'git') -or (Test-AutoInstallAllowed -State $script:estadoActualizaciones -Version ([string]$release.tag_name))
+        $autoPermitida = ((Get-AutoUpdateKind -Root $paths.Root) -eq 'git') -or (Test-AutoInstallAllowed -State $script:estadoActualizaciones -Version ([string]$release.tag_name) -VcRuntime (Test-VcRuntime))
         if ([bool]$settings.UpdateAuto -and -not $autoPermitida) {
-            Write-DaemonLog ('Actualizar solo: la {0} ya se intento instalar {1} veces y sigue la {2}; solo se avisa.' -f $release.tag_name, $script:estadoActualizaciones.AutoAttempts, $actual)
+            Write-DaemonLog $(if (Test-VcRuntime) { 'Actualizar solo: la {0} ya se intento instalar {1} veces y sigue la {2}; solo se avisa.' -f $release.tag_name, $script:estadoActualizaciones.AutoAttempts, $actual }
+                else { 'Actualizar solo: falta Visual C++ y sin ventanas no se puede pedir permiso para instalarlo; de la {0} solo se avisa.' -f $release.tag_name })
         }
         if ([bool]$settings.UpdateAuto -and $autoPermitida) {
             Start-AutoUpdate -Release $release
