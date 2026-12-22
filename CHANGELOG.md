@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0-rc.11] - 2026-12-22
+
+Local release candidate.
+
 ### Fixed
 
 - Audio saved incomplete by an earlier version is no longer reused after updating, and its expiry is no longer renewed. The sentence is generated again.
