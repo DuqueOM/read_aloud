@@ -1,4 +1,4 @@
-"""Que cargar la voz propia no retenga la RAM del equipo (lib/servidor_qwen.py).
+"""Que cargar la voz propia no retenga la RAM del equipo (lib/memoria_voz.py).
 
 Solo la parte de Windows, sin modelo ni tarjeta: un archivo mapeado de 64 MB hace
 de pesos. Corre con `python -m unittest discover -s tests`."""
@@ -14,19 +14,13 @@ import unittest
 from pathlib import Path
 
 SERVIDOR = Path(__file__).resolve().parents[1] / "lib" / "servidor_qwen.py"
+MODULO = SERVIDOR.with_name("memoria_voz.py")
 MEGA = 1024 * 1024
 
 
 def piezas() -> dict:
-    arbol = ast.parse(SERVIDOR.read_text(encoding="utf-8"))
-    arbol.body = [
-        n
-        for n in arbol.body
-        if getattr(n, "name", "") in ("ram_disponible", "SinRetenerRam")
-        or (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "RAM_JUSTA")
-    ]
-    espacio = {"ctypes": ctypes, "threading": threading}
-    exec(compile(arbol, str(SERVIDOR), "exec"), espacio)
+    espacio: dict = {}
+    exec(compile(MODULO.read_text(encoding="utf-8"), str(MODULO), "exec"), espacio)
     return espacio
 
 
@@ -83,6 +77,26 @@ class CargaSinRetenerRam(unittest.TestCase):
     def test_openblas_no_aparta_memoria_por_hilo(self):
         texto = SERVIDOR.read_text(encoding="utf-8")
         self.assertLess(texto.index('"OPENBLAS_NUM_THREADS"] = "1"'), texto.index("import numpy"))
+
+    def test_cada_carga_del_modelo_devuelve_la_ram(self):
+        """Leer, probar una voz importada y crear una: ninguna carga queda fuera."""
+        for nombre, funcion in (("servidor_qwen.py", "cargar"), ("crear_voz_qwen.py", "from_pretrained")):
+            arbol = ast.parse(SERVIDOR.with_name(nombre).read_text(encoding="utf-8"))
+            dentro = {
+                id(n)
+                for w in ast.walk(arbol)
+                if isinstance(w, ast.With) and "SinRetenerRam" in ast.dump(w.items[0])
+                for n in ast.walk(w)
+            }
+            cargas = [
+                n
+                for n in ast.walk(arbol)
+                if isinstance(n, ast.Call) and funcion == getattr(n.func, "id", getattr(n.func, "attr", ""))
+            ]
+            sueltas = [n.lineno for n in cargas if id(n) not in dentro]
+            self.assertTrue(cargas)
+            # preparar() llama a cargar() dentro del with de main().
+            self.assertEqual(len(sueltas), {"servidor_qwen.py": 1, "crear_voz_qwen.py": 0}[nombre], (nombre, sueltas))
 
 
 if __name__ == "__main__":

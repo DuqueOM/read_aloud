@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Importing or creating a Qwen3-TTS voice checks the free memory first, like loading the custom voice does. With less than `QwenMinFreeRamMB` it stops, says how much is missing and leaves nothing half installed. Both also give memory back to Windows while the model loads.
+
 ## [1.11.0-rc.13] - 2026-12-22
 
 ### Changed

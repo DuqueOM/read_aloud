@@ -868,8 +868,16 @@ function Add-SetupQwenVoice {
 
 function Invoke-SetupVoicePython {
     # Un guion de lib con el Python de la voz: Code y Lines, lo que escribio.
+    # Carga el modelo: con menos RAM libre que QwenMinFreeRamMB no se abre.
     param([hashtable]$Qwen, [string]$Script, [string[]]$Arguments)
 
+    $minimo = [double]$settings.QwenMinFreeRamMB
+    $libre = Get-RamAvailableMiB
+    if (-not (Test-RamForVoice -FreeMiB $libre -NeedMiB $minimo -Blocked $false)) {
+        $aviso = $(if ($libre -gt 0) { 'Falta memoria: hay {0:N0} MB libres y hacen falta {1:N0}. Cierra otros programas y vuelve a intentarlo.' -f $libre, $minimo }
+            else { 'Windows no dijo cuanta memoria hay libre. Vuelve a intentarlo.' })
+        return @{ Code = 1; Lines = @($aviso) }
+    }
     $argumentos = @(Join-Path $paths.LibDir $Script) + $Arguments
     # Los avisos de las librerias (SoX, flash-attn) van por la salida de error:
     # que no corten, y se ven solo si algo falla.
@@ -893,7 +901,7 @@ function Invoke-SetupQwenVoiceScript {
     $r = Invoke-SetupVoicePython -Qwen $Qwen -Script 'crear_voz_qwen.py' -Arguments $argumentos
     $ver = $(if ($r.Code -ne 0) { @($r.Lines | Select-Object -Last 20) } else { @($r.Lines | Where-Object { $_ -like 'Voz creada*' }) })
     foreach ($l in $ver) { Write-Host ('    ' + $l) -ForegroundColor DarkGray }
-    if ($r.Code -ne 0) { throw ("No se pudo crear la voz (codigo {0})." -f $r.Code) }
+    if ($r.Code -ne 0) { throw ("No se pudo crear la voz (codigo {0}). {1}" -f $r.Code, [string]($r.Lines | Where-Object { $_ -match 'memoria' } | Select-Object -Last 1)).Trim() }
 }
 
 function Get-LanguageStepTitle {

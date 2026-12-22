@@ -23,6 +23,8 @@ import os
 import sys
 from pathlib import Path
 
+from memoria_voz import SinRetenerRam
+
 MODELO_BASE = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
 MODELO_HABLANTES = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
 IDIOMAS = {"es": "Spanish", "en": "English", "fr": "French", "de": "German", "it": "Italian", "pt": "Portuguese"}
@@ -60,6 +62,9 @@ def main() -> int:
     argumentos.add_argument("--espera", type=float, default=12.0, help="segundos para que la voz abierta la suelte")
     opciones = argumentos.parse_args()
 
+    # Antes de que nada importe numpy: OpenBLAS aparta memoria por cada hilo del
+    # procesador, y aqui el trabajo va en la tarjeta.
+    os.environ["OPENBLAS_NUM_THREADS"] = "1"
     salida = Path(opciones.salida)
     if opciones.referencia:
         referencia = Path(opciones.referencia)
@@ -104,9 +109,10 @@ def main() -> int:
 
     def cargar(modelo: str):
         carpeta = modelo if Path(modelo).is_dir() else snapshot_download(modelo, local_files_only=True)
-        return Qwen3TTSModel.from_pretrained(
-            carpeta, device_map="cuda:0", dtype=torch.bfloat16, attn_implementation="sdpa"
-        )
+        with SinRetenerRam():
+            return Qwen3TTSModel.from_pretrained(
+                carpeta, device_map="cuda:0", dtype=torch.bfloat16, attn_implementation="sdpa"
+            )
 
     salida.mkdir(parents=True, exist_ok=True)
     if opciones.hablante:

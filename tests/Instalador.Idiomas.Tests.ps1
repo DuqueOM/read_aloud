@@ -173,6 +173,9 @@ Describe 'Lo que dice setup.ps1 al crear una voz de Qwen3-TTS' {
             . ([scriptblock]::Create($f.Extent.Text))
         }
         $script:paths = @{ LibDir = [string]$TestDrive }
+        $script:settings = @{ QwenMinFreeRamMB = 2400 }
+        $script:ramLibre = 8000
+        function Get-RamAvailableMiB { $script:ramLibre }
         # Un Python de mentira: avisos por la salida de error (uno vacio) y la linea del guion.
         foreach ($codigo in 0, 1) {
             $lineas = '@echo off', 'echo SoX could not be found! 1>&2', 'echo. 1>&2', 'echo Voz creada en alta-fr', "exit /b $codigo"
@@ -195,6 +198,21 @@ Describe 'Lo que dice setup.ps1 al crear una voz de Qwen3-TTS' {
             Should -Throw '*No se pudo crear la voz (codigo 1)*'
         ($dicho -join "`n") | Should -Match 'SoX could not be found'
         ($dicho -join "`n") | Should -Not -Match 'RemoteException'
+    }
+
+    It 'con <libre> MB libres no abre el modelo, y lo dice' -ForEach @(@{ libre = 2399; dice = 'Falta memoria*2*400*' }, @{ libre = 0; dice = 'memoria hay libre' }) {
+        $testigo = Join-Path $TestDrive 'abierto.txt'
+        [IO.File]::WriteAllLines((Join-Path $TestDrive 'python_testigo.cmd'), [string[]]@('@echo off', "echo x> `"$testigo`"", 'exit /b 0'))
+        $qwen = @{ Python = (Join-Path $TestDrive 'python_testigo.cmd'); HfHome = 'x'; BusyFile = '' }
+        $script:ramLibre = $libre
+        try {
+            { Invoke-SetupQwenVoiceScript -Qwen $qwen -Arguments @('--salida', 'y') 6>&1 | Out-Null } | Should -Throw "*$dice*"
+            (Invoke-SetupVoicePython -Qwen $qwen -Script 'servidor_qwen.py' -Arguments @()).Code | Should -Be 1
+            Test-Path -LiteralPath $testigo | Should -BeFalse
+            $script:ramLibre = 2400
+            (Invoke-SetupVoicePython -Qwen $qwen -Script 'servidor_qwen.py' -Arguments @()).Code | Should -Be 0
+            Test-Path -LiteralPath $testigo | Should -BeTrue
+        } finally { $script:ramLibre = 8000; Remove-Item -LiteralPath $testigo -ErrorAction SilentlyContinue }
     }
 }
 
