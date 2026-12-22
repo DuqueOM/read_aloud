@@ -53,7 +53,8 @@ ch("read_aloud_daemon.ps1", (r"Global\read_aloud_daemon_v2", r"Global\read_aloud
 ch(
     "instalador/read_aloud.iss",
     ("2F89964E-7048-4278-8544-F7E83EDEB78F", "7C0E51AA-0000-4111-8222-LECTORPRUEBA", 1),
-    ("AppName=Read Aloud\n", "AppName=RA prueba\n", 1),
+    # Sin UsePreviousAppDir=no, Inno reutiliza la carpeta de una prueba anterior.
+    ("AppName=Read Aloud\n", "AppName=RA prueba\nUsePreviousAppDir=no\n", 1),
     ("AppVerName=Read Aloud ", "AppVerName=RA prueba ", 1),
     ("UninstallDisplayName=Read Aloud", "UninstallDisplayName=RA prueba", 1),
     (r"{localappdata}\Programs\Read Aloud", str(base / "app"), 1),
