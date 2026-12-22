@@ -50,7 +50,28 @@ con un máximo de 10 minutos.
 
 Cambiar de modalidad seis veces con la lectura sonando, con Piper
 (`modo-fisico.ps1`): sin cortes, mismos procesos de voz, 0 audios borrados y 0
-fragmentos generados dos veces.
+fragmentos generados dos veces. Con la voz propia, lo mismo: siempre `qwen`, un
+solo proceso y ninguna espera a mitad.
+
+Con la voz propia y el lector completo, una pasada por modalidad, voz de prueba
+sintética y volumen 0 (`anticipada-fisico.ps1 -Card -NoWarmup`):
+
+| | Bajo demanda | Equilibrada | Completa | Automática |
+|---|---|---|---|---|
+| Primera frase, voz ya cargada | 4,9 s | 4,9 s | 4,7 s | 5,3 s |
+| Audio listo tras la pausa (14 s en la primera, 25 en las demás) | 31 s, y se detiene | 75 s | 76 s | 54 s |
+| Procesador en pausa | 50 % de un núcleo, 2 % con la reserva llena | 100 % | 100 % | 98 % |
+| Salto a algo listo, sonando | 108 ms | 172 ms | 136 ms | 137 ms |
+| Salto a algo pendiente, sonando | 7,3 s | 7,9 s | 7,8 s | 9,2 s |
+| Al seguir tras la pausa | 191 ms | 125 ms | 174 ms | 131 ms |
+| Tarjeta en uso, máximo del equipo | 6258 MiB | 6284 MiB | 6185 MiB | 6219 MiB |
+| Audio en disco al final de la pausa | 2,8 MB | 6,9 MB | 7,0 MB | 5,0 MB |
+| Tras Detener | 0 fragmentos | 0 | 0 | 0 |
+
+La voz genera a unas 2,8 veces lo que dura el audio. En Automática fue más
+despacio con el mismo ajuste que Completa: el equipo estaba en uso y tenía 1,1 GB
+libres. Un salto a algo pendiente cuesta lo que tarda un grupo, de 7 a 9 s: por
+eso conviene preparar por delante.
 
 ## Uso seguido
 
@@ -95,5 +116,6 @@ a 600 x 400: 391 a 407 textos por pasada y ninguno recortado ni fuera.
 
 ## Sin medir
 
-- Las cinco modalidades con la voz propia y el lector completo. Con unos 2,3 GB libres cargó y empezó a leer, y el límite la cortó por 18 MB. Hacen falta unos 2,7 GB libres.
+- La modalidad Limitada con la voz propia por separado: se cortó dos veces al cargar, por RAM. Solo se probó al cambiar a ella con la lectura sonando.
+- El cierre por falta de uso y la vuelta de la voz propia, en esta rama (`reposo-fisico.ps1`): la prueba está escrita y espera a que haya unos 2,5 GB libres.
 - Las pausas de horas y el disco realmente lleno. El segundo, a propósito.

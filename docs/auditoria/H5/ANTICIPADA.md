@@ -23,10 +23,7 @@ después del arranque.
 
 ## Sin medir
 
-La voz propia: la prueba se cortó sola porque el equipo bajó de 1 GB de RAM
-libre. Por cuentas, con lo medido antes (genera a 2,9 veces lo que dura, y un
-grupo tarda hasta 7,6 s), la reserva de 30 s se rellena cuando quedan 18 s de
-escucha, más de lo que tarda un grupo. Es una estimación.
+La voz propia se midió después: [CONSOLIDACION.md](CONSOLIDACION.md).
 
 La batería y el disco lleno se comprueban con valores simulados en
 `tests/LecturaLarga.Tests.ps1`.
