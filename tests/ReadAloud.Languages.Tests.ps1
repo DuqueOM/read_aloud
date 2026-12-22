@@ -442,7 +442,7 @@ Describe 'El proceso residente con los idiomas activos (ADR 0018, parte 4b)' {
     }
 
     It 'cada plan lleva el motor de cada idioma' {
-        @([regex]::Matches($script:daemonL, 'Build-SpeechPlan -Text \$Text -Requested \$Requested')).Count | Should -Be 2
+        @([regex]::Matches($script:daemonL, '(Build|New)-SpeechPlan -Text \$Text -Requested \$Requested')).Count | Should -Be 2
         @([regex]::Matches($script:daemonL, "-EngineEn \`$engines\['en'\] -Engines \`$engines")).Count | Should -Be 1
         # El plan que ya se muestra mientras se prepara (1.11.0) usa su copia.
         @([regex]::Matches($script:daemonL, "-EngineEn \`$planEngines\['en'\] -Engines \`$planEngines")).Count | Should -Be 1

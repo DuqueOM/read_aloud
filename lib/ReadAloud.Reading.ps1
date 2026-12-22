@@ -172,7 +172,7 @@ function Get-ReadAheadPolicy {
     #   size     mas de 2 GB de audio     disk     queda poco espacio
     # Lo elegido a mano solo cede ante el disco. FreeMiB, el espacio libre (-1,
     # no se sabe); NeedMiB, lo que ocuparia todo lo que falta.
-    param([string]$Mode, [hashtable]$Profile = @{}, [bool]$OnBattery, [double]$FreeMiB = -1, [double]$NeedMiB = 0)
+    param([string]$Mode, [hashtable]$DeviceProfile = @{}, [bool]$OnBattery, [double]$FreeMiB = -1, [double]$NeedMiB = 0)
 
     $ids = @($script:RA_ReadAhead.Keys)
     $id = ([string]$Mode).ToLowerInvariant()
@@ -181,8 +181,8 @@ function Get-ReadAheadPolicy {
     $por = ''
     if ($id -eq 'auto') {
         $vale = 'full'
-        if ($Profile.Limited) { $vale = 'limited'; $por = 'profile' }
-        elseif ($OnBattery -and $Profile.Id -ne 'maximum') { $vale = 'balanced'; $por = 'battery' }
+        if ($DeviceProfile.Limited) { $vale = 'limited'; $por = 'profile' }
+        elseif ($OnBattery -and $DeviceProfile.Id -ne 'maximum') { $vale = 'balanced'; $por = 'battery' }
         elseif ($NeedMiB -gt 2048) { $vale = 'balanced'; $por = 'size' }
     }
     if ($FreeMiB -ge 0) {
@@ -226,7 +226,7 @@ function Update-ReadAheadPolicy {
     try { $bateria = [string][Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -eq 'Offline' } catch { }
     # Un segundo de audio ocupa como mucho 48 KB.
     $falta = [Math]::Max(0.0, $state.Total - $state.ReadyDuration) * 48000 / 1MB
-    $p = Get-ReadAheadPolicy -Mode ([string]$settings.ReadAhead) -Profile $script:perfil -OnBattery $bateria -FreeMiB $libre -NeedMiB $falta
+    $p = Get-ReadAheadPolicy -Mode ([string]$settings.ReadAhead) -DeviceProfile $script:perfil -OnBattery $bateria -FreeMiB $libre -NeedMiB $falta
     $antes = $a.Policy
     $a.Policy = $p
     if ($null -eq $antes -or $antes.Effective -ne $p.Effective -or $antes.Why -ne $p.Why) {

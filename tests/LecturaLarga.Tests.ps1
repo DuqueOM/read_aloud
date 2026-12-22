@@ -374,7 +374,7 @@ Describe 'Cuanto se prepara por delante' {
         }
         function Get-Delante { $s = 0.0; for ($i = $state.PlayIndex; $i -lt $state.Chunks.Count -and $state.Chunks[$i].Ready; $i++) { $s += $state.Chunks[$i].Duration }; $s }
         # Decide sin mirar este equipo: enchufado y con disco.
-        Mock Update-ReadAheadPolicy { $state.Ahead.Policy = Get-ReadAheadPolicy -Mode $settings.ReadAhead -Profile $script:perfil; $state.Ahead.Next = [long]::MaxValue }
+        Mock Update-ReadAheadPolicy { $state.Ahead.Policy = Get-ReadAheadPolicy -Mode $settings.ReadAhead -DeviceProfile $script:perfil; $state.Ahead.Next = [long]::MaxValue }
     }
     BeforeEach { Reset-Lector }
     AfterEach { $sync.SynthSignal.Dispose() }
@@ -396,7 +396,7 @@ Describe 'Cuanto se prepara por delante' {
         @{ Modo = 'limited'; Caso = 'bateria'; Bat = $true; Vale = 'limited'; Por = '' }
     ) {
         $libre = $(if ($null -ne $Libre) { $Libre } else { 500000 })
-        $p = Get-ReadAheadPolicy -Mode $Modo -Profile $(if ($Perfil) { $Perfil } else { @{ Id = 'auto' } }) -OnBattery ([bool]$Bat) -FreeMiB $libre -NeedMiB ([double]$Falta)
+        $p = Get-ReadAheadPolicy -Mode $Modo -DeviceProfile $(if ($Perfil) { $Perfil } else { @{ Id = 'auto' } }) -OnBattery ([bool]$Bat) -FreeMiB $libre -NeedMiB ([double]$Falta)
         $p.Effective | Should -Be $Vale
         $p.Why | Should -Be $Por
     }
@@ -417,7 +417,6 @@ Describe 'Cuanto se prepara por delante' {
         $settings.ReadAhead = $Modo
         Start-Speaking -Text $texto; Step-Todo; Update-ReadAhead
         [void](Step-Voz); Start-Chunk -Index 0
-        $uno = $state.Chunks[0].Duration
         Get-Delante | Should -BeGreaterOrEqual $Seg
         Get-Delante | Should -BeLessThan ($Seg + 2 * 12)
         # Quieto o en pausa no crece.
