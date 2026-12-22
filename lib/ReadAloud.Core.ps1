@@ -727,6 +727,9 @@ function Test-WavPending {
         $reader = New-Object IO.BinaryReader($stream)
         if ([Text.Encoding]::ASCII.GetString($reader.ReadBytes(4)) -ne 'RIFF') { return $false }
         return (([long]$reader.ReadUInt32() + 8) -gt $stream.Length)
+    } catch [IO.IOException] {
+        # Abierto en exclusiva por otro proceso: se suelta en un momento.
+        return (($_.Exception.GetBaseException().HResult -band 0xffff) -in 32, 33)
     } catch {
         return $false
     } finally {
@@ -738,11 +741,13 @@ function Wait-WavDuration {
     # Piper avisa que termino antes de cerrar el archivo: con el equipo muy
     # cargado, el ultimo trozo llega despues del aviso (hasta 2 s medidos).
     # Se espera solo si al archivo le falta contenido; uno completo o danado
-    # responde enseguida.
-    param([string]$Path, [int]$TimeoutMs = 4000)
+    # responde enseguida. Cancel: si devuelve $true (ya se pidio otra lectura)
+    # no se espera mas, para no retrasar la siguiente.
+    param([string]$Path, [int]$TimeoutMs = 4000, [scriptblock]$Cancel)
 
     $reloj = [Diagnostics.Stopwatch]::StartNew()
     while ((Test-WavPending -Path $Path) -and $reloj.ElapsedMilliseconds -lt $TimeoutMs) {
+        if ($Cancel -and (& $Cancel)) { return 0.0 }
         Start-Sleep -Milliseconds 10
     }
     return (Get-WavDuration -Path $Path)

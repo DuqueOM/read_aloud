@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Audio saved incomplete by an earlier version is no longer reused after updating, and its expiry is no longer renewed. The sentence is generated again.
+- Waiting for Piper to finish a file stops as soon as another reading is requested, so it no longer delays that reading by up to 4 seconds. The wait also covers a file that another program holds for a moment.
 
 ## [1.11.0-rc.10] - 2026-12-21
 

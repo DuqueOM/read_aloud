@@ -15,7 +15,7 @@ BeforeAll {
     function Write-DaemonLog {}
     function Set-PlayIcon {}
     function Get-WavDuration { param($Path) if ($Path -eq 'invalid.wav') { return 0.0 }; return 1.0 }
-    function Wait-WavDuration { param($Path) Get-WavDuration $Path }
+    function Wait-WavDuration { param($Path, $Cancel) Get-WavDuration $Path }
     function Write-ChunkEvent { param($Chunk,$Done) $seen.Add($Done.Index) }
     function Complete-AudioWait { $state.AudioWait = $null }
 }

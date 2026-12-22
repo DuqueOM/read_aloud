@@ -710,7 +710,7 @@ $synthScript = {
         # Va con el motor que de verdad lo genero (Qwen puede ceder a Piper).
         # Los de calentamiento (indices negativos) no se guardan.
         $c = $cfg.AudioCache
-        if ($Ok -and $Job.Index -ge 0 -and (Wait-WavDuration -Path $Job.Wav) -le 0) {
+        if ($Ok -and $Job.Index -ge 0 -and (Wait-WavDuration -Path $Job.Wav -Cancel { $sync.Stopping -or $Job.Generation -ne $sync.Generation }) -le 0) {
             $Ok = $false
             $ErrorText = 'WAV vacio o incompleto'
         }

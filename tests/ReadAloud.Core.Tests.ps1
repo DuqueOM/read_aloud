@@ -596,8 +596,29 @@ Describe 'Wait-WavDuration' {
         $t.ElapsedMilliseconds | Should -BeLessThan 2000
     }
 
+    It 'con otra lectura pedida deja de esperar, y sin ella no' {
+        $f = Join-Path $TestDrive 'otra.wav'; New-Wav $f 2000; [void](Get-Cut $f 500)
+        $t = [Diagnostics.Stopwatch]::StartNew()
+        Wait-WavDuration -Path $f -Cancel { $true } | Should -Be 0
+        $t.ElapsedMilliseconds | Should -BeLessThan 1500
+        $t.Restart()
+        Wait-WavDuration -Path $f -TimeoutMs 300 -Cancel { $false } | Should -Be 0
+        $t.ElapsedMilliseconds | Should -BeGreaterThan 250
+    }
+
+    It 'espera a que otro proceso suelte el archivo, con el mismo limite' {
+        $f = Join-Path $TestDrive 'preso.wav'; New-Wav $f 2000
+        $h = [IO.File]::Open($f, 'Open', 'ReadWrite', 'None')
+        try {
+            Wait-WavDuration -Path $f -TimeoutMs 100 | Should -Be 0
+            $ps = [PowerShell]::Create().AddScript({ param($h) Start-Sleep -Milliseconds 300; $h.Dispose() }).AddArgument($h)
+            $a = $ps.BeginInvoke()
+            try { Wait-WavDuration -Path $f | Should -Be 1 } finally { [void]$ps.EndInvoke($a); $ps.Dispose() }
+        } finally { $h.Dispose() }
+    }
+
     It 'el hilo de voz espera el audio completo antes de guardarlo' {
-        [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1')) | Should -Match 'Wait-WavDuration -Path \$Job\.Wav'
+        [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1')) | Should -Match 'Wait-WavDuration -Path \$Job\.Wav -Cancel \{ \$sync\.Stopping -or \$Job\.Generation -ne \$sync\.Generation \}'
     }
 }
 
