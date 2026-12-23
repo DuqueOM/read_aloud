@@ -22,15 +22,18 @@ Describe 'Recuperacion de actualizaciones' {
         $r.assets+=@(@{name="$a.sha256";browser_download_url='correcta'},@{name=$b})
         (Select-InstallerAsset $r).ShaUrl | Should -BeExactly 'correcta'
     }
-    It 'ante un corte conserva el respaldo y bloquea el siguiente intento automatico' {
+    It 'ante un corte recupera el contador del respaldo y no pasa del tope de intentos' {
         $f=Join-Path $TestDrive 'actual.json'
         $s=Read-UpdateState $f
         1..2 | ForEach-Object { Add-AutoInstallAttempt $s 'v2'; Write-UpdateState $f $s -Required }
         [IO.File]::WriteAllText($f,'{')
         $r=Read-UpdateState $f
-        $r.AutoAttempts | Should -Be 1
+        # El respaldo es de antes del ultimo intento: se cuenta uno mas.
+        $r.AutoAttempts | Should -Be 2
         Test-AutoInstallAllowed $r 'v2' | Should -BeFalse
-        { Write-UpdateState $f $r -Required } | Should -Throw
+        Write-UpdateState $f $r -Required
+        Test-AutoInstallAllowed (Read-UpdateState $f) 'v2' | Should -BeFalse
+        Test-AutoInstallAllowed (Read-UpdateState $f) 'v3' | Should -BeTrue
     }
 }
 

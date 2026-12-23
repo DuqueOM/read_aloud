@@ -217,8 +217,11 @@ function Read-UpdateState {
     } catch {
         $state.Damaged = $true
         if ($Path -notlike '*.bak' -and (Test-Path -LiteralPath "$Path.bak")) {
+            # El respaldo es el estado anterior: puede faltarle el ultimo
+            # intento, y se cuenta uno mas. Con el, las actualizaciones siguen; sin
+            # respaldo sano, no se instala nada solo.
             $state = Read-UpdateState -Path "$Path.bak"
-            $state.Damaged = $true
+            if (-not $state.Damaged -and $state.AutoVersion) { $state.AutoAttempts++ }
         }
     }
     return $state
