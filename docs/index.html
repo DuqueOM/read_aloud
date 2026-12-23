@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Read Aloud · Text to speech for Windows</title>
+<meta name="description" content="Read selected text aloud and translate between English and Spanish on your Windows PC.">
+<link rel="alternate" hreflang="es" href="es.html">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#home"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#214ed5"/><path d="M12 8v16l12-8z" fill="white"/></svg>Read Aloud</a>
+  <nav><a href="#help">FAQ</a><a lang="es" hreflang="es" href="es.html">Español</a></nav>
+</header>
+<main id="home">
+<section class="intro">
+  <p class="label">Free for Windows 10 &amp; 11 · 64-bit</p>
+  <h1>Select text. <mark>Listen.</mark></h1>
+  <p class="lead">Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>V</kbd> to hear the words you select, in English or Spanish. Your text stays on your PC.</p>
+  <div class="actions"><a class="download" href="https://github.com/DuqueOM/read_aloud/releases/latest">Download for Windows ↓</a>
+  <a href="#start">How to install</a></div>
+</section>
+<figure>
+  <video controls playsinline preload="none" poster="media/panel.png" aria-describedby="caption" src="media/demo.mp4"></video>
+  <figcaption id="caption">Demo in Spanish · Reading, language switching and translation. <a href="media/demo.mp4">Open video</a></figcaption>
+</figure>
+<section id="start">
+  <p class="label">01 / Getting started</p>
+  <h2>From download to first sentence</h2>
+  <ol>
+    <li><strong>Choose the installer</strong>Under Assets, look for the ReadAloud-Setup file ending in .exe. The ZIP files contain source code.</li>
+    <li><strong>Set up your voices</strong>The installer downloads voices. Choose translation and the dictionary if you want them.</li>
+    <li><strong>Try a paragraph</strong>Select text and press Ctrl+Alt+V. Click a sentence in the panel to jump to it.</li>
+  </ol>
+</section>
+<section>
+  <p class="label">02 / Practice</p>
+  <h2>Try both languages</h2>
+  <p>With Read Aloud running, select the sample below. Use Ctrl+Alt+V to listen, or select just one sentence and press Ctrl+Alt+T to hear a translation.</p>
+  <blockquote><span lang="en">The next meeting starts at ten.</span> <span lang="es">La próxima reunión empieza a las diez.</span></blockquote>
+  <p><kbd>Ctrl+Alt+P</kbd> Pause or resume &nbsp; · &nbsp; <kbd>Ctrl+Alt+X</kbd> Stop</p>
+</section>
+<section id="help">
+  <p class="label">03 / Help</p>
+  <h2>Before you install</h2>
+  <details><summary>Do I need a graphics card?</summary><p>Basic reading uses the CPU. Optional Qwen voices require an NVIDIA GPU with at least 8 GB of VRAM.</p></details>
+  <details><summary>What goes online?</summary><p>Your selections are read and translated locally. The app connects to download components and check GitHub for updates. No account is required.</p></details>
+  <details><summary>Why does Windows show a warning?</summary><p>The installer is unsigned. Check the release source and SHA-256 checksum before you run it. If you are unsure, stop.</p></details>
+  <details><summary>How do I remove Read Aloud?</summary><p>In Windows Settings, choose Apps, find Read Aloud and choose Uninstall.</p></details>
+</section>
+</main>
+<footer><a href="guide.md">User guide</a><a href="reference.md">Technical reference</a><a href="https://github.com/DuqueOM/read_aloud">GitHub ↗</a></footer>
+</body>
+</html>
