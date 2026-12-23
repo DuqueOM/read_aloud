@@ -35,8 +35,10 @@ rama: usa siempre `refs/heads/vX.Y.Z` y `refs/tags/vX.Y.Z`.
 
 ## Comprobar
 
-- El flujo Release terminó bien y el release tiene el `.exe` y su `.sha256`.
-- La suma del instalador descargado coincide con la publicada.
+- El flujo Release terminó bien y el release tiene los dos instaladores,
+  `Yomika-Voice-Setup-X.Y.Z.exe` y `ReadAloud-Setup-X.Y.Z.exe` (el que buscan la 1.11.0 y
+  anteriores para actualizarse), cada uno con su `.sha256`.
+- La suma de cada instalador descargado coincide con la publicada.
 - `main`, la etiqueta y el release apuntan al mismo commit.
 
 Si el lector de diario del usuario corre desde otra carpeta de prueba, recuérdale que hay que

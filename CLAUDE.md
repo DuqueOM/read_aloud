@@ -13,9 +13,9 @@ ellas: `voz_personalizada/` es el proceso anterior.
 - Las correcciones van a la rama de la versión en curso y se suben a ella cuando pasan las
   pruebas. No abrir otra rama en el remoto para un arreglo de esa versión.
 - No fusionar, etiquetar ni publicar sin que el usuario lo autorice en ese momento.
-- Al fusionar (merge commit), con la skill `publicar-version`, en el mismo paso: entrada en `CHANGELOG.md` en `main`
-  (en inglés, Keep a Changelog), `git tag -a vX.Y.Z`, push de la etiqueta y
-  `gh release create --latest` con notas. Las etiquetas publicadas no se mueven.
+- La entrada de `CHANGELOG.md` (en inglés, Keep a Changelog) va en la rama de la versión, antes de fusionar.
+- Al fusionar (merge commit), con la skill `publicar-version`, en el mismo paso: `git tag -a vX.Y.Z`,
+  push de la etiqueta y `gh release create --latest` con notas. Las etiquetas publicadas no se mueven.
 - Commits, ADR e informes internos en español. La documentación pública (README y guías) va en
   inglés con su versión en español; `CHANGELOG.md` y las notas del release, en inglés.
 
