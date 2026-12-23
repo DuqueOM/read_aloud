@@ -5,6 +5,10 @@
 BeforeAll {
     $script:raiz = Split-Path -Parent $PSScriptRoot
     . (Join-Path $raiz 'lib\ReadAloud.Core.ps1')
+    . (Join-Path $raiz 'lib\ReadAloud.Translators.ps1')
+    # Con la consola en UTF-8, la 5.1 antepone una marca BOM a la primera frase.
+    # El servidor de Qwen la quita; este, de mentira, la contaria como texto.
+    Disable-StdinPreamble
     $errores = $null
     $script:arbol = [Management.Automation.Language.Parser]::ParseFile((Join-Path $raiz 'read_aloud_daemon.ps1'), [ref]$null, [ref]$errores)
     foreach ($nombre in 'Close-QwenForTranslation', 'Test-QwenReady', 'Restore-QwenProcess', 'Test-QwenRoom', 'Test-QwenRam', 'Get-SynthKey') {
