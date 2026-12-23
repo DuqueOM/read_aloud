@@ -15,8 +15,8 @@ Describe 'Apertura del escritorio' {
 Describe 'Recuperacion de actualizaciones' {
     BeforeAll { . "$PSScriptRoot/../lib/ReadAloud.Update.ps1" }
     It 'no combina instaladores y sumas de versiones distintas' {
-        $a='ReadAloud-Setup-1.10.2.exe'
-        $b='ReadAloud-Setup-1.10.1.exe'
+        $a='Yomika-Voice-Setup-1.10.2.exe'
+        $b='Yomika-Voice-Setup-1.10.1.exe'
         $r=@{tag_name='v1.10.2';assets=@(@{name=$a},@{name="$b.sha256"})}
         Select-InstallerAsset $r | Should -BeNullOrEmpty
         $r.assets+=@(@{name="$a.sha256";browser_download_url='correcta'},@{name=$b})

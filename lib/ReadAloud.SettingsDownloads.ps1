@@ -192,7 +192,7 @@ function Start-Pieza {
             $opciones = @('-Repair')
         }
     }
-    $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $pregunta, 'Read Aloud', 'YesNo', 'Question') }
+    $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $pregunta, 'Yomika-Voice', 'YesNo', 'Question') }
     if ($respuesta -ne 'Yes') { return }
 
     # Los traductores abiertos tienen sus archivos en uso.
@@ -297,5 +297,5 @@ function Complete-Pieza {
     Update-Descargas
     Update-TraduccionPanel
     Update-IdiomasVoces
-    if (-not $ajustesVentana.IsVisible -and $null -ne $script:tray) { try { $script:tray.ShowBalloonTip(5000, 'Read Aloud', $texto, 'Info') } catch { } }
+    if (-not $ajustesVentana.IsVisible -and $null -ne $script:tray) { try { $script:tray.ShowBalloonTip(5000, 'Yomika-Voice', $texto, 'Info') } catch { } }
 }

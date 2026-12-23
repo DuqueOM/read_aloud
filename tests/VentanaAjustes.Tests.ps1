@@ -518,7 +518,7 @@ Describe 'Descargas y reparacion' {
     }
 
     It 'actualizar a mano se aplica sin esperar, y lo que ya se bajo solo pide reiniciar' {
-        function Get-LatestRelease { @{ tag_name = $etiqueta; html_url = ''; body = 'Novedades'; assets = @(@{ name = 'ReadAloud-Setup-99.0.0.exe'; browser_download_url = 'https://github.com/x.exe'; size = 1MB }, @{ name = 'ReadAloud-Setup-99.0.0.exe.sha256'; browser_download_url = 'https://github.com/x.sha256'; size = 90 }) } }
+        function Get-LatestRelease { @{ tag_name = $etiqueta; html_url = ''; body = 'Novedades'; assets = @(@{ name = 'Yomika-Voice-Setup-99.0.0.exe'; browser_download_url = 'https://github.com/x.exe'; size = 1MB }, @{ name = 'Yomika-Voice-Setup-99.0.0.exe.sha256'; browser_download_url = 'https://github.com/x.sha256'; size = 90 }) } }
         function Get-AutoUpdateKind { 'git' }
         $clic = New-Object Windows.RoutedEventArgs ([Windows.Controls.Button]::ClickEvent)
 

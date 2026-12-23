@@ -37,11 +37,11 @@ def profile(out):
     daemon = out / "read_aloud_daemon.ps1"
     change(daemon, "Global\\read_aloud_daemon_v2", "Global\\read_aloud_daemon_rc_1110_14")
     settings = out / "lib/ReadAloud.Settings.ps1"
-    for file, title in [(daemon, "Read Aloud"), (settings, "Ajustes de Read Aloud")]:
+    for file, title in [(daemon, "Yomika-Voice"), (settings, "Ajustes de Yomika-Voice")]:
         change(file, f'Title="{title}"', f'Title="{title} {VERSION}"')
         line = next(x.strip() for x in file.read_text(encoding="utf-8-sig").splitlines()
                     if "$script:tray.Text = $(if" in x)
-        replacement = "$script:tray.Text = 'Read Aloud " + VERSION + "'"
+        replacement = "$script:tray.Text = 'Yomika-Voice " + VERSION + "'"
         if line.startswith("if"):
             replacement = "if ($script:tray) { " + replacement + " }"
         change(file, line, replacement)
@@ -86,10 +86,10 @@ def build(live, out):
         add(ROOT, rel)
     for pattern in ("lib/*.ps1", "lib/*.py", "lib/*.cs", "config/idiomas/*.json",
                     "config/terms_*.tsv", "config/settings.psd1", "config/idiomas.psd1",
-                    "config/traduccion.psd1"):
+                    "config/traduccion.psd1", "iconos/yomika-voice.ico"):
         for path in ROOT.glob(pattern):
             add(ROOT, path.relative_to(ROOT))
-    for rel in ("read_aloud.ico", "traduccion/translateLocally/translateLocally.exe",
+    for rel in ("traduccion/translateLocally/translateLocally.exe",
                 "bin/piper/piper.exe", "bin/piper/libtashkeel_model.ort",
                 "bin/piper/onnxruntime.dll", "bin/piper/onnxruntime_providers_shared.dll",
                 "bin/piper/espeak-ng.dll", "bin/piper/piper_phonemize.dll"):

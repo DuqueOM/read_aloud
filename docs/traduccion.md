@@ -1,6 +1,6 @@
 # Traducción rápida
 
-Selecciona un texto en inglés o en español y pulsa **Ctrl+Alt+T**: Read Aloud
+Selecciona un texto en inglés o en español y pulsa **Ctrl+Alt+T**: Yomika-Voice
 lo traduce al otro idioma, abre el panel con la traducción en grande y el
 original en pequeño debajo, párrafo por párrafo, y lo lee con la voz del idioma
 de destino. Todo corre en tu equipo: sin conexión, sin cuentas y sin enviar el
@@ -89,7 +89,7 @@ traductores no dicen qué palabra corresponde a cuál.
 | Alto | [Hy-MT2 1.8B](https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF) de Tencent, con [llama.cpp](https://github.com/ggml-org/llama.cpp) | 1,17 GB | Con 12 GB de RAM y un procesador con AVX2. Mucho más natural. |
 | Alto, en la tarjeta | [Hy-MT2 7B](https://huggingface.co/tencent/Hy-MT2-7B-GGUF) | 4,6 GB más | Con una tarjeta gráfica de 8 GB o más. La mejor calidad. |
 
-Con la calidad **Automática** (la de fábrica), Read Aloud elige en cada
+Con la calidad **Automática** (la de fábrica), Yomika-Voice elige en cada
 traducción lo mejor que cabe en la memoria en ese momento. Si un traductor no
 cabe, usa el siguiente más ligero y lo anota en
 `read_aloud_piper\runtime\daemon.log`.
@@ -204,7 +204,7 @@ del reproductor con:
   titula **Primera definición del diccionario**: puede ser de otro sentido;
 - «Escuchar» (con la voz de Piper de su idioma; si se estaba leyendo, la
   lectura se pausa y sigue después), «Guardar» (una fila en
-  `Documentos\Read Aloud\palabras_anki.csv`: palabra, frase, traducción,
+  `Documentos\Yomika-Voice\palabras_anki.csv`: palabra, frase, traducción,
   definición y fecha; un clic en otro significado lo elige para guardarlo,
   y otro clic lo suelta; con las líneas de cabecera que Anki lee al importar; no
   repite la misma palabra con la misma frase) y, si está Hy-MT2 7B con una
@@ -331,7 +331,7 @@ en un release de este repositorio. Todo queda en `read_aloud_piper\diccionario`
 (`oewn2025`, `wikcionario-es`, `wikdict-en-es`, `wikdict-es-en` e `inverso\es-en.tsv`).
 
 translateLocally guarda cuántos hilos usar en
-`HKCU\Software\translateLocally` (Read Aloud le pone 4, para no frenar la voz)
+`HKCU\Software\translateLocally` (Yomika-Voice le pone 4, para no frenar la voz)
 y deja una carpeta vacía en `%APPDATA%\translateLocally`. Al desinstalar no se
 tocan, porque también los usa translateLocally si lo tienes aparte. De la carpeta
 `traduccion` se borra lo que bajó `setup.ps1`; un modelo que hayas puesto a mano
@@ -339,7 +339,7 @@ se queda.
 
 ## Otros modelos, a mano (para desarrolladores)
 
-Read Aloud reconoce también **TranslateGemma 4B** (Google), que en la prueba a
+Yomika-Voice reconoce también **TranslateGemma 4B** (Google), que en la prueba a
 ciegas quedó entre los dos Hy-MT2 (4,05 y 4,40). No se baja solo: el
 repositorio oficial pide una cuenta y aceptar las
 [condiciones de Gemma](https://ai.google.dev/gemma/terms), y las copias sin
@@ -362,7 +362,7 @@ cuenta son de terceros.
 4. Elígelo en Ajustes, Modelos y equipo, **Modelo del traductor**, o deja que Automática
    lo use cuando quepa.
 
-Un GGUF con otro nombre no se usa: Read Aloud no sabría su plantilla ni su
+Un GGUF con otro nombre no se usa: Yomika-Voice no sabría su plantilla ni su
 calidad. Para añadir otra familia hace falta su plantilla en
 `Get-TranslationRequest` y su entrada en el catálogo de
 `lib/ReadAloud.Translate.ps1`.

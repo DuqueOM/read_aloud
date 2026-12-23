@@ -1,7 +1,7 @@
 #
 # Ajustes.Tests.ps1
 # El panel de ajustes de la 1.5.2: sus paginas, la
-# guia de uso, la guia para crear tu voz y Reiniciar Read Aloud (tambien en
+# guia de uso, la guia para crear tu voz y Reiniciar Yomika-Voice (tambien en
 # la bandeja). Se lee el XAML como XML, sin abrir ninguna ventana.
 
 BeforeAll {
@@ -69,7 +69,7 @@ Describe 'La marca del texto pequeno de una traduccion (1.5.3)' {
 }
 
 Describe 'Las guias y Reiniciar' {
-    It 'Ajustes tiene Crea tu propia voz, Guia de uso y Reiniciar Read Aloud, cada uno con su clic' {
+    It 'Ajustes tiene Crea tu propia voz, Guia de uso y Reiniciar Yomika-Voice, cada uno con su clic' {
         foreach ($b in 'BtnVozPropia', 'BtnGuia', 'BtnReiniciar') {
             Get-Nodo $b | Should -Not -BeNullOrEmpty -Because $b
             $script:ajTexto | Should -Match ('\$aj\.' + $b + '\.Add_Click')
@@ -80,7 +80,7 @@ Describe 'Las guias y Reiniciar' {
 
     It 'la bandeja tiene la guia de uso y Reiniciar, antes de Salir' {
         $script:daemonTexto | Should -Match "Restart-Lector -Motivo 'la bandeja'"
-        $script:daemonTexto.IndexOf("Restart-Lector -Motivo 'la bandeja'") | Should -BeLessThan $script:daemonTexto.IndexOf("Salir de Read Aloud'")
+        $script:daemonTexto.IndexOf("Restart-Lector -Motivo 'la bandeja'") | Should -BeLessThan $script:daemonTexto.IndexOf("Salir de Yomika-Voice'")
         $script:daemonTexto | Should -Match "Get-DocUrl -Name 'guia\.md'"
     }
 
@@ -94,7 +94,7 @@ Describe 'Las guias y Reiniciar' {
 
     It 'Get-DocUrl da la guia en GitHub' {
         . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\ReadAloud.Update.ps1')
-        Get-DocUrl -Name 'guia.md' | Should -BeExactly 'https://github.com/DuqueOM/read_aloud/blob/main/docs/guia.md'
+        Get-DocUrl -Name 'guia.md' | Should -BeExactly 'https://github.com/DuqueOM/yomika-voice/blob/main/docs/guia.md'
     }
 
     It 'las dos guias existen, y la guia de uso enlaza solo a lo que hay' {

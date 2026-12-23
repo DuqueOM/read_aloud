@@ -26,7 +26,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 os.environ.setdefault("HF_HOME", str(RAIZ / "modelos" / "hf"))
 import voz  # noqa: E402
 
-sys.path.insert(0, str(voz.lector() / "lib"))  # qwen_rapido vive con el servidor de Read Aloud
+sys.path.insert(0, str(voz.lector() / "lib"))  # qwen_rapido vive con el servidor de Yomika-Voice
 
 import torch
 from peft import set_peft_model_state_dict

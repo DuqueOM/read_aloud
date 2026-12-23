@@ -47,14 +47,14 @@
         # Una copia sin cambios de los zip de WikDict (CC BY-SA 4.0), con el
         # sha256 fijo: WikDict rearma sus archivos cada mes y no publica sumas.
         # Los de aqui son los del 26 nov 2026 (la fecha de su .ifo).
-        DatosDiccionario = 'https://github.com/DuqueOM/read_aloud/releases/download/datos-diccionario-2026-11'
+        DatosDiccionario = 'https://github.com/DuqueOM/yomika-voice/releases/download/datos-diccionario-2026-11'
         # Los del frances (WikDict del 26 nov 2026), en su propio release de datos.
-        DatosDiccionarioFr = 'https://github.com/DuqueOM/read_aloud/releases/download/datos-diccionario-2026-12'
+        DatosDiccionarioFr = 'https://github.com/DuqueOM/yomika-voice/releases/download/datos-diccionario-2026-12'
         # Los de aleman, portugues e italiano (WikDict del 26 nov 2026).
-        DatosDiccionarioDePtIt = 'https://github.com/DuqueOM/read_aloud/releases/download/datos-diccionario-2026-12-de-pt-it'
+        DatosDiccionarioDePtIt = 'https://github.com/DuqueOM/yomika-voice/releases/download/datos-diccionario-2026-12-de-pt-it'
         # Las definiciones en espanol, del Wikcionario por kaikki.org (extraccion
         # del 15 dic 2026), ya filtradas: de 98 MB a 7.
-        DatosDiccionarioPropio = 'https://github.com/DuqueOM/read_aloud/releases/download/datos-diccionario-2026-12-es'
+        DatosDiccionarioPropio = 'https://github.com/DuqueOM/yomika-voice/releases/download/datos-diccionario-2026-12-es'
         # Las voces, de una version fija del repositorio oficial de voces de
         # Piper: el commit del 2 nov 2026. Desde el 9 nov ese repositorio
         # reentreno muchas voces medias con fonemas de dos letras en

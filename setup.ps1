@@ -1,6 +1,6 @@
 #
 # setup.ps1
-# Instala todo lo que Read Aloud necesita y que no cabe en el repositorio:
+# Instala todo lo que Yomika-Voice necesita y que no cabe en el repositorio:
 # el motor Piper y los modelos de voz.
 #
 #   .\setup.ps1                  Instala el motor y la voz de cada idioma activo
@@ -384,7 +384,7 @@ function Install-Piper {
                 Move-Item -LiteralPath $destino -Destination $anterior -Force -ErrorAction Stop
                 $apartado = $true
             } catch {
-                throw ("No pude reemplazar el motor Piper porque algo lo esta usando ({0}). Cierra Read Aloud (icono de la bandeja > Salir) y vuelve a intentarlo." -f $_.Exception.Message)
+                throw ("No pude reemplazar el motor Piper porque algo lo esta usando ({0}). Cierra Yomika-Voice (icono de la bandeja > Salir) y vuelve a intentarlo." -f $_.Exception.Message)
             }
         }
 
@@ -427,7 +427,7 @@ function Install-Voice {
         }
         if ($script:comprobar) { $script:reparados++ }
         # Otra copia (una reentrenada que piper.exe no carga) o una a medias.
-        Write-Host ("    {0} no es la de la version que usa Read Aloud: se baja otra vez" -f $Name) -ForegroundColor Yellow
+        Write-Host ("    {0} no es la de la version que usa Yomika-Voice: se baja otra vez" -f $Name) -ForegroundColor Yellow
     }
 
     # Se baja aparte y se comprueba antes de reemplazar nada.
@@ -768,7 +768,7 @@ function Add-SetupImportedVoice {
         return
     }
 
-    if (-not (Test-Path -LiteralPath $paths.PiperExe)) { throw 'Falta Piper: instala primero Read Aloud.' }
+    if (-not (Test-Path -LiteralPath $paths.PiperExe)) { throw 'Falta Piper: instala primero Yomika-Voice.' }
     foreach ($d in @($paths.VoicesDir, $paths.TmpDir)) { if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null } }
     foreach ($a in $voz.Files) { Copy-Item -LiteralPath $a.From -Destination (Join-Path $paths.VoicesDir $a.To) -Force }
     $modelo = Join-Path $paths.VoicesDir ($voz.Id + '.onnx')
@@ -1548,7 +1548,7 @@ try { Start-Transcript -Path $logFile -Append -Force | Out-Null; $transcript = $
 
 $exitCode = 0
 try {
-    Write-Host 'Read Aloud - instalacion' -ForegroundColor White
+    Write-Host 'Yomika-Voice - instalacion' -ForegroundColor White
     Write-Host ("Carpeta destino: {0}" -f $paths.BaseDir) -ForegroundColor Gray
     if ($errorDeIdiomas) { throw $errorDeIdiomas }
 
@@ -1629,9 +1629,8 @@ try {
     if (-not $NoStartupPrompt) {
         # A mano, desde el repositorio: el instalador crea los suyos.
         try {
-            & (Join-Path $PSScriptRoot 'crear_icono.ps1')
-            $accesos = @(New-AppShortcuts -Root $PSScriptRoot -IconPath (Join-Path $paths.BaseDir 'read_aloud.ico') -Folders ([Environment]::GetFolderPath('Desktop')), ([Environment]::GetFolderPath('Programs')))
-            if ($accesos.Count -gt 0) { Write-Host '    "Read Aloud" quedo en el escritorio y en el menu Inicio.' -ForegroundColor Gray }
+            $accesos = @(New-AppShortcuts -Root $PSScriptRoot -IconPath (Join-Path $PSScriptRoot 'iconos\yomika-voice.ico') -Folders ([Environment]::GetFolderPath('Desktop')), ([Environment]::GetFolderPath('Programs')))
+            if ($accesos.Count -gt 0) { Write-Host '    "Yomika-Voice" quedo en el escritorio y en el menu Inicio.' -ForegroundColor Gray }
         } catch { Write-Host ('    no se pudo crear el acceso directo: {0}' -f $_.Exception.Message) -ForegroundColor Yellow }
         Write-Host ''
         Write-Host 'Siguiente paso:' -ForegroundColor White

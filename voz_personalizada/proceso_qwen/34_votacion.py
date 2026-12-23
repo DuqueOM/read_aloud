@@ -7,10 +7,10 @@ dice cada frase dos veces, con dos semillas, y el usuario vota en cada frase
 por la voz (A, B o C, en un orden distinto en cada frase) sin saber cual es.
 
 Las frases son 20: las 10 de validacion, que el modelo no vio y
-tienen el audio de la voz real, y 10 como las que lee Read Aloud (texto
+tienen el audio de la voz real, y 10 como las que lee Yomika-Voice (texto
 tecnico, numeros, unidades, terminos y frases en ingles). Pasan por la misma
 preparacion que en la app (34_frases.ps1: oraciones, normalizacion e idioma
-de cada fragmento) y se generan como lib/servidor_qwen.py de Read Aloud: LoRA
+de cada fragmento) y se generan como lib/servidor_qwen.py de Yomika-Voice: LoRA
 fundido, el CUDA graph de qwen_rapido, la repeticion de las duraciones raras
 y el mismo pulido del audio.
 
@@ -50,7 +50,7 @@ DATOS = RAIZ / "datos"
 SALIDA = DATOS / "34_votacion"
 AUDIO = SALIDA / "audio"
 ESCUCHA = SALIDA / "escucha"
-# El repositorio de Read Aloud (lector en voz.toml): de ahi salen la
+# El repositorio de Yomika-Voice (lector en voz.toml): de ahi salen la
 # preparacion del texto y qwen_rapido.
 LECTOR = config_voz.lector()
 
@@ -62,7 +62,7 @@ VOCES = {
     "v5_lento": ("puntos_v5_60_lento", "03", "60 mejores, aprendizaje lento, época 3"),
 }
 SEMILLAS = (11, 22)
-# Textos como los que lee Read Aloud, en espanol con algo de ingles: si la voz
+# Textos como los que lee Yomika-Voice, en espanol con algo de ingles: si la voz
 # es de otro idioma, cambialos por unos de ese idioma.
 FRASES_APP = [
     "Para instalar las dependencias, abre la terminal, ejecuta el comando y espera a que termine la descarga.",
@@ -438,7 +438,7 @@ distingues, marca «Iguales». Tus votos se guardan en este navegador aunque cie
 <h2>Frases de validación</h2>
 <p>Las 10 que el modelo no vio al entrenar, con lo que dijo {{TITULO}}.</p>
 <div id="serie"></div>
-<h2>Textos como los que lee Read Aloud</h2>
+<h2>Textos como los que lee Yomika-Voice</h2>
 <p>Sin original: {{TITULO}} nunca los dijo.</p>
 <div id="app"></div>
 <template id="tarjetas">{{TARJETAS}}</template>
@@ -511,7 +511,7 @@ def cadena() -> None:
     from progreso_comun import guardar, marcar, nuevo
 
     revision = modulo("revision", "29_preparar_revision.py")
-    gpu.ocupar()  # toda la cadena: si no, entre paso y paso Read Aloud recargaria la voz
+    gpu.ocupar()  # toda la cadena: si no, entre paso y paso Yomika-Voice recargaria la voz
     qwen = RAIZ / ".venv_qwen" / "Scripts" / "python.exe"
     principal = RAIZ / ".venv" / "Scripts" / "python.exe"
     pasos = [
@@ -521,7 +521,7 @@ def cadena() -> None:
     ]
     estado = nuevo(f"Voz de {config_voz.TITULO} · votación a ciegas", [p[0] for p in pasos], ["estado"], finales=[])
     estado["filas"] = "Paso"
-    estado["nota"] = "Se generan las tomas para votar. Mientras tanto, Read Aloud lee con Piper."
+    estado["nota"] = "Se generan las tomas para votar. Mientras tanto, Yomika-Voice lee con Piper."
     guardar(estado)
     revision.REGISTRO = DATOS / "34_votacion.log"
     for nombre, python, paso in pasos:

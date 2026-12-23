@@ -1,14 +1,14 @@
-# Read Aloud for Windows
+# Yomika-Voice for Windows
 
 English · [Español](guia.md) · [Project home](../README.md)
 
 Select a paragraph in a browser, document or email. Press **Ctrl+Alt+V** to listen or **Ctrl+Alt+T** to hear a translation. You can keep working in the original app while you listen.
 
-## 1. Install Read Aloud
+## 1. Install Yomika-Voice
 
-1. Open the [latest release](https://github.com/DuqueOM/read_aloud/releases/latest). Under **Assets**, choose `ReadAloud-Setup-<version>.exe`. The ZIP files contain source code.
+1. Open the [latest release](https://github.com/DuqueOM/yomika-voice/releases/latest). Under **Assets**, choose `Yomika-Voice-Setup-<version>.exe`. The ZIP files contain source code.
 2. The installer is unsigned. Windows may display a SmartScreen warning. Check the source and compare the SHA-256 hash of your file with the matching `.sha256` file on the release page. This checks file integrity but cannot verify the publisher. If the source is unclear or the hashes differ, stop.
-3. Run the installer. It downloads the voices. Select translation and the dictionary if you want them. Look for the Read Aloud icon near the clock, including the hidden icons menu.
+3. Run the installer. It downloads the voices. Select translation and the dictionary if you want them. Look for the Yomika-Voice icon near the clock, including the hidden icons menu.
 
 Basic reading works on 64-bit Windows 10 and 11 without administrator rights or a dedicated graphics card. Internet access is needed for component downloads and update checks. Reading and translation use local models. You don't need an account.
 
@@ -18,7 +18,7 @@ Select both sentences below and press **Ctrl+Alt+V**.
 
 > The next meeting starts at ten. La próxima reunión empieza a las diez.
 
-You don't need to copy first. Read Aloud detects the language of each sentence and can switch voices. The initial wait depends on your computer, your voice, the selection and whether the engine is already running. A scanned PDF may require text recognition before you can select words.
+You don't need to copy first. Yomika-Voice detects the language of each sentence and can switch voices. The initial wait depends on your computer, your voice, the selection and whether the engine is already running. A scanned PDF may require text recognition before you can select words.
 
 | Default shortcut | Action |
 |---|---|
@@ -29,7 +29,7 @@ You don't need to copy first. Read Aloud detects the language of each sentence a
 | Ctrl+Alt+R and Ctrl+Alt+L | Speed up or slow down |
 | Ctrl+Alt+T | Translate and read the selection |
 
-To change a shortcut, open **Settings → Keyboard shortcuts**, click the shortcut and press the new combination. Some keyboards use Ctrl+Alt as AltGr. Read Aloud warns you about combinations that interfere with typing.
+To change a shortcut, open **Settings → Keyboard shortcuts**, click the shortcut and press the new combination. Some keyboards use Ctrl+Alt as AltGr. Yomika-Voice warns you about combinations that interfere with typing.
 
 ## 3. Use the floating player
 
@@ -40,7 +40,7 @@ Drag the top tab to move the player. Double-click it to return to the corner. Dr
 - Skip back or forward with the arrow buttons. Change the interval in the reading settings. Drag the progress bar to jump to a specific point.
 - Click the speed or speaker control, or scroll over it to adjust speed or volume.
 - Open the text panel to follow along. Use the gear for settings and the pin to keep the player open when reading ends. Reading and translation have separate pin settings.
-- **Play** starts again after the end. **X** stops the reading and closes the bar. Read Aloud stays in the system tray.
+- **Play** starts again after the end. **X** stops the reading and closes the bar. Yomika-Voice stays in the system tray.
 
 ## 4. Follow the text
 
@@ -71,7 +71,7 @@ Ctrl+click a word in the text panel or right-click and choose **Look up**. You c
 
 Open the gear or double-click the tray icon. Search for a setting such as “pause” or “pronunciation”. Changes are saved automatically. Under **Pronunciation**, choose the language and voice, edit the pronunciation of a word, listen and save it. This changes how the word sounds when read.
 
-Under **Models and computer**, two settings control how much Read Aloud uses:
+Under **Models and computer**, two settings control how much Yomika-Voice uses:
 
 - **Computer profile.** Limited computer reads with the lightest voice and translator. Balanced uses the best option that fits without closing your voice. Maximum asks first. Automatic follows your own settings.
 - **Reading ahead.** How much audio is prepared in advance, from the whole text to about 30 seconds. Less saves battery and disk space. More lets you jump without waiting.
@@ -92,15 +92,15 @@ Use **Downloads and repair** to check what is installed, see download sizes and 
 
 ## 8. Use the tray menu
 
-Right-click the icon near the clock to open settings, restart Read Aloud or exit completely. Exiting also turns off the global shortcuts. If your custom voice yielded the graphics card to translation, the menu can offer to switch back to it.
+Right-click the icon near the clock to open settings, restart Yomika-Voice or exit completely. Exiting also turns off the global shortcuts. If your custom voice yielded the graphics card to translation, the menu can offer to switch back to it.
 
 ## 9. Update, troubleshoot or uninstall
 
-**Settings → About → Update automatically** is on by default. Read Aloud checks GitHub at startup and daily. It verifies the download against its SHA-256 checksum, waits until you finish reading, then updates and restarts. To stop automatic checks, turn off **Update automatically** and then **Tell me when there is a new version**. **Check for updates** is always there. [Privacy and connections](privacy.md).
+**Settings → About → Update automatically** is on by default. Yomika-Voice checks GitHub at startup and daily. It verifies the download against its SHA-256 checksum, waits until you finish reading, then updates and restarts. To stop automatic checks, turn off **Update automatically** and then **Tell me when there is a new version**. **Check for updates** is always there. [Privacy and connections](privacy.md).
 
-If a shortcut stops working, try a short selection in a different application and restart Read Aloud from the tray. If you still need help, use **Copy diagnostics** and review the contents before sharing anything in a [public issue](https://github.com/DuqueOM/read_aloud/issues).
+If a shortcut stops working, try a short selection in a different application and restart Yomika-Voice from the tray. If you still need help, use **Copy diagnostics** and review the contents before sharing anything in a [public issue](https://github.com/DuqueOM/yomika-voice/issues).
 
-To remove the app, open Windows Settings, find Read Aloud under **Apps** and choose **Uninstall**. Your settings, history and dictionary are kept unless you answer that you want them deleted.
+To remove the app, open Windows Settings, find Yomika-Voice under **Apps** and choose **Uninstall**. Your settings, history and dictionary are kept unless you answer that you want them deleted.
 
 ## 10. Choose or create a voice
 

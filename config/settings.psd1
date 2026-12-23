@@ -1,5 +1,5 @@
 #
-# Ajustes de Read Aloud.
+# Ajustes de Yomika-Voice.
 # Cambia lo que quieras aqui y reinicia el proceso residente: se cierra asi y
 # la proxima lectura lo arranca con los ajustes nuevos (docs\configuracion.md).
 #   . .\lib\ReadAloud.Core.ps1
@@ -96,7 +96,7 @@
     # lee con la voz basica y se carga sola cuando la haya. 0 = sin limite.
     QwenMinFreeRamMB = 2400
 
-    # Cuanto del equipo puede usar Read Aloud: 'auto' (decide por el equipo y
+    # Cuanto del equipo puede usar Yomika-Voice: 'auto' (decide por el equipo y
     # respeta los ajustes de abajo), 'limited' (sin tarjeta grafica y con lo mas
     # ligero), 'balanced' (un solo modelo pesado en la tarjeta) o 'maximum' (lo
     # mejor instalado, aunque ocupe mas). Ver docs/configuracion.md.
@@ -157,12 +157,12 @@
     Language = 'auto'
 
     # Avisar cuando haya una version nueva: una consulta a GitHub al dia (y al
-    # abrir Read Aloud), que solo muestra un aviso en la bandeja; no instala nada
+    # abrir Yomika-Voice), que solo muestra un aviso en la bandeja; no instala nada
     # sin que lo confirmes. La consulta no incluye texto ni audio de lectura. $false lo apaga.
     UpdateCheck = $true
-    # Actualizar solo: al abrir Read Aloud (y una vez al dia) busca una
+    # Actualizar solo: al abrir Yomika-Voice (y una vez al dia) busca una
     # version nueva; si la hay, la baja, comprueba su SHA-256 y la instala
-    # cuando no suena nada (Read Aloud se cierra y vuelve a abrirse solo). En
+    # cuando no suena nada (Yomika-Voice se cierra y vuelve a abrirse solo). En
     # una copia del repositorio (con .git), en vez del instalador hace git
     # pull de main (solo si esta en main y sin cambios) y se reinicia. Con
     # $false queda el aviso de arriba (UpdateCheck).
@@ -234,7 +234,7 @@
     TranslateReview = 'A2'
     TranslateReviewSound = $false
     # Nombres literales que deben conservarse, incluidas las mayusculas.
-    # Ejemplo: @('Read Aloud', 'Qwen3-TTS'). Hasta 32 de 100 caracteres.
+    # Ejemplo: @('Yomika-Voice', 'Qwen3-TTS'). Hasta 32 de 100 caracteres.
     TranslateGlossary = @()
     # Prioridad de la tarjeta grafica, cuando la voz propia y el mejor
     # traductor no caben juntos: 'auto', 'voice' (la voz propia se queda) o
@@ -260,7 +260,7 @@
     # Diccionario del panel (ADR 0017): Ctrl+clic en una palabra, o clic
     # derecho y "Buscar". Se usa si esta instalado (setup.ps1 lo instala
     # salvo con -SkipDictionary). El archivo para Anki: '' es
-    # Documentos\Read Aloud\palabras_anki.csv.
+    # Documentos\Yomika-Voice\palabras_anki.csv.
     DictionaryPanel = $true
     DictionaryAnkiFile = ''
     # Al leer sin traducir, lo que sale arriba en la ventana de la palabra:

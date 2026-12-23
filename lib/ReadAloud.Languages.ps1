@@ -1,6 +1,6 @@
 #
 # ReadAloud.Languages.ps1
-# Los idiomas que conoce Read Aloud (docs\adr\0018-paquetes-de-idiomas.md):
+# Los idiomas que conoce Yomika-Voice (docs\adr\0018-paquetes-de-idiomas.md):
 # el catalogo (config\idiomas.psd1, con los datos de cada idioma en
 # config\idiomas\<codigo>.json) y los ajustes que dependen de el: los idiomas
 # activos, el idioma principal, el segundo idioma y a cual se traduce un
@@ -521,7 +521,7 @@ function Get-SetupLanguagePlan {
     if ([string]$Remove) {
         $quitar = ([string]$Remove).Trim().ToLowerInvariant()
         if (-not (Test-LanguageCode -Code $quitar)) { throw ("'{0}' no es un codigo de idioma (dos letras, como fr)." -f $Remove) }
-        if ($quitar -eq 'es') { throw 'El espanol no se quita: es el idioma base de Read Aloud.' }
+        if ($quitar -eq 'es') { throw 'El espanol no se quita: es el idioma base de Yomika-Voice.' }
         return @{ Mode = 'remove'; Install = @(); Active = @($activos | Where-Object { $_ -ne $quitar }); Save = $true; Remove = $quitar }
     }
 

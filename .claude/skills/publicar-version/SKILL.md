@@ -1,6 +1,6 @@
 ---
 name: publicar-version
-description: Fusiona la rama de una versión de Read Aloud en main y la publica en GitHub (PR, CI, CHANGELOG, etiqueta, release e instalador). Úsala cuando el usuario diga que una versión está lista, pida fusionarla o publicarla, o pregunte qué falta para hacerlo.
+description: Fusiona la rama de una versión de Yomika-Voice en main y la publica en GitHub (PR, CI, CHANGELOG, etiqueta, release e instalador). Úsala cuando el usuario diga que una versión está lista, pida fusionarla o publicarla, o pregunte qué falta para hacerlo.
 ---
 
 # Publicar una versión

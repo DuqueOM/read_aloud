@@ -1,7 +1,7 @@
 """Pagina corta de escucha: la voz real, la voz actual de la app y candidatas.
 
 Cada frase muestra solo tres cosas: lo que dijo la voz real, como lo lee hoy
-Read Aloud y las candidatas que se pasen, todo al mismo volumen. La voz de la
+Yomika-Voice y las candidatas que se pasen, todo al mismo volumen. La voz de la
 app es, con --app, esa version de datos/10_motores/audio; sin --app, el Piper
 de comparacion de la primera version del proceso, si esta. Las candidatas son
 versiones de datos/10_motores/audio (las deja 11c_probar_qwen.py), con su

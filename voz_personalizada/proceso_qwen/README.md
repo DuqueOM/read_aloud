@@ -32,7 +32,7 @@ cd D:\voces\mi_voz
 | 7 | `30_seleccion_final.py` | `.venv` | Quita duplicados, clips cortos y tomas de más, aparta las 10 frases de validación si aún no las hay, y deja los mejores minutos |
 | 8 | `32_entrenar_final.py` | `.venv` (lanza los demás) | Quita el eco, iguala el volumen y saca los códigos de Qwen (`31`), y entrena (`11b`) con los mejores minutos y con todo lo conservado |
 | 9 | `11c_probar_qwen.py`, `10c_medir.py`, `13_comparar.py` | `.venv_qwen`, `.venv` | Genera las frases de validación con cada época, mide timbre y errores de texto, y arma la comparación con la voz real |
-| 10 | `34_votacion.py` | `.venv` (lanza los demás) | Para decidir entre voces parecidas: dos tomas por voz de 20 frases (las 10 de validación y 10 como las de la app, preparadas por `34_frases.ps1` igual que en Read Aloud), errores de lectura y timbre medidos, y votación a ciegas en `datos\34_votacion\votar.html` |
+| 10 | `34_votacion.py` | `.venv` (lanza los demás) | Para decidir entre voces parecidas: dos tomas por voz de 20 frases (las 10 de validación y 10 como las de la app, preparadas por `34_frases.ps1` igual que en Yomika-Voice), errores de lectura y timbre medidos, y votación a ciegas en `datos\34_votacion\votar.html` |
 | — | `33_ronda5.py` (opcional) | `.venv` (lanza los demás) | Más entrenamientos para afinar: menos minutos (`31_conjunto_qwen.py mejores 45`) y aprendizaje más lento, con un punto a mitad de cada época |
 
 Los pasos 5, 8 y 10 se lanzan aparte, como procesos independientes, para que
@@ -50,7 +50,7 @@ quedaron.
 | `contexto`, `variantes` | `22`, `27`, `28` | Los nombres propios que guían a los transcriptores |
 | `duplicados` | `30` | Grabaciones descargadas dos veces |
 | `minutos_finales` | `28`, `30`, `31`, `32` | Cuántos minutos de voz, los mejores, se entrenan |
-| `lector` | `34`, `14b`, `14c` | La carpeta de Read Aloud, de donde salen `qwen_rapido` y la preparación del texto |
+| `lector` | `34`, `14b`, `14c` | La carpeta de Yomika-Voice, de donde salen `qwen_rapido` y la preparación del texto |
 
 Los experimentos guardan sus opciones arriba de todo, como constantes, y hay
 que cambiarlas en cada uso: `VOCES` y `FRASES_APP` en `34_votacion.py`;
@@ -64,7 +64,7 @@ Estos sirvieron con la voz de prueba y no hacen falta para una voz nueva:
   frases de validación desde la primera versión del proceso, con RVC. Ahora
   las aparta `30_seleccion_final.py`, y `31_conjunto_qwen.py` las codifica.
 - `14_velocidad.py`, `14b_rapido.py` y `14c_ruido_bf16.py` midieron la
-  velocidad de Qwen y comprobaron que las optimizaciones de Read Aloud no
+  velocidad de Qwen y comprobaron que las optimizaciones de Yomika-Voice no
   cambian el cálculo.
 - `22_textos.py comparar` comparó los transcriptores con las correcciones
   del usuario; los demás pasos solo usan su contexto y su normalización.
@@ -75,7 +75,7 @@ la primera segmentación) están en [../historia](../historia).
 ## Marca de la tarjeta ocupada
 
 Los pasos que usan la tarjeta llaman a `gpu.ocupar()`, que deja el archivo
-`gpu_ocupada` en la carpeta de trabajo. Mientras está, Read Aloud lee con
+`gpu_ocupada` en la carpeta de trabajo. Mientras está, Yomika-Voice lee con
 Piper y la voz de Qwen le deja la tarjeta entera. Las cadenas (`29`, `32`,
 `33`, `34`) la ponen de principio a fin. Ver la
 [ADR 0005](../../docs/adr/0005-motor-automatico-y-tarjeta-compartida.md).

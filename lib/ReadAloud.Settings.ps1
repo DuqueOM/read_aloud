@@ -16,7 +16,7 @@
 $xamlAjustes = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Ajustes de Read Aloud"
+        Title="Ajustes de Yomika-Voice"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" SizeToContent="WidthAndHeight" ResizeMode="NoResize">
   <Window.Resources>
@@ -650,7 +650,7 @@ $xamlAjustes = @'
               </HeaderedContentControl>
               <HeaderedContentControl Style="{StaticResource Fila}" Header="Modelo">
                 <ComboBox x:Name="VozModelo" SelectedIndex="0">
-                  <ComboBoxItem Tag="nuestro" Content="Qwen3-TTS de Read Aloud"/>
+                  <ComboBoxItem Tag="nuestro" Content="Qwen3-TTS de Yomika-Voice"/>
                   <ComboBoxItem Tag="otro" Content="Otro que descargué"/>
                 </ComboBox>
               </HeaderedContentControl>
@@ -875,7 +875,7 @@ $xamlAjustes = @'
             <StackPanel x:Name="PagEquipo" Visibility="Collapsed">
               <TextBlock Style="{StaticResource Seccion}" Text="Cuánto del equipo se usa"/>
               <HeaderedContentControl x:Name="PerfilFila" Style="{StaticResource Fila}" Header="Perfil del equipo"
-                                      AutomationProperties.HelpText="Decide cuánta memoria, procesador y tarjeta gráfica puede usar Read Aloud. No cierra tus programas.">
+                                      AutomationProperties.HelpText="Decide cuánta memoria, procesador y tarjeta gráfica puede usar Yomika-Voice. No cierra tus programas.">
                 <ComboBox Tag="Perfil">
                   <ComboBoxItem Tag="auto" Content="Automático"/>
                   <ComboBoxItem Tag="limited" Content="Equipo limitado"/>
@@ -943,7 +943,7 @@ $xamlAjustes = @'
                 </ComboBox>
               </HeaderedContentControl>
               <HeaderedContentControl Style="{StaticResource Fila}" Header="Si la voz de Qwen3-TTS aún está cargando"
-                                      AutomationProperties.HelpText="Cargar la voz de Qwen3-TTS tarda de 15 a 50 s al abrir Read Aloud. Con Piper mientras tanto, la lectura empieza enseguida pero las primeras frases suenan con otra voz.">
+                                      AutomationProperties.HelpText="Cargar la voz de Qwen3-TTS tarda de 15 a 50 s al abrir Yomika-Voice. Con Piper mientras tanto, la lectura empieza enseguida pero las primeras frases suenan con otra voz.">
                 <ComboBox Tag="EsperaQwen">
                   <ComboBoxItem Tag="6" Content="Leer con Piper mientras tanto"/>
                   <ComboBoxItem Tag="120" Content="Esperar a esa voz"/>
@@ -1011,9 +1011,9 @@ $xamlAjustes = @'
 
             <StackPanel x:Name="PagAcerca" Visibility="Collapsed">
               <TextBlock Style="{StaticResource Seccion}" Text="Esta versión"/>
-              <HeaderedContentControl x:Name="VersionFila" Style="{StaticResource Fila}" Header="Read Aloud">
+              <HeaderedContentControl x:Name="VersionFila" Style="{StaticResource Fila}" Header="Yomika-Voice" AutomationProperties.HelpText="by DuqueOM">
                 <Button x:Name="BtnActualizar" Content="Buscar actualizaciones" Padding="12,5" Background="#14FFFFFF"
-                        ToolTip="Consulta GitHub solo ahora; Read Aloud no consulta nada por su cuenta"/>
+                        ToolTip="Consulta GitHub solo ahora; Yomika-Voice no consulta nada por su cuenta"/>
               </HeaderedContentControl>
               <ContentControl x:Name="ActualizarBloque" Style="{StaticResource Bloque}" Visibility="Collapsed">
                 <StackPanel>
@@ -1025,7 +1025,7 @@ $xamlAjustes = @'
               <!-- Actualizar solo (1.5.4): UpdateAuto. Con No, el aviso de antes
                    (UpdateCheck); Update-ActualizarFila lo muestra u oculta. -->
               <HeaderedContentControl Style="{StaticResource Fila}" Header="Actualizar solo"
-                                      AutomationProperties.HelpText="Al abrir Read Aloud (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Read Aloud se cierra y vuelve a abrirse solo. Tus ajustes se conservan. La consulta no incluye tu texto ni el audio.">
+                                      AutomationProperties.HelpText="Al abrir Yomika-Voice (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Yomika-Voice se cierra y vuelve a abrirse solo. Tus ajustes se conservan. La consulta no incluye tu texto ni el audio.">
                 <CheckBox Style="{StaticResource Interruptor}" Tag="ActualizarSolo"/>
               </HeaderedContentControl>
               <HeaderedContentControl x:Name="AvisoUpdateFila" Style="{StaticResource Fila}" Header="Avisarme cuando haya una versión nueva"
@@ -1034,7 +1034,7 @@ $xamlAjustes = @'
               </HeaderedContentControl>
 
               <TextBlock Style="{StaticResource Seccion}" Text="Ayuda"/>
-              <HeaderedContentControl Style="{StaticResource Fila}" Header="Guía de uso" AutomationProperties.HelpText="Cómo se usa Read Aloud, paso a paso (en GitHub)">
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Guía de uso" AutomationProperties.HelpText="Cómo se usa Yomika-Voice, paso a paso (en GitHub)">
                 <Button x:Name="BtnGuia" Content="Abrir la guía" Padding="12,5" Background="#14FFFFFF"/>
               </HeaderedContentControl>
               <HeaderedContentControl Style="{StaticResource Fila}" Header="Copiar diagnóstico"
@@ -1045,8 +1045,8 @@ $xamlAjustes = @'
                                       AutomationProperties.HelpText="Gratis y de código abierto. ¿Encontraste un error o tienes una idea? Abre una incidencia en GitHub o escribe a duqueortegamutis@gmail.com.">
                 <Button x:Name="BtnGitHub" Content="Abrir" Padding="12,5" Background="#14FFFFFF"/>
               </HeaderedContentControl>
-              <HeaderedContentControl Style="{StaticResource Fila}" Header="Reiniciar Read Aloud"
-                                      AutomationProperties.HelpText="Cierra y vuelve a abrir Read Aloud, con la versión instalada. Sirve si algo se traba.">
+              <HeaderedContentControl Style="{StaticResource Fila}" Header="Reiniciar Yomika-Voice"
+                                      AutomationProperties.HelpText="Cierra y vuelve a abrir Yomika-Voice, con la versión instalada. Sirve si algo se traba.">
                 <Button x:Name="BtnReiniciar" Content="Reiniciar" Padding="12,5" Background="#14FFFFFF"/>
               </HeaderedContentControl>
               <HeaderedContentControl Style="{StaticResource Fila}" Header="Restablecer todo"
@@ -1337,7 +1337,7 @@ function Confirm-MaximumProfile {
 
 function Show-MaximumQuestion {
     param([string]$Texto)
-    return Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $Texto, 'Read Aloud', 'YesNo', 'Question', 'No') }
+    return Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $Texto, 'Yomika-Voice', 'YesNo', 'Question', 'No') }
 }
 
 function Update-MuestraNota {
@@ -1882,7 +1882,7 @@ function Update-PaginaIdioma {
         $par.Orientation = 'Horizontal'
         [void]$par.Children.Add($texto)
         [void]$par.Children.Add($guardar)
-        [void]$caja.Add((New-AjusteFila -Nombre (T 'Nombre de la voz') -Ayuda (T 'Es el que se ve en Read Aloud. Vacío, vuelve el de fábrica.') -Control $par))
+        [void]$caja.Add((New-AjusteFila -Nombre (T 'Nombre de la voz') -Ayuda (T 'Es el que se ve en Yomika-Voice. Vacío, vuelve el de fábrica.') -Control $par))
     }
 
     if ($lang -ne 'es') {
@@ -1935,7 +1935,7 @@ function Start-CambioDeIdioma {
     } else {
         $pregunta = (T '¿Quitar {0}? Se borran sus voces, su traducción y su diccionario.') -f $nombre
     }
-    $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $pregunta, 'Read Aloud', 'YesNo', 'Question') }
+    $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $pregunta, 'Yomika-Voice', 'YesNo', 'Question') }
     if ($respuesta -ne 'Yes') { return }
     $opcion = $(if ($Agregar) { '-AddLanguage' } else { '-RemoveLanguage' })
     try {
@@ -1947,7 +1947,7 @@ function Start-CambioDeIdioma {
     }
     $script:idiomaEnMarcha = @{ Proceso = $proceso; Lang = $Lang; Opcion = $opcion; Nombre = $nombre }
     foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $false }
-    Set-IdiomasNota $(if ($Agregar) { (T 'Instalando {0}: puede tardar unos minutos. Al terminar, Read Aloud se reinicia.') -f $nombre } else { (T 'Quitando {0}...') -f $nombre })
+    Set-IdiomasNota $(if ($Agregar) { (T 'Instalando {0}: puede tardar unos minutos. Al terminar, Yomika-Voice se reinicia.') -f $nombre } else { (T 'Quitando {0}...') -f $nombre })
     Write-DaemonLog ('Idiomas: setup.ps1 {0} {1}.' -f $opcion, $Lang)
     Update-IdiomasVoces
     $script:idiomaTimer.Start()
@@ -1962,7 +1962,7 @@ function Start-VozAlta {
     if ($null -ne $script:idiomaEnMarcha) { return }
     $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $Lang
     $pregunta = (T '¿Preparar la voz de alta calidad en {0}? No se descarga nada: usa la tarjeta gráfica unos minutos y, mientras, se lee con Piper.') -f $nombre
-    $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $pregunta, 'Read Aloud', 'YesNo', 'Question') }
+    $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $pregunta, 'Yomika-Voice', 'YesNo', 'Question') }
     if ($respuesta -ne 'Yes') { return }
     Start-SetupDeVoz -Arguments @('-AddQwenVoice', $Lang) -Lang $Lang `
         -Nota ((T 'Preparando la voz de alta calidad en {0}: unos minutos.') -f $nombre) `
@@ -2051,7 +2051,7 @@ $script:idiomaTimer.Add_Tick({
     Write-DaemonLog ('Idiomas: setup.ps1 {0} {1} termino con {2}.' -f $m.Opcion, $m.Lang, $codigo)
     if ($codigo -eq 2) {
         [void](Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana,
-            ((T '{0} se lee, pero falta su traducción o su diccionario. El detalle queda en read_aloud_piper\runtime\setup.log.') -f $m.Nombre), 'Read Aloud', 'OK', 'Warning') })
+            ((T '{0} se lee, pero falta su traducción o su diccionario. El detalle queda en read_aloud_piper\runtime\setup.log.') -f $m.Nombre), 'Yomika-Voice', 'OK', 'Warning') })
     } elseif ($codigo -ne 0) {
         foreach ($b in $script:botonesDeIdioma) { $b.IsEnabled = $true }
         # Lo que mas falla al crear una voz es la grabacion (muy corta o en otro formato).
@@ -2531,7 +2531,7 @@ function Show-SettingsWindow {
     Update-AnkiRuta
     Update-AcercaCreditos
     Update-AtajosLista
-    $aj.VersionFila.Header = 'Read Aloud ' + (Get-ReadAloudVersion -Root $paths.Root)
+    $aj.VersionFila.Header = 'Yomika-Voice ' + (Get-ReadAloudVersion -Root $paths.Root)
     Show-Pagina $(if ($Pagina) { $Pagina } else { $script:paginaActual })
 
     $area = [Windows.SystemParameters]::WorkArea
@@ -2573,7 +2573,7 @@ foreach ($barra in $aj.Titulo, $aj.TituloMenu) { $barra.Add_MouseLeftButtonDown(
 
 # --------------------------------------------------------------------------
 # Atajos y "Acerca de". La red solo se toca al pulsar "Buscar actualizaciones"
-# y "Descargar e instalar"; Read Aloud no consulta nada por su cuenta.
+# y "Descargar e instalar"; Yomika-Voice no consulta nada por su cuenta.
 # --------------------------------------------------------------------------
 # --------------------------------------------------------------------------
 # Atajos: cada accion es un boton con su combinacion. Al hacer clic se graba la
@@ -2591,7 +2591,7 @@ function Register-HotkeyMap {
     param($Mapa)
     $script:hotkeyReport = Register-ReadAloudHotkeys -Handle $hotkeyHandle -Hotkeys $Mapa
     $leer = $script:hotkeyReport | Where-Object { $_.Action -eq 'read' -and $_.Active } | Select-Object -First 1
-    if ($script:tray) { $script:tray.Text = $(if ($leer) { 'Read Aloud - {0} para leer' -f $leer.Text } else { 'Read Aloud' }) }
+    if ($script:tray) { $script:tray.Text = $(if ($leer) { 'Yomika-Voice - {0} para leer' -f $leer.Text } else { 'Yomika-Voice' }) }
 }
 
 function Update-AtajosLista {
@@ -2817,7 +2817,7 @@ function Set-ActualizarNota {
 function Set-ActualizarNotaAlDia {
     # Las usa el proceso residente, que es un archivo sin tildes.
     param([string]$Version, [switch]$Nueva)
-    if ($Nueva) { Set-ActualizarNota ((T 'Listo: Read Aloud ya está en la versión {0}.') -f $Version) }
+    if ($Nueva) { Set-ActualizarNota ((T 'Listo: Yomika-Voice ya está en la versión {0}.') -f $Version) }
     else { Set-ActualizarNota ((T 'Ya tienes la última versión ({0}).') -f $Version) }
 }
 
@@ -2951,7 +2951,7 @@ $aj.BtnDiagnostico.Add_Click({
     }
 })
 
-$aj.BtnGitHub.Add_Click({ Start-Process 'https://github.com/DuqueOM/read_aloud' })
+$aj.BtnGitHub.Add_Click({ Start-Process 'https://github.com/DuqueOM/yomika-voice' })
 
 # La guia de uso y la de la voz propia, en GitHub (se ven con sus imagenes;
 # en la carpeta de la app tambien estan, en docs\). Reiniciar: lo mismo que
@@ -3052,7 +3052,7 @@ function Search-Updates {
         } elseif ($versionActual -and $versionActual -ne $actual) {
             # "Actualizar solo" ya la bajo, pero sigue abierta la anterior.
             $script:faltaReiniciar = $true
-            Set-ActualizarNota ((T 'La versión {0} ya está descargada. Falta reiniciar Read Aloud para usarla.') -f $actual)
+            Set-ActualizarNota ((T 'La versión {0} ya está descargada. Falta reiniciar Yomika-Voice para usarla.') -f $actual)
             $aj.BtnInstalarUpdate.Content = T 'Reiniciar ahora'
             $aj.BtnInstalarUpdate.Visibility = 'Visible'
         } else {
@@ -3081,21 +3081,21 @@ $aj.BtnInstalarUpdate.Add_Click({
     # instalacion en otra carpeta (1.5.4). Se pone al dia con git y se
     # reinicia en cuanto esta lista, sin esperar a cerrar los ajustes.
     if ((Get-AutoUpdateKind -Root $paths.Root) -eq 'git') {
-        Set-ActualizarNota (T 'Actualizando. Read Aloud se reinicia solo en unos segundos.')
+        Set-ActualizarNota (T 'Actualizando. Yomika-Voice se reinicia solo en unos segundos.')
         Start-AutoUpdate -Release $script:actualizacionRelease -Manual
         $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
         return
     }
     $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana,
-        (T 'Se descargará el instalador y se comprobará su suma SHA-256. Después, Read Aloud se cerrará, se actualizará y volverá a abrirse solo. ¿Seguir?'),
-        'Read Aloud', 'YesNo', 'Question') }
+        (T 'Se descargará el instalador y se comprobará su suma SHA-256. Después, Yomika-Voice se cerrará, se actualizará y volverá a abrirse solo. ¿Seguir?'),
+        'Yomika-Voice', 'YesNo', 'Question') }
     if ($respuesta -ne 'Yes') { return }
 
     # Sin ventanas, como "Actualizar solo": el instalador vuelve a abrir Read
     # Aloud al terminar. Si asi ya fallo dos veces con esta version, o falta Visual C++, se abre el
     # asistente, que muestra que pasa.
     if (Test-AutoInstallAllowed -State $script:estadoActualizaciones -Version ([string]$script:actualizacionRelease.tag_name) -VcRuntime (Test-VcRuntime)) {
-        Set-ActualizarNota (T 'Descargando. Read Aloud se cierra, se actualiza y vuelve a abrirse solo en un minuto.')
+        Set-ActualizarNota (T 'Descargando. Yomika-Voice se cierra, se actualiza y vuelve a abrirse solo en un minuto.')
         $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
         Start-AutoUpdate -Release $script:actualizacionRelease -Manual
         return
@@ -3108,7 +3108,7 @@ $aj.BtnInstalarUpdate.Add_Click({
         $instalador = Save-ReleaseInstaller -Asset $script:actualizacion
         Write-DaemonLog ('Actualizacion: se abre ' + $instalador)
         Start-Process -FilePath $instalador
-        Set-ActualizarNota (T 'Instalador abierto. Sigue sus pasos; Read Aloud se cerrará.')
+        Set-ActualizarNota (T 'Instalador abierto. Sigue sus pasos; Yomika-Voice se cerrará.')
     } catch {
         Set-ActualizarNota ((T 'No se pudo actualizar: ') + $_.Exception.Message)
     } finally {
@@ -3119,7 +3119,7 @@ $aj.BtnInstalarUpdate.Add_Click({
 $aj.Restablecer.Add_Click({
     $respuesta = Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana,
         (T 'Los ajustes del panel vuelven a los de config\settings.psd1 y el lector se reinicia. ¿Seguir?'),
-        'Read Aloud', 'YesNo', 'Question') }
+        'Yomika-Voice', 'YesNo', 'Question') }
     if ($respuesta -ne 'Yes') { return }
     Remove-Item -LiteralPath $paths.UserSettingsFile -ErrorAction SilentlyContinue
     Restart-Lector

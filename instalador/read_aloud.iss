@@ -1,12 +1,14 @@
-﻿; Instalador de Read Aloud (Inno Setup 6).
+﻿; Instalador de Yomika-Voice (Inno Setup 6).
 ;
 ; Lo construye el CI al publicar un release (.github/workflows/release.yml), o
 ; a mano:
 ;
 ;     ISCC.exe /DVersion=1.2.0 instalador\read_aloud.iss
 ;
-; Queda en dist\ReadAloud-Setup-<version>.exe. Se instala solo para el usuario,
-; en %LOCALAPPDATA%\Programs\Read Aloud, sin pedir permisos de administrador.
+; Queda en dist\Yomika-Voice-Setup-<version>.exe. Se instala solo para el usuario,
+; en %LOCALAPPDATA%\Programs\Yomika-Voice, sin pedir permisos de administrador.
+; Hasta la 1.11 se llamaba Read Aloud: con el mismo AppId, una instalacion
+; anterior se actualiza en su carpeta, con sus voces y ajustes (ADR 0024).
 ; Los binarios de Piper, las voces, la traduccion y el diccionario no van
 ; dentro: los baja setup.ps1 durante la instalacion, igual que al instalar desde
 ; el repositorio (la traduccion y el diccionario, segun las tareas que se
@@ -20,26 +22,28 @@
 
 [Setup]
 AppId={{2F89964E-7048-4278-8544-F7E83EDEB78F}
-AppName=Read Aloud
+AppName=Yomika-Voice
 AppVersion={#Version}
-AppVerName=Read Aloud {#Version}
+AppVerName=Yomika-Voice {#Version}
 AppPublisher=DuqueOM
-AppPublisherURL=https://github.com/DuqueOM/read_aloud
-AppSupportURL=https://github.com/DuqueOM/read_aloud/issues
-AppUpdatesURL=https://github.com/DuqueOM/read_aloud/releases
-DefaultDirName={localappdata}\Programs\Read Aloud
-DefaultGroupName=Read Aloud
+AppPublisherURL=https://github.com/DuqueOM/yomika-voice
+AppSupportURL=https://github.com/DuqueOM/yomika-voice/issues
+AppUpdatesURL=https://github.com/DuqueOM/yomika-voice/releases
+DefaultDirName={localappdata}\Programs\Yomika-Voice
+DefaultGroupName=Yomika-Voice
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 LicenseFile=..\LICENSE
 OutputDir=..\dist
-OutputBaseFilename=ReadAloud-Setup-{#Version}
+OutputBaseFilename=Yomika-Voice-Setup-{#Version}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayName=Read Aloud
+UninstallDisplayName=Yomika-Voice
+UninstallDisplayIcon={app}\iconos\yomika-voice.ico
+SetupIconFile=..\iconos\yomika-voice.ico
 CloseApplications=no
 
 [Languages]
@@ -50,8 +54,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 ; La pagina de componentes del asistente es la de los idiomas (ADR 0018).
 es.WizardSelectComponents=Idiomas
 en.WizardSelectComponents=Languages
-es.SelectComponentsDesc=Elige los idiomas que Read Aloud lee, traduce y busca en el diccionario.
-en.SelectComponentsDesc=Choose the languages Read Aloud reads, translates and looks up.
+es.SelectComponentsDesc=Elige los idiomas que Yomika-Voice lee, traduce y busca en el diccionario.
+en.SelectComponentsDesc=Choose the languages Yomika-Voice reads, translates and looks up.
 es.SelectComponentsLabel2=Puedes agregar o quitar idiomas después en Ajustes > Idiomas. El idioma principal es el de este asistente (se cambia en Ajustes).%n%nLa traducción y el diccionario de cada idioma se bajan solo si sus tareas están marcadas (página siguiente).
 en.SelectComponentsLabel2=You can add or remove languages later in Settings > Languages. The main language is the one of this wizard (you can change it in Settings).%n%nThe translation and the dictionary of each language are downloaded only if their tasks are checked (next page).
 
@@ -72,28 +76,28 @@ es.LangPt=Português (demo, sin revisar por hablantes): voz 63 MB, traducción 5
 en.LangPt=Português (demo, not reviewed by speakers): voice 63 MB, translation 51 MB, dictionary 4 MB
 es.LangIt=Italiano (demo, sin revisar por hablantes): voz 64 MB, traducción 53 MB, diccionario 5 MB
 en.LangIt=Italiano (demo, not reviewed by speakers): voice 64 MB, translation 53 MB, dictionary 5 MB
-es.TaskAutostart=Iniciar Read Aloud al encender el equipo (recomendado)
-en.TaskAutostart=Start Read Aloud when I sign in (recommended)
+es.TaskAutostart=Iniciar Yomika-Voice al encender el equipo (recomendado)
+en.TaskAutostart=Start Yomika-Voice when I sign in (recommended)
 es.TaskDesktop=Crear un acceso directo en el escritorio que abre los ajustes
 en.TaskDesktop=Create a desktop shortcut that opens the settings
-es.IconSettings=Ajustes de Read Aloud
-en.IconSettings=Read Aloud settings
-es.IconClose=Cerrar Read Aloud
-en.IconClose=Close Read Aloud
+es.IconSettings=Ajustes de Yomika-Voice
+en.IconSettings=Yomika-Voice settings
+es.IconClose=Cerrar Yomika-Voice
+en.IconClose=Close Yomika-Voice
 es.IconVoices=Instalar o reparar las voces
-es.IconUninstall=Desinstalar Read Aloud
-en.IconUninstall=Uninstall Read Aloud
-es.KeepData=Se quitó Read Aloud.%n%n¿Quieres conservar tus datos por si lo instalas de nuevo? Son tus ajustes, tu historial, tu diccionario de pronunciación y las voces, modelos o diccionarios que hayas agregado a mano. Si respondes No, se borran.
-en.KeepData=Read Aloud was removed.%n%nDo you want to keep your data in case you install it again? That is your settings, your history, your pronunciation dictionary and any voices, models or dictionaries you added by hand. If you answer No, they are deleted.
+es.IconUninstall=Desinstalar Yomika-Voice
+en.IconUninstall=Uninstall Yomika-Voice
+es.KeepData=Se quitó Yomika-Voice.%n%n¿Quieres conservar tus datos por si lo instalas de nuevo? Son tus ajustes, tu historial, tu diccionario de pronunciación y las voces, modelos o diccionarios que hayas agregado a mano. Si respondes No, se borran.
+en.KeepData=Yomika-Voice was removed.%n%nDo you want to keep your data in case you install it again? That is your settings, your history, your pronunciation dictionary and any voices, models or dictionaries you added by hand. If you answer No, they are deleted.
 en.IconVoices=Install or repair the voices
 es.StatusVoices=Descargando el motor de voz, las voces, y la traducción y el diccionario que elegiste. Puede tardar unos minutos...
 en.StatusVoices=Downloading the voice engine, the voices, and the translation and dictionary you chose. This can take a few minutes...
-es.VoicesFailed=No se pudieron descargar el motor de voz y las voces (suele ser la conexión a internet, un firewall o un antivirus).%n%nRead Aloud queda instalado: abre «Instalar o reparar las voces» en el menú Inicio para reintentar, o te lo ofrecerá la primera vez que lo abras. El detalle queda en read_aloud_piper\runtime\setup.log.
-en.VoicesFailed=The voice engine and voices could not be downloaded (usually the internet connection, a firewall or an antivirus).%n%nRead Aloud is installed: open "Install or repair the voices" in the Start menu to retry, or it will offer to do it the first time you open it. The details are in read_aloud_piper\runtime\setup.log.
+es.VoicesFailed=No se pudieron descargar el motor de voz y las voces (suele ser la conexión a internet, un firewall o un antivirus).%n%nYomika-Voice queda instalado: abre «Instalar o reparar las voces» en el menú Inicio para reintentar, o te lo ofrecerá la primera vez que lo abras. El detalle queda en read_aloud_piper\runtime\setup.log.
+en.VoicesFailed=The voice engine and voices could not be downloaded (usually the internet connection, a firewall or an antivirus).%n%nYomika-Voice is installed: open "Install or repair the voices" in the Start menu to retry, or it will offer to do it the first time you open it. The details are in read_aloud_piper\runtime\setup.log.
 ; La prueba de la voz fallo (los archivos se bajaron): setup.ps1 deja en el
 ; archivo de avance error_tipo=prueba, la voz y la causa en codigo.
-es.VoiceTestFailed=Falló la prueba de la voz: Read Aloud no pudo generar audio en este equipo.%n%nVoz: %1%nMotivo: %2%n%nRead Aloud queda instalado: abre «Instalar o reparar las voces» en el menú Inicio para reintentar. El detalle queda en read_aloud_piper\runtime\setup.log.
-en.VoiceTestFailed=The voice test failed: Read Aloud could not generate audio on this computer.%n%nVoice: %1%nReason: %2%n%nRead Aloud is installed: open "Install or repair the voices" in the Start menu to try again. The details are in read_aloud_piper\runtime\setup.log.
+es.VoiceTestFailed=Falló la prueba de la voz: Yomika-Voice no pudo generar audio en este equipo.%n%nVoz: %1%nMotivo: %2%n%nYomika-Voice queda instalado: abre «Instalar o reparar las voces» en el menú Inicio para reintentar. El detalle queda en read_aloud_piper\runtime\setup.log.
+en.VoiceTestFailed=The voice test failed: Yomika-Voice could not generate audio on this computer.%n%nVoice: %1%nReason: %2%n%nYomika-Voice is installed: open "Install or repair the voices" in the Start menu to try again. The details are in read_aloud_piper\runtime\setup.log.
 es.Cause_no_piper=no está piper.exe, el motor de voz (puede haberlo quitado el antivirus)
 en.Cause_no_piper=piper.exe, the voice engine, is missing (an antivirus may have removed it)
 es.Cause_no_voz=faltan los archivos de la voz
@@ -120,10 +124,10 @@ es.BackupFailed=No se pudo guardar una copia de %1, así que no se desinstaló n
 en.BackupFailed=Could not save a copy of %1, so nothing was uninstalled. Close the program that has it open or free some space, and try again.
 es.BackupFailedSetup=No se pudo guardar una copia de %1, así que no se instaló nada. Cierra el programa que lo tenga abierto o libera espacio, y vuelve a intentarlo.
 en.BackupFailedSetup=Could not save a copy of %1, so nothing was installed. Close the program that has it open or free some space, and try again.
-es.LockedLeft=Algunos archivos de Read Aloud estaban en uso y no se pudieron borrar. Reinicia el equipo y borra a mano lo que quede en read_aloud_piper\bin y read_aloud_piper\traduccion. Tus datos están en config y read_aloud_piper\runtime.
-en.LockedLeft=Some Read Aloud files were in use and could not be deleted. Restart the computer and delete by hand what is left in read_aloud_piper\bin and read_aloud_piper\traduccion. Your data is in config and read_aloud_piper\runtime.
-es.RunNow=Iniciar Read Aloud ahora
-en.RunNow=Start Read Aloud now
+es.LockedLeft=Algunos archivos de Yomika-Voice estaban en uso y no se pudieron borrar. Reinicia el equipo y borra a mano lo que quede en read_aloud_piper\bin y read_aloud_piper\traduccion. Tus datos están en config y read_aloud_piper\runtime.
+en.LockedLeft=Some Yomika-Voice files were in use and could not be deleted. Restart the computer and delete by hand what is left in read_aloud_piper\bin and read_aloud_piper\traduccion. Your data is in config and read_aloud_piper\runtime.
+es.RunNow=Iniciar Yomika-Voice ahora
+en.RunNow=Start Yomika-Voice now
 es.GroupTranslation=Traducción rápida entre los idiomas elegidos, sin conexión (Ctrl+Alt+T):
 en.GroupTranslation=Quick translation between the chosen languages, offline (Ctrl+Alt+T):
 es.TaskTransBasic=Básica: Bergamot de Mozilla (licencia MPL 2.0), 112 MB
@@ -252,7 +256,7 @@ Source: "..\install_startup.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\iniciar_read_aloud.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\cerrar_read_aloud.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\abrir_ajustes_read_aloud.vbs"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\crear_icono.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\iconos\yomika-voice.ico"; DestDir: "{app}\iconos"; Flags: ignoreversion
 Source: "..\parar_read_aloud.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\quitar_descargas.ps1"; DestDir: "{app}"; Flags: ignoreversion
 ; El mismo, extraible antes de copiar nada: al actualizar desde una version que aun no
@@ -271,19 +275,32 @@ Source: "..\config\*"; DestDir: "{app}\config"; Excludes: "*.local.psd1,settings
 Source: "..\config\settings.psd1"; DestDir: "{app}\config"; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "..\docs\*.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 
+; Los accesos con el nombre anterior (hasta la 1.11): si no, quedarian los dos.
+[InstallDelete]
+Type: files; Name: "{autoprograms}\Read Aloud.lnk"
+Type: files; Name: "{autoprograms}\Ajustes de Read Aloud.lnk"
+Type: files; Name: "{autoprograms}\Read Aloud settings.lnk"
+Type: files; Name: "{autoprograms}\Cerrar Read Aloud.lnk"
+Type: files; Name: "{autoprograms}\Close Read Aloud.lnk"
+Type: files; Name: "{autoprograms}\Desinstalar Read Aloud.lnk"
+Type: files; Name: "{autoprograms}\Uninstall Read Aloud.lnk"
+Type: files; Name: "{autodesktop}\Read Aloud.lnk"
+Type: files; Name: "{userstartup}\Read Aloud.lnk"
+Type: files; Name: "{app}\crear_icono.ps1"
+Type: files; Name: "{app}\read_aloud_piper\read_aloud.ico"
+
 [Icons]
-Name: "{autoprograms}\Read Aloud"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\iniciar_read_aloud.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\read_aloud_piper\read_aloud.ico"
-Name: "{autoprograms}\{cm:IconSettings}"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\abrir_ajustes_read_aloud.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\read_aloud_piper\read_aloud.ico"
-Name: "{autodesktop}\Read Aloud"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\abrir_ajustes_read_aloud.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\read_aloud_piper\read_aloud.ico"; Tasks: desktopicon
+Name: "{autoprograms}\Yomika-Voice"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\iniciar_read_aloud.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\iconos\yomika-voice.ico"
+Name: "{autoprograms}\{cm:IconSettings}"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\abrir_ajustes_read_aloud.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\iconos\yomika-voice.ico"
+Name: "{autodesktop}\Yomika-Voice"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\abrir_ajustes_read_aloud.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\iconos\yomika-voice.ico"; Tasks: desktopicon
 Name: "{autoprograms}\{cm:IconClose}"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\cerrar_read_aloud.vbs"""; WorkingDir: "{app}"
 Name: "{autoprograms}\{cm:IconVoices}"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\setup.ps1"" -NoStartupPrompt"; WorkingDir: "{app}"
 Name: "{autoprograms}\{cm:IconUninstall}"; Filename: "{uninstallexe}"
-Name: "{userstartup}\Read Aloud"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\iniciar_read_aloud.vbs"""; WorkingDir: "{app}"; Tasks: autostart
+Name: "{userstartup}\Yomika-Voice"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\iniciar_read_aloud.vbs"""; WorkingDir: "{app}"; Tasks: autostart
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\crear_icono.ps1"""; WorkingDir: "{app}"; Flags: runhidden waituntilterminated
 Filename: "{sys}\wscript.exe"; Parameters: """{app}\iniciar_read_aloud.vbs"""; WorkingDir: "{app}"; Description: "{cm:RunNow}"; Flags: postinstall nowait skipifsilent
-; Actualizar solo (1.5.4): Read Aloud corre este instalador sin ventanas
+; Actualizar solo (1.5.4): Yomika-Voice corre este instalador sin ventanas
 ; (/VERYSILENT /AUTOACTUALIZAR=1) y el instalador lo cierra antes de copiar.
 ; La casilla de arriba es solo del asistente: en silencio, lo vuelve a abrir
 ; CurStepChanged, despues de setup.ps1 (1.5.5). Aqui no: [Run] corre antes de
@@ -393,8 +410,8 @@ begin
   if WizardIsTaskSelected('trans7b') then Result := Result + ' -Translation7B';
 end;
 
-// La actualizacion que hace Read Aloud solo (/AUTOACTUALIZAR=1, 1.5.4): al
-// terminar se vuelve a abrir Read Aloud aunque el instalador corra en silencio.
+// La actualizacion que hace Yomika-Voice solo (/AUTOACTUALIZAR=1, 1.5.4): al
+// terminar se vuelve a abrir Yomika-Voice aunque el instalador corra en silencio.
 function EsActualizacionAutomatica: Boolean;
 begin
   Result := ExpandConstant('{param:AUTOACTUALIZAR|0}') = '1';
@@ -412,7 +429,7 @@ begin
   if not WizardIsTaskSelected('dictionary') then Result := ' -SkipDictionary';
 end;
 
-// En la actualizacion que Read Aloud hace solo nadie ve las casillas: mandan
+// En la actualizacion que Yomika-Voice hace solo nadie ve las casillas: mandan
 // las piezas que la persona dejo en Ajustes, "Descargas y reparacion", que
 // estan en opciones_instalacion.txt (setup.ps1 lo lee si no recibe opciones).
 // Con las casillas de la primera vez se volveria a bajar lo que quito.
@@ -811,7 +828,7 @@ begin
       EjecutarConAvance('-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\read_aloud.ps1') + '" -MeasureDevice',
         Runtime + '\progreso_medir.txt', CustomMessage('StepMeasure'), Codigo, Motivo);
 
-    // Actualizar solo: Read Aloud se vuelve a abrir al final, con todo lo que
+    // Actualizar solo: Yomika-Voice se vuelve a abrir al final, con todo lo que
     // setup.ps1 instalo ya en su sitio.
     if EsActualizacionAutomatica then
       Exec(ExpandConstant('{sys}\wscript.exe'), '"' + ExpandConstant('{app}\iniciar_read_aloud.vbs') + '"',
@@ -922,8 +939,8 @@ begin
     if not UninstallSilent then
       Conservar := MsgBox(CustomMessage('KeepData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON1) <> IDNO;
     // Para saber por /LOG que desinstalador corrio: los anteriores no lo dicen.
-    if Conservar then Log('Read Aloud: se conservan los datos') else Log('Read Aloud: la persona pidio borrar los datos');
-    // El motor y los temporales son siempre de Read Aloud. Las voces, los
+    if Conservar then Log('Yomika-Voice: se conservan los datos') else Log('Yomika-Voice: la persona pidio borrar los datos');
+    // El motor y los temporales son siempre de Yomika-Voice. Las voces, los
     // traductores y los diccionarios que bajo ya los quito quitar_descargas.ps1.
     // La clave y la carpeta de translateLocally son compartidas con el programa
     // del mismo nombre: no se tocan.

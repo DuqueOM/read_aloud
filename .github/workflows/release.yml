@@ -68,13 +68,19 @@ jobs:
       - name: Calcular SHA-256
         shell: pwsh
         run: |
-          $exe = Get-ChildItem dist\ReadAloud-Setup-*.exe | Select-Object -First 1
+          # El mismo instalador, tambien con el nombre anterior: hasta la 1.11 la
+          # app solo reconoce ReadAloud-Setup-<version>.exe al actualizarse.
+          $exe = Get-ChildItem dist\Yomika-Voice-Setup-*.exe | Select-Object -First 1
+          $antes = $exe.Name -replace '^Yomika-Voice-', 'ReadAloud-'
+          Copy-Item $exe.FullName (Join-Path $exe.DirectoryName $antes)
           $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $($exe.Name)" | Set-Content -Path "$($exe.FullName).sha256" -Encoding ascii
-          Get-Content "$($exe.FullName).sha256"
+          foreach ($nombre in $exe.Name, $antes) {
+            "$hash  $nombre" | Set-Content -Path "dist\$nombre.sha256" -Encoding ascii
+            Get-Content "dist\$nombre.sha256"
+          }
 
       - name: Subir al release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload $env:ETIQUETA (Get-ChildItem dist\ReadAloud-Setup-*).FullName --clobber --repo $env:GITHUB_REPOSITORY
+        run: gh release upload $env:ETIQUETA (Get-ChildItem dist\*-Setup-*).FullName --clobber --repo $env:GITHUB_REPOSITORY

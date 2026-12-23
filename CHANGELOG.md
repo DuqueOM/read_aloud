@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - Unreleased
+
+### Changed
+
+- Read Aloud is now **Yomika-Voice**, by DuqueOM. The window titles, notices, Start menu, desktop and startup shortcuts, installer and guides use the new name. Your voices, settings, history and keyboard shortcuts stay as they are, and an existing installation is updated in its current folder.
+- New app icon next to the clock, in the shortcuts and in the installer. It is drawn for each size, and no longer changes with the accent color.
+- New installations go to `%LOCALAPPDATA%\Programs\Yomika-Voice`. Words saved for Anki go to `Documents\Yomika-Voice`, unless you already have a file in `Documents\Read Aloud`: then that one is still used.
+- Each release also carries the installer under its former name, `ReadAloud-Setup-X.Y.Z.exe`, so that version 1.11.0 and earlier can update by themselves.
+
 ## [1.11.0] - 2026-12-23
 
 ### Added

@@ -1,10 +1,14 @@
-# Read Aloud
+<img src="iconos/yomika-voice.svg" width="96" alt="">
+
+# Yomika-Voice
+
+**by DuqueOM** · antes Read Aloud
 
 [English](README.md) · Español
 
-**Selecciona un texto, pulsa un atajo y escúchalo.** Read Aloud lee en español e inglés en tu PC Windows, incluso cuando los dos idiomas aparecen en el mismo documento.
+**Selecciona un texto, pulsa un atajo y escúchalo.** Yomika-Voice lee en español e inglés en tu PC Windows, incluso cuando los dos idiomas aparecen en el mismo documento.
 
-**[Descargar para Windows](https://github.com/DuqueOM/read_aloud/releases/latest)** · [Guía de uso](docs/guia.md) · [Ver la demo](docs/media/demo.mp4)
+**[Descargar para Windows](https://github.com/DuqueOM/yomika-voice/releases/latest)** · [Guía de uso](docs/guia.md) · [Ver la demo](docs/media/demo.mp4)
 
 Gratis · Windows 10 u 11 de 64 bits · La lectura básica funciona sin cuenta y sin tarjeta gráfica dedicada
 
@@ -21,7 +25,7 @@ Gratis · Windows 10 u 11 de 64 bits · La lectura básica funciona sin cuenta y
 
 ## Cómo empezar
 
-1. Abre la [última versión](https://github.com/DuqueOM/read_aloud/releases/latest) y elige `ReadAloud-Setup-<versión>.exe` en **Assets**.
+1. Abre la [última versión](https://github.com/DuqueOM/yomika-voice/releases/latest) y elige `Yomika-Voice-Setup-<versión>.exe` en **Assets**.
 2. Ejecuta el instalador. Descarga las voces y te ofrece instalar la traducción y el diccionario. Busca el icono junto al reloj.
 3. Selecciona texto en una aplicación que permita copiarlo y pulsa **Ctrl+Alt+V**. No hace falta copiarlo antes.
 
@@ -56,10 +60,10 @@ Haz clic en una frase para saltar a ella. La palabra resaltada se calcula a part
 
 **¿Qué idiomas hay?** Español e inglés. Francés, alemán, portugués e italiano son demostraciones opcionales que todavía no han revisado hablantes de esos idiomas.
 
-**¿Cómo lo desinstalo?** En Configuración de Windows → Aplicaciones, busca Read Aloud y elige Desinstalar. Puedes conservar tus ajustes y tu diccionario.
+**¿Cómo lo desinstalo?** En Configuración de Windows → Aplicaciones, busca Yomika-Voice y elige Desinstalar. Puedes conservar tus ajustes y tu diccionario.
 
 ## Ayuda y créditos
 
-[Guía de uso](docs/guia.md) · [Referencia técnica y desarrollo](docs/referencia.md) · [Comunicar un problema](https://github.com/DuqueOM/read_aloud/issues)
+[Guía de uso](docs/guia.md) · [Referencia técnica y desarrollo](docs/referencia.md) · [Comunicar un problema](https://github.com/DuqueOM/yomika-voice/issues)
 
 [Créditos y licencias de componentes](docs/referencia.md#créditos-y-licencia) · [Apache 2.0](LICENSE) · [Avisos](NOTICE)

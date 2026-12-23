@@ -1,5 +1,5 @@
 name: Una idea o mejora
-description: Algo que te gustaría que Read Aloud hiciera, o que hiciera distinto
+description: Algo que te gustaría que Yomika-Voice hiciera, o que hiciera distinto
 labels: ["enhancement"]
 body:
   - type: textarea

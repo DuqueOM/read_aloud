@@ -1485,7 +1485,7 @@ function Remove-CopiedCode {
 function Get-TableCells {
     # En cuantas celdas se parte una linea y con que: tabuladores o barras
     # ('marca'), o tres espacios o mas ('espacios'), que es como queda una
-    # tabla copiada del panel de Read Aloud.
+    # tabla copiada del panel de Yomika-Voice.
     param([string]$Line)
 
     $l = $Line.Trim()

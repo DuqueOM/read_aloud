@@ -5,7 +5,7 @@
 # Ver docs\voz-personalizada.md.
 #
 #   .\instalar.ps1 -Trabajo D:\voces\mi_voz                Todo el proceso: preparar, revisar y entrenar
-#   .\instalar.ps1 -Trabajo D:\voces\mi_voz -SoloLectura   Solo lo que Read Aloud necesita para leer
+#   .\instalar.ps1 -Trabajo D:\voces\mi_voz -SoloLectura   Solo lo que Yomika-Voice necesita para leer
 #                                                          con una voz ya entrenada (unos 9 GB)
 #   .\instalar.ps1 -Trabajo D:\voces\mi_voz -ConRvc        Ademas Applio, de la primera version (RVC)
 #   .\instalar.ps1 -Trabajo D:\voces\mi_voz -ConMejora     Ademas resemble-enhance, para repetir la prueba a ciegas
@@ -98,7 +98,7 @@ function New-Entorno {
 
 function Get-Modelos {
     # Los modelos de Hugging Face se bajan ahora y no la primera vez que se
-    # usan: Read Aloud abre Qwen sin conexion (lib\servidor_qwen.py), asi
+    # usan: Yomika-Voice abre Qwen sin conexion (lib\servidor_qwen.py), asi
     # que tienen que estar ya en modelos\hf.
     param([string]$Python, [string[]]$Repos)
     $env:HF_HOME = Join-Path $Trabajo 'modelos\hf'
@@ -131,7 +131,7 @@ $env:UV_PYTHON_INSTALL_DIR = Join-Path $Trabajo 'herramientas\python'
 $config = Join-Path $Trabajo 'voz.toml'
 if (-not (Test-Path -LiteralPath $config)) {
     # Con la carpeta de este repositorio ya puesta: los pasos que usan algo de
-    # Read Aloud (qwen_rapido, la preparacion del texto) la buscan ahi.
+    # Yomika-Voice (qwen_rapido, la preparacion del texto) la buscan ahi.
     $lector = Split-Path -Parent $PSScriptRoot
     $texto = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'voz.ejemplo.toml') -Raw -Encoding UTF8) -replace
         "(?m)^lector = ''", "lector = '$lector'"
@@ -139,7 +139,7 @@ if (-not (Test-Path -LiteralPath $config)) {
     Write-Host '    creado voz.toml: editalo antes de empezar' -ForegroundColor Yellow
 }
 
-Write-Step 'Entorno de Qwen3-TTS: entrenar la voz y leer con ella en Read Aloud'
+Write-Step 'Entorno de Qwen3-TTS: entrenar la voz y leer con ella en Yomika-Voice'
 $qwen = Sync-Entorno (Join-Path $Trabajo '.venv_qwen') 'qwen'
 Get-Modelos $qwen @('Qwen/Qwen3-TTS-12Hz-1.7B-Base', 'Qwen/Qwen3-TTS-Tokenizer-12Hz')
 New-Item -ItemType Directory -Path (Join-Path $Trabajo 'modelos\voz_app') -Force | Out-Null

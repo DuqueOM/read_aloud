@@ -299,12 +299,20 @@ Describe 'El acceso directo al instalar desde el repositorio' {
     It 'queda en las dos carpetas y abre el programa con sus ajustes' {
         $creados = @(New-AppShortcuts -Root $raizA -IconPath 'x:\no.ico' -Folders $uno, $dos, '')
         $creados.Count | Should -Be 2
-        $a = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dos 'Read Aloud.lnk'))
+        $a = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dos 'Yomika-Voice.lnk'))
         $a.TargetPath | Should -Match 'wscript\.exe$'
         $a.Arguments | Should -BeExactly ('"' + $raizA + '\abrir_ajustes_read_aloud.vbs"')
     }
+    It 'quita el de esta copia con el nombre anterior y deja el de otra' {
+        $sh = New-Object -ComObject WScript.Shell; $antes = Join-Path $uno 'Read Aloud.lnk'
+        foreach ($caso in @{ Raiz = $raizA; Queda = $false }, @{ Raiz = 'C:\Otra'; Queda = $true }) {
+            $l = $sh.CreateShortcut($antes); $l.TargetPath = 'C:\Windows\System32\wscript.exe'; $l.WorkingDirectory = $caso.Raiz; $l.Save()
+            [void]@(New-AppShortcuts -Root $raizA -IconPath '' -Folders $uno)
+            Test-Path -LiteralPath $antes | Should -Be $caso.Queda
+        }
+    }
     It 'no toca uno que ya existe' {
-        $ruta = Join-Path $uno 'Read Aloud.lnk'
+        $ruta = Join-Path $uno 'Yomika-Voice.lnk'
         [IO.File]::WriteAllText($ruta, 'otro')
         @(New-AppShortcuts -Root $raizA -IconPath '' -Folders $uno).Count | Should -Be 0
         [IO.File]::ReadAllText($ruta) | Should -BeExactly 'otro'

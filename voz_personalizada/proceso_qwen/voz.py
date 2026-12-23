@@ -96,12 +96,12 @@ DUPLICADOS = CONFIG.get("duplicados", {})
 # Minutos de voz que se quedan para entrenar, los de mejor calidad.
 MINUTOS_FINALES = float(CONFIG.get("minutos_finales", 60))
 
-# La carpeta del repositorio de Read Aloud: de ahi salen qwen_rapido y la
+# La carpeta del repositorio de Yomika-Voice: de ahi salen qwen_rapido y la
 # preparacion del texto de la app.
 _LECTOR = CONFIG.get("lector")
 
 
 def lector() -> Path:
     if not _LECTOR or not (Path(_LECTOR) / "lib" / "qwen_rapido.py").exists():
-        raise SystemExit("Falta 'lector' en voz.toml: la carpeta del repositorio de Read Aloud.")
+        raise SystemExit("Falta 'lector' en voz.toml: la carpeta del repositorio de Yomika-Voice.")
     return Path(_LECTOR)

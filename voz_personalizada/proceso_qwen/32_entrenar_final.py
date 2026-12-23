@@ -98,7 +98,7 @@ def hecho(argumentos) -> bool:
 
 def main() -> None:
     # La marca queda puesta toda la cadena: si cada paso pusiera la suya, entre
-    # uno y otro Read Aloud volveria a cargar la voz para soltarla al minuto.
+    # uno y otro Yomika-Voice volveria a cargar la voz para soltarla al minuto.
     import gpu
 
     gpu.ocupar()
@@ -106,7 +106,7 @@ def main() -> None:
     estado["filas"] = "Paso"
     estado["nota"] = (
         f"Dos entrenamientos para comparar a ciegas: los {conjunto.voz.MINUTOS_FINALES:g} mejores "
-        "minutos contra todo lo que conservaste. Mientras corren, Read Aloud lee con Piper."
+        "minutos contra todo lo que conservaste. Mientras corren, Yomika-Voice lee con Piper."
     )
     guardar(estado)
     revision.REGISTRO = DATOS / "32_entrenar_final.log"

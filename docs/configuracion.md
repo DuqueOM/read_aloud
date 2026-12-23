@@ -24,7 +24,7 @@ El orden, de menos a más prioridad: los valores por defecto,
 
 Después de cambiar algo en `settings.psd1`, reinicia el proceso residente:
 ciérralo desde la consola y la próxima lectura lo vuelve a arrancar con los
-ajustes nuevos, o usa "Cerrar Read Aloud" del menú Inicio. (Los cambios hechos
+ajustes nuevos, o usa "Cerrar Yomika-Voice" del menú Inicio. (Los cambios hechos
 en el panel se aplican solos, sin reiniciar.)
 
 ```powershell
@@ -103,7 +103,7 @@ grabación).
 | `Performance` | `'rapido'` | `'rapido'` deja la voz cargada; `'ahorro'` la carga al leer y la libera tras `SaverIdleMinutes` (ver [Panel de ajustes](#panel-de-ajustes)) |
 | `SaverIdleMinutes` | `5` | En ahorro, minutos sin leer tras los que se libera la voz |
 
-Read Aloud lee con Piper en cualquier equipo. Si además tienes una voz propia
+Yomika-Voice lee con Piper en cualquier equipo. Si además tienes una voz propia
 entrenada con [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) y una tarjeta
 NVIDIA con al menos `QwenMinVramGB` de memoria, `auto` la usa; si falta
 cualquiera de las dos cosas, sigue con Piper sin que tengas que cambiar nada.
@@ -177,7 +177,7 @@ en cuanto se puede; si falla al cargar, cada intento tarda más en repetirse.
 
 Mientras un paso pesado de la voz personalizada (transcribir, separar,
 entrenar) usa la tarjeta, deja su número de proceso en `gpu_ocupada`, en la
-carpeta de trabajo. Mientras ese proceso siga vivo, Read Aloud lee con Piper y
+carpeta de trabajo. Mientras ese proceso siga vivo, Yomika-Voice lee con Piper y
 Qwen se cierra para dejarle la tarjeta entera: compartir los 8 GB hacía
 esperar minutos cada frase. Al terminar el paso, la voz de Qwen se vuelve a
 cargar sola, en los 30 s siguientes.
@@ -388,7 +388,7 @@ cerrándola.
 | Modelos y equipo | Muestra corta: una frase con la voz que leería ahora | Al momento; no cambia nada |
 | Modelos y equipo | Rendimiento de la voz propia: rápido o ahorro de recursos, y en ahorro, a los cuántos minutos sin leer se libera; qué hacer si aún está cargando | En unos segundos (se recargan las voces) |
 | Modelos y equipo | Prioridad de la tarjeta, volver sola a la voz propia y tras cuántos minutos, modelo del traductor y dónde corre | En la próxima traducción |
-| Acerca de | Actualizar solo o solo avisar, buscar actualizaciones, copiar el diagnóstico, la guía y «Reiniciar Read Aloud» | Al momento |
+| Acerca de | Actualizar solo o solo avisar, buscar actualizaciones, copiar el diagnóstico, la guía y «Reiniciar Yomika-Voice» | Al momento |
 
 Cada fila se ve solo si sirve en ese equipo: sin tarjeta NVIDIA no salen los
 ajustes de la tarjeta, y con un solo traductor no se elige modelo. El buscador
@@ -430,7 +430,7 @@ fragmento en curso termina y los siguientes salen con la voz nueva; lo demás
 
 #### Perfil del equipo
 
-Decide cuánta memoria, procesador y tarjeta gráfica puede usar Read Aloud. No
+Decide cuánta memoria, procesador y tarjeta gráfica puede usar Yomika-Voice. No
 cambia tus ajustes: los que decide el perfil se ven apagados, y vuelven con
 Automático. Ninguno cierra tus programas ni carga lo que no cabe.
 
@@ -476,15 +476,15 @@ motivos, en el [ADR 0023](adr/0023-generacion-anticipada.md).
 
 | Valor | Por defecto | Qué hace |
 |---|---|---|
-| `UpdateAuto` | `$true` | Actualizar solo (desde la 1.5.4): al abrir Read Aloud, y una vez al día, busca el último release en GitHub; si es posterior, lo prepara en segundo plano y lo aplica cuando no suena nada (ni una traducción a medias, con los ajustes cerrados, tras un minuto sin sonar) |
+| `UpdateAuto` | `$true` | Actualizar solo (desde la 1.5.4): al abrir Yomika-Voice, y una vez al día, busca el último release en GitHub; si es posterior, lo prepara en segundo plano y lo aplica cuando no suena nada (ni una traducción a medias, con los ajustes cerrados, tras un minuto sin sonar) |
 | `UpdateCheck` | `$true` | Con `UpdateAuto` apagado: una consulta al día que solo avisa con un globo |
 
 Cómo se aplica depende de cómo está instalado:
 
-- **Con el instalador:** baja `ReadAloud-Setup-<versión>.exe`, comprueba su
+- **Con el instalador:** baja `Yomika-Voice-Setup-<versión>.exe`, comprueba su
   SHA-256 con el `.sha256` del mismo release y lo corre sin ventanas
   (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOACTUALIZAR=1`), con las
-  tareas que elegiste la vez anterior. El instalador cierra Read Aloud, lo
+  tareas que elegiste la vez anterior. El instalador cierra Yomika-Voice, lo
   actualiza y lo vuelve a abrir.
 - **En una copia del repositorio** (la carpeta tiene `.git`): no corre el
   instalador, que dejaría una segunda instalación en otra carpeta. Hace
@@ -493,7 +493,7 @@ Cómo se aplica depende de cómo está instalado:
   no, lo dice en `daemon.log` y no toca nada. Después se reinicia.
 
 «Descargar e instalar», en Acerca de, hace lo mismo pero sin esperar: se aplica
-en cuanto está lista, aunque algo esté sonando, y al volver Read Aloud abre
+en cuanto está lista, aunque algo esté sonando, y al volver Yomika-Voice abre
 Acerca de con la versión nueva. Si «Actualizar solo» ya la había bajado,
 «Buscar actualizaciones» lo dice y ofrece «Reiniciar ahora».
 
@@ -501,7 +501,7 @@ Al arrancar con una versión distinta de la anterior, un globo lo dice (la
 versión queda en `runtime\actualizaciones.json`). Si algo falla (sin
 internet, una suma que no coincide), se vuelve a intentar a las 6 horas y la
 lectura sigue con la versión que había. El instalador se corre como mucho dos
-veces para una misma versión: si después Read Aloud sigue en la anterior (un
+veces para una misma versión: si después Yomika-Voice sigue en la anterior (un
 archivo en uso, un corte de luz), deja de insistir y solo avisa, como con
 «Actualizar solo» apagado. «Descargar e instalar» abre entonces el asistente
 del instalador.
@@ -563,7 +563,7 @@ muestra lo que el equipo puede usar.
 | Valor | Por defecto | Qué hace |
 |---|---|---|
 | `DictionaryPanel` | `$true` | Ctrl+clic, o clic derecho y «Buscar», en una palabra del panel de texto abre el diccionario, si está instalado |
-| `DictionaryAnkiFile` | vacío | El archivo donde «Guardar» agrega las palabras para Anki. Vacío es `Documentos\Read Aloud\palabras_anki.csv` |
+| `DictionaryAnkiFile` | vacío | El archivo donde «Guardar» agrega las palabras para Anki. Vacío es `Documentos\Yomika-Voice\palabras_anki.csv` |
 | `DictionaryShow` | `'both'` | Al leer sin traducir, lo que sale arriba en la ventana de la palabra: la definición y la traducción (`'both'`), solo la definición (`'definition'`) o solo la traducción (`'translation'`). Con una traducción en el panel salen siempre las dos |
 | `DictionaryOwnLanguage` | `$true` | Las palabras en español, con su definición en español (Wikcionario). Con `$false`, la de su traducción al inglés |
 
@@ -582,7 +582,7 @@ El proceso residente anota lo que pasa en cada lectura en
 `read_aloud_piper\runtime\eventos_AAAA-MM.jsonl`, un archivo por mes con una
 línea JSON por evento. Sirve para ver, con datos y no de memoria, dónde y por
 qué hay pausas, cómo rinde cada voz y qué controles se usan. No sale de tu
-equipo: Read Aloud no lo manda a ningún sitio. Un mes de uso diario ocupa unos
+equipo: Yomika-Voice no lo manda a ningún sitio. Un mes de uso diario ocupa unos
 pocos MB.
 
 De cada frase se guardan sus rasgos (caracteres, palabras, cifras, siglas y
@@ -703,7 +703,7 @@ Lo que conviene saber al elegirlos:
   igual que `Ctrl+Alt+Supr` y similares.
 - En teclados en español, `Ctrl+Alt` equivale a `AltGr`: evita combinarlo con
   letras que escriben un símbolo (`Q` es `@`).
-- Si otro programa ya tiene un atajo, Read Aloud no puede quitárselo: lo avisa
+- Si otro programa ya tiene un atajo, Yomika-Voice no puede quitárselo: lo avisa
   con un globo en la bandeja y lo anota en `daemon.log`.
 
 ## Órdenes disponibles

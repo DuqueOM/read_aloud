@@ -52,7 +52,7 @@ que no sea el propio**, ni ponerle una fecha anterior al inicio del dueño.
    siguiente puede reservar sin borrarla antes.
 
 Dos trabajos a la vez: `reserva_gpu` usa además un bloqueo del sistema
-(`cuda0.lock`, en `%LOCALAPPDATA%\Read Aloud`), así que gana uno solo, aunque
+(`cuda0.lock`, en `%LOCALAPPDATA%\Yomika-Voice`), así que gana uno solo, aunque
 sean de carpetas distintas. `gpu.py` no lo usa: mira la marca y después la
 escribe, y dos pasos que empiecen en el mismo instante pueden creer los dos que
 la tienen. Un paso nuevo debe usar `reserva_gpu`.

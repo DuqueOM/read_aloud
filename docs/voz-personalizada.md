@@ -2,7 +2,7 @@
 
 Esta guía explica cómo sacar una voz concreta de grabaciones donde habla junto
 a otras, como videos con varias personas, entrenar con ella un modelo de texto
-a voz y leer con esa voz en Read Aloud. Todo corre en tu equipo.
+a voz y leer con esa voz en Yomika-Voice. Todo corre en tu equipo.
 
 El código está en [voz_personalizada/](../voz_personalizada). Lo que pesa
 (grabaciones, audio, modelos y entornos de Python) vive fuera del
@@ -10,7 +10,7 @@ repositorio, en una carpeta de trabajo por voz. Por qué el proceso es así est�
 en el [registro de decisiones](adr/README.md).
 
 > **¿Necesitas entrenar?** Desde la 1.6.0 hay dos formas más cortas de oír
-> Read Aloud con Qwen3-TTS, con la misma tarjeta y solo el paso 1 de esta guía
+> Yomika-Voice con Qwen3-TTS, con la misma tarjeta y solo el paso 1 de esta guía
 > con `-SoloLectura` (unos 9 GB): la **voz de alta calidad** que se prepara para
 > cada idioma, y **crear una voz desde una grabación** de 10 a 30 segundos, que
 > copia el timbre pero no la forma de hablar. Están en
@@ -19,7 +19,7 @@ en el [registro de decisiones](adr/README.md).
 
 > **Estado:** probado de punta a punta con una voz de prueba, tomada de
 > distintos videos para uso personal: unas 70 grabaciones, 1438 clips
-> revisados de oído y una voz que Read Aloud ya usa. Este repositorio no
+> revisados de oído y una voz que Yomika-Voice ya usa. Este repositorio no
 > incluye ni distribuye ningún modelo, audio ni dato de esa voz.
 
 ## Uso responsable
@@ -46,7 +46,7 @@ grabaciones
   → revisarlos de oído en una sola pasada, con su texto
   → quedarse con los mejores 60 minutos, sin eco y nivelados
   → entrenar Qwen3-TTS con LoRA y elegir la época a ciegas
-  → leer con esa voz en Read Aloud
+  → leer con esa voz en Yomika-Voice
 ```
 
 Dos ideas lo atraviesan:
@@ -88,7 +88,7 @@ no coincida. Volver a correrlo deja cada entorno igual al lock.
 | Entorno | Grupo | Para qué |
 |---|---|---|
 | `.venv` | `principal` | Separar, transcribir, alinear, reconocer la voz, cortar y medir |
-| `.venv_qwen` | `qwen` | Entrenar con Qwen3-TTS, y leer con la voz en Read Aloud |
+| `.venv_qwen` | `qwen` | Entrenar con Qwen3-TTS, y leer con la voz en Yomika-Voice |
 | `.venv_asr` | `asr` | La segunda transcripción, con Qwen3-ASR |
 
 Van en entornos separados porque no caben juntos: el principal usa
@@ -118,7 +118,7 @@ Otras formas:
 
 | Opción | Qué instala |
 |---|---|
-| `-SoloLectura` | Solo lo que Read Aloud necesita para leer con una voz ya entrenada: `.venv_qwen` y el modelo base, unos 9 GB |
+| `-SoloLectura` | Solo lo que Yomika-Voice necesita para leer con una voz ya entrenada: `.venv_qwen` y el modelo base, unos 9 GB |
 | `-ConMejora` | Además resemble-enhance, para repetir la prueba a ciegas de la [ADR 0009](adr/0009-limpieza-del-audio.md) |
 | `-ConRvc` | Además Applio, para la primera versión, con RVC |
 
@@ -177,8 +177,8 @@ Windows pasa memoria a la RAM y todo va mucho más lento.
 - **El avance se ve en `progreso.html`**, que se recarga solo cada 15 s.
 - **Tiempo:** unos 6 minutos por grabación; 70 grabaciones, unas 8 horas.
 
-Mientras corre, Read Aloud lee con Piper (ver
-[Read Aloud y la tarjeta](#read-aloud-y-la-tarjeta)).
+Mientras corre, Yomika-Voice lee con Piper (ver
+[Yomika-Voice y la tarjeta](#read-aloud-y-la-tarjeta)).
 
 ## 4. La primera revisión
 
@@ -359,7 +359,7 @@ noviembre de 2026.
 Cuando las candidatas se parecen tanto que unas frases ganan con una y otras
 con otra, usa la votación a ciegas: `.\.venv\Scripts\python.exe
 scripts\34_votacion.py` genera dos tomas por voz de 20 frases (las 10 de
-validación y 10 como las que lee Read Aloud), mide errores de lectura y
+validación y 10 como las que lee Yomika-Voice), mide errores de lectura y
 timbre, y abre `datos\34_votacion\votar.html`. Las voces se cambian en la
 lista `VOCES` del script, y los textos de la app, que están en español, en
 `FRASES_APP`. Con ella, dos entrenamientos más (45 mejores minutos, y los 60 con
@@ -368,7 +368,7 @@ aprendizaje más lento) empataron con la voz de la app
 los textos como los de la app, y desde el 2 de noviembre es la que se prueba
 en el uso diario.
 
-## 12. Leer con la voz en Read Aloud
+## 12. Leer con la voz en Yomika-Voice
 
 Copia la época elegida a la carpeta de la voz de la app:
 
@@ -379,7 +379,7 @@ Copy-Item "$p\ajuste.json", "$p\voz.safetensors" $v
 Copy-Item "$p\epoca_02.safetensors" "$v\lora.safetensors"
 ```
 
-Y en `config\settings.local.psd1` de Read Aloud (créalo si no está; no se
+Y en `config\settings.local.psd1` de Yomika-Voice (créalo si no está; no se
 versiona), apunta a la carpeta de trabajo:
 
 ```powershell
@@ -399,10 +399,10 @@ Para usar en otro equipo una voz ya entrenada, basta con
 
 ### Dejarla funcionando como la de la app, paso a paso
 
-Así quedó la voz que usa Read Aloud en el equipo donde se probó. Repasa cada
+Así quedó la voz que usa Yomika-Voice en el equipo donde se probó. Repasa cada
 punto en orden; si uno falla, el siguiente no va a funcionar.
 
-1. **La carpeta de trabajo tiene lo que la app lee.** Read Aloud da la voz
+1. **La carpeta de trabajo tiene lo que la app lee.** Yomika-Voice da la voz
    por lista solo si están las cuatro cosas (`Get-QwenVoice`, en
    `lib\ReadAloud.Core.ps1`):
    - `<carpeta>\.venv_qwen\Scripts\python.exe`, el entorno de la voz
@@ -411,17 +411,17 @@ punto en orden; si uno falla, el siguiente no va a funcionar.
    - `<carpeta>\modelos\voz_app\lora.safetensors`, junto con `ajuste.json` y
      `voz.safetensors` (los tres archivos de arriba; una voz sin entrenar no
      tiene `lora.safetensors`);
-   - `lib\servidor_qwen.py`, que viene con Read Aloud.
+   - `lib\servidor_qwen.py`, que viene con Yomika-Voice.
 
    No borres `.venv_qwen`, `modelos\hf` ni `modelos\voz_app` al limpiar la
    carpeta: la app lee con ellos (ver [Limpieza](#limpieza)).
 2. **`QwenWorkDir` apunta a esa carpeta.** En `config\settings.local.psd1`
-   de la carpeta de Read Aloud: en una copia del repositorio, la que tiene
+   de la carpeta de Yomika-Voice: en una copia del repositorio, la que tiene
    `read_aloud.ps1`; con el instalador,
-   `%LOCALAPPDATA%\Programs\Read Aloud\config\settings.local.psd1`. El
+   `%LOCALAPPDATA%\Programs\Yomika-Voice\config\settings.local.psd1`. El
    instalador no toca ese archivo al actualizar.
-3. **Reinicia Read Aloud**: en el menú del icono de la bandeja, o en Ajustes,
-   Acerca de, «Reiniciar Read Aloud». La voz tarda de 15 a 50 s en cargar
+3. **Reinicia Yomika-Voice**: en el menú del icono de la bandeja, o en Ajustes,
+   Acerca de, «Reiniciar Yomika-Voice». La voz tarda de 15 a 50 s en cargar
    la primera vez; mientras tanto se lee con Piper (Ajustes, Modelos
    y equipo, «Si la voz de Qwen3-TTS aún está cargando»).
 4. **Comprueba que la usa.** En Ajustes, **Idiomas y voces**, tu voz aparece
@@ -457,12 +457,12 @@ punto en orden; si uno falla, el siguiente no va a funcionar.
 Si algo no cuadra, «Copiar diagnóstico» (Ajustes, Acerca de) junta la
 versión, los motores y el final del registro para una incidencia.
 
-### Read Aloud y la tarjeta
+### Yomika-Voice y la tarjeta
 
 La voz ocupa unos 5 GB de la tarjeta y se queda cargada, porque cargarla
 tarda unos 20 s, y hasta un minuto si Windows no tiene las librerías en la
 cache del disco. Mientras un paso pesado del proceso usa la tarjeta, deja una
-marca (`gpu_ocupada`, en la carpeta de trabajo). Mientras exista, Read Aloud
+marca (`gpu_ocupada`, en la carpeta de trabajo). Mientras exista, Yomika-Voice
 lee con Piper y la voz le deja la tarjeta entera. Compartirla hacía esperar
 minutos cada frase. Cuando la marca desaparece, la voz se vuelve a cargar
 sola, sin esperar a la lectura siguiente. Ver las ADR
@@ -513,7 +513,7 @@ forma, como suena en la grabación, y úsala siempre: el modelo aprende la
 pronunciación de lo que lee.
 
 **Al buscar procesos para detenerlos, filtra por el script concreto.** Un
-filtro amplio por `python.exe` puede cerrar la voz de Read Aloud o la consola
+filtro amplio por `python.exe` puede cerrar la voz de Yomika-Voice o la consola
 desde la que trabajas.
 
 ## Limpieza
@@ -523,7 +523,7 @@ Lo que vale la pena conservar:
 - **El conjunto final**, listo para cualquier modelo futuro: los audios
   limpios, su texto y su calidad. Con la voz de prueba quedó en `conjunto_<voz>\`, con
   un `LEEME.md` que explica cómo se hizo.
-- **La voz que usa Read Aloud:** `modelos\voz_app`, `modelos\voces` (las de
+- **La voz que usa Yomika-Voice:** `modelos\voz_app`, `modelos\voces` (las de
   alta calidad y las que agregaste o creaste), `.venv_qwen`, `modelos\hf` (el modelo base y el tokenizador) y `herramientas\python`.
 
 Una vez elegida la voz, se puede borrar todo lo demás: `datos\01_audio` y
@@ -560,7 +560,7 @@ datos\11_qwen\            Validacion, referencia y cada entrenamiento
 conjunto_<voz>\           El conjunto final, para conservar
 progreso.html             Avance del paso en curso
 gpu_ocupada               Marca de la tarjeta ocupada, mientras dura un paso
-modelos\                  Modelos descargados; voz_app, la voz de Read Aloud, y voces\, las demas
+modelos\                  Modelos descargados; voz_app, la voz de Yomika-Voice, y voces\, las demas
 herramientas\             ffmpeg y el Python de los entornos
 .venv\, .venv_qwen\, .venv_asr\   Entornos de Python
 ```

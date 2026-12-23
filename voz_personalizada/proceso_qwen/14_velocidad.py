@@ -1,6 +1,6 @@
-"""Mide cuanto tarda Qwen3-TTS afinado en hablar, para llevarlo a Read Aloud.
+"""Mide cuanto tarda Qwen3-TTS afinado en hablar, para llevarlo a Yomika-Voice.
 
-Read Aloud necesita generar cada frase en menos tiempo del que dura, o la
+Yomika-Voice necesita generar cada frase en menos tiempo del que dura, o la
 lectura se detiene entre frases. Se prueban dos cosas que no deberian cambiar
 la voz:
 

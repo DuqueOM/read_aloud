@@ -210,7 +210,7 @@ def main() -> None:
     datos = Path(a.datos)
     PUNTOS = DATOS / a.salida
 
-    # Entrenar ocupa toda la tarjeta: Read Aloud lee con Piper mientras tanto.
+    # Entrenar ocupa toda la tarjeta: Yomika-Voice lee con Piper mientras tanto.
     sys.path.insert(0, str(Path(__file__).parent))
     import gpu
 

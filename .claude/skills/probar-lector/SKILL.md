@@ -1,6 +1,6 @@
 ---
 name: probar-lector
-description: Prueba un cambio de Read Aloud con la suite de Pester en Windows PowerShell 5.1 y PowerShell 7 y, si hace falta, con el lector de verdad en una copia aislada, sin tocar el que el usuario tiene abierto. Úsala antes de cada commit de código, al corregir un error o cuando pidan comprobar que algo funciona.
+description: Prueba un cambio de Yomika-Voice con la suite de Pester en Windows PowerShell 5.1 y PowerShell 7 y, si hace falta, con el lector de verdad en una copia aislada, sin tocar el que el usuario tiene abierto. Úsala antes de cada commit de código, al corregir un error o cuando pidan comprobar que algo funciona.
 ---
 
 # Probar un cambio

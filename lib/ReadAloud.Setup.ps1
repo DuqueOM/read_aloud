@@ -419,22 +419,27 @@ function Get-DesktopPSModulePath {
 }
 
 function New-AppShortcuts {
-    # "Read Aloud" en cada carpeta (escritorio y menu Inicio), para volver a
+    # "Yomika-Voice" en cada carpeta (escritorio y menu Inicio), para volver a
     # abrirlo despues de cerrarlo: abre el programa si hace falta y muestra los
     # ajustes. Uno que ya existe no se toca: puede ser de la instalacion con el
-    # instalador. Devuelve los creados.
+    # instalador. El que dejo esta misma copia con el nombre anterior (hasta la
+    # 1.11) se quita. Devuelve los creados.
     param([string]$Root, [string]$IconPath, [string[]]$Folders)
     $shell = New-Object -ComObject WScript.Shell
     foreach ($carpeta in $Folders) {
         if (-not $carpeta -or -not (Test-Path -LiteralPath $carpeta)) { continue }
-        $ruta = Join-Path $carpeta 'Read Aloud.lnk'
+        $anterior = Join-Path $carpeta 'Read Aloud.lnk'
+        if ((Test-Path -LiteralPath $anterior) -and ($shell.CreateShortcut($anterior).WorkingDirectory.TrimEnd('\') -eq $Root.TrimEnd('\'))) {
+            Remove-Item -LiteralPath $anterior -Force
+        }
+        $ruta = Join-Path $carpeta 'Yomika-Voice.lnk'
         if (Test-Path -LiteralPath $ruta) { continue }
         $a = $shell.CreateShortcut($ruta)
         $a.TargetPath = Join-Path ([Environment]::SystemDirectory) 'wscript.exe'
         $a.Arguments = '"' + (Join-Path $Root 'abrir_ajustes_read_aloud.vbs') + '"'
         $a.WorkingDirectory = $Root
         if (Test-Path -LiteralPath $IconPath) { $a.IconLocation = $IconPath }
-        $a.Description = 'Read Aloud'
+        $a.Description = 'Yomika-Voice'
         $a.Save()
         $ruta
     }

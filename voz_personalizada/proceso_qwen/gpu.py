@@ -1,15 +1,15 @@
 """Marca la tarjeta grafica como ocupada mientras corre un paso pesado.
 
-Read Aloud lee con la voz de Qwen3-TTS, que vive en esta carpeta de trabajo y
+Yomika-Voice lee con la voz de Qwen3-TTS, que vive en esta carpeta de trabajo y
 ocupa unos 5 GB de la tarjeta. Si un paso del proceso (Whisper, la
 separacion, WavLM, un entrenamiento) corre a la vez, los dos se reparten 8 GB
 y Windows pasa memoria a la RAM: en una prueba, la voz tardo 7 minutos en
 cargar y Whisper termino con un error de CUDA.
 
-Con la marca puesta, Read Aloud lee con Piper y el servidor de Qwen se
+Con la marca puesta, Yomika-Voice lee con Piper y el servidor de Qwen se
 cierra para dejar la tarjeta; al quitarla, la voz de Qwen vuelve sola. La
 marca es el archivo gpu_ocupada en la carpeta de trabajo, con el numero de
-proceso dentro: si el proceso muere sin quitarla, Read Aloud la ignora.
+proceso dentro: si el proceso muere sin quitarla, Yomika-Voice la ignora.
 
 Uso:
     import gpu

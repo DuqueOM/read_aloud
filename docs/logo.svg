@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Yomika-Voice icon">
+  <defs>
+    <linearGradient id="yv-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#1E1B4B" />
+    </linearGradient>
+    <linearGradient id="yv-accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="55%" stop-color="#818CF8" />
+      <stop offset="100%" stop-color="#F472B6" />
+    </linearGradient>
+  </defs>
+
+
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#yv-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="none" stroke="url(#yv-accent)" stroke-opacity="0.35" stroke-width="6" />
+
+
+  <path d="M126 144 L218 278 L218 376 L268 376 L268 278 L334 182" fill="none" stroke="#F8FAFC" stroke-width="38" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M126 144 L218 278" fill="none" stroke="url(#yv-accent)" stroke-width="38" stroke-linecap="round" />
+
+
+  <path d="M326 218 C354 246, 354 294, 326 322" fill="none" stroke="#38BDF8" stroke-width="24" stroke-linecap="round" />
+  <path d="M368 184 C416 232, 416 308, 368 356" fill="none" stroke="#F472B6" stroke-width="24" stroke-linecap="round" />
+</svg>

@@ -1,6 +1,6 @@
 # Technical reference
 
-[Read Aloud](../README.md) · [User guide](guide.md) · [Español](referencia.md)
+[Yomika-Voice](../README.md) · [User guide](guide.md) · [Español](referencia.md)
 
 ## What's inside
 
@@ -79,24 +79,24 @@ repository folder and your Startup folder.
 ## Installation
 
 **The easy way (no programming knowledge needed).** Download
-`ReadAloud-Setup-<version>.exe` from the
-[latest release](https://github.com/DuqueOM/read_aloud/releases/latest), open
+`Yomika-Voice-Setup-<version>.exe` from the
+[latest release](https://github.com/DuqueOM/yomika-voice/releases/latest), open
 it and follow the wizard. It installs for your user only (no administrator
 rights), downloads the voices (about 200 MB, once) and, if you leave the box
-checked, starts Read Aloud when you sign in. Then select any text and press
+checked, starts Yomika-Voice when you sign in. Then select any text and press
 `Ctrl+Alt+V`.
 
 [Installer verification and Windows warnings](guide.md#1-install-read-aloud)
 
 The installer can put a shortcut on the desktop that opens the settings (no
-reading needed), and the Start menu gets "Read Aloud settings", "Close Read
-Aloud", "Install or repair the voices" and "Uninstall Read Aloud" (also in
+reading needed), and the Start menu gets "Yomika-Voice settings", "Close Read
+Aloud", "Install or repair the voices" and "Uninstall Yomika-Voice" (also in
 "Apps" in Windows Settings; it asks whether to keep your settings and
 dictionary).
 
 The installer downloads the voice engine and the voices (about 200 MB). If
 that fails (no internet, a firewall or an antivirus in the way), it tells you,
-and Read Aloud offers to download them the first time you open it; you can
+and Yomika-Voice offers to download them the first time you open it; you can
 also use "Install or repair the voices" in the Start menu. What happened is
 written in `read_aloud_piper\runtime\setup.log` (the first thing to send if you
 ask for help).
@@ -113,7 +113,7 @@ retry.
 your pronunciation dictionary, `config/settings.psd1` and
 `config/settings.local.psd1`. The factory dictionaries (`config/terms_*.tsv`)
 are replaced by the new ones; the previous ones are kept in
-`copia_de_config_anterior`. Read Aloud checks GitHub when it opens and once a
+`copia_de_config_anterior`. Yomika-Voice checks GitHub when it opens and once a
 day; if there is a new version, it downloads it, checks its SHA-256 and installs
 it when you are not reading. The update check does not include your text or
 audio. To stop automatic checks, open Settings > About, turn off "Update
@@ -123,8 +123,8 @@ automatically" and then "Tell me when there is a new version".
 **From the repository (for developers):**
 
 ```powershell
-git clone https://github.com/DuqueOM/read_aloud.git
-cd read_aloud
+git clone https://github.com/DuqueOM/yomika-voice.git
+cd yomika-voice
 .\setup.ps1
 .\install_startup.ps1
 ```
@@ -132,7 +132,7 @@ cd read_aloud
 `setup.ps1` downloads the Piper engine and the voice models, which are not in
 the repository because they are too large for Git. `install_startup.ps1` keeps
 the shortcuts and the engine running every time you sign in to Windows. If you
-close it, open it again with **Read Aloud**, on the desktop or in the Start
+close it, open it again with **Yomika-Voice**, on the desktop or in the Start
 menu.
 
 If PowerShell refuses to run the scripts, run them this way once:
@@ -233,7 +233,7 @@ ignores.
 
 Nothing you change in the panel needs a restart (only the interface language
 restarts the reader by itself). After editing `settings.psd1` by hand, close the
-process from the console, or with "Close Read Aloud" in the Start menu, and the
+process from the console, or with "Close Yomika-Voice" in the Start menu, and the
 next reading starts it again:
 
 ```powershell
@@ -252,7 +252,7 @@ Common problems and their fixes are in [docs/problemas.md](problemas.md).
 
 ## Custom voice
 
-Besides the Piper voices, Read Aloud can read with
+Besides the Piper voices, Yomika-Voice can read with
 [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS): with the high-quality voice of
 each language, with one created from a 10 to 30 second recording, or with one
 trained on your recordings. All of them need an 8 GB NVIDIA card and their own
@@ -264,7 +264,7 @@ card or the voice is missing, Piper reads as usual.
 
 - [docs/voz-personalizada.md](voz-personalizada.md) explains, step by
   step, how to extract a voice from recordings where it speaks alongside
-  others, train it and use it in Read Aloud. The code is in
+  others, train it and use it in Yomika-Voice. The code is in
   `voz_personalizada/`.
 - [docs/configuracion.md](configuracion.md#voz-propia-con-qwen3-tts) has
   the custom voice settings.
@@ -335,7 +335,7 @@ read_aloud_piper/           Engine, voices and translators (created by setup.ps1
 ## Feedback and contact
 
 Found a bug, have an idea or a suggestion? Open an
-[issue](https://github.com/DuqueOM/read_aloud/issues) so others can see it and
+[issue](https://github.com/DuqueOM/yomika-voice/issues) so others can see it and
 add to it, or write to me directly at
 [duqueortegamutis@gmail.com](mailto:duqueortegamutis@gmail.com). I read
 everything.

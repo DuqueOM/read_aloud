@@ -1,10 +1,10 @@
 #
 # parar_read_aloud.ps1
-# Cierra los procesos de ESTA copia de Read Aloud que tienen archivos abiertos:
+# Cierra los procesos de ESTA copia de Yomika-Voice que tienen archivos abiertos:
 # los piper.exe (cargan las DLL de bin\piper) y, salvo con -OnlyPiper, el proceso
 # residente, el servidor de la voz propia y los traductores (llama-server.exe y
 # translateLocally.exe). Solo toca los de la carpeta -Root:
-# otro Read Aloud en otra carpeta, o cualquier otro programa que use Piper, no
+# otro Yomika-Voice en otra carpeta, o cualquier otro programa que use Piper, no
 # se ve afectado.
 #
 # Lo usan el instalador (antes de reemplazar archivos), setup.ps1 (antes de
