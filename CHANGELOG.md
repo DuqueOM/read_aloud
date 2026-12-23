@@ -7,178 +7,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.11.0-rc.14] - 2026-12-22
-
-Local release candidate.
-
-### Fixed
-
-- Importing or creating a Qwen3-TTS voice checks the free memory first, like loading the custom voice does. With less than `QwenMinFreeRamMB` it stops, says how much is missing and leaves nothing half installed. Both also give memory back to Windows while the model loads and reads the recording.
-
-## [1.11.0-rc.13] - 2026-12-22
-
-### Changed
-
-- A reading that already played in your custom voice never switches to the basic voice on its own. If the voice fails, memory is short or the graphics card is taken, the audio that is ready keeps playing, the player says what it is waiting for, and "Use the basic voice" continues from the same sentence.
-- The custom voice does not load when Windows cannot report how much memory is free.
-- The custom voice does not start loading with less than 2.4 GB of free memory (`QwenMinFreeRamMB`), because loading it takes up to 1.4 GB for a few seconds. The player says so, reads with the basic voice until the end of that reading, and loads the custom voice by itself when there is room. A voice that is already loaded stays.
-- Uninstalling removes what Read Aloud downloaded and keeps what you added by hand to the same folders: other Piper voices, `.gguf` models, translation pairs or dictionaries.
+## [1.11.0] - 2026-12-22
 
 ### Added
 
+- Continuous audio: a whole reading plays as one stream, so there is no handover between sentences. If the audio device fails, the file player continues from the same place. Set `ContinuousAudio` to `$false` to always use the file player.
+- Computer profiles in Settings, Models and computer: Automatic, Limited computer, Balanced and Maximum. A profile does not overwrite your settings; the ones it decides are shown as disabled and come back with Automatic. Maximum first shows how much memory it can use and asks for confirmation.
+- Settings explain which voice and translator would be used right now, and why a better one is not.
+- Reading ahead, in Settings, Models and computer: how much audio is prepared ahead of what is playing. Automatic (the default) prepares everything, as before, except on battery, on a limited computer or for very long texts. You can also choose Everything, about 15 minutes, about 3 minutes or about 30 seconds.
+- A short sample of the current voice in Settings. It can be cancelled, pauses and resumes what was being read, and never loads the custom voice.
+- Voice identity check for calibrated custom voices. A sentence where the voice drifts is generated once more and the closer take is kept. Inactive until the voice has its own `identidad.json`.
 - Importing a custom voice exported as a package (`paquete.json`) checks its format version and the SHA-256 of every file before copying anything. Voices without a package still import as before.
 
-### Fixed
-
-- The player's speed, volume and "..." menus work with the keyboard. Before, the volume could not be changed and the "..." options could not be reached. Opening one with Space moves the focus into it, the arrow keys move or change the value, Escape closes it, and the focus returns to its button.
-- The control with the keyboard focus is also visible on sliders, on the position bar and in the pronunciation list. The mark Windows draws is black and could not be seen on the dark theme.
-- Notices in a narrow player wrap to a second line instead of being cut.
-- If continuous audio fails in the middle of a sentence, the file player continues from where it stopped. It gets a file with only the rest of the sentence instead of seeking inside the whole one, which could repeat or skip up to a second. A short silence while it opens can remain.
-- If the audio device disappears just as another file is opened and then comes back, the new file plays instead of the previous one.
-- A silent uninstall keeps your settings, history, pronunciation dictionary and configuration copies. It used to delete them without asking. Only answering No to the question deletes them, and the question now lists what would be deleted.
-- Uninstalling keeps `config/settings.psd1`, also after updating from a version that had marked it for removal. If a copy cannot be saved first, nothing is uninstalled.
-- Updating no longer replaces an earlier copy in `copia_de_config_anterior`. Dictionaries edited by hand survived one update but were lost in the next.
-- Uninstalling leaves the registry key and folder of translateLocally alone, because the separate program of that name uses them too.
-- If the data folder is a link to another drive, uninstalling does not delete anything there.
-- Uninstalling and keeping the data no longer leaves the Kokoro voice behind (354 MB).
-
-## [1.11.0-rc.12] - 2026-12-22
-
-Local release candidate. It adds everything finished after rc.11.
-
-### Added
-
-- Computer profiles in Settings, Models and computer: Automatic, Limited computer, Balanced and Maximum. A profile does not overwrite your settings; the ones it decides are shown as disabled and come back with Automatic. Maximum first shows how much memory it can use and asks for confirmation. It uses the best installed translator that fits, and closes the custom voice while translating if both do not.
-- Settings explain which voice and translator would be used right now, and why a better one is not.
-- Reading ahead, in Settings, Models and computer: how much audio is prepared ahead of what is playing. Automatic (the default) prepares everything, as before, except on battery, on a limited computer or for very long texts. You can also choose Everything, about 15 minutes, about 3 minutes or about 30 seconds. If there is not enough disk space for Everything, the player says so.
-- A short sample of the current voice in Settings. It can be cancelled, pauses and resumes what was being read, and never loads the custom voice.
-
 ### Changed
 
-- Long texts start playing right away. Only the beginning is prepared first, and the rest is prepared while it plays. On the test computer, a 200,000-character text started after 0.9 seconds instead of 21. You can jump to a part that is not prepared yet.
-- Preparing the text of a reading is about four times faster per sentence. The result is the same.
-- The text panel uses less memory with long texts and shows them sooner.
-- A reading that starts with the basic voice keeps it until the end instead of switching when the custom voice finishes loading. The next reading uses the custom voice.
-
-### Fixed
-
-- Pressing forward or back several times in a row moves that far, also while the audio is still being generated. In a long sentence it used to stay in the same place.
-- Going back after a reading ends continues from there. Play used to start over, and the previous sentence was read alone and then stopped.
-- Audio kept for replay is trimmed to its limit (`AudioCacheMB`) while a long text is being generated too. It used to grow until the voice was idle, so long readings took twice the disk space.
-- Read Aloud checks the free disk space before writing each group of sentences. Below 512 MB it only generates what is about to be heard; below 256 MB it stops writing, says so, and continues by itself when there is space.
-- A slow voice process that is still working is no longer mistaken for a stuck one. If it is really stuck, stopping or asking for another reading replaces it after 3 seconds instead of 15, and closing Read Aloud does not wait for it.
-- If a voice process stops answering, it is closed and the sentence is generated again. The player used to stay on "Preparing the audio..." and no other reading worked until Read Aloud was restarted.
+- Long texts start playing right away. Only the beginning is prepared first, and the rest is prepared while it plays. On the test computer, a 200,000-character text started after 0.9 seconds instead of 21.
+- Preparing the text of a reading is about four times faster per sentence, and the text panel uses less memory with long texts.
+- A reading keeps its voice until the end. One that starts with the basic voice does not switch when the custom voice finishes loading, and one that already played in the custom voice never switches to the basic voice on its own: the player says what it is waiting for and offers "Use the basic voice".
+- The custom voice does not start loading with less than 2.4 GB of free memory (`QwenMinFreeRamMB`), with less free GPU memory than the model needs (4 GB), or when Windows cannot report how much is free. The player says so, the basic voice reads, and the custom voice loads by itself when there is room. Importing or creating a voice checks memory too, and leaves nothing half installed.
 - Loading the custom voice no longer takes almost all the system memory, and it keeps much less of it afterwards.
-- Screen readers are told when a notice in the player or in Settings changes, such as "Preparing the audio..." or running out of disk space. The notices were on screen but never announced.
-- The notice shown when audio fails fits in the player. The end, which says what to do, was cut off.
-- Clicking the gear while Settings is open closes it. It used to close and open again.
-- After jumping ahead and going back, the sentences in between are generated next. They used to wait until the rest of the text was generated. The same applies to a sentence whose audio failed.
-- With several NVIDIA cards, free memory is measured on the same card the voice uses. The largest card used to be measured while the voice loaded on the first one.
-- A leftover GPU mark whose process number was reused by another program no longer keeps the custom voice from loading. A mark that is still being written counts as busy.
-- If continuous audio fails while a reading is paused, the backup player no longer starts playing on its own.
-- Stopping a reading also stops generating the rest of it. The voice used to keep working in the background until the end of the text.
-- A reading no longer opens the custom voice when the GPU has less free memory than the model needs (4 GB). It used to fill the card and take system memory. The basic voice reads, and the custom voice loads when there is room.
-- A "voice ready" signal left by an earlier start of the custom voice is ignored.
-
-## [1.11.0-rc.11] - 2026-12-22
-
-Local release candidate.
+- Read Aloud checks the free disk space before writing audio. Below 512 MB it only generates what is about to be heard; below 256 MB it stops writing, says so, and continues by itself when there is space.
+- Uninstalling removes what Read Aloud downloaded and keeps what you added by hand to the same folders: other Piper voices, `.gguf` models, translation pairs or dictionaries.
 
 ### Fixed
 
-- Audio saved incomplete by an earlier version is no longer reused after updating, and its expiry is no longer renewed. The sentence is generated again.
-- Waiting for Piper to finish a file stops as soon as another reading is requested, so it no longer delays that reading by up to 4 seconds. The wait also covers a file that another program holds for a moment.
-- A silent installation without Visual C++ stops before changing anything (exit code 7). The permission prompt used to open where nobody could see it, and the installer waited and then reported success. Automatic updates only notify in that case, and "Download and install" opens the wizard.
-- The installer exits with 101 when no voice works and 102 when part of the translation, dictionary or Kokoro is missing, instead of 0.
-- Stopping a translation while the custom voice is releasing the GPU or the translation model is loading now cancels it and gives the GPU back. It used to load the model anyway and keep the custom voice paused for 15 minutes. A second translation requested meanwhile keeps what is already loading.
+#### Reading and player
+
+- Pressing forward or back several times in a row moves that far, also while the audio is still being generated.
+- Going back after a reading ends continues from there. Play used to start over.
+- After jumping ahead and going back, the sentences in between are generated next.
+- Stopping a reading also stops generating the rest of it.
+- If a voice process stops answering, it is closed and the sentence is generated again. The player used to stay on "Preparing the audio..." until Read Aloud was restarted. A slow process that is still working is no longer mistaken for a stuck one.
+- Read Aloud waits for Piper to finish writing each audio file. On a busy computer the end of a sentence could be cut off, and the shortened audio was kept for later readings. Audio saved incomplete by an earlier version is generated again.
+- Audio kept for replay is trimmed to its limit (`AudioCacheMB`) while a long text is being generated too.
+- Clicking the gear while Settings is open closes it. It used to close and open again.
+- Automatic updates stay pending while a reading is paused, including pauses over one minute.
+
+#### Numbers
+
+- Piper and Kokoro read space-separated thousands ("10 000 meters"), hyphen and dash ranges ("5-8 km"), "10,000 pesos" in Spanish and "$20" or "8 km" in English correctly.
+- Custom Qwen voices say the connecting word in unit, currency and percent ranges, such as "5-8 km", "$20-$30" and "10-15%".
+
+#### Translation
+
+- Stopping a translation while the model is loading cancels it and gives the GPU back. It used to load anyway and keep the custom voice paused for 15 minutes.
 - Asking for a translation while the custom voice is still loading no longer waits for it to finish. That wait could add about 25 seconds.
 - If the translation model on the GPU crashes, the custom voice comes back after the current reading instead of 15 minutes later.
-- A long translation releases the GPU between two parts when a training step marks it as busy. The rest is translated on the processor.
 
-### Changed
+#### Accessibility
 
-- The voice identity check can cover sentences of 1.5 to 2 seconds. It applies only after calibrating the voice again, if the calibration confirms that the same threshold works. The log also records how much treble a doubtful take has.
-
-## [1.11.0-rc.10] - 2026-12-21
-
-Local release candidate.
-
-### Fixed
-
-- Wait for Piper to finish writing each audio file. On a busy computer the end of a sentence could be cut off, and the shortened audio was kept for later readings.
-- Keep the current step on screen during setup; the text sometimes went back to "Starting..." for a moment.
-- Setup checks Visual C++ first. On a clean Windows the permission prompt used to appear after the voice downloads, and if nobody answered it in time the installation was left incomplete.
-- Turn off ONNX Runtime telemetry before the custom voice loads. The Linux build tried to reach Microsoft from the voice process; that code was not found in the Windows build we reviewed.
-- Custom Qwen voices say the connecting word in percent ranges such as "10-15%".
-- Screen readers get the visible text of buttons that have one, the text panel has a name, and buttons that change state update their name.
-- The player's "Hide the text" button was in Spanish in the English interface, and several Spanish player texts were missing accents.
+- The player's speed, volume and "..." menus work with the keyboard. Before, the volume could not be changed and the "..." options could not be reached.
+- The control with the keyboard focus is also visible on sliders, on the position bar and in the pronunciation list.
+- Screen readers are told when a notice in the player or in Settings changes, get the visible text of buttons that have one, and buttons that change state update their name.
 - Gray text in the player, settings and dictionary meets a 4.5:1 contrast ratio in both themes.
-- The Spanish installer summary shows the setup type in Spanish.
+- Notices fit in a narrow player. The end, which says what to do, was cut off.
+- Text that was in Spanish in the English interface is translated, and Spanish player texts have their missing accents.
+
+#### Installing and uninstalling
+
+- A silent uninstall keeps your settings, history, pronunciation dictionary and configuration copies. It used to delete them without asking. Only answering No to the question deletes them, and the question now lists what would be deleted.
+- Uninstalling keeps `config/settings.psd1`. If a copy cannot be saved first, nothing is uninstalled.
+- Uninstalling leaves the settings of the separate translateLocally program alone, does not delete through a link to another drive, and no longer leaves the Kokoro voice behind (354 MB).
+- Updating no longer replaces an earlier copy in `copia_de_config_anterior`. Dictionaries edited by hand survived one update but were lost in the next.
+- Setup checks Visual C++ first. A silent installation without it stops before changing anything (exit code 7) instead of waiting for a permission prompt nobody could see.
+- The installer exits with 101 when no voice works and 102 when part of the translation, dictionary or Kokoro is missing, instead of 0.
+- ONNX Runtime telemetry is turned off before the custom voice loads.
 - `NOTICE` lists the German, Portuguese and Italian voices.
-
-## [1.11.0-rc.6] - 2026-12-21
-
-Local release candidate.
-
-### Changed
-
-- `ContinuousAudio` is on by default, including for existing settings files that do not mention it. Set it to `$false` to always use the file player. If the device fails, the reading continues with the file player from the same sentence.
-
-### Removed
-
-- Experimental PCM preloading (`PcmPreload`), which continuous audio replaces. An old settings file that still has the key loads normally.
-
-## [1.11.0-rc.5] - 2026-12-21
-
-Local release candidate. The evaluation copy enables `ContinuousAudio` in place of PCM preloading.
-
-### Added
-
-- Experimental `ContinuousAudio` output: a whole reading plays as one stream, so there is no handover between sentence files. Falls back to the file player on the same sentence if the device fails. Off by default.
-- Voice identity check for calibrated custom voices. A sentence where the voice drifts is generated once more, the closer take is kept, and a sentence that still differs shows the existing notice and is not cached. Inactive until the voice has its own `identidad.json`.
-
-### Fixed
-
-- Piper and Kokoro read space-separated thousands ("10 000 meters"), hyphen and dash ranges ("5-8 km"), "10,000 pesos" in Spanish and "$20" or "8 km" in English correctly. The earlier number fixes covered Qwen only.
-- When a custom voice is still loading or has released the GPU, the fallback voice receives numbers written for its own engine. "10 000 meters" was read digit by digit.
-- Custom Qwen voices say the connecting word in unit and currency ranges. "5-8 km" and "$20-$30" lost it in Spanish and became "minus" in English.
-- Translate the "Using a different voice" notice in the English interface.
-
-## [1.11.0-rc.4] - 2026-12-21
-
-### Fixed
-
-- Require a confirmed release of the GPU before starting an exclusive translation model. Recheck available memory before launch and restore the voice reservation on failure. The local evaluation profile continues to use Piper and Bergamot.
-
-## [1.11.0-rc.3] - 2026-12-21
-
-### Added
-
-- Experimental PCM preloading for compatible adjacent phrases, with sentence timing and fallback to individual files. Enabled in the local evaluation copy only.
-
-## [1.11.0-rc.2] - 2026-12-21
-
-### Fixed
-
-- Keep automatic updates pending while a reading is paused, including pauses over one minute.
-- Reject inconsistent RIFF lengths, partial audio frames and invalid PCM headers.
-- Replace cached audio atomically and retain the previous copy if replacement fails.
-
-## [1.11.0-rc.1] - 2026-12-21
-
-Local release candidate based on 1.10.3. Includes both pending 1.10.4 fixes.
-
-### Fixed
-
-- Read both ends of currency, unit and percentage ranges and refresh affected audio.
-- Keep related text together at chunk boundaries and distinguish cached audio by voice.
-- Improve pause handling and queued playback when text arrives in batches.
-
-### Changed
-
-- Queue translation units in reading order and preserve the original for review.
-- Improve fallback voice selection and GPU memory reservation.
-- Provide a separate local Piper and Bergamot evaluation profile with its own controls.
 
 ## [1.10.3] - 2026-12-19
 

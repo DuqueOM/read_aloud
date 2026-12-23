@@ -4,13 +4,11 @@
 
 **Selecciona un texto, pulsa un atajo y escúchalo.** Read Aloud lee en español e inglés en tu PC Windows, incluso cuando los dos idiomas aparecen en el mismo documento.
 
-**[Descargar para Windows](https://github.com/DuqueOM/read_aloud/releases/latest)** · [Guía de uso](docs/guia.md) · [Ver la demo en español](docs/media/demo.mp4)
+**[Descargar para Windows](https://github.com/DuqueOM/read_aloud/releases/latest)** · [Guía de uso](docs/guia.md) · [Ver la demo](docs/media/demo.mp4)
 
 Gratis · Windows 10 u 11 de 64 bits · La lectura básica funciona sin cuenta y sin tarjeta gráfica dedicada
 
 ![Se lee una selección con la frase y la palabra resaltadas y después una traducción con el original debajo](docs/media/demo.gif)
-
-https://github.com/user-attachments/assets/59986ab1-2789-42c1-a016-11651bd9fa13
 
 ## Qué puedes hacer
 

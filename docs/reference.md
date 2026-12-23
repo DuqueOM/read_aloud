@@ -169,7 +169,7 @@ console:
 language and not the other. It shows the text already split, with the voice
 assigned to each part, without playing anything.
 
-![-ShowPlan output for the demo text](media/showplan.png)
+![-ShowPlan output for the demo text](media/en/showplan.png)
 
 ## How it is built
 

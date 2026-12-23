@@ -4,13 +4,11 @@ English · [Español](README.es.md)
 
 **Select text. Press a shortcut. Listen.** Read Aloud reads English and Spanish on your Windows PC, even when both appear in the same document.
 
-**[Download for Windows](https://github.com/DuqueOM/read_aloud/releases/latest)** · [User guide](docs/guide.md) · [Watch the demo in Spanish](docs/media/demo.mp4)
+**[Download for Windows](https://github.com/DuqueOM/read_aloud/releases/latest)** · [User guide](docs/guide.md) · [Watch the demo](docs/media/en/demo.mp4)
 
 Free · Windows 10 or 11, 64-bit · No account or dedicated GPU required for basic reading
 
-![A selection plays with sentence and word highlighting, followed by a translation with the original below](docs/media/demo.gif)
-
-https://github.com/user-attachments/assets/59986ab1-2789-42c1-a016-11651bd9fa13
+![A selection plays with sentence and word highlighting, followed by a translation with the original below](docs/media/en/demo.gif)
 
 ## What you can do
 
@@ -46,7 +44,7 @@ Reading and translation run on your computer. The selected text is not sent to a
 
 ## Follow the text
 
-![Translation panel with the translated sentence above the original](docs/media/traduccion.png)
+![Translation panel with the translated sentence above the original](docs/media/en/traduccion.png)
 
 Click a sentence to jump to it. Word highlighting follows estimated timing and can be a word ahead or behind.
 
@@ -54,7 +52,7 @@ Click a sentence to jump to it. Word highlighting follows estimated timing and c
 
 **Why does Windows warn me?** The installer is unsigned. Check the source and compare the file with the matching SHA-256 checksum in the release. [Installation details](docs/guide.md#1-install-read-aloud).
 
-**Do I need a graphics card?** Piper runs on the CPU. Kokoro is another CPU option on supported machines. High-quality and custom Qwen voices require an NVIDIA GPU with at least 8 GB of VRAM in 1.10.2.
+**Do I need a graphics card?** Piper runs on the CPU. Kokoro is another CPU option on supported machines. High-quality and custom Qwen voices require an NVIDIA GPU with at least 8 GB of VRAM.
 
 **Which languages are available?** English and Spanish. French, German, Portuguese and Italian are optional demos that have not been reviewed by speakers of those languages.
 

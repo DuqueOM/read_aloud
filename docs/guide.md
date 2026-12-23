@@ -33,6 +33,8 @@ To change a shortcut, open **Settings → Keyboard shortcuts**, click the shortc
 
 ## 3. Use the floating player
 
+![The floating player while it reads](media/en/player.png)
+
 Drag the top tab to move the player. Double-click it to return to the corner. Drag an edge to resize the player. On a narrow player, open **…** to find hidden controls. The speed, volume and **…** menus also work with the keyboard: Space opens them, the arrow keys move and Esc closes.
 
 - Skip back or forward with the arrow buttons. Change the interval in the reading settings. Drag the progress bar to jump to a specific point.
@@ -42,11 +44,15 @@ Drag the top tab to move the player. Double-click it to return to the corner. Dr
 
 ## 4. Follow the text
 
+![The text panel: the current sentence is highlighted and what was already read is dimmed](media/en/panel.png)
+
 The panel highlights the current sentence and estimates the current word from the duration of the audio. The highlight can be a word ahead or behind. Turn word highlighting off under **Appearance** if you prefer.
 
 Click a sentence to jump to it. Drag to select text and right-click to copy. Drag the panel edges or corners to resize it.
 
 ## 5. Translate or practice listening
+
+![The panel with the translation above and the original sentence below](media/en/traduccion.png)
 
 Select Spanish or English text and press **Ctrl+Alt+T**. You can also use the translation button while reading. If the translator is missing, open **Downloads and repair**.
 
@@ -71,6 +77,18 @@ Under **Models and computer**, two settings control how much Read Aloud uses:
 - **Reading ahead.** How much audio is prepared in advance, from the whole text to about 30 seconds. Less saves battery and disk space. More lets you jump without waiting.
 
 Use **Downloads and repair** to check what is installed, see download sizes and repair missing components. If speech is slow, try Piper before installing larger models.
+
+<p align="center">
+  <img src="media/en/ajustes.png" width="31%" alt="Settings: appearance">
+  <img src="media/en/ajustes_idiomas.png" width="31%" alt="Settings: languages and voices">
+  <img src="media/en/ajustes_traduccion.png" width="31%" alt="Settings: translation">
+</p>
+
+<p align="center">
+  <img src="media/en/ajustes_pronunciacion.png" width="31%" alt="Settings: pronunciation">
+  <img src="media/en/ajustes_atajos.png" width="31%" alt="Settings: keyboard shortcuts">
+  <img src="media/en/ajustes_descargas.png" width="31%" alt="Settings: downloads and repair">
+</p>
 
 ## 8. Use the tray menu
 

@@ -1,6 +1,6 @@
 # Borrador de las notas de la 1.11.0 integrada
 
-Sin publicar. Describe la rc.14, que reúne las anteriores y lo que vino después. En el release va el texto en inglés.
+Sin publicar. En el release va el texto en inglés.
 
 ## English
 
@@ -26,7 +26,7 @@ or disk space.
 
 ### Known limitations
 
-- The custom voice needs an NVIDIA card with at least 7 GB. Loading it briefly takes about 1.3 GB of system memory. Timings were measured on a single computer.
+- The custom voice needs an NVIDIA card with at least 8 GB. Loading it briefly takes about 1.3 GB of system memory. Timings were measured on a single computer.
 - The voice identity check only works after calibrating your custom voice.
 - If a voice process freezes completely, the reading takes about two minutes to continue on its own. Stopping or starting another reading does not wait.
 - If continuous audio fails in the middle of a sentence, a short silence can be heard while it recovers.

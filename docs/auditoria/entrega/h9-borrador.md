@@ -1,16 +1,16 @@
 # H9 · Borrador del lanzamiento
 
-Sin publicar. Preparado sobre la 1.11.0-rc.13. Nada de esto se usa hasta que H8
+Sin publicar. Preparado sobre la rama `v1.11.0`. Nada de esto se usa hasta que H8
 apruebe una versión y se autorice publicarla.
 
 | Parte | Estado | Falta |
 |---|---|---|
-| H9.0 Versión que se muestra | Referencia provisional: rc.13 | Elegir la versión validada y repetir la revisión de afirmaciones |
-| H9.1 Documentación | README, guía, referencia y privacidad en inglés y español; 203 enlaces y anclas locales sin roturas | Capturas en inglés; prueba de diez segundos con alguien que no conozca la app |
-| H9.2 Guion y muestra | Guion, abajo | Fotogramas y cinco segundos con sonido por idioma; aprobación creativa |
-| H9.3 Vídeo | Sin empezar | Depende de H9.2 |
-| H9.4 Web | `docs/index.html` y `docs/es.html`, sin servicios externos | Vídeo nuevo; habilitar Pages |
-| H9.5 Lanzamiento | Notas en `notas-1.11.0-integrada.md` | Sustituir el enlace `user-attachments` de ambos README |
+| H9.0 Versión que se muestra | 1.11.0 | Repetir la revisión de afirmaciones |
+| H9.1 Documentación | README, guía, referencia y privacidad en inglés y español; 203 enlaces y anclas locales sin roturas | Prueba de diez segundos con alguien que no conozca la app |
+| H9.2 Guion y muestra | Guion, abajo | Aprobación creativa |
+| H9.3 Vídeo | Grabado con la aplicación real, en inglés y en español | Aprobación creativa |
+| H9.4 Web | `docs/index.html` y `docs/es.html`, sin servicios externos | Habilitar Pages |
+| H9.5 Lanzamiento | Notas en `notas-1.11.0-integrada.md` | Si se quiere el reproductor incrustado, arrastrar los vídeos a GitHub |
 | H9.6 Publicación | Bloqueada por decisión | Autorización expresa |
 
 ## Afirmaciones
