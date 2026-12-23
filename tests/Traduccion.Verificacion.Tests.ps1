@@ -125,6 +125,28 @@ Describe 'Terminos del usuario' {
         @(Get-TranslationTerms $lista 'fr' 'de' 'es').Count | Should -Be 1
         @(Select-TranslationTerms $ida 'I read aloud a Pull Request.').Count | Should -Be 1
     }
+    It 'reconoce el idioma de cada lado aunque el principal sea el otro' {
+        . "$PSScriptRoot/../lib/ReadAloud.Languages.ps1"
+        . "$PSScriptRoot/../lib/ReadAloud.Text.ps1"
+        # Windows en ingles: el principal es el ingles y la lista va igual.
+        foreach ($principal in 'es', 'en') {
+            $t = @(Get-TranslationTerms $lista 'en' 'es' $principal)
+            $t[1].Source, $t[1].Target | Should -Be @('pull request', 'solicitud de cambios')
+            # "branch = rama" no da pistas: sigue al resto de la lista.
+            $t[2].Source, $t[2].Target | Should -Be @('branch', 'rama')
+            (Get-TranslationTerms $lista 'es' 'en' $principal)[1].Source | Should -BeExactly 'solicitud de cambios'
+        }
+        # Sola y sin pistas, manda el idioma principal.
+        @(Get-TranslationTerms @('rama = branch') 'en' 'es' 'en')[0].Target | Should -BeExactly 'rama'
+        # Una palabra inglesa dentro de un texto en espanol no se cambia al traducirlo.
+        $vuelta = @(Get-TranslationTerms $lista 'es' 'en' 'en')
+        @(Select-TranslationTerms $vuelta 'Revisa el pull request.').Count | Should -Be 0
+    }
+    It 'la orden de diagnostico traduce con la misma lista que la lectura' {
+        $ordenes = @([IO.File]::ReadAllLines("$PSScriptRoot/../read_aloud_daemon.ps1") -match "Enqueue\(@\{ Kind = 'translate';")
+        $ordenes.Count | Should -Be 2
+        $ordenes | ForEach-Object { $_ | Should -Match 'ReviewMode = .+; Glossary = \$settings\.TranslateGlossary' }
+    }
     It 'van en la peticion, solo si los hay' {
         $t = @(Get-TranslationTerms $lista 'en' 'es' 'es')
         $con = (Get-TranslationRequest -Family hymt2 -Text 'x' -Source en -Target es -Terms $t).Body.messages[0].content

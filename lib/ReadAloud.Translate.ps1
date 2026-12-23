@@ -362,14 +362,35 @@ function Get-TranslationGlossary {
 
 function Get-TranslationTerms {
     # La lista del usuario para una direccion, como @{ Source; Target }. Una
-    # linea es un nombre que no se traduce, o "termino = traduccion", con la
-    # traduccion en el idioma principal: vale en los dos sentidos.
+    # linea es un nombre que no se traduce, o "termino = traduccion", que vale
+    # en los dos sentidos. Que lado es de cada idioma lo dicen las palabras; si
+    # no lo dicen, el resto de la lista, y si tampoco, la traduccion esta en el
+    # idioma principal. Sin el idioma principal en la pareja, solo los nombres.
     param([string[]]$Glossary = @(), [string]$Source, [string]$Target, [string]$Main)
-    foreach ($line in $Glossary) {
+    $detect = [bool](Get-Command Get-LanguageProfile -ErrorAction SilentlyContinue)
+    $total = 0
+    $pairs = @(foreach ($line in $Glossary) {
         $left, $right = @($line -split '\s+=\s+', 2)
-        if ([string]::IsNullOrWhiteSpace($right)) { @{ Source = $line; Target = $line }; continue }
-        if ($Target -eq $Main) { @{ Source = $left.Trim(); Target = $right.Trim() } }
-        elseif ($Source -eq $Main) { @{ Source = $right.Trim(); Target = $left.Trim() } }
+        if ([string]::IsNullOrWhiteSpace($right)) { @{ Left = $line; Right = $line; Lean = 0; Name = $true }; continue }
+        if ($Main -notin $Source, $Target) { continue }
+        # Positivo: la parte derecha es del idioma al que se traduce.
+        $lean = 0.0
+        if ($detect) {
+            $a = (Get-LanguageProfile -Text $left -Languages $Source, $Target).Scores
+            $b = (Get-LanguageProfile -Text $right -Languages $Source, $Target).Scores
+            $lean = ([double]$a[$Source] - [double]$a[$Target]) + ([double]$b[$Target] - [double]$b[$Source])
+        }
+        $lean = [Math]::Sign($lean)
+        $total += $lean
+        @{ Left = $left.Trim(); Right = $right.Trim(); Lean = $lean; Name = $false }
+    })
+    foreach ($pair in $pairs) {
+        if ($pair.Name) { @{ Source = $pair.Left; Target = $pair.Right }; continue }
+        $lean = $pair.Lean
+        if (!$lean) { $lean = [Math]::Sign($total) }
+        if (!$lean) { $lean = $(if ($Target -eq $Main) { 1 } else { -1 }) }
+        if ($lean -gt 0) { @{ Source = $pair.Left; Target = $pair.Right } }
+        else { @{ Source = $pair.Right; Target = $pair.Left } }
     }
 }
 

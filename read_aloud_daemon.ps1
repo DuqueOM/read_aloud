@@ -8023,7 +8023,7 @@ $timer.Add_Tick({
                 foreach ($par in @(@{ K = 'quality'; O = 'Quality' }, @{ K = 'priority'; O = 'Priority' }, @{ K = 'model'; O = 'Model' }, @{ K = 'where'; O = 'Where' })) {
                     if ($request.PSObject.Properties.Name -contains $par.K -and $request.($par.K)) { $opciones[$par.O] = [string]$request.($par.K) }
                 }
-                $sync.TranslateJobs.Enqueue(@{ Kind = 'translate'; Id = $script:translateCount; Text = [string]$request.text; Options = $opciones; LogText = $true })
+                $sync.TranslateJobs.Enqueue(@{ Kind = 'translate'; Id = $script:translateCount; Text = [string]$request.text; Options = $opciones; LogText = $true; ReviewMode = [string]$settings.TranslateReview; Glossary = $settings.TranslateGlossary })
                 [void]$sync.TranslateSignal.Set()
             }
             # La de uso: traduce, abre el panel y lee la traduccion (el atajo

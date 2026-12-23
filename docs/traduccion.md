@@ -145,9 +145,10 @@ pull request = solicitud de cambios
 ```
 
 - Un **nombre** solo no se traduce. Cuentan las mayúsculas.
-- **Término = traducción** hace que el traductor use tu forma de decirlo. La
-  traducción va en tu idioma principal. Sirve en las dos direcciones entre tu
-  idioma principal y el otro.
+- **Término = traducción** hace que el traductor use tu forma de decirlo. Sirve
+  en las dos direcciones entre tu idioma principal y el otro. Yomika-Voice
+  reconoce por las palabras qué lado es de cada idioma; si no puede, toma la
+  traducción como de tu idioma principal.
 
 Pulsa **Guardar**. Vale desde la próxima lectura. Para deshacer una corrección,
 quita su línea y guarda, o pulsa **Deshacer** para volver a la lista anterior. La

@@ -124,9 +124,10 @@ pull request = solicitud de cambios
 ```
 
 - A **name** alone is not translated. Capital letters count.
-- **Term = translation** makes the translator use your wording. Write the
-  translation in your main language. It works in both directions between your
-  main language and the other one.
+- **Term = translation** makes the translator use your wording. It works
+  in both directions between your main language and the other one. Yomika-Voice
+  tells which side is in which language by the words; if it cannot, it takes the
+  translation to be in your main language.
 
 Press **Save**. It applies from the next reading. To undo a correction, remove
 its line and save, or press **Undo** to go back to the previous list. The list
