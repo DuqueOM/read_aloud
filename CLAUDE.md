@@ -2,13 +2,18 @@
 
 Lo que no se deduce leyendo el repo. Cómo funciona por dentro: `docs/como-funciona.md`;
 decisiones de diseño: `docs/adr/`; fallos conocidos: `docs/problemas.md`;
-pruebas: `tests/README.md`.
+pruebas: `tests/README.md`. Skills del repo: `probar-lector` y `publicar-version`.
+
+El motor para crear voces es otro proyecto, con su propio repositorio. Aquí solo se lee con
+ellas: `voz_personalizada/` es el proceso anterior.
 
 ## Versiones, ramas y releases
 
 - Cada versión va en su rama `vX.Y.Z`, sacada de `main`, con un PR. El número vive en `VERSION`.
+- Las correcciones van a la rama de la versión en curso y se suben a ella cuando pasan las
+  pruebas. No abrir otra rama en el remoto para un arreglo de esa versión.
 - No fusionar, etiquetar ni publicar sin que el usuario lo autorice en ese momento.
-- Al fusionar (merge commit), en el mismo paso: entrada en `CHANGELOG.md` en `main`
+- Al fusionar (merge commit), con la skill `publicar-version`, en el mismo paso: entrada en `CHANGELOG.md` en `main`
   (en inglés, Keep a Changelog), `git tag -a vX.Y.Z`, push de la etiqueta y
   `gh release create --latest` con notas. Las etiquetas publicadas no se mueven.
 - Commits, ADR e informes internos en español. La documentación pública (README y guías) va en

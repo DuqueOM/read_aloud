@@ -444,6 +444,10 @@ punto en orden; si uno falla, el siguiente no va a funcionar.
 6. **Afina la pronunciación para esa voz.** En Ajustes, Pronunciación, elige
    «Voz propia»: lo que cambies ahí vale solo para ella (Qwen y Piper no
    dicen igual las mismas grafías: el diccionario guarda una para cada uno).
+
+   **Las risas escritas no se leen:** «jajaja» o «haha» suenan mal con estas
+   voces, así que se omiten y se lee el resto de la frase, en español, inglés y
+   francés. El panel las sigue mostrando, y Piper y Kokoro sí las leen.
 7. **Decide cuánta tarjeta le das.** La voz ocupa unos 5 GB. «Rendimiento»:
    Rápido la deja cargada (cada lectura empieza en 1 o 2 s); Ahorro de
    recursos la carga al leer y la libera tras unos minutos. Con traducción

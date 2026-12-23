@@ -106,6 +106,8 @@ To remove the app, open Windows Settings, find Read Aloud under **Apps** and cho
 
 If your custom voice stops, or memory runs short, a reading that was using it waits for it. Choose **Use the basic voice** to continue from the same sentence.
 
+Custom and high-quality voices skip written laughter such as "haha" or "jajaja" and read the rest of the sentence. The text panel still shows it, and the installed voices still read it.
+
 Start with the installed voices under **Languages and voices**. Piper is the lightweight option. Kokoro can run on the CPU for Spanish and English on supported computers.
 
 The optional high-quality Qwen voices and custom Qwen workflow require an NVIDIA GPU with at least 8 GB of VRAM. You can import a compatible voice, create a voice from a 10–30 second recording, or train a voice from a larger collection using the command line. A short sample mainly captures timbre. Only use your own recordings or a voice you have permission to use.
