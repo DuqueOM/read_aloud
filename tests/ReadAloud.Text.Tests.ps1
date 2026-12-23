@@ -655,3 +655,45 @@ Describe 'Preparar una frase no repite trabajo' {
         [regex]::CacheSize | Should -BeGreaterOrEqual 256
     }
 }
+
+Describe 'Las risas escritas con la voz personalizada' {
+    # <XXXX> es un caracter por su codigo: el archivo queda en ASCII.
+    BeforeAll {
+        function Expand-Code { param([string]$s) [regex]::Replace($s, '<([0-9A-F]{4})>', { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) }) }
+    }
+
+    It 'omite la risa: <Texto>' -TestCases @(
+        @{ Lang = 'es'; Texto = 'Jajaja, no puede ser.'; Esperado = 'No puede ser.' }
+        @{ Lang = 'es'; Texto = 'Jajaja, <00A1>qu<00E9> ocurrencia la tuya!'; Esperado = '<00A1>qu<00E9> ocurrencia la tuya!' }
+        @{ Lang = 'es'; Texto = 'Ay, no, jajaja, me hiciste llorar.'; Esperado = 'Ay, no, me hiciste llorar.' }
+        @{ Lang = 'es'; Texto = '<00A1>Jajaja, qu<00E9> cosas dices!'; Esperado = '<00A1>Qu<00E9> cosas dices!' }
+        @{ Lang = 'es'; Texto = '<00A1>Jajaja! Eres tremendo.'; Esperado = 'Eres tremendo.' }
+        @{ Lang = 'es'; Texto = 'Muy bien jajaja.'; Esperado = 'Muy bien.' }
+        @{ Lang = 'es'; Texto = 'Muy bien, JAJAJAJ'; Esperado = 'Muy bien' }
+        @{ Lang = 'es'; Texto = 'Es que jajaja no puedo.'; Esperado = 'Es que no puedo.' }
+        @{ Lang = 'es'; Texto = 'Ja, ja, ja. Muy gracioso.'; Esperado = 'Muy gracioso.' }
+        @{ Lang = 'es'; Texto = 'Claro. Jejeje... ya veremos (jajaja).'; Esperado = 'Claro. Ya veremos.' }
+        @{ Lang = 'es'; Texto = 'jajaja jajaja'; Esperado = '' }
+        @{ Lang = 'es'; Texto = '<00A1>Jajaja!'; Esperado = '' }
+        @{ Lang = 'en'; Texto = 'Haha, that is funny.'; Esperado = 'That is funny.' }
+        @{ Lang = 'en'; Texto = 'Well, ha ha, very good.'; Esperado = 'Well, very good.' }
+    ) {
+        param($Lang, $Texto, $Esperado)
+        Normalize-ForSpeech -Text (Expand-Code $Texto) -Lang $Lang -Engine 'qwen' | Should -BeExactly (Expand-Code $Esperado)
+    }
+
+    It 'no toca lo que no es risa: <Texto>' -TestCases @(
+        @{ Lang = 'es'; Texto = 'Ha habido un error. Ja.' }
+        @{ Lang = 'es'; Texto = 'Jiji es el gato, y la jarra es de Jaime.' }
+        @{ Lang = 'es'; Texto = 'Abre jajaja.txt y @jajaja.' }
+        @{ Lang = 'en'; Texto = 'He said he heard it. Ha.' }
+        @{ Lang = 'de'; Texto = 'Ja, ja, das stimmt. Jaja.' }
+    ) {
+        param($Lang, $Texto)
+        Normalize-ForSpeech -Text $Texto -Lang $Lang -Engine 'qwen' | Should -BeExactly $Texto
+    }
+
+    It 'las demas voces la siguen diciendo' {
+        foreach ($m in 'piper', 'kokoro') { Normalize-ForSpeech -Text 'Jajaja, no puede ser.' -Lang 'es' -Engine $m | Should -BeExactly 'Jajaja, no puede ser.' }
+    }
+}

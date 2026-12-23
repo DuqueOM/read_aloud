@@ -1007,6 +1007,45 @@ function Get-EngineText {
     return Format-SpokenNumbers -Text $Text -Lang $Lang
 }
 
+function Remove-Laughter {
+    # Las voces personalizadas dicen mal una risa escrita ("jajaja"), y suena
+    # mejor la frase sin ella: el texto que se muestra la conserva. Solo la risa
+    # clara: "ja" suelto, el verbo "ha", "Jiji" o "haha.txt" quedan como estan.
+    # Una frase que solo es risa devuelve '', y el plan se la salta.
+    param([string]$Text, [string]$Lang)
+
+    if ($Lang -notin 'es', 'en', 'fr') { return $Text }
+    if ($null -eq $script:RA_Laughter) {
+        $junta = 'a?(?:j[a\u00E1]){2,}j?|(?:je){2,}j?|(?:ji){3,}j?|a?(?:ha){2,}h?|(?:he){2,}h?'
+        $una = @{
+            es = "(?:$junta|ja(?:[ ,-]{1,2}ja)+|je(?:[ ,-]{1,2}je)+)"
+            en = "(?:$junta|ha(?:[ ,-]{1,2}ha)+)"
+            fr = "(?:$junta)"
+        }
+        $script:RA_Laughter = @{}
+        foreach ($l in $una.Keys) {
+            $risa = "(?<![\p{L}\p{N}_@#/\\.-])$($una[$l])(?:[ ,]+$($una[$l]))*(?![\p{L}\p{N}_@/\\-]|\.[\p{L}\p{N}])"
+            $script:RA_Laughter[$l] = New-Object regex(
+                "\u00A1+$risa[!.\u2026]+|\($risa[!.\u2026]*\)|[`"\u201C\u00AB]$risa[!.\u2026]*[`"\u201D\u00BB]|$risa", 'IgnoreCase')
+        }
+    }
+    $r = $script:RA_Laughter[$Lang]
+    if (-not $r.IsMatch($Text)) { return $Text }
+
+    $m = [string][char]1
+    $t = $r.Replace($Text, $m)
+    # Al empezar una frase se va con su puntuacion, y la siguiente palabra
+    # queda como principio.
+    $t = [regex]::Replace($t, "(^\s*|[.!?\u2026]\s+|[\u00A1\u00BF]\s*)$m[ ,.;:!\u2026$m]*(\p{L}?)",
+        [Text.RegularExpressions.MatchEvaluator]{ param($x) $x.Groups[1].Value + $x.Groups[2].Value.ToUpperInvariant() })
+    # En medio o al final no deja comas ni espacios de mas.
+    $t = [regex]::Replace($t, "[ ,]*$m[ $m]*(?=[,.;:!?)\u2026]|\s*$)", '')
+    $t = [regex]::Replace($t, "(,?) *$m[ $m]*", '$1 ')
+    $t = [regex]::Replace($t, '[\u00A1\u00BF]\s*[!?]+', '')
+    if ($t -notmatch '[\p{L}\p{N}]') { return '' }
+    return $t.Trim()
+}
+
 function Normalize-ForSpeech {
     param(
         [string]$Text,
@@ -1017,6 +1056,7 @@ function Normalize-ForSpeech {
     )
 
     $t = $Text
+    if ($Engine -eq 'qwen') { $t = Remove-Laughter -Text $t -Lang $Lang }
     # Lo que se dice en este idioma (las flechas, la barra, ML), de su .json.
     $palabras = Get-SpeechWords -Lang $Lang
 

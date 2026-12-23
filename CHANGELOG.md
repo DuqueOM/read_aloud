@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Long texts start playing right away. Only the beginning is prepared first, and the rest is prepared while it plays. On the test computer, a 200,000-character text started after 0.9 seconds instead of 21.
 - Preparing the text of a reading is about four times faster per sentence, and the text panel uses less memory with long texts.
+- Custom voices skip written laughter ("jajaja", "haha") and read the rest of the sentence, because they say it badly. The text panel still shows it, and the other voices still read it.
 - A reading keeps its voice until the end. One that starts with the basic voice does not switch when the custom voice finishes loading, and one that already played in the custom voice never switches to the basic voice on its own: the player says what it is waiting for and offers "Use the basic voice".
 - The custom voice does not start loading with less than 2.4 GB of free memory (`QwenMinFreeRamMB`), with less free GPU memory than the model needs (4 GB), or when Windows cannot report how much is free. The player says so, the basic voice reads, and the custom voice loads by itself when there is room. Importing or creating a voice checks memory too, and leaves nothing half installed.
 - Loading the custom voice no longer takes almost all the system memory, and it keeps much less of it afterwards.
