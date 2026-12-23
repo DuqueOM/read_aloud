@@ -230,11 +230,17 @@
     # o 'high' (un modelo de lenguaje).
     TranslateQuality = 'auto'
 
-    # A2: mejor opcion admisible; A1: original; B: preguntar.
+    # Cuando la traduccion de una parte no es segura. Si cambia una cifra, una
+    # unidad o un nombre, o pierde una negacion o parte del texto, siempre se
+    # vuelve al original. Con dudas menores: 'A2', se lee la traduccion con
+    # aviso; 'A1', el original; 'B', pregunta.
     TranslateReview = 'A2'
     TranslateReviewSound = $false
-    # Nombres literales que deben conservarse, incluidas las mayusculas.
-    # Ejemplo: @('Yomika-Voice', 'Qwen3-TTS'). Hasta 32 de 100 caracteres.
+    # Nombres que no se traducen, con sus mayusculas, y correcciones propias:
+    # 'termino = traduccion', con la traduccion en el idioma principal (vale en
+    # los dos sentidos). Quitar la linea deshace la correccion.
+    # Ejemplo: @('Yomika-Voice', 'pull request = solicitud de cambios').
+    # Hasta 32 de 100 caracteres.
     TranslateGlossary = @()
     # Prioridad de la tarjeta grafica, cuando la voz propia y el mejor
     # traductor no caben juntos: 'auto', 'voice' (la voz propia se queda) o

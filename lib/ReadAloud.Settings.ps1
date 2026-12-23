@@ -738,7 +738,7 @@ $xamlAjustes = @'
               </HeaderedContentControl>
               <TextBlock Style="{StaticResource Seccion}" Text="En el reproductor"/>
               <HeaderedContentControl x:Name="TradRevisionFila" Style="{StaticResource Fila}" Header="Si la traducción es dudosa"
-                                      AutomationProperties.HelpText="Si cambian cifras o unidades se conserva el original. Se aplica en la próxima lectura.">
+                                      AutomationProperties.HelpText="Si cambia una cifra o falta una negación o parte del texto, se conserva el original. Se aplica en la próxima lectura.">
                 <ComboBox Tag="TradRevision">
                   <ComboBoxItem Tag="A2" Content="Mejor traducción con aviso"/>
                   <ComboBoxItem Tag="A1" Content="Original con aviso"/>
@@ -748,12 +748,15 @@ $xamlAjustes = @'
               <HeaderedContentControl x:Name="TradAvisoFila" Style="{StaticResource Fila}" Header="Aviso sonoro de traducción dudosa">
                 <CheckBox Style="{StaticResource Interruptor}" Tag="TradAviso"/>
               </HeaderedContentControl>
-              <HeaderedContentControl x:Name="TradGlosarioFila" Style="{StaticResource Fila}" Header="Nombres que se conservan"
-                                      AutomationProperties.HelpText="Uno por línea, hasta 32. Se guardan en este equipo y se aplican en la próxima lectura. Vacía la lista y guarda para borrarla.">
+              <HeaderedContentControl x:Name="TradGlosarioFila" Style="{StaticResource Fila}" Header="Nombres y correcciones"
+                                      AutomationProperties.HelpText="Uno por línea, hasta 32: un nombre que no se traduce, o «término = traducción», con la traducción en tu idioma principal. Se guardan en este equipo y se aplican en la próxima lectura. Quita la línea y guarda para deshacerla.">
                 <StackPanel Width="220">
-                  <TextBox x:Name="TradGlosario" AutomationProperties.Name="Nombres que se conservan" Style="{StaticResource Campo}"
+                  <TextBox x:Name="TradGlosario" AutomationProperties.Name="Nombres y correcciones" Style="{StaticResource Campo}"
                            AcceptsReturn="True" MinLines="2" MaxLines="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
-                  <Button x:Name="TradGuardar" Content="Guardar" HorizontalAlignment="Right" Padding="12,5" Background="#333B82F6"/>
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="TradDeshacer" Content="Deshacer" Padding="12,5" Margin="0,0,6,0" IsEnabled="False"/>
+                    <Button x:Name="TradGuardar" Content="Guardar" Padding="12,5" Background="#333B82F6"/>
+                  </StackPanel>
                   <TextBlock x:Name="TradGlosarioEstado" TextWrapping="Wrap" Foreground="#E6E6EA" FontSize="12"/>
                 </StackPanel>
               </HeaderedContentControl>
@@ -1100,16 +1103,25 @@ function Save-Ajuste {
 $aj.TradGlosario.Add_TextChanged({
     if (!$script:cargandoAjustes) { $aj.TradGlosarioEstado.Text = T 'Cambios sin guardar' }
 })
+# La lista de antes de guardar, para el boton Deshacer.
+$script:glosarioAnterior = $null
+$aj.TradDeshacer.Add_Click({
+    if ($null -eq $script:glosarioAnterior) { return }
+    $aj.TradGlosario.Text = $script:glosarioAnterior -join [Environment]::NewLine
+    $aj.TradGuardar.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+})
 $aj.TradGuardar.Add_Click({
     $lines = @($aj.TradGlosario.Text -split '[\r\n]+' | Where-Object { $_.Trim() })
     try {
         $names = [string[]]@(Get-TranslationGlossary -Value $lines)
     } catch {
-        $aj.TradGlosarioEstado.Text = T 'Usa hasta 32 nombres de 100 caracteres como máximo.'
+        $aj.TradGlosarioEstado.Text = T 'Usa hasta 32 líneas de 100 caracteres como máximo.'
         return
     }
     try {
         Save-UserSetting -Paths $paths -Name 'TranslateGlossary' -Value $names
+        $script:glosarioAnterior = [string[]]@($settings.TranslateGlossary)
+        $aj.TradDeshacer.IsEnabled = $true
         $settings.TranslateGlossary = $names
         $aj.TradGlosario.Text = $names -join [Environment]::NewLine
         $aj.TradGlosarioEstado.Text = T 'Glosario guardado'

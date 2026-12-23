@@ -237,6 +237,23 @@ function Invoke-BergamotRoute {
     return $texto
 }
 
+function Invoke-BergamotTerms {
+    # Como Invoke-BergamotRoute, con los terminos del usuario. Primero la
+    # traduccion corriente, que suele acertar y concuerda mejor; las marcas,
+    # solo si le falta alguno.
+    param([hashtable]$Client, [string]$Text, [object[]]$Route, [int]$TimeoutMs = 30000, [object[]]$Terms = @())
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $plain = Invoke-BergamotRoute -Client $Client -Text $Text -Route $Route -TimeoutMs $TimeoutMs
+    if (@($Terms).Count -eq 0 -or (Test-TranslationTerms $Text $plain $Terms)) { return $plain }
+    $marked = ConvertTo-TermHtml $Text $Terms
+    if ($null -eq $marked) { return $plain }
+    $html = Invoke-BergamotRoute -Client $Client -Text $marked.Html -Route $Route -TimeoutMs (Get-TranslationTimeLeft $clock $TimeoutMs) -Html
+    $result = ConvertFrom-TermHtml $html $marked.Targets
+    if ($null -eq $result) { return $plain }
+    if ([string]@($Route)[-1].Target -eq 'es') { $result = Repair-TermArticle $result $Terms }
+    return $result
+}
+
 function Stop-TranslatorProcess {
     # Cierra un traductor: primero su entrada (translateLocally termina
     # solo), y si sigue vivo, a la fuerza.
@@ -376,10 +393,12 @@ function Invoke-LlamaTranslate {
         [string]$Text,
         [string]$Source,
         [string]$Target,
-        [int]$TimeoutSeconds = 300
+        [int]$TimeoutSeconds = 300,
+        [object[]]$Terms = @(),
+        [int]$Attempt = 0
     )
 
-    $peticion = Get-TranslationRequest -Family $Family -Text $Text -Source $Source -Target $Target
+    $peticion = Get-TranslationRequest -Family $Family -Text $Text -Source $Source -Target $Target -Terms $Terms -Attempt $Attempt
     $json = ConvertTo-Json -InputObject $peticion.Body -Compress -Depth 6
     $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes($json)
 

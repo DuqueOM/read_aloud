@@ -1926,13 +1926,14 @@ $translateScript = {
     function Invoke-PartTranslation {
         # Un traductor que falla a mitad se cierra: la siguiente traduccion
         # lo abre de nuevo en vez de usar un proceso roto.
-        param([hashtable]$Combo, [string]$Text, [string]$Source, [string]$Target, [int]$TimeoutSeconds = 300)
+        param([hashtable]$Combo, [string]$Text, [string]$Source, [string]$Target, [int]$TimeoutSeconds = 300, [object[]]$Terms = @(), [int]$Attempt = 0)
+        $propios = @(Select-TranslationTerms -Terms $Terms -Text $Text)
         if ($Combo.Translator.Engine -eq 'bergamot') {
             $ruta = Get-BergamotRoute -Source $Source -Target $Target -Pairs ([string[]]@($Combo.Translator.Pairs))
             if ($ruta.Count -eq 0) { throw ('Bergamot no tiene el modelo para traducir de {0} a {1}' -f $Source, $Target) }
             try {
                 Reset-BergamotIfNeeded -Translator $Combo.Translator
-                $texto = Invoke-BergamotRoute -Client $t.Bergamot -Text $Text -Route $ruta -TimeoutMs ([Math]::Min(30000, $TimeoutSeconds * 1000))
+                $texto = Invoke-BergamotTerms -Client $t.Bergamot -Text $Text -Route $ruta -TimeoutMs ([Math]::Min(30000, $TimeoutSeconds * 1000)) -Terms $propios
             } catch {
                 Stop-Bergamot -Why ('fallo: {0}' -f $_.Exception.Message)
                 throw
@@ -1949,7 +1950,7 @@ $translateScript = {
             throw 'Un paso pesado marco la tarjeta como ocupada.'
         }
         try {
-            $r = Invoke-LlamaTranslate -Port $t.Server.Port -Family $Combo.Translator.Family -Text $Text -Source $Source -Target $Target -TimeoutSeconds $TimeoutSeconds
+            $r = Invoke-LlamaTranslate -Port $t.Server.Port -Family $Combo.Translator.Family -Text $Text -Source $Source -Target $Target -TimeoutSeconds $TimeoutSeconds -Terms $propios -Attempt $Attempt
         } catch {
             if ($t.Server.Where -eq 'gpu' -and $sync.QwenHold) { $t.VoiceUnused = $true }
             Stop-TranslateServer -Why ('fallo: {0}' -f $_.Exception.Message)
@@ -1973,7 +1974,7 @@ $translateScript = {
 
     function Get-CachedParts {
         # La traduccion guardada de cada parte, o $null donde no hay.
-        param($Parts, [string]$Model, [hashtable]$Direction, [string[]]$Glossary = @())
+        param($Parts, [string]$Model, [hashtable]$Direction, [string[]]$Glossary = @(), [string[]]$Names = @(), [object[]]$Terms = @())
         $minutos = [double]$tcfg.CacheMinutes
         $lista = New-Object System.Collections.Generic.List[object]
         foreach ($p in $Parts) {
@@ -1982,7 +1983,7 @@ $translateScript = {
                 $clave = Get-TranslationCacheKey -Text $p.Text -Source $Direction.Source -Target $Direction.Target -Model $Model -Glossary $Glossary
                 $guardada = Get-CachedTranslation -Memory $memoria -Key $clave -Minutes $minutos
             }
-            if ($null -ne $guardada -and (Get-TranslationPartCheck $p.Text $guardada $Direction.Target $Glossary)) {
+            if ($null -ne $guardada -and (Get-TranslationPartCheck $p.Text $guardada $Direction.Target $Names $Direction.Source $Terms)) {
                 $memoria.Remove($clave)
                 $guardada = $null
             }
@@ -2043,20 +2044,32 @@ $translateScript = {
 
     # Un ticket por parte. Mantener el modo de decision en la interfaz:
     # el productor solo devuelve opciones validadas y nunca espera a WPF.
+    function Invoke-PartRetry {
+        # El segundo intento no repite el primero: otra semilla y, si la parte
+        # tiene varias frases, una por una, que es donde menos se equivoca.
+        param([hashtable]$Combo, [string]$Text, [string]$Source, [string]$Target, $Clock, [int]$LimitMs, [object[]]$Terms = @())
+        $frases = [string[]](Split-IntoSentences -Text $Text)
+        if ($frases.Count -lt 2 -or $frases.Count -gt 8) { $frases = [string[]]@($Text) }
+        $partes = foreach ($frase in $frases) {
+            $segundos = [int][Math]::Floor(($LimitMs - $Clock.ElapsedMilliseconds) / 1000.0)
+            if ($segundos -lt 1) { throw 'Tiempo de traduccion agotado' }
+            Format-PartTranslation -Text (Invoke-PartTranslation -Combo $Combo -Text $frase -Source $Source -Target $Target -TimeoutSeconds $segundos -Terms $Terms -Attempt 1)
+        }
+        return @($partes) -join ' '
+    }
+
     function Complete-WorkerPart {
-        param($Queue, $Ticket, $Part, $Combo, $Direction, $Job, $Clock, [string]$Result, [bool]$Cached)
+        param($Queue, $Ticket, $Part, $Combo, $Direction, $Job, $Clock, [string]$Result, [bool]$Cached, [object[]]$Terms = @())
         $target = $Direction.Target
         $entry = $Queue.Pending[$Ticket.Index]
-        $reason = Get-TranslationPartCheck $Part.Text $Result $target $entry.Glossary
+        $reason = Get-TranslationPartCheck $Part.Text $Result $target $entry.Glossary $Direction.Source $Terms
         $remaining = $entry.Timeout - $Clock.ElapsedMilliseconds
         if ($reason -and !$Cached -and $Combo.Translator.Engine -eq 'llama' -and
             !$Job.LogText -and [int]$sync.TranslateWanted -eq $Job.Id -and $remaining -ge 1000) {
             try {
-                $seconds = [int][Math]::Floor($remaining / 1000.0)
-                $retry = Invoke-PartTranslation -Combo $Combo -Text $Part.Text -Source $Direction.Source -Target $target -TimeoutSeconds $seconds
-                $retry = Format-PartTranslation -Text $retry
-                $nextReason = Get-TranslationPartCheck $Part.Text $retry $target $entry.Glossary
-                if (!$nextReason -or $reason -ne 'style') {
+                $retry = Invoke-PartRetry -Combo $Combo -Text $Part.Text -Source $Direction.Source -Target $target -Clock $Clock -LimitMs $entry.Timeout -Terms $Terms
+                $nextReason = Get-TranslationPartCheck $Part.Text $retry $target $entry.Glossary $Direction.Source $Terms
+                if (!$nextReason -or $reason -eq 'unverified') {
                     $Result = $retry
                     $reason = $nextReason
                 }
@@ -2069,7 +2082,7 @@ $translateScript = {
             return
         }
         if ($reason) {
-            $candidate = @{Original=$Part.Text;Text=$Result;Reason=$reason;Complete=($reason -eq 'style')}
+            $candidate = @{Original=$Part.Text;Text=$Result;Reason=$reason;Complete=($reason -ne 'unverified')}
             $status = Submit-TranslationReview $Queue $Ticket @($candidate) $Clock.ElapsedMilliseconds
         } else {
             $status = Update-TranslationAttempt $Queue $Ticket $Clock.ElapsedMilliseconds $Result
@@ -2099,6 +2112,9 @@ $translateScript = {
 
         $dir = Get-TranslationDirection -Text $texto -Fallback ([string]$tcfg.Fallback) -Main ([string]$tcfg.Main) -Second ([string]$tcfg.Second)
         $terms = [string[]]@(Get-TranslationGlossary $Job.Glossary)
+        $propios = @(Get-TranslationTerms -Glossary $terms -Source $dir.Source -Target $dir.Target -Main ([string]$tcfg.Main))
+        $nombres = [string[]]@($propios | Where-Object { $_.Source -ceq $_.Target } | ForEach-Object { $_.Source })
+        $dudosas = @{}
         $opciones = Get-TranslateOptions -Overrides $Job.Options
         $instalados = @(Get-InstalledTranslators -TranslateDir $tcfg.TranslateDir)
         # Sin el modelo de Bergamot de esa direccion (un idioma sin su
@@ -2138,7 +2154,7 @@ $translateScript = {
         # de las partes: cada una dice que frases de su bloque trae.
         $porFrases = ($combo.Translator.Engine -ne 'llama')
         $partes = Split-TranslationParts -Text $texto -Sentences:$porFrases -FirstSentence:(-not $porFrases)
-        $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir -Glossary $terms
+        $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir -Glossary $terms -Names $nombres -Terms $propios
         $faltan = 0
         foreach ($g in $guardadas) { if ($null -eq $g) { $faltan++ } }
         if ($temprano) {
@@ -2166,7 +2182,7 @@ $translateScript = {
                 # Otro traductor: sus partes y lo guardado de ese modelo.
                 $porFrases = ($combo.Translator.Engine -ne 'llama')
                 $partes = Split-TranslationParts -Text $texto -Sentences:$porFrases -FirstSentence:(-not $porFrases)
-                $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir -Glossary $terms
+                $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir -Glossary $terms -Names $nombres -Terms $propios
             }
         }
 
@@ -2199,7 +2215,7 @@ $translateScript = {
                               Model=$combo.Translator.Id;Revision='serial';Normalizer='T2'}
             $ticket = $null
             if ($p.Text.Length -le 4096) {
-                $ticket = Start-TranslationUnit $delivery $i $p.Text $modelProfile -Glossary $terms -Stable -TimeoutMs 300000
+                $ticket = Start-TranslationUnit $delivery $i $p.Text $modelProfile -Glossary $nombres -Stable -TimeoutMs 300000
             }
             $traducida = $guardadas[$i]
             $esGuardada = $null -ne $traducida
@@ -2210,7 +2226,7 @@ $translateScript = {
                 $deGuardado++
             } else {
                 try {
-                    $traducida = Invoke-PartTranslation -Combo $combo -Text $p.Text -Source $dir.Source -Target $dir.Target
+                    $traducida = Invoke-PartTranslation -Combo $combo -Text $p.Text -Source $dir.Source -Target $dir.Target -Terms $propios
                 } catch {
                     # El modelo de lenguaje fallo a mitad: lo que falta, con el basico.
                     if (!$Job.LogText -and [int]$sync.TranslateWanted -ne $n) { & $dejada; return }
@@ -2221,18 +2237,18 @@ $translateScript = {
                     if (!$Job.LogText -and [int]$sync.TranslateWanted -ne $n) { return }
                     # Mantener los limites del panel y el reloj. No mezclar
                     # aciertos del modelo anterior ni renovar el plazo original.
-                    $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir -Glossary $terms
+                    $guardadas = Get-CachedParts -Parts $partes.Parts -Model $combo.Translator.Id -Direction $dir -Glossary $terms -Names $nombres -Terms $propios
                     Reset-TranslationQueue $delivery -Index $i -Forget
                     $modelProfile.Engine = $combo.Translator.Engine
                     $modelProfile.Model = $combo.Translator.Id
-                    $ticket = Start-TranslationUnit $delivery $i $p.Text $modelProfile -Glossary $terms -Stable -TimeoutMs 300000
+                    $ticket = Start-TranslationUnit $delivery $i $p.Text $modelProfile -Glossary $nombres -Stable -TimeoutMs 300000
                     $seconds = [int][Math]::Floor((300000 - $partClock.ElapsedMilliseconds) / 1000.0)
                     if ($null -ne $guardadas[$i]) {
                         $traducida = $guardadas[$i]
                         $esGuardada = $true
                         $deGuardado++
                     } elseif ($seconds -gt 0) {
-                        $traducida = Invoke-PartTranslation -Combo $combo -Text $p.Text -Source $dir.Source -Target $dir.Target -TimeoutSeconds $seconds
+                        $traducida = Invoke-PartTranslation -Combo $combo -Text $p.Text -Source $dir.Source -Target $dir.Target -TimeoutSeconds $seconds -Terms $propios
                     } else {
                         $traducida = ''
                     }
@@ -2244,9 +2260,10 @@ $translateScript = {
                 $decision = Resolve-TranslationReview -Original $p.Text -Mode A1 -Subtitles:([bool]$Job.Subtitles)
                 Reset-TranslationQueue $delivery -Index ($i + 1)
             } else {
-                $decision = Complete-WorkerPart $delivery $ticket $p $combo $dir $Job $partClock $traducida $esGuardada
+                $decision = Complete-WorkerPart $delivery $ticket $p $combo $dir $Job $partClock $traducida $esGuardada $propios
             }
             if (!$decision -or (!$Job.LogText -and [int]$sync.TranslateWanted -ne $n)) { & $dejada; return }
+            if ($decision.Warning) { $dudosas[$decision.Warning] = 1 + [int]$dudosas[$decision.Warning] }
             $traducida = if ($decision.Action -eq 'hide-subtitle') { $p.Text } else { $decision.Text }
             if (!$esGuardada -and $decision.Cacheable) {
                 if ([double]$tcfg.CacheMinutes -gt 0) {
@@ -2270,6 +2287,10 @@ $translateScript = {
         $total = $reloj.Elapsed.TotalSeconds
         Write-TranslateLog ('Traduccion {0} lista con {1}: {2} parte(s), {3} guardada(s); la primera en {4:N2} s y todo en {5:N2} s.' -f
             $n, $combo.Id, $partes.Parts.Count, $deGuardado, $primera, $total)
+        # Cuantas partes salieron con aviso y por que, sin su texto.
+        if ($dudosas.Count) {
+            Write-TranslateLog ('Traduccion {0}: con aviso, {1}.' -f $n, (@($dudosas.Keys | Sort-Object | ForEach-Object { '{0} {1}' -f $dudosas[$_], $_ }) -join ', '))
+        }
         if ($marcadas -gt 0) { Write-TranslateLog ('Traduccion {0}: marca exacta en {1} frase(s).' -f $n, $marcadas) }
         Send-TranslateEvent @{
             Kind = 'done'; Id = $n; Text = $final; Source = $dir.Source; Target = $dir.Target; Combo = $combo.Id
@@ -6889,7 +6910,7 @@ function Add-TranslationPart {
         }
         $t.HasReview = $true
         $notice = if ($Evento.Action -eq 'translation') {
-            Get-TranslationNotice 'Style'
+            Get-TranslationNotice $(if ($review -eq 'ambiguity') { 'Doubt' } else { 'Style' })
         } else { Get-TranslationNotice 'Original' }
         $warning = [Windows.Documents.Run]::new(([string][char]0x26A0 + ' '))
         $warning.Foreground = [Windows.Media.Brushes]::DarkOrange

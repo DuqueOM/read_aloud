@@ -1,0 +1,65 @@
+﻿id	idioma	texto
+fecha	es	19/12/2026
+fecha	en	12/19/2026
+iso	es	2026-12-19
+iso	en	2026-12-19
+hora	es	12:45-13:00
+hora	en	12:45-13:00
+temperatura	es	-5 °C
+temperatura	en	-5 °C
+temp-rango	es	5-10 °C
+temp-rango	en	5-10 °C
+fahrenheit	es	32 °F
+fahrenheit	en	32 °F
+dimensiones	es	10 x 20 cm
+dimensiones	en	10 x 20 cm
+producto	es	4×5 m
+producto	en	4×5 m
+suma	es	12 + 7 = 19
+suma	en	12 + 7 = 19
+resta	es	10-2=8
+resta	en	10-2=8
+division	es	3/4
+division	en	3/4
+negativo	es	−10 kg
+negativo	en	−10 kg
+masa	es	2,5 kg
+masa	en	2.5 kg
+velocidad	es	30 km/h
+velocidad	en	30 km/h
+capacidad	es	1,5 GB
+capacidad	en	1.5 GB
+longitud	es	10 000-20 000 metros
+longitud	en	10 000-20 000 meters
+distancia	es	12-15 km
+distancia	en	12-15 km
+version	es	Versión 1.10.3
+version	en	Version 1.10.3
+intervalo	es	5%-10%
+intervalo	en	5%-10%
+resta-pct	es	5%−10%
+resta-pct	en	5%−10%
+suma-pct	es	5%+10%
+suma-pct	en	5%+10%
+conector	es	5% y 10%
+conector	en	5% and 10%
+ambiguo	es	1.234%
+ambiguo	en	1,234%
+negativo-pct	es	-0,05%
+negativo-pct	en	-0.05%
+moneda	es	10 000-20 000 pesos
+moneda	en	10 000-20 000 dollars
+centavos	es	1.500,20 euros-2.500,30 euros
+centavos	en	1,500.20 dollars-2,500.30 dollars
+decimal	es	1.234,56 euros
+decimal	en	1,234.56 dollars
+millones	es	1 000 000 de pesos
+millones	en	1 000 000 dollars
+telefono	es	Teléfono 55 1234 0287
+telefono	en	Phone 55 1234 0287
+ceros	es	0027, Perfiles
+ceros	en	0027, Profiles
+codigo	es	AB-0027
+codigo	en	AB-0027
+identificador	es	v1.2.3
+identificador	en	v1.2.3

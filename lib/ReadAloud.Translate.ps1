@@ -282,10 +282,16 @@ function Get-TranslationRequest {
         [string]$Family,
         [string]$Text,
         [string]$Source,
-        [string]$Target
+        [string]$Target,
+        # Terminos del usuario presentes en el texto: @{ Source; Target }.
+        [object[]]$Terms = @(),
+        # 0, el primer intento. Los demas cambian la semilla y arriesgan menos:
+        # con la misma peticion el modelo repite el mismo error.
+        [int]$Attempt = 0
     )
 
     $tope = Get-TranslationMaxTokens -Text $Text
+    $Terms = @($Terms | Where-Object { $null -ne $_ })
     $de = $script:RA_LanguageNames[$Source]
     $a = $script:RA_LanguageNames[$Target]
 
@@ -293,14 +299,19 @@ function Get-TranslationRequest {
         'hymt2' {
             $instruccion = "Translate the following text into $a. Note that you should only output the " +
                 "translated result without any additional explanation:`n`n$Text"
+            if ($Terms.Count) {
+                # La plantilla de terminos de la ficha del modelo.
+                $lista = @($Terms | ForEach-Object { '{0} translates to {1}' -f $_.Source, $_.Target }) -join "`n"
+                $instruccion = "Refer to the following translations:`n$lista`n`n$instruccion"
+            }
             return @{
                 Path = '/v1/chat/completions'
                 Body = [ordered]@{
                     messages       = @(@{ role = 'user'; content = $instruccion })
                     stream         = $true
                     max_tokens     = $tope
-                    seed           = 1234
-                    temperature    = 0.7
+                    seed           = 1234 + $Attempt
+                    temperature    = $(if ($Attempt) { 0.3 } else { 0.7 })
                     top_p          = 0.6
                     top_k          = 20
                     repeat_penalty = 1.05
@@ -308,10 +319,14 @@ function Get-TranslationRequest {
             }
         }
         'tgemma' {
+            $aviso = ''
+            if ($Terms.Count) {
+                $aviso = ' Use these translations: ' + (@($Terms | ForEach-Object { '"{0}" -> "{1}"' -f $_.Source, $_.Target }) -join '; ') + '.'
+            }
             $prompt = "<start_of_turn>user`nYou are a professional $de ($Source) to $a ($Target) translator. Your goal is " +
                 "to accurately convey the meaning and nuances of the original $de text while adhering to $a grammar, " +
                 "vocabulary, and cultural sensitivities.`nProduce only the $a translation, without any additional " +
-                "explanations or commentary. Please translate the following $de text into ${a}:`n`n`n$($Text.Trim())" +
+                "explanations or commentary.$aviso Please translate the following $de text into ${a}:`n`n`n$($Text.Trim())" +
                 "<end_of_turn>`n<start_of_turn>model`n"
             return @{
                 Path = '/completion'
@@ -320,9 +335,9 @@ function Get-TranslationRequest {
                     stream         = $true
                     n_predict      = $tope
                     stop           = @('<end_of_turn>', '<start_of_turn>')
-                    seed           = 1234
-                    temperature    = 0.0
-                    top_k          = 1
+                    seed           = 1234 + $Attempt
+                    temperature    = $(if ($Attempt) { 0.3 } else { 0.0 })
+                    top_k          = $(if ($Attempt) { 20 } else { 1 })
                     repeat_penalty = 1.0
                 }
             }
@@ -343,6 +358,121 @@ function Get-TranslationGlossary {
         }
         if ($seen.Add($item.Trim())) { $item.Trim() }
     }
+}
+
+function Get-TranslationTerms {
+    # La lista del usuario para una direccion, como @{ Source; Target }. Una
+    # linea es un nombre que no se traduce, o "termino = traduccion", con la
+    # traduccion en el idioma principal: vale en los dos sentidos.
+    param([string[]]$Glossary = @(), [string]$Source, [string]$Target, [string]$Main)
+    foreach ($line in $Glossary) {
+        $left, $right = @($line -split '\s+=\s+', 2)
+        if ([string]::IsNullOrWhiteSpace($right)) { @{ Source = $line; Target = $line }; continue }
+        if ($Target -eq $Main) { @{ Source = $left.Trim(); Target = $right.Trim() } }
+        elseif ($Source -eq $Main) { @{ Source = $right.Trim(); Target = $left.Trim() } }
+    }
+}
+
+function Get-TermRegex {
+    # Un nombre se busca tal cual; un termino corriente, sin mirar mayusculas.
+    param([hashtable]$Term)
+    $rx = '(?<!\w)' + [regex]::Escape($Term.Source) + '(?!\w)'
+    if ($Term.Source -cne $Term.Target) { $rx = '(?i)' + $rx }
+    return $rx
+}
+
+function Select-TranslationTerms {
+    # Solo los que aparecen en el texto.
+    param([object[]]$Terms = @(), [string]$Text)
+    foreach ($term in $Terms) {
+        if ($null -ne $term -and $Text -match ('(?-i)' + (Get-TermRegex $term))) { $term }
+    }
+}
+
+function Test-TranslationTerms {
+    # Cada termino del original aparece como lo quiere el usuario.
+    param([string]$Text, [string]$Result, [object[]]$Terms = @())
+    foreach ($term in $Terms) {
+        if ($null -eq $term) { continue }
+        $wanted = '(?<!\w)' + [regex]::Escape($term.Target) + '(?!\w)'
+        if ($term.Source -cne $term.Target) {
+            # Un termino corriente puede salir en plural.
+            $wanted = '(?i)(?<!\w)' + ((($term.Target -split '\s+') | ForEach-Object { [regex]::Escape($_) + '(?:s|es)?' }) -join '\s+') + '(?!\w)'
+        }
+        if ([regex]::IsMatch($Text, (Get-TermRegex $term)) -and ![regex]::IsMatch($Result, $wanted)) { return $false }
+    }
+    return $true
+}
+
+function Repair-TermArticle {
+    # La marca de Bergamot no tiene genero y el articulo sale en masculino:
+    # "el solicitud de cambios" -> "la solicitud de cambios". Solo espanol.
+    param([string]$Text, [object[]]$Terms = @())
+    foreach ($term in $Terms) {
+        $first = ($term.Target -split '\s+')[0]
+        if ($term.Source -ceq $term.Target -or $first -cmatch '^\p{Lu}' -or $first -notmatch '(?:a|as|ci\u00f3n|si\u00f3n|dad|tud|umbre)$' -or
+            $first -match '^(?:d\u00eda|mapa|planeta|\w+grama|\w*ema|\w*oma|clima|drama|agua|\u00e1rea|arma|aula)s?$') { continue }
+        $rx = '(?<![\w])(?<art>[Ee]l|[Uu]n|[Dd]el|[Aa]l|[Ee]ste|[Ee]se|[Ll]os|[Uu]nos)(?<adj> \p{Ll}+os?)? (?=' + [regex]::Escape($term.Target) + '(?!\w))'
+        $Text = [regex]::Replace($Text, $rx, [Text.RegularExpressions.MatchEvaluator]{
+            param($m)
+            $art = $m.Groups['art'].Value
+            $new = switch ($art.ToLowerInvariant()) {
+                'el' { 'la' } 'un' { 'una' } 'del' { 'de la' } 'al' { 'a la' } 'este' { 'esta' } 'ese' { 'esa' } 'los' { 'las' } 'unos' { 'unas' }
+            }
+            if ([char]::IsUpper($art[0])) { $new = $new.Substring(0, 1).ToUpperInvariant() + $new.Substring(1) }
+            $new + ($m.Groups['adj'].Value -replace 'o(s?)$', 'a$1') + ' '
+        })
+    }
+    return $Text
+}
+
+function ConvertTo-TermHtml {
+    # Cambia cada termino por una palabra inventada dentro de una etiqueta, que
+    # Bergamot copia sin traducir. Con el termino mismo dentro, reparte la
+    # etiqueta entre varias palabras y salen frases rotas.
+    param([string]$Text, [object[]]$Terms)
+    if ($Text -match 'RAZX') { return $null }
+    $plain = { param($value) $value.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;') }
+    $spans = [Collections.Generic.List[object]]::new()
+    foreach ($term in ($Terms | Sort-Object { $_.Source.Length } -Descending)) {
+        foreach ($hit in [regex]::Matches($Text, (Get-TermRegex $term))) {
+            $free = $true
+            foreach ($s in $spans) { if ($hit.Index -lt $s.End -and $s.Start -lt $hit.Index + $hit.Length) { $free = $false } }
+            if ($free) { $spans.Add(@{ Start = $hit.Index; End = $hit.Index + $hit.Length; Target = $term.Target }) }
+        }
+    }
+    if ($spans.Count -eq 0 -or $spans.Count -gt 26) { return $null }
+    $html = [Text.StringBuilder]::new()
+    $from = 0
+    $targets = [Collections.Generic.List[string]]::new()
+    foreach ($s in ($spans | Sort-Object { $_.Start })) {
+        [void]$html.Append((& $plain $Text.Substring($from, $s.Start - $from)))
+        [void]$html.Append(('<span id="{0}">RAZX{1}</span>' -f $targets.Count, [char](65 + $targets.Count)))
+        $targets.Add($s.Target)
+        $from = $s.End
+    }
+    [void]$html.Append((& $plain $Text.Substring($from)))
+    return @{ Html = $html.ToString(); Targets = $targets.ToArray() }
+}
+
+function ConvertFrom-TermHtml {
+    # Pone cada termino en su lugar. $null si falta, sobra o cambio alguna
+    # marca: entonces vale la traduccion corriente, que se comprueba igual.
+    param([string]$Html, [string[]]$Targets)
+    $rx = '<span id="(\d+)">(\s*)RAZX([A-Z])(\s*)</span>'
+    $marks = [regex]::Matches($Html, $rx)
+    if ($marks.Count -ne $Targets.Count) { return $null }
+    $seen = @{}
+    foreach ($m in $marks) {
+        $id = [int]$m.Groups[1].Value
+        if ($id -ge $Targets.Count -or $seen[$id] -or $m.Groups[3].Value -cne [string][char](65 + $id)) { return $null }
+        $seen[$id] = $true
+    }
+    $out = [regex]::Replace($Html, $rx, [Text.RegularExpressions.MatchEvaluator]{
+        param($m) $m.Groups[2].Value + [Net.WebUtility]::HtmlEncode($Targets[[int]$m.Groups[1].Value]) + $m.Groups[4].Value
+    })
+    if ($out -match '</?span\b|RAZX') { return $null }
+    return [Net.WebUtility]::HtmlDecode($out)
 }
 
 function ConvertFrom-TranslationStreamLine {

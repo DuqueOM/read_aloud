@@ -94,6 +94,7 @@ $script:RA_En = @{
     'Cómo se dice' = 'How it is said'
     'Probar' = 'Test'
     'Guardar' = 'Save'
+    'Deshacer' = 'Undo'
     'Quitar el mío' = 'Remove mine'
     'Quita tu corrección y vuelve a la del diccionario de fábrica; si la palabra era solo tuya, la borra' = 'Removes your correction and goes back to the factory dictionary; if the word was only yours, it deletes it'
     'fábrica' = 'factory'
@@ -146,18 +147,19 @@ $script:RA_En = @{
     'Traducción rápida' = 'Quick translation'
     'Calidad de la traducción' = 'Translation quality'
     'Si la traducción es dudosa' = 'If the translation is uncertain'
-    'Si cambian cifras o unidades se conserva el original. Se aplica en la próxima lectura.' = 'If numbers or units change, the original is kept. Applies to the next reading.'
+    'Si cambia una cifra o falta una negación o parte del texto, se conserva el original. Se aplica en la próxima lectura.' = 'If a number changes, or a negation or part of the text is missing, the original is kept. Applies to the next reading.'
     'Mejor traducción con aviso' = 'Best eligible translation with a warning'
     'Original con aviso' = 'Original with a warning'
     'Pausar y preguntar' = 'Pause and ask'
-    'Nombres que se conservan' = 'Names to preserve'
-    'Uno por línea, hasta 32. Se guardan en este equipo y se aplican en la próxima lectura. Vacía la lista y guarda para borrarla.' = 'One per line, up to 32. Saved on this computer and applied to the next reading. Clear the list and save to remove it.'
+    'Nombres y correcciones' = 'Names and corrections'
+    'Uno por línea, hasta 32: un nombre que no se traduce, o «término = traducción», con la traducción en tu idioma principal. Se guardan en este equipo y se aplican en la próxima lectura. Quita la línea y guarda para deshacerla.' = 'One per line, up to 32: a name that is not translated, or «term = translation», with the translation in your main language. Saved on this computer and applied to the next reading. Remove the line and save to undo it.'
     'Cambios sin guardar' = 'Unsaved changes'
-    'Usa hasta 32 nombres de 100 caracteres como máximo.' = 'Use up to 32 names of at most 100 characters each.'
+    'Usa hasta 32 líneas de 100 caracteres como máximo.' = 'Use up to 32 lines of at most 100 characters each.'
     'Glosario guardado' = 'Glossary saved'
     'No se pudo guardar el glosario.' = 'Could not save the glossary.'
     'Aviso sonoro de traducción dudosa' = 'Sound for uncertain translations'
     'No se pudo verificar la traducción. Se conserva el original.' = 'The translation could not be verified. Keeping the original.'
+    'Revisa esta frase: la traducción cambia el orden de las cifras o un término tuyo.' = 'Check this sentence: the translation changes the order of the numbers or one of your terms.'
     'Revisa la puntuación de la traducción.' = 'Check the punctuation of the translation.'
     '¿Continuar en el idioma original para este fragmento? Elige No para detener la lectura.' = 'Continue in the original language for this passage? Choose No to stop reading.'
     '¿Leer la traducción propuesta? Elige No para leer el original o Cancelar para detener la lectura.' = 'Read the suggested translation? Choose No for the original or Cancel to stop reading.'
@@ -706,6 +708,7 @@ function Get-TranslationNotice {
     switch ($Kind) {
         'AskTranslation' { return (T '¿Leer la traducción propuesta? Elige No para leer el original o Cancelar para detener la lectura.') }
         'AskOriginal' { return (T '¿Continuar en el idioma original para este fragmento? Elige No para detener la lectura.') }
+        'Doubt' { return (T 'Revisa esta frase: la traducción cambia el orden de las cifras o un término tuyo.') }
         'Style' { return (T 'Revisa la puntuación de la traducción.') }
         'Original' { return (T 'No se pudo verificar la traducción. Se conserva el original.') }
     }

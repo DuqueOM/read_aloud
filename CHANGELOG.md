@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Your own corrections for translations, in Settings, Translation, Names and corrections: a line such as `pull request = solicitud de cambios` makes the translator use your wording, in both directions between your main language and the other one. Undo brings back the previous list.
+
+- Diagrams copied from a page: left-to-right, right-to-left and bottom-to-top flows are read in their own order, and the text on the arrows is read with them ("Works (Yes: Publish or No: Fix)").
+- Tables: a cell that spans several rows is repeated in each of them, so every row makes sense when you hear it.
+
+### Changed
+
+- When the translation of a sentence keeps every number but in another order, or does not use one of your terms, it is read with a notice instead of going back to the original.
+- A translation that loses a negation, a good part of the text, or that comes out untranslated is no longer read: the original is kept, with a notice.
+- The second attempt of the High quality translator is now different from the first one: another seed, and sentence by sentence. Before, it repeated the same request and got the same mistake.
+- Names to preserve are now given to the translator. Before, they were only checked afterwards, so a translated name sent the whole paragraph back to the original.
+- `daemon.log` counts how many parts of each translation were doubtful and why, without their text.
+
+### Fixed
+
+- Correct translations were rejected, and read in the original language, when a number was written in another way: "1,200" as "1.200", "8 billion" as "8 mil millones", "€650" as "650 €", "1990s" as "años noventa", "21st century" as "siglo XXI" or "5-minute" as "5 minutos". In a test with 121 everyday sentences, 14 were affected; now none is, and altered numbers are still rejected.
+
 ## [1.12.0] - 2026-12-23
 
 ### Changed

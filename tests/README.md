@@ -24,6 +24,10 @@ lectura a propósito y hay que actualizar la prueba.
 | `ReadAloud.TraduccionIdiomas.Tests.ps1` | La traducción de los idiomas nuevos (ADR 0018): a qué idioma se traduce según el principal y el segundo, la ruta de Bergamot por el inglés, los modelos del catálogo y cómo se escriben para translateLocally. |
 | `ReadAloud.Translate.Tests.ps1` | `lib\ReadAloud.Translate.ps1`, sin procesos: dirección, troceo, peticiones a los motores, elección del traductor, regla de memoria y vuelta a la voz propia. |
 | `ReadAloud.Translators.Tests.ps1` | `lib\ReadAloud.Translators.ps1`, sin abrir los traductores: los mensajes de translateLocally, sus hilos, el puerto libre y la foto del equipo. |
+| `Traduccion.Cola.Tests.ps1` | `lib\ReadAloud.TranslationQueue.ps1`: orden, plazos, reintentos, caché y qué se hace con una traducción dudosa. |
+| `Traduccion.Verificacion.Tests.ps1` | Qué traducción se acepta: 295 frases traducidas por el motor básico (`fixtures\traduccion\correctas.tsv`), las mismas con una cifra alterada, negaciones, omisiones y los términos del usuario. |
+| `Traduccion.Productor.Tests.ps1` | El hilo que traduce, con un traductor simulado: reintento, términos, caché y cambio de motor a mitad. |
+| `Traduccion.Panel.Tests.ps1`, `Traduccion.Interfaz.Tests.ps1` | Las partes en el panel, los avisos y las opciones de Ajustes, sin abrir el residente. |
 | `Traduccion.Descargas.Tests.ps1` | `config\traduccion.psd1`: cada pieza, por https, con su tamaño y su sha256, y en su carpeta. |
 | `ReadAloud.Dictionary.Tests.ps1` | `lib\ReadAloud.Dictionary.ps1` (ADR 0017), con un WordNet y dos StarDict chicos hechos en la prueba: la palabra bajo el cursor, sus formas, la búsqueda y la traducción en esa frase. |
 | `ReadAloud.DictionaryFrases.Tests.ps1` | Las frases hechas del diccionario (`give up`, `turn the light off`) y cuándo va arriba la frase o la palabra suelta. |
