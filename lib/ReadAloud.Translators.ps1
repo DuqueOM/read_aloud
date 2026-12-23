@@ -493,7 +493,7 @@ function Stop-OrphanTranslators {
 
 function Set-GpuReserveFile {
     # Le dice a la voz propia (lib\servidor_qwen.py --reserva) cuanto ocupa en
-    # la tarjeta el traductor de Read Aloud, para que no lo tome por otro
+    # la tarjeta el traductor de Yomika-Voice, para que no lo tome por otro
     # programa y ceda la tarjeta por error: "pid MiB". Sin Process, lo borra.
     param(
         [string]$Path,

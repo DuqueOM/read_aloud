@@ -63,7 +63,7 @@ function New-IsolatedCopy {
     [IO.File]::WriteAllText($daemon, "[Console]::Error.WriteLine('Copia de prueba sin terminar: no arranca.')`r`nexit 64`r`n")
     if ($StopAfter -eq 'tope') { return }
 
-    foreach ($d in 'lib', 'config') { Copy-Item -LiteralPath (Join-Path $Source $d) -Destination (Join-Path $Target $d) -Recurse }
+    foreach ($d in 'lib', 'config', 'iconos') { Copy-Item -LiteralPath (Join-Path $Source $d) -Destination (Join-Path $Target $d) -Recurse }
     foreach ($f in 'VERSION', 'CHANGELOG.md') { Copy-Item -LiteralPath (Join-Path $Source $f) -Destination $Target }
     Copy-Item -LiteralPath (Join-Path $Source 'tools\copia_aislada.ps1') -Destination $Target
     if ($Resources) { Copy-Item -LiteralPath $Resources -Destination (Join-Path $Target 'read_aloud_piper') -Recurse }

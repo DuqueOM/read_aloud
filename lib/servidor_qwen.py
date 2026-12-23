@@ -1,4 +1,4 @@
-"""Proceso residente de Qwen3-TTS para Read Aloud, con una voz afinada.
+"""Proceso residente de Qwen3-TTS para Yomika-Voice, con una voz afinada.
 
 Habla el mismo protocolo que Piper con --json-input, para que el proceso
 residente lo trate igual: lee una orden por linea en la entrada y escribe la
@@ -9,10 +9,10 @@ mismo que una sola, y se escribe una ruta por orden, en el mismo orden.
     {"text": "Hola.", "output_file": "C:\\...\\ra_1_0000.wav", "lang": "es", "grupo": "1-0",
      "voz": "C:\\...\\voz_app"}
 
-"grupo" es opcional: el nombre con que Read Aloud anota ese grupo en su
+"grupo" es opcional: el nombre con que Yomika-Voice anota ese grupo en su
 registro de eventos. A la primera ruta de cada grupo se le agregan, tras un
 tabulador, las medidas del grupo en JSON (cuanto tardo, el audio que salio, la
-carga del procesador y de la tarjeta). Piper no las da; Read Aloud acepta las
+carga del procesador y de la tarjeta). Piper no las da; Yomika-Voice acepta las
 dos formas.
 
 Una voz es una carpeta con ajuste.json y voz.safetensors (su huella). La
@@ -25,11 +25,11 @@ Face que se indique.
 El modelo ocupa unos 5 GB de memoria de video. El proceso se queda abierto,
 para que ninguna lectura espere a que cargue, hasta que otro programa
 necesite la tarjeta grafica o pasen --inactivo minutos sin ordenes (0 es
-nunca). Entonces termina y la libera. Read Aloud lo vuelve a abrir en cuanto
+nunca). Entonces termina y la libera. Yomika-Voice lo vuelve a abrir en cuanto
 la tarjeta queda libre, o con la siguiente lectura si termino por --inactivo.
 
 Todo lo que no es el protocolo (avisos de las librerias, errores) va a
---registro: si llegara a la salida, Read Aloud lo leeria como una ruta.
+--registro: si llegara a la salida, Yomika-Voice lo leeria como una ruta.
 """
 
 import argparse
@@ -64,7 +64,7 @@ argumentos.add_argument(
     help="segundos que puede durar, como mucho, un silencio dentro de la frase; 0 los deja como salen",
 )
 argumentos.add_argument("--inactivo", type=float, default=0.0, help="minutos sin ordenes antes de terminar; 0 es nunca")
-argumentos.add_argument("--lote", type=int, default=4, help="frases que Read Aloud puede mandar juntas")
+argumentos.add_argument("--lote", type=int, default=4, help="frases que Yomika-Voice puede mandar juntas")
 argumentos.add_argument("--marca", default="", help="archivo que otro paso deja mientras usa la tarjeta grafica")
 argumentos.add_argument(
     "--listo", default="", help="archivo que se crea cuando el modelo ya esta cargado y se borra al terminar"
@@ -73,7 +73,7 @@ argumentos.add_argument("--clave", default="", help="lo que se escribe en --list
 argumentos.add_argument(
     "--reserva",
     default="",
-    help="archivo donde Read Aloud anota 'pid MiB' de su traductor en la tarjeta, que no cuenta como otro programa",
+    help="archivo donde Yomika-Voice anota 'pid MiB' de su traductor en la tarjeta, que no cuenta como otro programa",
 )
 argumentos.add_argument(
     "--anclas",
@@ -127,9 +127,9 @@ MAX_VOCES = 12
 # Si tantos bloques seguidos salen mal, este proceso sigue frase por frase: cada
 # uno que falla cuesta generarlo dos veces.
 BLOQUES_MALOS = 4
-MAX_BLOQUES = 3  # los que Read Aloud manda juntos (Get-VoiceBlocks)
+MAX_BLOQUES = 3  # los que Yomika-Voice manda juntos (Get-VoiceBlocks)
 IDIOMAS = {"es": "Spanish", "en": "English", "fr": "French", "de": "German", "it": "Italian", "pt": "Portuguese"}
-NIVEL_DB = -19.0  # el de las voces de Piper que usa Read Aloud
+NIVEL_DB = -19.0  # el de las voces de Piper que usa Yomika-Voice
 PICO_DB = -1.0
 UMBRAL_SILENCIO_DB = -45.0
 MARGEN_S = 0.05
@@ -156,7 +156,7 @@ CODIGOS_POR_SEGUNDO = 12.5
 REVISION_S = 10
 QUIETO_ANTES_DE_CEDER_S = 60
 CEDER_SI_OTROS_GB = 1.5
-# Con que codigo termina, para que Read Aloud sepa si volver a abrirlo cuando
+# Con que codigo termina, para que Yomika-Voice sepa si volver a abrirlo cuando
 # la tarjeta quede libre (si cedio) o esperar a la siguiente lectura (si fue
 # por --inactivo).
 SALIDA_ENTRADA_CERRADA = 0
@@ -187,7 +187,7 @@ def proceso_vivo(pid: int) -> bool:
 
 def tarjeta_pedida() -> bool:
     """Si un paso pesado de la carpeta de trabajo dejo su marca (scripts/gpu.py)
-    y ese proceso sigue vivo. Entonces Read Aloud lee con Piper y este proceso
+    y ese proceso sigue vivo. Entonces Yomika-Voice lee con Piper y este proceso
     termina para dejarle la tarjeta entera."""
     if not opciones.marca or not os.path.exists(opciones.marca):
         return False
@@ -199,7 +199,7 @@ def tarjeta_pedida() -> bool:
 
 
 def memoria_del_traductor_gb() -> float:
-    """Lo que ocupa en la tarjeta el traductor de Read Aloud (ADR 0016), si
+    """Lo que ocupa en la tarjeta el traductor de Yomika-Voice (ADR 0016), si
     esta abierto a la vez: no es otro programa, y sin descontarlo la voz
     cederia la tarjeta por error."""
     if not opciones.reserva or not os.path.exists(opciones.reserva):
@@ -218,7 +218,7 @@ def memoria_de_otros_gb() -> float:
     return (total - libre - torch.cuda.memory_reserved()) / 1e9 - memoria_del_traductor_gb()
 
 
-# Medidas de cada grupo para el registro de eventos de Read Aloud: con ellas se
+# Medidas de cada grupo para el registro de eventos de Yomika-Voice: con ellas se
 # ve despues si un grupo lento coincidio con el procesador ocupado, con otro
 # programa en la tarjeta o con la tarjeta a pocos MHz (un portatil con bateria
 # o en modo de ahorro).
@@ -343,7 +343,7 @@ def diferencia(capa, a, b, escala) -> torch.Tensor:
 
 
 class Cancelado(Exception):
-    """Read Aloud ya no necesita el grupo que se esta generando."""
+    """Yomika-Voice ya no necesita el grupo que se esta generando."""
 
 
 TASA_HABLANTE = 24000  # la del codificador de hablante
@@ -1020,7 +1020,7 @@ def leer_entrada(cola: queue.Queue) -> None:
 
 
 def marcar_listo() -> None:
-    """Avisa a Read Aloud de que ya puede mandar ordenes sin esperar la carga:
+    """Avisa a Yomika-Voice de que ya puede mandar ordenes sin esperar la carga:
     mientras este archivo no exista, lee con Piper. Se borra al terminar."""
     if not opciones.listo:
         return
@@ -1031,7 +1031,7 @@ def marcar_listo() -> None:
 
 def quitar_listo(archivo: Path, clave: str) -> None:
     """Un servidor que tarda en cerrarse no debe borrar el aviso del que ya lo
-    reemplazo: Read Aloud seguiria leyendo con Piper con la voz ya cargada."""
+    reemplazo: Yomika-Voice seguiria leyendo con Piper con la voz ya cargada."""
     try:
         if archivo.read_text(encoding="ascii").strip() == clave:
             archivo.unlink()
@@ -1156,7 +1156,7 @@ def main() -> int:
             # Una excepcion del modelo puede incluir la entrada privada.
             log(f"error: {type(error).__name__}")
             medidas["error"] = type(error).__name__
-        # Una ruta por orden, como Piper, aunque haya fallado: Read Aloud
+        # Una ruta por orden, como Piper, aunque haya fallado: Yomika-Voice
         # comprueba que el WAV exista. La primera lleva las medidas del grupo.
         for n, orden in enumerate(ordenes):
             ruta = orden.get("output_file", "")

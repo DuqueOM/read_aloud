@@ -60,7 +60,7 @@ Windows le avisa al pulsarlos. No hay ningún otro programa corriendo para los
 atajos, y la orden se atiende al instante. Para leer lo seleccionado, el
 residente espera a que sueltes las teclas, manda Ctrl+C a la ventana activa y
 devuelve el portapapeles a como estaba. El icono de la bandeja del sistema,
-junto al reloj, muestra que está activo y tiene "Salir de Read Aloud", que
+junto al reloj, muestra que está activo y tiene "Salir de Yomika-Voice", que
 cierra el residente y libera los atajos.
 
 ### El reproductor
@@ -312,7 +312,7 @@ solo en 127.0.0.1 y responde en streaming. Los dos se abren con la primera
 traducción y se cierran tras `TranslateIdleMinutes` sin uso. Si la voz propia
 tiene que ceder la tarjeta, el hilo de síntesis la cierra entre dos grupos y lee
 con Piper hasta que vuelva; la voz propia sabe, por un archivo de reserva, que
-la memoria que toma el traductor es de Read Aloud y no de otro programa, y no
+la memoria que toma el traductor es de Yomika-Voice y no de otro programa, y no
 cede por error.
 
 **Por partes.** Con los modelos de lenguaje la primera frase se traduce sola y

@@ -2,7 +2,7 @@
 # Actualizar.Tests.ps1
 # Actualizar solo (UpdateAuto, 1.5.4): como se actualiza cada copia (el
 # instalador sin ventanas, o git en una copia del repositorio), cuando se
-# aplica, el ajuste en el panel, el instalador que vuelve a abrir Read Aloud y
+# aplica, el ajuste en el panel, el instalador que vuelve a abrir Yomika-Voice y
 # Update-GitCheckout con repositorios de git de verdad en TestDrive.
 
 BeforeAll {
@@ -176,7 +176,7 @@ Describe 'Actualizar solo en el proceso residente' {
         $g.IndexOf('Add-AutoInstallAttempt') | Should -BeLessThan $g.IndexOf('Get-SilentInstallArguments')
     }
 
-    It 'con Actualizar solo busca cada vez que se abre Read Aloud' {
+    It 'con Actualizar solo busca cada vez que se abre Yomika-Voice' {
         $script:daemonA | Should -Match 'if \(-not \[bool\]\$settings\.UpdateAuto -and -not \(Test-UpdateCheckDue'
     }
 
@@ -249,7 +249,7 @@ Describe 'Instalacion silenciosa sin Visual C++' {
     }
 }
 
-Describe 'El instalador vuelve a abrir Read Aloud tras actualizarse solo' {
+Describe 'El instalador vuelve a abrir Yomika-Voice tras actualizarse solo' {
     It 'con /AUTOACTUALIZAR=1, aunque corra en silencio' {
         $script:issA | Should -Match "ExpandConstant\('\{param:AUTOACTUALIZAR\|0\}'\) = '1'"
         # Despues de setup.ps1 (CurStepChanged), no en [Run]: [Run] corre antes
@@ -264,7 +264,7 @@ Describe 'El instalador vuelve a abrir Read Aloud tras actualizarse solo' {
     }
 }
 
-Describe 'Otro Read Aloud abierto de otra carpeta (P3)' {
+Describe 'Otro Yomika-Voice abierto de otra carpeta (P3)' {
     BeforeAll {
         . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\ReadAloud.Update.ps1')
     }

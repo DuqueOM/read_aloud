@@ -1,4 +1,4 @@
-# Read Aloud 1.11.0-rc.14 para evaluación local
+# Yomika-Voice 1.11.0-rc.14 para evaluación local
 
 Esta copia usa Piper con Claude en español y Lessac en inglés. Traduce entre ambos idiomas con Bergamot. Tiene su propio proceso, ajustes, registros y caché. Los atajos globales siguen perteneciendo a la versión habitual. No instala accesos de inicio ni busca actualizaciones. La separación de datos no bloquea la red del sistema.
 

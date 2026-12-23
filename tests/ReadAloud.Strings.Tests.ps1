@@ -57,7 +57,7 @@ Describe 'T y Convert-XamlLanguage' {
 
     It 'no toca las expresiones de enlace ni los textos sin traduccion' {
         Set-UiLanguage 'en'
-        $x = '<TextBlock Text="{Binding Foo}"/><TextBlock Text="Read Aloud"/>'
+        $x = '<TextBlock Text="{Binding Foo}"/><TextBlock Text="Yomika-Voice"/>'
         Convert-XamlLanguage $x | Should -BeExactly $x
     }
 
@@ -111,7 +111,7 @@ Describe 'Cobertura de la traduccion' {
         $fuentes = @('read_aloud_daemon.ps1', 'lib\ReadAloud.Settings.ps1', 'lib\ReadAloud.Hotkeys.ps1')
         $script:textos = New-Object System.Collections.Generic.List[string]
         # Estos no se traducen: nombres propios, numeros y los nombres de idioma.
-        $iguales = @('Read Aloud', 'Piper', 'No', 'ES', 'English (EN)')
+        $iguales = @('Yomika-Voice', 'by DuqueOM', 'Piper', 'No', 'ES', 'English (EN)')
         foreach ($f in $fuentes) {
             $t = [IO.File]::ReadAllText((Join-Path $script:raiz $f), [Text.Encoding]::UTF8)
             foreach ($m in [regex]::Matches($t, '\b(?:Text|Content|ToolTip|Header|Title|AutomationProperties\.Name|AutomationProperties\.HelpText)="([^"{][^"]*)"')) {

@@ -20,7 +20,7 @@
 # Solo ASCII.
 
 $script:RA_DefaultOwnVoice = 'voz_app'
-# El modelo base con el que se entrenan y crean las voces de Read Aloud. Una
+# El modelo base con el que se entrenan y crean las voces de Yomika-Voice. Una
 # voz puede pedir otro: la carpeta de un Qwen3-TTS Base que la persona bajo.
 $script:RA_BaseModel = 'Qwen/Qwen3-TTS-12Hz-1.7B-Base'
 # La version del paquete de voz que se sabe importar (paquete.json).
@@ -302,8 +302,8 @@ function Test-VoicePackage {
 
     try { $p = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $p = $null }
     if (-not $p -or [string]$p.formato -cnotmatch '^paquete-voz/([0-9]{1,4})$' -or -not $p.archivos) { return 'El paquete.json de la voz no se puede leer.' }
-    if ([int]$Matches[1] -ne $script:RA_VoicePackage) { return 'Esa voz se exporto con otro formato, que esta version de Read Aloud no conoce.' }
-    if ([string]$p.motor -cne 'qwen3-tts') { return 'Esa voz es de un motor que Read Aloud no puede usar.' }
+    if ([int]$Matches[1] -ne $script:RA_VoicePackage) { return 'Esa voz se exporto con otro formato, que esta version de Yomika-Voice no conoce.' }
+    if ([string]$p.motor -cne 'qwen3-tts') { return 'Esa voz es de un motor que Yomika-Voice no puede usar.' }
     $anotados = @($p.archivos.PSObject.Properties | ForEach-Object { $_.Name })
     if (@(Compare-Object $anotados $Files -CaseSensitive).Count) { return 'A la voz le falta un archivo o le sobra uno: vuelve a exportarla.' }
     foreach ($nombre in $Files) {

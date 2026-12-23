@@ -1,6 +1,6 @@
 #
 # install_startup.ps1
-# Deja Read Aloud funcionando desde que inicias sesion en Windows.
+# Deja Yomika-Voice funcionando desde que inicias sesion en Windows.
 #
 #   .\install_startup.ps1              Instala el arranque automatico
 #   .\install_startup.ps1 -Uninstall   Lo quita
@@ -23,11 +23,13 @@ $paths = Get-ReadAloudPaths
 $startupDir = [Environment]::GetFolderPath('Startup')
 
 $hotkeyLink = Join-Path $startupDir 'Read Aloud (atajos).lnk'
-$daemonLink = Join-Path $startupDir 'Read Aloud (motor de voz).lnk'
+$daemonLink = Join-Path $startupDir 'Yomika-Voice (motor de voz).lnk'
+# El nombre de este acceso hasta la 1.11.
+$oldDaemonLink = Join-Path $startupDir 'Read Aloud (motor de voz).lnk'
 $launcherVbs = Join-Path $paths.RuntimeDir 'start_daemon_hidden.vbs'
 
 function Remove-StartupEntries {
-    foreach ($link in @($hotkeyLink, $daemonLink)) {
+    foreach ($link in @($hotkeyLink, $oldDaemonLink, $daemonLink)) {
         if (Test-Path -LiteralPath $link) {
             Remove-Item -LiteralPath $link -Force
             Write-Host ("    quitado: {0}" -f (Split-Path -Leaf $link)) -ForegroundColor Gray
@@ -63,6 +65,7 @@ function New-Shortcut {
     $shortcut.Arguments = $Arguments
     $shortcut.WorkingDirectory = $paths.Root
     $shortcut.Description = $Description
+    $shortcut.IconLocation = Join-Path $PSScriptRoot 'iconos\yomika-voice.ico'
     $shortcut.WindowStyle = 7
     $shortcut.Save()
 }
@@ -77,7 +80,7 @@ if ($Uninstall) {
 
     Send-ReadAloudCommand -PipeName $paths.PipeName -Command @{ cmd = 'quit' } | Out-Null
 
-    Write-Host 'Listo. Read Aloud ya no se inicia solo.' -ForegroundColor Green
+    Write-Host 'Listo. Yomika-Voice ya no se inicia solo.' -ForegroundColor Green
     exit 0
 }
 
@@ -91,7 +94,7 @@ if (-not (Test-Path -LiteralPath $paths.RuntimeDir)) {
 # PowerShell con -WindowStyle Hidden todavia parpadea una consola al arrancar.
 # Este lanzador de una linea la evita del todo.
 $vbsContent = @"
-' Arranca el proceso residente de Read Aloud sin mostrar ninguna ventana.
+' Arranca el proceso residente de Yomika-Voice sin mostrar ninguna ventana.
 CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""$($paths.DaemonScript)""", 0, False
 "@
 

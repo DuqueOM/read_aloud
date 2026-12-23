@@ -154,7 +154,7 @@ Describe 'config\idiomas.psd1' {
 
     It 'WikDict viene de la copia fija del release, que se cambia en un solo lugar' {
         $base = $script:catalogo.Origenes.DatosDiccionario
-        $base | Should -Match '^https://github\.com/DuqueOM/read_aloud/releases/download/datos-diccionario-\d{4}-\d{2}$'
+        $base | Should -Match '^https://github\.com/DuqueOM/yomika-voice/releases/download/datos-diccionario-\d{4}-\d{2}$'
         foreach ($par in 'en-es', 'es-en') {
             $script:catalogo.Pares[$par].Bilingue.Url | Should -Be ('{DatosDiccionario}/wikdict-' + $par + '.zip')
             @($script:piezas | Where-Object { $_.Pair -eq $par })[0].Url | Should -Be ($base + '/wikdict-' + $par + '.zip')

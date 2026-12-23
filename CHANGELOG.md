@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-23
+
+### Changed
+
+- Read Aloud is now **Yomika-Voice**, by DuqueOM. The window titles, notices, Start menu, desktop and startup shortcuts, installer and guides use the new name. Your voices, settings, history and keyboard shortcuts stay as they are, and an existing installation is updated in its current folder.
+- The default accent color is now purple instead of green. You can change it in Settings, Appearance, and a color you had already chosen is kept.
+- New app icon next to the clock, in the shortcuts and in the installer. It is drawn for each size, and no longer changes with the accent color.
+- New installations go to `%LOCALAPPDATA%\Programs\Yomika-Voice`. Words saved for Anki go to `Documents\Yomika-Voice`, unless you already have a file in `Documents\Read Aloud`: then that one is still used.
+- Each release also carries the installer under its former name, `ReadAloud-Setup-X.Y.Z.exe`, so that version 1.11.0 and earlier can update by themselves.
+
 ## [1.11.0] - 2026-12-23
 
 ### Added
@@ -1182,37 +1192,38 @@ First public version.
 - GitHub Actions running Pester, PSScriptAnalyzer, ruff and gitleaks over the
   whole history, with every action pinned to a commit.
 
-[Unreleased]: https://github.com/DuqueOM/read_aloud/compare/v1.11.0...HEAD
-[1.11.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.11.0
-[1.10.3]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.3
-[1.10.2]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.2
-[1.10.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.1
-[1.10.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.10.0
-[1.9.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.9.0
-[1.8.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.8.0
-[1.7.2]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.2
-[1.7.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.1
-[1.7.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.7.0
-[1.6.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.6.1
-[1.6.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.6.0
-[1.5.10]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.10
-[1.5.9]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.9
-[1.5.8]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.8
-[1.5.6]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.6
-[1.5.5]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.5
-[1.5.4]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.4
-[1.5.3]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.3
-[1.5.2]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.2
-[1.5.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.1
-[1.5.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.5.0
-[1.4.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.4.1
-[1.4.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.4.0
-[1.3.5]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.3.5
-[1.3.4]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.3.4
-[1.3.3]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.3.3
-[1.3.2]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.3.2
-[1.3.1]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.3.1
-[1.3.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.3.0
-[1.2.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.2.0
-[1.1.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.1.0
-[1.0.0]: https://github.com/DuqueOM/read_aloud/releases/tag/v1.0.0
+[Unreleased]: https://github.com/DuqueOM/yomika-voice/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.12.0
+[1.11.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.11.0
+[1.10.3]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.10.3
+[1.10.2]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.10.2
+[1.10.1]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.10.1
+[1.10.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.10.0
+[1.9.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.9.0
+[1.8.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.8.0
+[1.7.2]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.7.2
+[1.7.1]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.7.1
+[1.7.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.7.0
+[1.6.1]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.6.1
+[1.6.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.6.0
+[1.5.10]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.5.10
+[1.5.9]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.5.9
+[1.5.8]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.5.8
+[1.5.6]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.5.6
+[1.5.5]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.5.5
+[1.5.4]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.5.4
+[1.5.3]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.5.3
+[1.5.2]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.5.2
+[1.5.1]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.5.1
+[1.5.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.5.0
+[1.4.1]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.4.1
+[1.4.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.4.0
+[1.3.5]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.3.5
+[1.3.4]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.3.4
+[1.3.3]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.3.3
+[1.3.2]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.3.2
+[1.3.1]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.3.1
+[1.3.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.3.0
+[1.2.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.2.0
+[1.1.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.1.0
+[1.0.0]: https://github.com/DuqueOM/yomika-voice/releases/tag/v1.0.0

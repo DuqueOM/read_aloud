@@ -51,7 +51,7 @@ def correr(python, argumentos, estado=None, fila=None) -> bool:
 
 def main() -> None:
     # La marca queda puesta toda la cadena: si cada paso pusiera la suya, entre
-    # uno y otro Read Aloud volveria a cargar la voz para soltarla al minuto.
+    # uno y otro Yomika-Voice volveria a cargar la voz para soltarla al minuto.
     import gpu
 
     gpu.ocupar()
@@ -65,7 +65,7 @@ def main() -> None:
     estado["filas"] = "Paso"
     estado["nota"] = (
         "Los videos ya están separados, transcritos y cortados en frases completas. "
-        "Mientras corren estos pasos, Read Aloud lee con Piper."
+        "Mientras corren estos pasos, Yomika-Voice lee con Piper."
     )
     guardar(estado)
     for nombre, python, argumentos in PASOS:

@@ -14,7 +14,7 @@
 [project]
 name = "voz-personalizada"
 version = "1.0.0"
-description = "Entornos para preparar, entrenar y leer con una voz propia en Read Aloud"
+description = "Entornos para preparar, entrenar y leer con una voz propia en Yomika-Voice"
 requires-python = "==3.12.*"
 dependencies = []
 
@@ -50,7 +50,7 @@ principal = [
     "platformdirs==4.13.6",
     "setuptools==78.1.0",
 ]
-# .venv_qwen: entrenar la voz con Qwen3-TTS y leer con ella en Read Aloud
+# .venv_qwen: entrenar la voz con Qwen3-TTS y leer con ella en Yomika-Voice
 # (lib\servidor_qwen.py).
 qwen = [
     "huggingface-hub==0.36.2",

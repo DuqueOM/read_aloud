@@ -102,7 +102,7 @@ def main() -> None:
     if config_voz.IDIOMA != "en":
         lista += [(f"en{n}", "English", t) for n, t in enumerate(INGLES, 1)]
 
-    # Ocupa la tarjeta: Read Aloud lee con Piper mientras tanto.
+    # Ocupa la tarjeta: Yomika-Voice lee con Piper mientras tanto.
     sys.path.insert(0, str(Path(__file__).parent))
     import gpu
 

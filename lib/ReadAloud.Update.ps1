@@ -4,13 +4,14 @@
 # su SHA-256, armar el texto del diagnostico) no toca la red ni la ventana y se
 # prueba con Pester. Lo que si toca la red se limita a Get-LatestRelease, a
 # Save-ReleaseInstaller y a Update-GitCheckout. Se consulta GitHub solo con
-# "Actualizar solo" (UpdateAuto, 1.5.4: al abrir Read Aloud y una vez al dia),
+# "Actualizar solo" (UpdateAuto, 1.5.4: al abrir Yomika-Voice y una vez al dia),
 # con el aviso de versiones nuevas (UpdateCheck) o al pulsar el boton. La consulta
 # no incluye texto ni audio de lectura.
 #
 # Solo ASCII: el archivo se carga tambien desde Windows PowerShell 5.1.
 
-$script:RA_Repo = 'DuqueOM/read_aloud'
+# Se llamaba read_aloud hasta la 1.11; GitHub redirige el nombre anterior.
+$script:RA_Repo = 'DuqueOM/yomika-voice'
 
 function Get-ReadAloudVersion {
     # El archivo VERSION de la raiz tiene el numero ("1.2.0"; con "-dev" entre
@@ -56,8 +57,8 @@ function Select-InstallerAsset {
 
     $tag = ([string]$Release.tag_name) -replace '^v',''
     $candidatos = @($Release.assets | Where-Object {
-        $_.name -match '^ReadAloud-Setup-[0-9]+(\.[0-9]+){2,3}(-[A-Za-z0-9.-]+)?\.exe$' -and
-        (!$tag -or $_.name -ceq "ReadAloud-Setup-$tag.exe")
+        $_.name -match '^Yomika-Voice-Setup-[0-9]+(\.[0-9]+){2,3}(-[A-Za-z0-9.-]+)?\.exe$' -and
+        (!$tag -or $_.name -ceq "Yomika-Voice-Setup-$tag.exe")
     })
     if ($candidatos.Count -ne 1) { return $null }
     $exe = $candidatos[0]
@@ -157,7 +158,7 @@ function Get-DiagnosticText {
 
     $os = [Environment]::OSVersion.Version
     $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add("Read Aloud $Version")
+    $lines.Add("Yomika-Voice $Version")
     $lines.Add(('Windows {0}.{1}.{2}, PowerShell {3}' -f $os.Major, $os.Minor, $os.Build, $PSVersionTable.PSVersion))
     if ($null -ne $Engines) {
         $lines.Add(('Motores: es={0}, en={1}' -f $Engines['es'], $Engines['en']))
@@ -247,7 +248,7 @@ function Write-UpdateState {
 }
 
 # --------------------------------------------------------------------------
-# Actualizar solo (UpdateAuto, 1.5.4). Al abrir Read Aloud y una vez al dia
+# Actualizar solo (UpdateAuto, 1.5.4). Al abrir Yomika-Voice y una vez al dia
 # se busca el ultimo release; si es posterior, se prepara (se baja y se
 # comprueba el instalador, o se pone al dia la copia de git) y se aplica
 # cuando no suena nada. La comprobacion del instalador es la de siempre:
@@ -255,7 +256,7 @@ function Write-UpdateState {
 # --------------------------------------------------------------------------
 
 function Get-AutoUpdateKind {
-    # Como se actualiza esta copia de Read Aloud: 'git' si es una copia del
+    # Como se actualiza esta copia de Yomika-Voice: 'git' si es una copia del
     # repositorio (tiene .git: una carpeta, o un archivo en un worktree), o
     # 'installer' si la instalo el instalador. En una copia de git no se corre
     # el instalador: dejaria una segunda instalacion en otra carpeta, con dos
@@ -266,9 +267,9 @@ function Get-AutoUpdateKind {
 }
 
 # Veces que se corre el instalador sin ventanas para una misma version. Si
-# despues de eso Read Aloud sigue en la version anterior (un archivo en uso,
+# despues de eso Yomika-Voice sigue en la version anterior (un archivo en uso,
 # un corte), no se insiste: se avisa, como con "Actualizar solo" en No. Sin
-# este tope, una instalacion que falla siempre cerraria Read Aloud en cada
+# este tope, una instalacion que falla siempre cerraria Yomika-Voice en cada
 # arranque.
 $script:RA_AutoInstallMaxAttempts = 2
 
@@ -292,8 +293,8 @@ function Add-AutoInstallAttempt {
 function Get-SilentInstallArguments {
     # El instalador sin ventanas ni preguntas, con lo que se eligio la vez
     # anterior (Inno guarda las tareas), sin reiniciar Windows. /AUTOACTUALIZAR=1
-    # le dice que vuelva a abrir Read Aloud al terminar (en silencio no lo
-    # haria: su casilla "Abrir Read Aloud" es solo del asistente).
+    # le dice que vuelva a abrir Yomika-Voice al terminar (en silencio no lo
+    # haria: su casilla "Abrir Yomika-Voice" es solo del asistente).
     return '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOACTUALIZAR=1'
 }
 
@@ -359,7 +360,7 @@ function Get-RepoUrl {
 }
 
 function Find-OtherReaderRoot {
-    # La carpeta de otro Read Aloud abierto (otra copia u otra instalacion),
+    # La carpeta de otro Yomika-Voice abierto (otra copia u otra instalacion),
     # a partir de las lineas de comando de los procesos de PowerShell, o ''
     # si no hay ninguno de otra carpeta. El instalador solo cierra el lector
     # de su carpeta: uno de otra se queda con la instancia unica, el nuevo no

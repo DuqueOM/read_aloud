@@ -1,6 +1,6 @@
 #
 # ReadAloud.Profiles.ps1
-# Cuanto del equipo puede usar Read Aloud (DeviceProfile, docs\adr\0022). Un
+# Cuanto del equipo puede usar Yomika-Voice (DeviceProfile, docs\adr\0022). Un
 # perfil no cambia los ajustes guardados: mientras este elegido manda sobre
 # unos cuantos, y al volver a Automatico valen los de siempre.
 # Get-* y Limit-* solo deciden; Update-* se lo aplican al residente, con sus

@@ -111,7 +111,7 @@ function Get-ReadAloudSettings {
         ContinuousAudio     = $true
         UpdateCheck         = $true
         Theme               = 'system'
-        Accent              = 'green'
+        Accent              = 'purple'
         SkipSeconds         = 10
         HotkeyRead          = 'Ctrl+Alt+V'
         HotkeyStop          = 'Ctrl+Alt+X'
@@ -634,7 +634,7 @@ function Test-ReadyMark {
 }
 
 function Select-NvidiaGpu {
-    # La tarjeta que usa Read Aloud, una sola, con las lineas de "nvidia-smi
+    # La tarjeta que usa Yomika-Voice, una sola, con las lineas de "nvidia-smi
     # --query-gpu=index,uuid,name,memory.total --format=csv,noheader,nounits":
     # la de mas memoria total y, si empatan, la primera. La memoria libre no
     # cuenta: cambiaria de tarjeta segun lo que hubiera abierto. Visible es
@@ -661,7 +661,7 @@ function Select-NvidiaGpu {
 $script:gpuElegida = @{}
 function Get-SelectedGpu {
     # Select-NvidiaGpu con las tarjetas de este equipo. Se guarda: la
-    # tarjeta no cambia mientras Read Aloud esta abierto. Una lectura fallida, no.
+    # tarjeta no cambia mientras Yomika-Voice esta abierto. Una lectura fallida, no.
     param([string]$Smi)
 
     if (-not $Smi) { return $null }
@@ -1103,7 +1103,7 @@ function Request-ReaderSettings {
                 $aviso.FormBorderStyle = 'FixedToolWindow'
                 $aviso.ControlBox = $false
                 $aviso.ShowInTaskbar = $false
-                $aviso.Text = 'Read Aloud'
+                $aviso.Text = 'Yomika-Voice'
                 $aviso.ClientSize = [Drawing.Size]::new(260,55)
                 $etiqueta = New-Object Windows.Forms.Label
                 $etiqueta.Text = $(if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'es') {'Abriendo Ajustes...'} else {'Opening settings...'})

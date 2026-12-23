@@ -10,10 +10,10 @@ Eso revisa el motor, las voces, el diccionario, los ajustes y si el proceso
 residente está vivo. El registro está en
 `read_aloud_piper\runtime\daemon.log`.
 
-## Instalé Read Aloud y no tiene voz (falta el motor o las voces)
+## Instalé Yomika-Voice y no tiene voz (falta el motor o las voces)
 
 Si la descarga que hace el instalador falló (sin internet, un firewall, un
-antivirus, un proxy), Read Aloud lo avisa al abrirse y ofrece descargar el
+antivirus, un proxy), Yomika-Voice lo avisa al abrirse y ofrece descargar el
 motor y las voces. También sirve "Instalar o reparar las voces" del menú
 Inicio, que abre una ventana con el avance y se puede repetir sin riesgo: lo
 que ya está no se vuelve a bajar.
@@ -21,7 +21,7 @@ que ya está no se vuelve a bajar.
 Si `setup.log` dice "Acceso denegado" al reemplazar `espeak-ng.dll` (u otro
 archivo de `bin\piper`), es que un `piper.exe` seguía abierto y Windows no deja
 sobrescribir sus DLL. Desde la 1.3.2 el instalador y `setup.ps1` lo cierran antes
-y el motor se reemplaza de una vez; en la 1.3.1 o anterior, cierra Read Aloud
+y el motor se reemplaza de una vez; en la 1.3.1 o anterior, cierra Yomika-Voice
 (bandeja > Salir) y ejecuta `parar_read_aloud.ps1` (o, en PowerShell:
 `Get-Process piper | Stop-Process -Force`) y vuelve a abrir "Instalar o
 reparar las voces".
@@ -37,7 +37,7 @@ https://aka.ms/vs/17/release/vc_redist.x64.exe.
 
 ## La instalación dice que falló la prueba de la voz
 
-Es el paso en que Read Aloud genera una frase con la voz recién instalada. La
+Es el paso en que Yomika-Voice genera una frase con la voz recién instalada. La
 1.5.5 y anteriores lo contaban como un fallo de descarga («La prueba de
 funcionamiento no genero audio»); desde la 1.5.6 el aviso dice la voz y el
 motivo. Causas conocidas:
@@ -52,13 +52,13 @@ motivo. Causas conocidas:
 
 Si no es ninguna, abre una incidencia con las líneas de `setup.log` que dicen
 `Carpeta destino` y `la prueba no genero audio`. El archivo está en
-`%LOCALAPPDATA%\Programs\Read Aloud\read_aloud_piper\runtime\setup.log`.
+`%LOCALAPPDATA%\Programs\Yomika-Voice\read_aloud_piper\runtime\setup.log`.
 
 ## Después de actualizar se ve como antes, o falta la traducción
 
-1. Reinicia Read Aloud: menú del icono de la bandeja, «Reiniciar Read
+1. Reinicia Yomika-Voice: menú del icono de la bandeja, «Reiniciar Read
    Aloud» (o Ajustes, Acerca de). Si el icono no tiene esa opción, es la
-   versión anterior la que sigue abierta: «Salir de Read Aloud» y ábrelo
+   versión anterior la que sigue abierta: «Salir de Yomika-Voice» y ábrelo
    desde el menú Inicio.
 2. En Ajustes, Acerca de, mira la versión.
 3. Si falta la traducción o el diccionario: Ajustes, Modelos y equipo,
@@ -72,8 +72,8 @@ qué.
 
 ## No suena nada al pulsar el atajo
 
-**Comprueba que Read Aloud está corriendo.** Busca su icono (un círculo verde
-con un altavoz) en la bandeja del sistema, junto al reloj. Si no está, el
+**Comprueba que Yomika-Voice está corriendo.** Busca su icono (una Y con
+ondas de sonido) en la bandeja del sistema, junto al reloj. Si no está, el
 proceso residente no está activo: arráncalo como se explica abajo.
 
 **Comprueba que el proceso residente está vivo.** El diagnóstico lo dice. Si
@@ -84,7 +84,7 @@ powershell -File .\read_aloud_daemon.ps1
 ```
 
 **Comprueba que el atajo no está ocupado.** Si otro programa ya tiene
-`Ctrl+Alt+V`, Read Aloud lo avisa con un globo al arrancar y lo anota en
+`Ctrl+Alt+V`, Yomika-Voice lo avisa con un globo al arrancar y lo anota en
 `daemon.log` ("no disponible: in-use"). Prueba a leer desde la consola con
 `.\read_aloud.ps1`; si así suena, el problema es el atajo y no el lector.
 Cámbialo en Ajustes, Atajos de teclado.
@@ -228,7 +228,7 @@ las voces (de 60 a 115 MB cada una), la traducción básica (112 MB), la alta
 (1,17 GB) y el modelo grande para la tarjeta (4,6 GB), y el diccionario (unos
 50 MB). Un idioma se quita en Ajustes, Idiomas y voces, **Quitar**, y se lleva
 sus voces. Un modelo de traducción que no uses se borra de
-`read_aloud_piper\traduccion\modelos` con Read Aloud cerrado.
+`read_aloud_piper\traduccion\modelos` con Yomika-Voice cerrado.
 
 ## Quitar el arranque automático
 

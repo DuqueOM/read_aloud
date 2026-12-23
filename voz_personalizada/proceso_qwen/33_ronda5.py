@@ -69,7 +69,7 @@ def version(salida: str, epoca: str) -> str:
 
 def main() -> None:
     # La marca queda puesta toda la cadena: si cada paso pusiera la suya, entre
-    # uno y otro Read Aloud volveria a cargar la voz para soltarla al minuto.
+    # uno y otro Yomika-Voice volveria a cargar la voz para soltarla al minuto.
     import gpu
 
     gpu.ocupar()
@@ -79,7 +79,7 @@ def main() -> None:
     estado["filas"] = "Paso"
     estado["nota"] = (
         "Dos entrenamientos para mejorar la voz actual: los 45 mejores minutos, y los 60 mejores "
-        "con aprendizaje más lento. Mientras corren, Read Aloud lee con Piper."
+        "con aprendizaje más lento. Mientras corren, Yomika-Voice lee con Piper."
     )
     guardar(estado)
     revision.REGISTRO = RAIZ / "datos" / "33_ronda5.log"

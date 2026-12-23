@@ -1,4 +1,4 @@
-# Arma los fragmentos de cada frase de la votacion igual que Read Aloud:
+# Arma los fragmentos de cada frase de la votacion igual que Yomika-Voice:
 # separa las oraciones, normaliza el texto para la voz (unidades, terminos en
 # ingles) y decide el idioma de cada fragmento. Lo llama 34_votacion.py.
 #

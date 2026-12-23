@@ -16,7 +16,7 @@
 #   .\read_aloud.ps1 -MeasureDevice        Mide los traductores de este equipo (unos minutos)
 #   .\read_aloud.ps1 -Stop                 Detiene la lectura
 #   .\read_aloud.ps1 -Toggle               Pausa o continua
-#   .\read_aloud.ps1 -Quit                 Cierra Read Aloud del todo
+#   .\read_aloud.ps1 -Quit                 Cierra Yomika-Voice del todo
 #   .\read_aloud.ps1 -ShowSettings         Abre los ajustes (arranca el programa si hace falta)
 #   .\read_aloud.ps1 -Language English     Fuerza el idioma (Spanish, English o el
 #                                          codigo de un idioma activo con su voz: fr)
@@ -61,7 +61,7 @@ if ($ShowSettings) {
     $ok = Request-ReaderSettings -Paths (Get-ReadAloudPaths -PiperBaseDir $PiperBaseDir)
     if ($ok) { exit 0 }
     Add-Type -AssemblyName System.Windows.Forms
-    [void][Windows.Forms.MessageBox]::Show('No se pudo abrir Ajustes. Revisa read_aloud_piper\runtime\daemon.log.', 'Read Aloud')
+    [void][Windows.Forms.MessageBox]::Show('No se pudo abrir Ajustes. Revisa read_aloud_piper\runtime\daemon.log.', 'Yomika-Voice')
     exit 1
 }
 . (Join-Path $PSScriptRoot 'lib\ReadAloud.Languages.ps1')
@@ -111,7 +111,7 @@ if ($MeasureDevice) {
     # read_aloud_piper\runtime\perfil_equipo.json.
     if (-not (Test-DaemonRunning -PipeName $paths.PipeName)) {
         if (-not (Start-ReadAloudDaemon -Paths $paths)) {
-            Write-Host 'No pude arrancar Read Aloud. Revisa read_aloud_piper\runtime\daemon.log' -ForegroundColor Yellow
+            Write-Host 'No pude arrancar Yomika-Voice. Revisa read_aloud_piper\runtime\daemon.log' -ForegroundColor Yellow
             exit 1
         }
     }
@@ -172,7 +172,7 @@ if ($ListVoices) {
 }
 
 if ($Diagnose) {
-    Write-Host 'Diagnostico de Read Aloud' -ForegroundColor Cyan
+    Write-Host 'Diagnostico de Yomika-Voice' -ForegroundColor Cyan
     Write-Host ('  Raiz                 {0}' -f $paths.Root)
 
     $checks = [ordered]@{

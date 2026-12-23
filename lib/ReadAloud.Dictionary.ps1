@@ -2722,7 +2722,7 @@ function Install-DictionaryPiece {
                 Move-Item -LiteralPath $destino -Destination $anterior -ErrorAction Stop
                 $apartado = $true
             } catch {
-                throw ('No pude reemplazar {0} porque algo lo esta usando ({1}). Cierra Read Aloud (icono de la bandeja > Salir) y vuelve a intentarlo.' -f $Piece.Destino, $_.Exception.Message)
+                throw ('No pude reemplazar {0} porque algo lo esta usando ({1}). Cierra Yomika-Voice (icono de la bandeja > Salir) y vuelve a intentarlo.' -f $Piece.Destino, $_.Exception.Message)
             }
         }
         try {

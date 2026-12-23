@@ -36,3 +36,4 @@ Laptop de 8 GB.
 | [0021](0021-lectura-por-bloques.md) | Leer por bloques con una misma ancla, para que el tono no salte entre frases | Aceptada |
 | [0022](0022-perfiles-del-equipo.md) | Perfiles del equipo (automático, limitado, equilibrado y máximo), una sola voz por lectura y muestra corta | Propuesta |
 | [0023](0023-generacion-anticipada.md) | Generación anticipada: cuánto audio se prepara por delante de la posición actual | Propuesta |
+| [0024](0024-nombre-y-marca.md) | La app se llama Yomika-Voice: qué cambia de nombre y qué no | Aceptada |

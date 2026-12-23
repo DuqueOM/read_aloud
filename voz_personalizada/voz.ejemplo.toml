@@ -48,7 +48,7 @@ origen = 'C:\ruta\a\las\grabaciones'
 # Minutos de voz, los de mejor calidad, con que se entrena.
 # minutos_finales = 60
 
-# La carpeta del repositorio de Read Aloud. El instalador la llena.
+# La carpeta del repositorio de Yomika-Voice. El instalador la llena.
 lector = ''
 
 # Las tablas van al final: en TOML, todo lo que sigue a [una_tabla] es parte

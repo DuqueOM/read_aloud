@@ -82,10 +82,10 @@ if (-not $mutexCreated) {
     if ($otra) {
         try {
             if (-not (Test-Path -LiteralPath $paths.RuntimeDir)) { New-Item -ItemType Directory -Path $paths.RuntimeDir -Force | Out-Null }
-            Add-Content -LiteralPath $paths.LogFile -Value ('{0}  No arranca: ya hay otro Read Aloud abierto, de otra carpeta: {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $otra) -Encoding UTF8
+            Add-Content -LiteralPath $paths.LogFile -Value ('{0}  No arranca: ya hay otro Yomika-Voice abierto, de otra carpeta: {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $otra) -Encoding UTF8
         } catch { }
-        $texto = (T 'Ya hay otro Read Aloud abierto, de otra carpeta: {0}. Por eso se sigue viendo esa version. Cierralo (su icono junto al reloj, Salir de Read Aloud) y vuelve a abrir Read Aloud.') -f $otra
-        try { [void][Windows.Forms.MessageBox]::Show($texto, 'Read Aloud', [Windows.Forms.MessageBoxButtons]::OK, [Windows.Forms.MessageBoxIcon]::Warning) } catch { }
+        $texto = (T 'Ya hay otro Yomika-Voice abierto, de otra carpeta: {0}. Por eso se sigue viendo esa version. Cierralo (su icono junto al reloj, Salir de Yomika-Voice) y vuelve a abrir Yomika-Voice.') -f $otra
+        try { [void][Windows.Forms.MessageBox]::Show($texto, 'Yomika-Voice', [Windows.Forms.MessageBoxButtons]::OK, [Windows.Forms.MessageBoxIcon]::Warning) } catch { }
     }
     exit 0
 }
@@ -198,7 +198,7 @@ function Show-ForegroundMessage {
     }
     $dueno.Show()
     try {
-        return [Windows.MessageBox]::Show($dueno, $Text, 'Read Aloud', $Buttons, $Image, $Default)
+        return [Windows.MessageBox]::Show($dueno, $Text, 'Yomika-Voice', $Buttons, $Image, $Default)
     } finally {
         $dueno.Close()
     }
@@ -209,7 +209,7 @@ function Invoke-VoiceRepair {
     # fallo, o archivos borrados): se ofrece bajarlos ahora, en una ventana que
     # muestra el avance, en vez de dejar un lector que no suena y no dice por que.
     Write-DaemonLog 'Falta el motor Piper o la voz en espanol: se ofrece descargarlos.'
-    $respuesta = Show-ForegroundMessage -Buttons 'YesNo' -Image 'Question' -Default 'Yes' -Text (T 'Read Aloud no encontro el motor de voz o la voz en espanol (unos 200 MB). Descargarlos ahora? Se abrira una ventana que muestra el avance.')
+    $respuesta = Show-ForegroundMessage -Buttons 'YesNo' -Image 'Question' -Default 'Yes' -Text (T 'Yomika-Voice no encontro el motor de voz o la voz en espanol (unos 200 MB). Descargarlos ahora? Se abrira una ventana que muestra el avance.')
     if ($respuesta -ne 'Yes') { return $false }
 
     $setup = Start-Process -FilePath 'powershell.exe' -Wait -PassThru -ArgumentList @(
@@ -228,7 +228,7 @@ if (-not (Test-PiperInstalled -Paths $paths) -or -not $voiceEs.Ready) {
     $voiceEn = Get-VoiceModelPath -Paths $paths -Settings $settings -Lang 'en'
     if (-not $reparado -or -not (Test-PiperInstalled -Paths $paths) -or -not $voiceEs.Ready) {
         Write-DaemonLog 'Piper o la voz en espanol siguen sin estar instalados.'
-        [void](Show-ForegroundMessage -Image 'Warning' -Text (T 'Read Aloud no puede leer sin el motor de voz y la voz en espanol. Abre Instalar o reparar las voces en el menu Inicio, o mira read_aloud_piper\runtime\setup.log.'))
+        [void](Show-ForegroundMessage -Image 'Warning' -Text (T 'Yomika-Voice no puede leer sin el motor de voz y la voz en espanol. Abre Instalar o reparar las voces en el menu Inicio, o mira read_aloud_piper\runtime\setup.log.'))
         exit 1
     }
 }
@@ -1499,7 +1499,7 @@ $synthConfig = @{
             Log         = $qwenVoice.Log
             BusyFile    = $qwenVoice.BusyFile
             ReadyFile   = (Join-Path (Split-Path -Parent $qwenVoice.Log) 'qwen.listo')
-            # Lo que ocupa en la tarjeta el traductor de Read Aloud: la voz no
+            # Lo que ocupa en la tarjeta el traductor de Yomika-Voice: la voz no
             # lo cuenta como otro programa (lib\servidor_qwen.py --reserva).
             ReserveFile = (Join-Path $paths.RuntimeDir 'traductor_tarjeta')
             CancelFile  = (Join-Path $paths.RuntimeDir 'qwen.cancelar')
@@ -2916,7 +2916,7 @@ function Get-SynthSnapshot {
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Read Aloud"
+        Title="Yomika-Voice"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         SizeToContent="WidthAndHeight" ResizeMode="NoResize">
@@ -4280,7 +4280,7 @@ function Measure-FirstProgress {
 function Write-AudioWaitSummary {
     # Una linea por lectura en daemon.log y un evento 'fin', al terminar
     # ('terminada'), al detenerla ('detenida'), al reemplazarla por otra
-    # ('reemplazada') o al cerrar Read Aloud ('salida').
+    # ('reemplazada') o al cerrar Yomika-Voice ('salida').
     param([string]$Reason)
 
     Complete-AudioWait -Cut
@@ -4480,7 +4480,7 @@ function Stop-VoiceSample {
 
 function Stop-Playback {
     # Reason, para los registros: 'detenida', 'reemplazada' (llego otra
-    # lectura) o 'salida' (se cierra Read Aloud). NextTranslation, la
+    # lectura) o 'salida' (se cierra Yomika-Voice). NextTranslation, la
     # traduccion que la reemplaza: asi el hilo de traduccion no cree, ni por un
     # momento, que ya no se pide ninguna y le devuelve la tarjeta a la voz.
     param([switch]$KeepWindow, [string]$Reason = 'detenida', [int]$NextTranslation = 0)
@@ -5335,9 +5335,13 @@ function Request-PanelDictionary {
 }
 
 function Get-AnkiFilePath {
-    # El archivo para Anki: el de los ajustes o Documentos\Read Aloud.
+    # El archivo para Anki: el de los ajustes o Documentos\Yomika-Voice. Quien
+    # ya guardaba palabras con el nombre anterior sigue con su archivo.
     if ([string]$settings.DictionaryAnkiFile) { return [string]$settings.DictionaryAnkiFile }
-    return (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Read Aloud\palabras_anki.csv')
+    $documentos = [Environment]::GetFolderPath('MyDocuments')
+    $anterior = Join-Path $documentos 'Read Aloud\palabras_anki.csv'
+    if (Test-Path -LiteralPath $anterior) { return $anterior }
+    return (Join-Path $documentos 'Yomika-Voice\palabras_anki.csv')
 }
 
 $script:dictElegido = @{}
@@ -6636,7 +6640,7 @@ function Start-TranslationRequest {
     if ([string]::IsNullOrWhiteSpace($Text)) { return }
     if (-not [bool]$settings.Translate) {
         Write-DaemonLog 'Traducir: la traduccion esta desactivada en los ajustes.'
-        try { $script:tray.ShowBalloonTip(5000, 'Read Aloud', (T 'La traduccion esta desactivada en los ajustes.'), [Windows.Forms.ToolTipIcon]::Info) } catch { }
+        try { $script:tray.ShowBalloonTip(5000, 'Yomika-Voice', (T 'La traduccion esta desactivada en los ajustes.'), [Windows.Forms.ToolTipIcon]::Info) } catch { }
         return
     }
     # El mismo texto mientras la traduccion se prepara: sigue la que estaba.
@@ -6839,12 +6843,12 @@ function Confirm-PanelTranslation {
             $preview = [string]$EventData.Text
             if ($preview.Length -gt 360) { $preview = $preview.Substring(0, 360) + '...' }
             $body += "`n`n" + $preview + "`n`n" + (Get-TranslationNotice 'AskTranslation')
-            $answer = [Windows.MessageBox]::Show($window, $body, 'Read Aloud', 'YesNoCancel', 'Warning', 'No')
+            $answer = [Windows.MessageBox]::Show($window, $body, 'Yomika-Voice', 'YesNoCancel', 'Warning', 'No')
             $stop = $answer -eq 'Cancel'
             $original = $answer -eq 'No'
         } else {
             $body += "`n`n" + (Get-TranslationNotice 'AskOriginal')
-            $answer = [Windows.MessageBox]::Show($window, $body, 'Read Aloud', 'YesNo', 'Warning', 'Yes')
+            $answer = [Windows.MessageBox]::Show($window, $body, 'Yomika-Voice', 'YesNo', 'Warning', 'Yes')
             $stop = $answer -ne 'Yes'
             $original = $true
         }
@@ -8184,7 +8188,7 @@ $timer.Add_Tick({
 # Los atajos se registran en la ventana del reproductor con RegisterHotKey;
 # Windows los avisa con WM_HOTKEY aunque la ventana este oculta. Cada uno se
 # encola y se atiende en el hilo de la interfaz, igual que una orden que llega
-# por la tuberia. El icono de la bandeja es la forma de ver que Read Aloud
+# por la tuberia. El icono de la bandeja es la forma de ver que Yomika-Voice
 # esta activo y de cerrarlo del todo ("Salir").
 # --------------------------------------------------------------------------
 # Un error en cualquier manejador de la interfaz cerraba el proceso sin dejar
@@ -8259,11 +8263,9 @@ foreach ($e in $script:hotkeyReport) {
     elseif ($e.Reason -ne 'disabled') { Write-DaemonLog ('Atajo {0} ({1}) no disponible: {2}' -f $e.Action, $e.Text, $e.Reason) }
 }
 
-# Icono: un circulo con el simbolo de volumen, dibujado aqui para no llevar un
-# archivo binario en el repositorio.
 function Set-AppTheme {
     # Aplica el tema (ajustes Theme y Accent) al momento: los recursos de las
-    # dos ventanas, los colores que se ponen por codigo y el icono de la bandeja.
+    # dos ventanas y los colores que se ponen por codigo.
     $script:paleta = Get-ThemePalette -Mode (Resolve-ThemeMode -Mode ([string]$settings.Theme) -SystemLight (Test-SystemLightTheme)) -Accent ([string]$settings.Accent)
     Set-ThemeResources -Resources $window.Resources -Palette $script:paleta
     if ($ajustesVentana) { Set-ThemeResources -Resources $ajustesVentana.Resources -Palette $script:paleta }
@@ -8282,33 +8284,26 @@ function Set-AppTheme {
     Update-Highlight -Force
     Update-PinButton
     Update-TranslateButtons
-
-    if ($script:tray) {
-        $anterior = $script:tray.Icon
-        $script:tray.Icon = New-TrayIcon
-        if ($anterior) { $anterior.Dispose() }
-    }
 }
 
 function New-TrayIcon {
-    $bmp = New-Object Drawing.Bitmap 32, 32
-    $g = [Drawing.Graphics]::FromImage($bmp)
-    $g.SmoothingMode = 'AntiAlias'
-    $g.TextRenderingHint = 'AntiAlias'
-    $g.FillEllipse((New-Object Drawing.SolidBrush ([Drawing.ColorTranslator]::FromHtml($script:paleta.AccentBase))), 1, 1, 30, 30)
-    $font = New-Object Drawing.Font('Segoe MDL2 Assets', 15)
-    $format = New-Object Drawing.StringFormat
-    $format.Alignment = 'Center'
-    $format.LineAlignment = 'Center'
-    $g.DrawString([string][char]0xE767, $font, [Drawing.Brushes]::White, (New-Object Drawing.RectangleF(0, 1, 32, 32)), $format)
-    $g.Dispose()
-    return [Drawing.Icon]::FromHandle($bmp.GetHicon())
+    # Del tamano que pide la barra de tareas con la escala de esta pantalla. No
+    # sirve SystemInformation: a un proceso que no declara la escala siempre le
+    # dice 16, y Windows lo estiraria.
+    $escala = (Get-ItemProperty -LiteralPath 'HKCU:\Control Panel\Desktop\WindowMetrics' -Name AppliedDPI -ErrorAction SilentlyContinue).AppliedDPI
+    $lado = $(if ($escala) { [int](16 * $escala / 96) } else { 16 })
+    $ruta = Join-Path $paths.Root 'iconos\yomika-voice.ico'
+    try { return (New-Object Drawing.Icon($ruta, $lado, $lado)) }
+    catch {
+        Write-DaemonLog ('No se pudo abrir el icono: {0}' -f $_.Exception.Message)
+        return [Drawing.SystemIcons]::Application.Clone()
+    }
 }
 
 $readKey = ($script:hotkeyReport | Where-Object { $_.Action -eq 'read' -and $_.Active } | Select-Object -First 1).Text
 $script:tray = New-Object Windows.Forms.NotifyIcon
 $script:tray.Icon = New-TrayIcon
-$script:tray.Text = $(if ($readKey) { (T 'Read Aloud - {0} para leer') -f $readKey } else { 'Read Aloud' })
+$script:tray.Text = $(if ($readKey) { (T 'Yomika-Voice - {0} para leer') -f $readKey } else { 'Yomika-Voice' })
 $trayMenu = New-Object Windows.Forms.ContextMenuStrip
 $itemAjustes = $trayMenu.Items.Add((T 'Ajustes'))
 $itemAjustes.Add_Click({ Show-SettingsWindow })
@@ -8321,10 +8316,10 @@ $trayMenu.Add_Opening({ $itemVoz.Visible = [bool]$sync.TranslateStatus.VoiceHeld
 # para tomar una version nueva sin el instalador (git pull).
 $itemGuia = $trayMenu.Items.Add((T ('Gu' + [char]0xED + 'a de uso')))
 $itemGuia.Add_Click({ try { Start-Process (Get-DocUrl -Name 'guia.md') } catch { Write-DaemonLog ('No se pudo abrir la guia: {0}' -f $_.Exception.Message) } })
-$itemReiniciar = $trayMenu.Items.Add((T 'Reiniciar Read Aloud'))
+$itemReiniciar = $trayMenu.Items.Add((T 'Reiniciar Yomika-Voice'))
 $itemReiniciar.Add_Click({ Restart-Lector -Motivo 'la bandeja' })
 [void]$trayMenu.Items.Add('-')
-$itemSalir = $trayMenu.Items.Add((T 'Salir de Read Aloud'))
+$itemSalir = $trayMenu.Items.Add((T 'Salir de Yomika-Voice'))
 $itemSalir.Add_Click({
     $sync.Requests.Enqueue('{"cmd":"quit"}')
     $sync.WakeUi.Invoke()
@@ -8353,17 +8348,17 @@ $hotkeyInUse = @($hotkeyFailed | Where-Object { $_.Reason -ne 'altgr' })
 $hotkeyAltGr = @($hotkeyFailed | Where-Object { $_.Reason -eq 'altgr' })
 if ($hotkeyInUse.Count -gt 0) {
     $lista = ($hotkeyInUse | ForEach-Object { $_.Text }) -join ', '
-    $script:tray.ShowBalloonTip(8000, 'Read Aloud', ((T 'Estos atajos no se pudieron activar porque otro programa los usa: {0}. Cambialos en los ajustes.') -f $lista), [Windows.Forms.ToolTipIcon]::Warning)
+    $script:tray.ShowBalloonTip(8000, 'Yomika-Voice', ((T 'Estos atajos no se pudieron activar porque otro programa los usa: {0}. Cambialos en los ajustes.') -f $lista), [Windows.Forms.ToolTipIcon]::Warning)
 } elseif ($hotkeyAltGr.Count -gt 0) {
     # Ctrl+Alt es AltGr en los teclados en espanol: un atajo que escribe un
     # caracter no se activa, para no quitarselo al usuario.
     $lista = ($hotkeyAltGr | ForEach-Object { '{0} ({1})' -f $_.Text, $_.Writes }) -join ', '
-    $script:tray.ShowBalloonTip(8000, 'Read Aloud', ((T 'Estos atajos escriben un caracter con AltGr en tu teclado y no se activaron: {0}. Cambialos en los ajustes.') -f $lista), [Windows.Forms.ToolTipIcon]::Warning)
+    $script:tray.ShowBalloonTip(8000, 'Yomika-Voice', ((T 'Estos atajos escriben un caracter con AltGr en tu teclado y no se activaron: {0}. Cambialos en los ajustes.') -f $lista), [Windows.Forms.ToolTipIcon]::Warning)
 }
 
 # --------------------------------------------------------------------------
 # Aviso de versiones nuevas (ajuste UpdateCheck). Una consulta a GitHub al dia y
-# al abrir Read Aloud, en otro hilo para no frenar la ventana. Solo avisa con un
+# al abrir Yomika-Voice, en otro hilo para no frenar la ventana. Solo avisa con un
 # globo en la bandeja: el instalador se descarga y se abre desde los ajustes,
 # con confirmacion. Si la consulta falla (sin internet), se reintenta en una hora.
 # --------------------------------------------------------------------------
@@ -8371,7 +8366,7 @@ $script:estadoActualizaciones = Read-UpdateState -Path $paths.UpdateStateFile
 $script:revisionActual = $null
 $script:avisoActualizacion = $false
 $script:proximaRevision = [DateTime]::UtcNow.AddSeconds(45)
-# Con "Actualizar solo" se busca cada vez que se abre Read Aloud; solo con el
+# Con "Actualizar solo" se busca cada vez que se abre Yomika-Voice; solo con el
 # aviso, una vez al dia.
 if (-not [bool]$settings.UpdateAuto -and -not (Test-UpdateCheckDue -LastCheckUtc $script:estadoActualizaciones.LastCheckUtc -NowUtc ([DateTime]::UtcNow))) {
     $script:proximaRevision = ([datetime]$script:estadoActualizaciones.LastCheckUtc).AddHours(24)
@@ -8403,8 +8398,8 @@ function Step-SupportPrompt {
     try { Write-SupportState -Path $paths.SupportStateFile -State $script:apoyo } catch { }
     $script:ultimoGlobo = 'apoyo'
     Write-DaemonLog ('Apoyo: se ofrece una estrella en GitHub, una sola vez ({0} lecturas en {1} dias).' -f $script:apoyo.Uses, @($script:apoyo.Days).Count)
-    $texto = T ([string][char]0xBF + 'Te sirve Read Aloud? Si quieres apoyarlo, haz clic aqu' + [char]0xED + ' y dale una estrella en GitHub. Este aviso no vuelve a salir.')
-    try { $script:tray.ShowBalloonTip(15000, 'Read Aloud', $texto, [Windows.Forms.ToolTipIcon]::Info) } catch { }
+    $texto = T ([string][char]0xBF + 'Te sirve Yomika-Voice? Si quieres apoyarlo, haz clic aqu' + [char]0xED + ' y dale una estrella en GitHub. Este aviso no vuelve a salir.')
+    try { $script:tray.ShowBalloonTip(15000, 'Yomika-Voice', $texto, [Windows.Forms.ToolTipIcon]::Info) } catch { }
 }
 
 function Step-UpdateCheck {
@@ -8451,7 +8446,7 @@ function Step-UpdateCheck {
             $script:avisoActualizacion = $true
             $script:ultimoGlobo = ''
             Write-DaemonLog ('Hay una version nueva: {0} (esta es la {1}).' -f $release.tag_name, $actual)
-            $script:tray.ShowBalloonTip(15000, 'Read Aloud', ((T 'Hay una version nueva de Read Aloud: {0}. Haz clic para verla e instalarla.') -f $release.tag_name), [Windows.Forms.ToolTipIcon]::Info)
+            $script:tray.ShowBalloonTip(15000, 'Yomika-Voice', ((T 'Hay una version nueva de Yomika-Voice: {0}. Haz clic para verla e instalarla.') -f $release.tag_name), [Windows.Forms.ToolTipIcon]::Info)
         }
     }
     Write-UpdateState -Path $paths.UpdateStateFile -State $script:estadoActualizaciones
@@ -8462,7 +8457,7 @@ function Step-UpdateCheck {
 # comprobar el instalador, o poner al dia la copia de git) y se aplica en el
 # pulso cuando no suena nada, no hay una traduccion a medias, los ajustes
 # estan cerrados y paso un minuto desde lo ultimo que sono. Con el
-# instalador, Read Aloud se cierra (el instalador lo cierra) y el instalador
+# instalador, Yomika-Voice se cierra (el instalador lo cierra) y el instalador
 # lo vuelve a abrir; con git, se reinicia.
 # --------------------------------------------------------------------------
 $script:autoActualizacion = $null
@@ -8499,7 +8494,7 @@ function Start-AutoUpdate {
 }
 
 function Set-ActualizacionPedida {
-    # Anota que la actualizacion se pidio a mano: al volver, Read Aloud abre
+    # Anota que la actualizacion se pidio a mano: al volver, Yomika-Voice abre
     # Acerca de con la version nueva, para que se vea que funciono.
     $script:estadoActualizaciones.ShowAbout = $true
     Write-UpdateState -Path $paths.UpdateStateFile -State $script:estadoActualizaciones
@@ -8548,8 +8543,8 @@ function Step-AutoUpdate {
         Restart-Lector -Motivo ('la actualizacion automatica a la {0} (git)' -f $u.Version)
         return
     }
-    Write-DaemonLog ('Actualizar solo: se instala la {0} sin ventanas; el instalador cierra Read Aloud y lo vuelve a abrir.' -f $u.Version)
-    try { $script:tray.ShowBalloonTip(8000, 'Read Aloud', ((T ('Read Aloud se actualiza a la {0}: se cierra y vuelve a abrirse solo en un minuto.')) -f $u.Version), [Windows.Forms.ToolTipIcon]::Info) } catch { }
+    Write-DaemonLog ('Actualizar solo: se instala la {0} sin ventanas; el instalador cierra Yomika-Voice y lo vuelve a abrir.' -f $u.Version)
+    try { $script:tray.ShowBalloonTip(8000, 'Yomika-Voice', ((T ('Yomika-Voice se actualiza a la {0}: se cierra y vuelve a abrirse solo en un minuto.')) -f $u.Version), [Windows.Forms.ToolTipIcon]::Info) } catch { }
     try {
         Save-PlayerState
         Add-AutoInstallAttempt -State $script:estadoActualizaciones -Version $u.Version
@@ -8565,8 +8560,8 @@ function Step-AutoUpdate {
 # vez.
 $versionActual = Get-ReadAloudVersion -Root $paths.Root
 if ($script:estadoActualizaciones.LastRunVersion -and $script:estadoActualizaciones.LastRunVersion -ne $versionActual) {
-    Write-DaemonLog ('Read Aloud se actualizo: {0} -> {1}.' -f $script:estadoActualizaciones.LastRunVersion, $versionActual)
-    try { $script:tray.ShowBalloonTip(10000, 'Read Aloud', ((T ('Read Aloud se actualiz' + [char]0xF3 + ' a la {0}. Las novedades, en GitHub.')) -f $versionActual), [Windows.Forms.ToolTipIcon]::Info) } catch { }
+    Write-DaemonLog ('Yomika-Voice se actualizo: {0} -> {1}.' -f $script:estadoActualizaciones.LastRunVersion, $versionActual)
+    try { $script:tray.ShowBalloonTip(10000, 'Yomika-Voice', ((T ('Yomika-Voice se actualiz' + [char]0xF3 + ' a la {0}. Las novedades, en GitHub.')) -f $versionActual), [Windows.Forms.ToolTipIcon]::Info) } catch { }
 }
 if ($script:estadoActualizaciones.ShowAbout) {
     $script:estadoActualizaciones.ShowAbout = $false

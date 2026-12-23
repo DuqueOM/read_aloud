@@ -1,10 +1,14 @@
-# Read Aloud
+<img src="iconos/yomika-voice.svg" width="96" alt="">
+
+# Yomika-Voice
+
+**by DuqueOM** · formerly Read Aloud
 
 English · [Español](README.es.md)
 
-**Select text. Press a shortcut. Listen.** Read Aloud reads English and Spanish on your Windows PC, even when both appear in the same document.
+**Select text. Press a shortcut. Listen.** Yomika-Voice reads English and Spanish on your Windows PC, even when both appear in the same document.
 
-**[Download for Windows](https://github.com/DuqueOM/read_aloud/releases/latest)** · [User guide](docs/guide.md) · [Watch the demo](docs/media/en/demo.mp4)
+**[Download for Windows](https://github.com/DuqueOM/yomika-voice/releases/latest)** · [User guide](docs/guide.md) · [Watch the demo](docs/media/en/demo.mp4)
 
 Free · Windows 10 or 11, 64-bit · No account or dedicated GPU required for basic reading
 
@@ -21,7 +25,7 @@ Free · Windows 10 or 11, 64-bit · No account or dedicated GPU required for bas
 
 ## Get started
 
-1. Open the [latest release](https://github.com/DuqueOM/read_aloud/releases/latest) and choose `ReadAloud-Setup-<version>.exe` under **Assets**.
+1. Open the [latest release](https://github.com/DuqueOM/yomika-voice/releases/latest) and choose `Yomika-Voice-Setup-<version>.exe` under **Assets**.
 2. Run the installer. It downloads voices and offers optional translation and dictionary components. Look for the tray icon near the clock.
 3. Select text in an app that lets you copy it and press **Ctrl+Alt+V**. No need to copy first.
 
@@ -56,10 +60,10 @@ Click a sentence to jump to it. Word highlighting follows estimated timing and c
 
 **Which languages are available?** English and Spanish. French, German, Portuguese and Italian are optional demos that have not been reviewed by speakers of those languages.
 
-**How do I uninstall it?** Open Windows Settings → Apps, find Read Aloud and choose Uninstall. You can keep your settings and dictionary.
+**How do I uninstall it?** Open Windows Settings → Apps, find Yomika-Voice and choose Uninstall. You can keep your settings and dictionary.
 
 ## Help and credits
 
-[User guide](docs/guide.md) · [Technical reference and development](docs/reference.md) · [Report a problem](https://github.com/DuqueOM/read_aloud/issues)
+[User guide](docs/guide.md) · [Technical reference and development](docs/reference.md) · [Report a problem](https://github.com/DuqueOM/yomika-voice/issues)
 
 [Credits and component licenses](docs/reference.md#credits-and-license) · [Apache 2.0](LICENSE) · [Notices](NOTICE)

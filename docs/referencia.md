@@ -1,6 +1,6 @@
 # Referencia técnica
 
-[Read Aloud](../README.es.md) · [Guía de uso](guia.md) · [English](reference.md)
+[Yomika-Voice](../README.es.md) · [Guía de uso](guia.md) · [English](reference.md)
 
 ## Qué tiene por dentro
 
@@ -77,18 +77,18 @@ repositorio y de tu carpeta de Inicio.
 ## Instalación
 
 **La forma fácil (no hace falta saber programar).** Descarga
-`ReadAloud-Setup-<versión>.exe` del
-[último release](https://github.com/DuqueOM/read_aloud/releases/latest), ábrelo
+`Yomika-Voice-Setup-<versión>.exe` del
+[último release](https://github.com/DuqueOM/yomika-voice/releases/latest), ábrelo
 y sigue el asistente. Se instala solo para tu usuario (sin permisos de
 administrador), descarga las voces (unos 200 MB, una sola vez) y, si dejas
-marcada la casilla, abre Read Aloud cada vez que inicias sesión. Después,
+marcada la casilla, abre Yomika-Voice cada vez que inicias sesión. Después,
 selecciona cualquier texto y pulsa `Ctrl+Alt+V`.
 
 [Verificación del instalador y aviso de Windows](guia.md#1-instalarlo)
 
 El instalador puede dejar un acceso directo en el escritorio que abre los
-ajustes (sin leer nada), y el menú Inicio trae "Ajustes de Read Aloud",
-"Cerrar Read Aloud", "Instalar o reparar las voces" y "Desinstalar Read Aloud"
+ajustes (sin leer nada), y el menú Inicio trae "Ajustes de Yomika-Voice",
+"Cerrar Yomika-Voice", "Instalar o reparar las voces" y "Desinstalar Yomika-Voice"
 (también en "Aplicaciones" de la Configuración de Windows; pregunta si quieres
 conservar tus ajustes y tu diccionario).
 
@@ -111,7 +111,7 @@ falla, la lectura funciona igual y el instalador te dice cómo reintentar. Ver
 ajustes, tu diccionario de pronunciación, `config/settings.psd1` y
 `config/settings.local.psd1`. Los diccionarios de fábrica
 (`config/terms_*.tsv`) se reemplazan por los nuevos; los anteriores quedan en
-`copia_de_config_anterior`. Read Aloud consulta GitHub al abrirse y una vez al
+`copia_de_config_anterior`. Yomika-Voice consulta GitHub al abrirse y una vez al
 día; si hay una versión nueva, la baja, comprueba su SHA-256 y la instala cuando
 no estás leyendo. La consulta no incluye tu texto ni el audio. Para evitar
 consultas automáticas, abre Ajustes > Acerca de y apaga «Actualizar solo» y
@@ -121,8 +121,8 @@ después «Avisarme cuando haya una versión nueva».
 **Desde el repositorio (para desarrolladores):**
 
 ```powershell
-git clone https://github.com/DuqueOM/read_aloud.git
-cd read_aloud
+git clone https://github.com/DuqueOM/yomika-voice.git
+cd yomika-voice
 .\setup.ps1
 .\install_startup.ps1
 ```
@@ -130,7 +130,7 @@ cd read_aloud
 `setup.ps1` descarga el motor Piper y los modelos de voz, que no están en el
 repositorio porque pesan demasiado para Git. `install_startup.ps1` deja los
 atajos y el motor activos cada vez que inicias sesión en Windows. Si lo
-cierras, se abre de nuevo con **Read Aloud**, en el escritorio o en el menú
+cierras, se abre de nuevo con **Yomika-Voice**, en el escritorio o en el menú
 Inicio.
 
 Si PowerShell se niega a ejecutar los scripts, ábrelos así una sola vez:
@@ -230,7 +230,7 @@ carpeta de la voz propia, va en `config/settings.local.psd1`, que Git ignora.
 
 Nada de lo que cambias en el panel pide reiniciar (solo el idioma de la
 interfaz reinicia el lector, solo). Después de editar `settings.psd1` a mano,
-cierra el proceso desde la consola, o con "Cerrar Read Aloud" del menú Inicio, y
+cierra el proceso desde la consola, o con "Cerrar Yomika-Voice" del menú Inicio, y
 la próxima lectura lo vuelve a arrancar:
 
 ```powershell
@@ -250,7 +250,7 @@ Los casos frecuentes y su solución están en
 
 ## Voz personalizada
 
-Además de las voces de Piper, Read Aloud puede leer con
+Además de las voces de Piper, Yomika-Voice puede leer con
 [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS): con la voz de alta calidad de
 cada idioma, con una creada desde una grabación de 10 a 30 segundos, o con una
 entrenada con tus grabaciones. Todas necesitan una tarjeta NVIDIA de 8 GB y su
@@ -262,7 +262,7 @@ la tarjeta o la voz, se lee con Piper como siempre.
 
 - [docs/voz-personalizada.md](voz-personalizada.md) explica, paso a paso,
   cómo sacar una voz de grabaciones donde habla junto a otras, entrenarla y
-  usarla en Read Aloud. El código está en `voz_personalizada/`.
+  usarla en Yomika-Voice. El código está en `voz_personalizada/`.
 - [docs/configuracion.md](configuracion.md#voz-propia-con-qwen3-tts)
   tiene los ajustes de la voz propia.
 - [docs/adr/](adr/README.md) reúne las decisiones importantes del proceso
@@ -332,7 +332,7 @@ read_aloud_piper/           Motor, voces y traductores (lo crea setup.ps1)
 ## Comentarios y contacto
 
 ¿Encontraste un error, tienes una idea o una sugerencia? Abre una
-[incidencia](https://github.com/DuqueOM/read_aloud/issues) para que otras
+[incidencia](https://github.com/DuqueOM/yomika-voice/issues) para que otras
 personas la vean y la completen, o escríbeme directamente a
 [duqueortegamutis@gmail.com](mailto:duqueortegamutis@gmail.com). Leo todo.
 

@@ -2,7 +2,7 @@
 
 ## Más idiomas (demo)
 
-Read Aloud trae español e inglés. Desde la 1.6.0 se pueden agregar cuatro más,
+Yomika-Voice trae español e inglés. Desde la 1.6.0 se pueden agregar cuatro más,
 como **demo**: ningún hablante ha revisado su calidad; solo pruebas
 automáticas y jueces de IA.
 
@@ -94,7 +94,7 @@ Debajo de la lista, **Más voces, para cualquier idioma** tiene dos botones
 **Crear una voz desde una grabación** imita el timbre de una grabación de 10 a
 30 segundos (WAV, FLAC, MP3 u OGG), sin entrenar; para que además copie tu
 forma de hablar, entrénala con [voz-personalizada.md](voz-personalizada.md).
-Puedes usar el modelo de Read Aloud (Qwen3-TTS 1.7B Base) u otro que hayas
+Puedes usar el modelo de Yomika-Voice (Qwen3-TTS 1.7B Base) u otro que hayas
 descargado, eligiendo el `config.json` de su carpeta. Ese modelo debe ser un
 Qwen3-TTS **Base** con sus pesos en `.safetensors`; solo está probado el 1.7B.
 En la tarjeta cabe un modelo base a la vez: manda el de la voz del idioma
@@ -109,7 +109,7 @@ Qué se puede hacer con cada motor:
 | Entrenar una con la guía | No | No | Sí |
 | Leer un párrafo de corrido, con el tono parejo entre frases | No | No | Sí, en español e inglés |
 
-Con Kokoro, Read Aloud usa una voz para el español (Dora) y otra para el inglés
+Con Kokoro, Yomika-Voice usa una voz para el español (Dora) y otra para el inglés
 (Heart); elegir entre las demás que trae el modelo está
 [propuesto](adr/0020-voz-kokoro-sin-tarjeta.md#propuesta-elegir-la-voz). Cada frase se
 genera aparte, pero su tono cambia poco de una a otra (0,38 semitonos de media,

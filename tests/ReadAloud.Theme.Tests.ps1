@@ -52,8 +52,9 @@ Describe 'Convert-XamlTheme' {
 }
 
 Describe 'Acentos y colores en codigo' {
-    It 'un acento desconocido cae en verde' {
-        (Get-ThemePalette -Mode 'dark' -Accent 'nada').AccentText | Should -BeExactly '#9AE6B4'
+    It 'un acento desconocido cae en el de fabrica, el violeta' {
+        (Get-ThemePalette -Mode 'dark' -Accent 'nada').AccentText | Should -BeExactly '#D8B4FE'
+        (Import-PowerShellDataFile (Join-Path $PSScriptRoot '..\config\settings.psd1')).Accent | Should -BeExactly 'purple'
     }
 
     It 'los textos se leen: contraste de 4,5 o mas sobre la barra y el panel (<_>)' -ForEach 'dark', 'light' {
@@ -115,19 +116,13 @@ Describe 'Tema en tiempo real (recursos dinamicos)' {
     }
 }
 
-Describe 'Save-AppIconFile' {
-    It 'escribe un .ico valido con cuatro imagenes PNG' {
-        $f = Join-Path $TestDrive 'a.ico'
-        Save-AppIconFile -Path $f
-        $b = [IO.File]::ReadAllBytes($f)
-        # ICONDIR: reservado 0, tipo 1, cuatro imagenes
-        [BitConverter]::ToUInt16($b, 0) | Should -Be 0
-        [BitConverter]::ToUInt16($b, 2) | Should -Be 1
-        [BitConverter]::ToUInt16($b, 4) | Should -Be 4
-        # la primera imagen empieza tras el directorio y es un PNG
-        $offset = [BitConverter]::ToUInt32($b, 6 + 12)
-        $offset | Should -Be (6 + 16 * 4)
-        $b[$offset] | Should -Be 0x89
-        [Text.Encoding]::ASCII.GetString($b, $offset + 1, 3) | Should -BeExactly 'PNG'
+Describe 'Icono de la app' {
+    It 'trae los tamanos de la bandeja y de los accesos directos' {
+        Add-Type -AssemblyName System.Drawing
+        $f = Join-Path $PSScriptRoot '..\iconos\yomika-voice.ico'
+        foreach ($t in 16, 20, 24, 32, 48) {
+            $i = New-Object Drawing.Icon($f, $t, $t)
+            try { $i.Width | Should -Be $t } finally { $i.Dispose() }
+        }
     }
 }

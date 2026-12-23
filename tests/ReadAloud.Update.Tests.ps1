@@ -32,13 +32,22 @@ Describe 'Select-InstallerAsset' {
     It 'elige el instalador y su suma entre los archivos del release' {
         $release = [pscustomobject]@{ assets = @(
             [pscustomobject]@{ name = 'Source.zip'; browser_download_url = 'u0'; size = 1 }
-            [pscustomobject]@{ name = 'ReadAloud-Setup-1.3.0.exe.sha256'; browser_download_url = 'u2'; size = 90 }
-            [pscustomobject]@{ name = 'ReadAloud-Setup-1.3.0.exe'; browser_download_url = 'u1'; size = 2200000 }
+            [pscustomobject]@{ name = 'Yomika-Voice-Setup-1.3.0.exe.sha256'; browser_download_url = 'u2'; size = 90 }
+            [pscustomobject]@{ name = 'Yomika-Voice-Setup-1.3.0.exe'; browser_download_url = 'u1'; size = 2200000 }
         ) }
         $a = Select-InstallerAsset $release
-        $a.Name | Should -BeExactly 'ReadAloud-Setup-1.3.0.exe'
+        $a.Name | Should -BeExactly 'Yomika-Voice-Setup-1.3.0.exe'
         $a.Url | Should -BeExactly 'u1'
         $a.ShaUrl | Should -BeExactly 'u2'
+    }
+
+    It 'un release trae los dos nombres: cada version encuentra el suyo' {
+        # La 1.11 y las anteriores solo aceptan ReadAloud-Setup-<version>.exe.
+        $flujo = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\.github\workflows\release.yml'))
+        $flujo | Should -Match "'\^Yomika-Voice-', 'ReadAloud-'"
+        $release = [pscustomobject]@{ tag_name = 'v1.12.0'; assets = @(foreach ($n in 'Yomika-Voice', 'ReadAloud') { foreach ($x in '.exe', '.exe.sha256') {
+            [pscustomobject]@{ name = "$n-Setup-1.12.0$x"; browser_download_url = $n; size = 1 } } }) }
+        (Select-InstallerAsset $release).Name | Should -BeExactly 'Yomika-Voice-Setup-1.12.0.exe'
     }
 
     It 'sin instalador devuelve nulo' {
@@ -49,7 +58,7 @@ Describe 'Select-InstallerAsset' {
 Describe 'Suma SHA-256' {
     It 'Get-ExpectedHash saca el hash del archivo .sha256' {
         $h = ('ab' * 32)
-        Get-ExpectedHash "$h  ReadAloud-Setup-1.3.0.exe" | Should -BeExactly $h
+        Get-ExpectedHash "$h  Yomika-Voice-Setup-1.3.0.exe" | Should -BeExactly $h
         Get-ExpectedHash 'sin hash' | Should -BeExactly ''
     }
 
@@ -80,7 +89,7 @@ Describe 'Get-DiagnosticText' {
         )
         $t = Get-DiagnosticText -Version '1.2.0' -Engines @{ es = 'qwen'; en = 'piper' } -HotkeyReport $report `
             -LogTail @("error en $env:USERPROFILE\algo")
-        $t | Should -Match 'Read Aloud 1.2.0'
+        $t | Should -Match 'Yomika-Voice 1.2.0'
         $t | Should -Match 'Motores: es=qwen, en=piper'
         $t | Should -Match 'stop: Ctrl\+Shift\+Q \(in-use\)'
         $t | Should -Not -Match ([regex]::Escape($env:USERPROFILE))
@@ -167,7 +176,7 @@ Describe 'Una estrella en GitHub, una sola vez' {
     }
 
     It 'el clic abre la pagina del repositorio, el globo sale sin nada sonando y cada lectura cuenta' {
-        Get-RepoUrl | Should -Be 'https://github.com/DuqueOM/read_aloud'
+        Get-RepoUrl | Should -Be 'https://github.com/DuqueOM/yomika-voice'
         $d = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'), [Text.Encoding]::UTF8)
         $p = [regex]::Match($d, '(?s)function Step-SupportPrompt \{.*?\n\}').Value
         $p | Should -Match '\$state\.IsPlaying'

@@ -41,7 +41,7 @@ def proceso_vivo(pid: int) -> bool:
 
 
 def marcar_tarjeta(archivo: str) -> bool:
-    """Mientras exista, Read Aloud lee con Piper y la voz le deja la tarjeta
+    """Mientras exista, Yomika-Voice lee con Piper y la voz le deja la tarjeta
     grafica a este paso (lib\\servidor_qwen.py, --marca). False si otro paso
     vivo ya la tiene marcada."""
     return reserva_gpu.reservar(Path(archivo) if archivo else None, proceso_vivo)
@@ -57,7 +57,9 @@ def main() -> int:
     argumentos.add_argument("--hf-home", required=True, help="cache de Hugging Face con el modelo base")
     argumentos.add_argument("--idioma", required=True, help="codigo del idioma de la voz: es, en, fr...")
     argumentos.add_argument("--nombre", default="", help="como se muestra en Ajustes")
-    argumentos.add_argument("--modelo", default=MODELO_BASE, help="modelo base: el de Read Aloud o la carpeta de otro")
+    argumentos.add_argument(
+        "--modelo", default=MODELO_BASE, help="modelo base: el de Yomika-Voice o la carpeta de otro"
+    )
     argumentos.add_argument("--marca", default="", help="archivo que avisa que la tarjeta esta ocupada")
     argumentos.add_argument("--espera", type=float, default=12.0, help="segundos para que la voz abierta la suelte")
     opciones = argumentos.parse_args()

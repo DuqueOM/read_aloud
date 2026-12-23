@@ -2,22 +2,22 @@
 
 [English](guide.md) · Español · [Página del proyecto](../README.es.md)
 
-Cómo se usa Read Aloud, paso a paso, sin nada técnico. Lo más detallado está
+Cómo se usa Yomika-Voice, paso a paso, sin nada técnico. Lo más detallado está
 en [configuracion.md](configuracion.md) (todos los ajustes),
 [traduccion.md](traduccion.md) (la traducción) y
 [problemas.md](problemas.md) (qué hacer si algo falla).
 
 ## 1. Instalarlo
 
-Baja `ReadAloud-Setup-<versión>.exe` de la
-[página de versiones](https://github.com/DuqueOM/read_aloud/releases/latest)
+Baja `Yomika-Voice-Setup-<versión>.exe` de la
+[página de versiones](https://github.com/DuqueOM/yomika-voice/releases/latest)
 y ábrelo. Funciona en Windows 10 y 11 de 64 bits, sin permisos de
 administrador. El asistente baja las voces (unos 200 MB), la traducción y el
-diccionario si los marcas, y al terminar abre Read Aloud.
+diccionario si los marcas, y al terminar abre Yomika-Voice.
 
 El instalador no está firmado y Windows SmartScreen puede mostrar un aviso. Comprueba el origen y compara la suma SHA-256 del archivo con la del `.sha256` de la misma versión. La coincidencia comprueba la integridad de la descarga, pero no certifica quién la publicó. Si desconoces el origen o las sumas difieren, detente.
 
-Read Aloud queda en la bandeja del sistema, junto al reloj. Si marcaste
+Yomika-Voice queda en la bandeja del sistema, junto al reloj. Si marcaste
 «Abrir al iniciar Windows», arranca solo cada vez.
 
 ## 2. Leer un texto
@@ -26,7 +26,7 @@ Read Aloud queda en la bandeja del sistema, junto al reloj. Si marcaste
    correo. No hace falta copiarlo.
 2. Pulsa **Ctrl+Alt+V**.
 
-La espera inicial depende del equipo, la longitud del texto y la voz elegida. Las frases siguientes se preparan mientras escuchas. Read Aloud distingue el español del inglés frase por frase y
+La espera inicial depende del equipo, la longitud del texto y la voz elegida. Las frases siguientes se preparan mientras escuchas. Yomika-Voice distingue el español del inglés frase por frase y
 lee cada una con la voz de su idioma, y dice los términos técnicos como los
 diría una persona («GitHub», «pull request»). También puede leer francés,
 alemán, portugués e italiano, si [los agregas](idiomas.md#más-idiomas-demo).
@@ -45,7 +45,7 @@ alemán, portugués e italiano, si [los agregas](idiomas.md#más-idiomas-demo).
 Cada atajo se cambia en **Ajustes, Atajos de teclado**: haz clic en el atajo y
 pulsa la combinación nueva. En los teclados en español Ctrl+Alt es lo mismo
 que AltGr; si eliges una combinación que con AltGr escribe algo (como la @),
-Read Aloud no la activa y te dice por qué.
+Yomika-Voice no la activa y te dice por qué.
 
 ## 3. El reproductor
 
@@ -97,7 +97,7 @@ El botón `≡` despliega el texto que se está leyendo.
 ## 5. Traducir
 
 Selecciona un texto en inglés o en español y pulsa **Ctrl+Alt+T** (o el botón
-Traducir del reproductor mientras lees). Read Aloud traduce al otro idioma, sin
+Traducir del reproductor mientras lees). Yomika-Voice traduce al otro idioma, sin
 conexión, y lee la traducción. Con [más idiomas](idiomas.md#más-idiomas-demo)
 (francés, alemán, portugués o italiano), traduce a tu idioma principal, y lo que
 ya está en ese idioma, al segundo; los dos se eligen en Ajustes, Idiomas y voces. En el panel, cada frase traducida va en
@@ -116,7 +116,7 @@ lee una traducción: la lectura sigue en la misma frase, en el otro modo.
 Hay dos niveles: **Básica**, ligera y más literal; y
 **Alta**, con un modelo de lenguaje, más natural, si el equipo tiene memoria
 para él. Con **Automática** (Ajustes, Traducción, «Calidad de la
-traducción»), Read Aloud elige la mejor que cabe en cada momento. Más detalle
+traducción»), Yomika-Voice elige la mejor que cabe en cada momento. Más detalle
 en [traduccion.md](traduccion.md).
 
 ## 6. El diccionario
@@ -139,7 +139,7 @@ up»») abre una ventana pequeña con:
   traducción de cada uno;
 - «Guardar», que la agrega a un archivo para estudiar con
   [Anki](https://apps.ankiweb.net/) (por defecto
-  `Documentos\Read Aloud\palabras_anki.csv`; se cambia en Ajustes,
+  `Documentos\Yomika-Voice\palabras_anki.csv`; se cambia en Ajustes,
   Diccionario y Anki).
 
 ![La ventana del diccionario con la palabra «sentence»: su traducción en la frase y la definición con su traducción](media/diccionario.png)
@@ -151,7 +151,7 @@ diccionario no está instalado, la ventana lo dice y lleva a descargarlo.
 ## 7. Los ajustes
 
 La tuerca del reproductor, doble clic en el icono de la bandeja o el acceso
-«Read Aloud» del escritorio abren los ajustes. Todo se guarda y se aplica al
+«Yomika-Voice» del escritorio abren los ajustes. Todo se guarda y se aplica al
 instante. La ventana se cierra sola cuando haces clic fuera de ella (en el
 reproductor, en el escritorio) o pasas a otro programa; también con `Esc`, la ✕
 o la tuerca. No se cierra mientras tiene abierto un cuadro suyo (el archivo de
@@ -170,13 +170,13 @@ A la izquierda están las categorías y un buscador: escribe una palabra («tema
 | Pronunciación | Cómo se dice cada palabra: busca una, cámbiala, pruébala y guárdala |
 | Atajos de teclado | Cambiar cada atajo |
 | Modelos y equipo | Descargas y reparación, «Medir este equipo» y lo técnico: el rendimiento de la voz propia, la prioridad de la tarjeta gráfica, el modelo del traductor y dónde corre |
-| Acerca de | La versión, las licencias, buscar actualizaciones, copiar el diagnóstico, esta guía y «Reiniciar Read Aloud» |
+| Acerca de | La versión, las licencias, buscar actualizaciones, copiar el diagnóstico, esta guía y «Reiniciar Yomika-Voice» |
 
-Lo técnico sale solo si tu equipo lo usa. Si no lo tocas, Read Aloud elige lo
+Lo técnico sale solo si tu equipo lo usa. Si no lo tocas, Yomika-Voice elige lo
 mejor para él. Y si una voz tarda más que su audio, Ajustes ofrece «Usar la voz
 más rápida».
 
-Dos ajustes de Modelos y equipo deciden cuánto usa Read Aloud: el
+Dos ajustes de Modelos y equipo deciden cuánto usa Yomika-Voice: el
 [perfil del equipo](configuracion.md#perfil-del-equipo), que limita memoria y
 tarjeta gráfica, y la [generación anticipada](configuracion.md#generación-anticipada),
 que decide cuánto audio se prepara por delante.
@@ -201,23 +201,23 @@ diccionario, quitas lo que no uses (va a la Papelera de reciclaje) y, con
 
 ## 8. El icono de la bandeja
 
-El icono junto al reloj dice que Read Aloud está activo. Su menú (clic
+El icono junto al reloj dice que Yomika-Voice está activo. Su menú (clic
 derecho):
 
 - **Ajustes**.
 - **Volver a la voz propia**: solo aparece si la voz propia le dejó la
   tarjeta gráfica al traductor.
 - **Guía de uso**: esta página.
-- **Reiniciar Read Aloud**: lo cierra y lo vuelve a abrir. Sirve si algo se
+- **Reiniciar Yomika-Voice**: lo cierra y lo vuelve a abrir. Sirve si algo se
   traba (una voz que no suena, un atajo que no responde).
-- **Salir de Read Aloud**: lo cierra del todo, con sus atajos.
+- **Salir de Yomika-Voice**: lo cierra del todo, con sus atajos.
 
 ## 9. Actualizar
 
-Desde la 1.5.4, Read Aloud **se actualiza solo** (Ajustes, Acerca de,
+Desde la 1.5.4, Yomika-Voice **se actualiza solo** (Ajustes, Acerca de,
 «Actualizar solo», activado de fábrica): al abrirse, y una vez al día, busca
 una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y
-la instala cuando no estás leyendo. Read Aloud se cierra, se actualiza sin
+la instala cuando no estás leyendo. Yomika-Voice se cierra, se actualiza sin
 ventanas y vuelve a abrirse solo; al volver, un globo junto al reloj dice la
 versión nueva. Tus ajustes y tus cambios de pronunciación se conservan.
 
@@ -226,15 +226,15 @@ esté activo, el lector seguirá consultando GitHub. Apaga ambos para detener
 las consultas automáticas. Consulta [Privacidad y conexiones](privacidad.md).
 Y siempre está «Buscar actualizaciones»: si hay una versión nueva,
 «Descargar e instalar» lo baja, comprueba su suma, actualiza y vuelve a abrir
-Read Aloud en Acerca de, para que veas la versión nueva.
+Yomika-Voice en Acerca de, para que veas la versión nueva.
 
-Si después de actualizar algo se ve como antes, usa «Reiniciar Read Aloud»
+Si después de actualizar algo se ve como antes, usa «Reiniciar Yomika-Voice»
 (en Acerca de o en el menú de la bandeja). Si sigue igual, mira
 [problemas.md](problemas.md) o abre una incidencia en
-[GitHub](https://github.com/DuqueOM/read_aloud/issues) con «Copiar
+[GitHub](https://github.com/DuqueOM/yomika-voice/issues) con «Copiar
 diagnóstico».
 
-Para desinstalar, abre Aplicaciones en la configuración de Windows, busca Read Aloud y elige Desinstalar. Tus ajustes, tu historial y tu diccionario se conservan, salvo que respondas que quieres borrarlos.
+Para desinstalar, abre Aplicaciones en la configuración de Windows, busca Yomika-Voice y elige Desinstalar. Tus ajustes, tu historial y tu diccionario se conservan, salvo que respondas que quieres borrarlos.
 
 ## 10. Otras voces y tu propia voz
 
@@ -255,7 +255,7 @@ con permiso de su dueño.
 Si tu voz falla o falta memoria, la lectura que la usaba la espera. Con «Seguir con
 la básica» continúa desde la misma frase.
 
-Para la tercera, Read Aloud puede leer con una voz entrenada por ti con Qwen3-TTS, si tienes
+Para la tercera, Yomika-Voice puede leer con una voz entrenada por ti con Qwen3-TTS, si tienes
 una tarjeta NVIDIA de 8 GB o más. Es un proceso para quien se maneja con la
 consola: [voz-personalizada.md](voz-personalizada.md) explica cómo preparar
 las grabaciones, entrenar la voz y dejarla leyendo aquí. En Ajustes, Idiomas y

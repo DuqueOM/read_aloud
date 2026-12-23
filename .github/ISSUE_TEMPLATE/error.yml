@@ -24,7 +24,7 @@ body:
     attributes:
       label: Diagnóstico
       description: |
-        En el icono de Read Aloud de la bandeja, "Ajustes", baja hasta "Acerca de" y pulsa
+        En el icono de Yomika-Voice de la bandeja, "Ajustes", baja hasta "Acerca de" y pulsa
         "Copiar diagnóstico". Pega aquí lo que se copió: lleva la versión, los motores, los
         atajos y el final del registro, sin los textos que leíste.
       render: text
