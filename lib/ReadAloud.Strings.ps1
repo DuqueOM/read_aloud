@@ -18,6 +18,8 @@ $script:RA_En = @{
     'Volumen. Clic: ajustar. Rueda: subir o bajar.' = 'Volume. Click: adjust. Wheel: up or down.'
     'Volumen {0}. Clic: ajustar. Rueda: subir o bajar.' = 'Volume {0}. Click: adjust. Wheel: up or down.'
     'Mostrar el texto que se esta leyendo' = 'Show the text being read'
+    'Ocultar el texto' = 'Hide the text'
+    'Texto de la lectura' = 'Text being read'
     'Ajustes' = 'Settings'
     'Cerrar' = 'Close'
     'Ajustes de Read Aloud' = 'Read Aloud settings'
@@ -135,11 +137,30 @@ $script:RA_En = @{
     'Voz propia en pausa: vuelve en menos de un minuto' = 'Own voice paused: back in less than a minute'
     'Voz propia en pausa: vuelve en {0} min' = 'Own voice paused: back in {0} min'
     'Voz propia en pausa mientras traduces' = 'Own voice paused while you translate'
+    'Se está usando otra voz' = 'Using a different voice'
+    'Regenerar' = 'Regenerate'
+    'Volver a generar solo este fragmento con la voz disponible' = 'Regenerate only this passage with the available voice'
     'Volver ahora' = 'Back now'
     'Volver a la voz propia' = 'Back to my own voice'
     'Vuelve la voz propia: tarda unos segundos en cargar' = 'Your own voice is coming back: it takes a few seconds to load'
     'Traducción rápida' = 'Quick translation'
     'Calidad de la traducción' = 'Translation quality'
+    'Si la traducción es dudosa' = 'If the translation is uncertain'
+    'Si cambian cifras o unidades se conserva el original. Se aplica en la próxima lectura.' = 'If numbers or units change, the original is kept. Applies to the next reading.'
+    'Mejor traducción con aviso' = 'Best eligible translation with a warning'
+    'Original con aviso' = 'Original with a warning'
+    'Pausar y preguntar' = 'Pause and ask'
+    'Nombres que se conservan' = 'Names to preserve'
+    'Uno por línea, hasta 32. Se guardan en este equipo y se aplican en la próxima lectura. Vacía la lista y guarda para borrarla.' = 'One per line, up to 32. Saved on this computer and applied to the next reading. Clear the list and save to remove it.'
+    'Cambios sin guardar' = 'Unsaved changes'
+    'Usa hasta 32 nombres de 100 caracteres como máximo.' = 'Use up to 32 names of at most 100 characters each.'
+    'Glosario guardado' = 'Glossary saved'
+    'No se pudo guardar el glosario.' = 'Could not save the glossary.'
+    'Aviso sonoro de traducción dudosa' = 'Sound for uncertain translations'
+    'No se pudo verificar la traducción. Se conserva el original.' = 'The translation could not be verified. Keeping the original.'
+    'Revisa la puntuación de la traducción.' = 'Check the punctuation of the translation.'
+    '¿Continuar en el idioma original para este fragmento? Elige No para detener la lectura.' = 'Continue in the original language for this passage? Choose No to stop reading.'
+    '¿Leer la traducción propuesta? Elige No para leer el original o Cancelar para detener la lectura.' = 'Read the suggested translation? Choose No for the original or Cancel to stop reading.'
     'Automática' = 'Automatic'
     'La mejor que cabe en el equipo en ese momento' = 'The best one that fits in this computer at that moment'
     'Básica' = 'Basic'
@@ -161,7 +182,7 @@ $script:RA_En = @{
     'Marcar en la otra versión lo que se lee' = 'Mark what is being read in the other version'
     'Siempre' = 'Always'
     'Actualizar solo' = 'Update automatically'
-    'Al abrir Read Aloud (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Read Aloud se cierra y vuelve a abrirse solo. Tus ajustes se conservan y no se envía ningún dato tuyo.' = 'When Read Aloud opens (and once a day) it looks for a new version on GitHub; if there is one, it downloads it, checks its SHA-256 sum and installs it while you are not reading: Read Aloud closes and reopens on its own. Your settings are kept and no data about you is sent.'
+    'Al abrir Read Aloud (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Read Aloud se cierra y vuelve a abrirse solo. Tus ajustes se conservan. La consulta no incluye tu texto ni el audio.' = 'When Read Aloud opens (and once a day) it looks for a new version on GitHub; if there is one, it downloads it, checks its SHA-256 sum and installs it while you are not reading: Read Aloud closes and reopens on its own. Your settings are kept. The check does not include your text or audio.'
     'Actualizando. Read Aloud se reinicia solo en unos segundos.' = 'Updating. Read Aloud restarts by itself in a few seconds.'
     'Read Aloud se actualiza a la {0}: se cierra y vuelve a abrirse solo en un minuto.' = 'Read Aloud is updating to {0}: it closes and reopens on its own in a minute.'
     'Read Aloud se actualizó a la {0}. Las novedades, en GitHub.' = 'Read Aloud was updated to {0}. What is new is on GitHub.'
@@ -276,6 +297,11 @@ $script:RA_En = @{
     'Falta voz.safetensors o no es la huella de una voz.' = 'voz.safetensors is missing or is not a voice print.'
     'Esa voz usa un modelo base que no esta en este equipo.' = 'That voice uses a base model that is not on this computer.'
     'El entrenamiento (lora.safetensors) no corresponde a su ajuste.json.' = 'The training file (lora.safetensors) does not match its ajuste.json.'
+    'El paquete.json de la voz no se puede leer.' = 'The voice''s paquete.json can''t be read.'
+    'Esa voz se exporto con otro formato, que esta version de Read Aloud no conoce.' = 'That voice was exported in another format, which this version of Read Aloud does not know.'
+    'Esa voz es de un motor que Read Aloud no puede usar.' = 'That voice is for an engine Read Aloud can''t use.'
+    'A la voz le falta un archivo o le sobra uno: vuelve a exportarla.' = 'The voice has a missing or an extra file: export it again.'
+    'Un archivo de la voz cambio despues de exportarla: vuelve a exportarla.' = 'A file in the voice changed after it was exported: export it again.'
     'En esa carpeta no hay un modelo (falta config.json).' = 'There is no model in that folder (config.json is missing).'
     'No es un Qwen3-TTS Base: solo esos pueden imitar una voz.' = 'It is not a Qwen3-TTS Base model: only those can copy a voice.'
     'El modelo trae archivos de PyTorch que pueden ejecutar codigo: usa uno solo con .safetensors.' = 'The model has PyTorch files that can run code: use one with .safetensors only.'
@@ -309,10 +335,74 @@ $script:RA_En = @{
     'Lee el original con la voz de su idioma y pone la traducción debajo de cada frase. También se cambia con el botón de subtítulos del reproductor.' = 'Reads the original with the voice of its language and puts the translation under each sentence. The subtitles button of the player also changes it.'
     'Tarjeta gráfica' = 'Graphics card'
     'Procesador' = 'Processor'
+    'Cuánto del equipo se usa' = 'How much of the computer it uses'
+    'Perfil del equipo' = 'Computer profile'
+    'Decide cuánta memoria, procesador y tarjeta gráfica puede usar Read Aloud. No cierra tus programas.' = 'Decides how much memory, processor and graphics card Read Aloud may use. It never closes your programs.'
+    'Equipo limitado' = 'Limited computer'
+    'Equilibrado' = 'Balanced'
+    'Máximo' = 'Maximum'
+    'Generación anticipada' = 'Reading ahead'
+    'Cuánto audio se prepara por delante de lo que suena, también en pausa. Más permite saltar sin esperar; menos gasta menos procesador, batería y disco.' = 'How much audio is prepared ahead of what is playing, also while paused. More lets you jump without waiting; less uses less processor, battery and disk.'
+    'Completa' = 'Everything'
+    'Equilibrada (unos 15 min)' = 'Balanced (about 15 min)'
+    'Limitada (unos 3 min)' = 'Limited (about 3 min)'
+    'Bajo demanda (unos 30 s)' = 'On demand (about 30 s)'
+    'Se prepara el texto entero, también en pausa: puedes saltar a cualquier parte.' = 'The whole text is prepared, also while paused: you can jump anywhere.'
+    'Se preparan unos 15 minutos por delante.' = 'About 15 minutes are prepared ahead.'
+    'Se preparan unos 3 minutos por delante.' = 'About 3 minutes are prepared ahead.'
+    'Se preparan unos 30 segundos por delante: gasta lo mínimo, y un salto hacia delante casi siempre espera.' = 'About 30 seconds are prepared ahead: it uses the least, and jumping forward almost always has to wait.'
+    'Es lo que corresponde a un equipo limitado.' = 'This is what a limited computer gets.'
+    'El equipo funciona con batería; enchufado se prepara entero.' = 'The computer is on battery; plugged in, everything is prepared.'
+    'El texto es muy largo y entero ocuparía más de 2 GB.' = 'The text is very long and all of it would take more than 2 GB.'
+    'Queda poco espacio en el disco, y se deja 1 GB libre.' = 'There is little disk space left, and 1 GB is kept free.'
+    'Queda poco espacio en el disco: se preparan {0} min por delante' = 'Little disk space left: preparing {0} min ahead'
+    'Queda poco espacio en el disco: se preparan {0} s por delante' = 'Little disk space left: preparing {0} s ahead'
+    'Poca memoria libre: lee la voz básica' = 'Low memory: the basic voice reads'
+    'Tu voz espera a que haya memoria libre' = 'Your voice is waiting for free memory'
+    'Tu voz vuelve al terminar la traduccion' = 'Your voice returns when the translation ends'
+    'Tu voz fallo: se vuelve a intentar' = 'Your voice failed: trying again'
+    'Tu voz se esta cargando' = 'Your voice is loading'
+    'Tu voz espera a que se libere la tarjeta grafica' = 'Your voice is waiting for the graphics card'
+    'Seguir con la básica' = 'Use the basic voice'
+    'No esperar a tu voz: el resto de esta lectura sigue con la voz básica' = 'Do not wait for your voice: the rest of this reading uses the basic voice'
+    'Sin espacio en el disco: sigue en cuanto lo haya' = 'No disk space: it continues when there is some'
+    'Muestra corta' = 'Short sample'
+    'Una frase con la voz que leería ahora. Si hay una lectura, se pausa y sigue después.' = 'One sentence with the voice that would read now. If something is being read, it pauses and continues afterwards.'
+    'Lectura: tu voz de Qwen3-TTS, en la tarjeta gráfica.' = 'Reading: your Qwen3-TTS voice, on the graphics card.'
+    'este perfil no usa la tarjeta gráfica' = 'this profile does not use the graphics card'
+    'no hay una voz propia instalada' = 'no custom voice is installed'
+    'no hay una tarjeta NVIDIA' = 'there is no NVIDIA graphics card'
+    'es la voz elegida en Idiomas y voces' = 'it is the voice chosen in Languages and voices'
+    'Lectura: {0}, en el procesador; {1}.' = 'Reading: {0}, on the processor; {1}.'
+    'Traducción: {0}, en la tarjeta gráfica.' = 'Translation: {0}, on the graphics card.'
+    'Traducción: {0}, en el procesador.' = 'Translation: {0}, on the processor.'
+    'Mientras tanto se lee con {0}: tu voz le deja la tarjeta.' = 'Meanwhile {0} reads, because your voice gives up the card.'
+    '{0} espera: otro paso está usando la tarjeta gráfica.' = '{0} has to wait: another step is using the graphics card.'
+    '{0} necesita una tarjeta NVIDIA.' = '{0} needs an NVIDIA graphics card.'
+    '{0} no cabe ahora: necesita {1:N1} GB y hay {2:N1}.' = '{0} does not fit now: it needs {1:N1} GB and there are {2:N1}.'
+    'Este equipo tiene poca memoria o pocos núcleos: se usa lo más ligero, salvo lo que elijas tú.' = 'This computer has little memory or few cores: the lightest options are used, except where you choose otherwise.'
+    'El traductor cede el paso a tus otros programas.' = 'The translator gives way to your other programs.'
+    'Un solo modelo pesado a la vez en la tarjeta gráfica: tu voz no se cierra para traducir.' = 'Only one heavy model at a time on the graphics card: your voice is not closed to translate.'
+    'Lo mejor que haya instalado, aunque tarde más en empezar y ocupe más memoria.' = 'The best that is installed, even if it takes longer to start and uses more memory.'
+    'Este perfil decide los ajustes que se ven apagados; los tuyos vuelven con Automático.' = 'This profile decides the settings shown as disabled; yours come back with Automatic.'
+    'Máximo usa lo mejor que haya instalado, aunque el equipo vaya más lento mientras tanto.' = 'Maximum uses the best that is installed, even if the computer is slower meanwhile.'
+    'Tarjeta gráfica: hasta {0:N1} GB (ahora hay {1:N1} libres).' = 'Graphics card: up to {0:N1} GB ({1:N1} free now).'
+    'Memoria RAM: hasta {0:N1} GB (ahora hay {1:N1} disponibles).' = 'RAM: up to {0:N1} GB ({1:N1} available now).'
+    'Tu voz puede cerrarse mientras traduce el modelo grande, y vuelve después.' = 'Your voice may be closed while the large model translates, and comes back afterwards.'
+    'Todavía no se sabe cuánta memoria ocuparía.' = 'How much memory it would use is not known yet.'
+    'No cierra ninguno de tus programas y deja libre el margen de siempre: lo que no quepa no se carga.' = 'It does not close any of your programs and keeps the usual margin free: whatever does not fit is not loaded.'
+    '¿Usar el perfil Máximo?' = 'Use the Maximum profile?'
+    'tu voz de Qwen3-TTS' = 'your Qwen3-TTS voice'
+    'Preparando la muestra...' = 'Preparing the sample...'
+    'Suena {0}.' = 'Playing {0}.'
+    'Tu voz no está cargada ahora, y la muestra no la carga.' = 'Your voice is not loaded now, and the sample does not load it.'
+    'No se pudo generar la muestra.' = 'The sample could not be generated.'
+    'Parar' = 'Stop'
     'Medir este equipo' = 'Measure this computer'
     'Prueba de uno o dos minutos que mide cuánto tardan las voces de Piper frente a lo que dura su audio, y cada traductor que cabe en este equipo, para que Automática elija mejor. Usa el procesador y la tarjeta mientras tanto.' = 'A one or two minute test that measures how long the Piper voices take compared with how long their audio lasts, and each translator that fits in this computer, so Automatic can choose better. It uses the processor and the graphics card meanwhile.'
     'Usar la voz más rápida' = 'Use the faster voice'
     'Preparando el audio...' = 'Preparing the audio...'
+    'Fallo el audio: pulsa reproducir' = 'Audio failed: press play'
     'No cerrar al terminar' = 'Keep open when it ends'
     '¿Te sirve Read Aloud? Si quieres apoyarlo, haz clic aquí y dale una estrella en GitHub. Este aviso no vuelve a salir.' = 'Is Read Aloud useful to you? To support it, click here and give it a star on GitHub. This notice will not appear again.'
     'No cerrar al terminar ({0}): {1}. Clic para cambiarlo.' = 'Keep open when it ends ({0}): {1}. Click to change it.'
@@ -377,7 +467,7 @@ $script:RA_En = @{
     'mío' = 'mine'
     'muy baja' = 'very low'
     'Avisarme cuando haya una versión nueva' = 'Tell me when there is a new version'
-    'Una consulta a GitHub al día; solo muestra un aviso, no instala nada sin que lo confirmes y no envía ningún dato tuyo.' = 'One query to GitHub a day; it only shows a notice, installs nothing without your confirmation and sends none of your data.'
+    'Consulta GitHub una vez al día sin enviar tu texto ni el audio. Solo avisa. Desactiva este aviso para detener las consultas automáticas.' = 'Checks GitHub once a day without sending your text or audio. Only shows a notice. Turn off this notice to stop automatic checks.'
     'Ya hay otro Read Aloud abierto, de otra carpeta: {0}. Por eso se sigue viendo esa version. Cierralo (su icono junto al reloj, Salir de Read Aloud) y vuelve a abrir Read Aloud.' = 'Another Read Aloud is already open, from another folder: {0}. That is why you still see that version. Close it (its icon by the clock, Quit Read Aloud) and open Read Aloud again.'
     'Hay una version nueva de Read Aloud: {0}. Haz clic para verla e instalarla.' ='There is a new version of Read Aloud: {0}. Click to see it and install it.'
     'Read Aloud no encontro el motor de voz o la voz en espanol (unos 200 MB). Descargarlos ahora? Se abrira una ventana que muestra el avance.' = 'Read Aloud could not find the voice engine or the Spanish voice (about 200 MB). Download them now? A window will open showing the progress.'
@@ -439,6 +529,7 @@ $script:RA_En = @{
     'Bajando {0}...' = 'Downloading {0}...'
     'Bajando {0}: {1} de {2}' = 'Downloading {0}: {1} of {2}'
     'Bajando lo dañado: {0}' = 'Downloading what was damaged: {0}'
+    'No se pudo cancelar. El proceso sigue activo.' = 'Could not cancel. The process is still running.'
     'Cancelado. Lo que ya se había completado se queda.' = 'Canceled. Anything already completed is kept.'
     'Completar' = 'Complete'
     'Comprobando lo instalado...' = 'Checking what is installed...'
@@ -545,6 +636,40 @@ function Resolve-UiLanguage {
     }
 }
 
+# El residente es ASCII: estos textos llegan sin tildes y se muestran con ellas.
+$script:RA_Es = @{
+    'Velocidad. Clic: elegir. Rueda: mas rapido o mas lento.' = 'Velocidad. Clic: elegir. Rueda: más rápido o más lento.'
+    'Mostrar el texto que se esta leyendo' = 'Mostrar el texto que se está leyendo'
+    'Mas opciones' = 'Más opciones'
+    'Cerrar al terminar una traduccion' = 'Cerrar al terminar una traducción'
+    'Traducir lo que se esta leyendo' = 'Traducir lo que se está leyendo'
+    'Copiar la traduccion' = 'Copiar la traducción'
+    'Traduccion copiada' = 'Traducción copiada'
+    'Esa voz se exporto con otro formato, que esta version de Read Aloud no conoce.' = 'Esa voz se exportó con otro formato, que esta versión de Read Aloud no conoce.'
+    'Un archivo de la voz cambio despues de exportarla: vuelve a exportarla.' = 'Un archivo de la voz cambió después de exportarla: vuelve a exportarla.'
+    'Tu voz vuelve al terminar la traduccion' = 'Tu voz vuelve al terminar la traducción'
+    'Tu voz fallo: se vuelve a intentar' = 'Tu voz falló: se vuelve a intentar'
+    'Tu voz se esta cargando' = 'Tu voz se está cargando'
+    'Tu voz espera a que se libere la tarjeta grafica' = 'Tu voz espera a que se libere la tarjeta gráfica'
+    'La traduccion esta desactivada en los ajustes.' = 'La traducción está desactivada en los ajustes.'
+    'Modo subtitulos' = 'Modo subtítulos'
+    'Modo subtitulos: {0}. Clic para cambiarlo; la lectura sigue desde la frase en que iba.' = 'Modo subtítulos: {0}. Clic para cambiarlo; la lectura sigue desde la frase en que iba.'
+    'Ver esta opcion' = 'Ver esta opción'
+    'locucion' = 'locución'
+    'contraccion' = 'contracción'
+    'interjeccion' = 'interjección'
+    'preposicion' = 'preposición'
+    'conjuncion' = 'conjunción'
+    'No esta en el diccionario.' = 'No está en el diccionario.'
+    'Esa voz es de un idioma que no esta instalado: agregalo primero.' = 'Esa voz es de un idioma que no está instalado: agrégalo primero.'
+    'Esa voz usa un modelo base que no esta en este equipo.' = 'Esa voz usa un modelo base que no está en este equipo.'
+    'Fallo el audio: pulsa reproducir' = 'Falló el audio: pulsa reproducir'
+    'Posicion de la lectura' = 'Posición de la lectura'
+    'Ya hay otro Read Aloud abierto, de otra carpeta: {0}. Por eso se sigue viendo esa version. Cierralo (su icono junto al reloj, Salir de Read Aloud) y vuelve a abrir Read Aloud.' = 'Ya hay otro Read Aloud abierto, de otra carpeta: {0}. Por eso se sigue viendo esa versión. Ciérralo (su icono junto al reloj, Salir de Read Aloud) y vuelve a abrir Read Aloud.'
+    'Read Aloud no encontro el motor de voz o la voz en espanol (unos 200 MB). Descargarlos ahora? Se abrira una ventana que muestra el avance.' = 'Read Aloud no encontró el motor de voz o la voz en español (unos 200 MB). ¿Descargarlos ahora? Se abrirá una ventana que muestra el avance.'
+    'Read Aloud no puede leer sin el motor de voz y la voz en espanol. Abre Instalar o reparar las voces en el menu Inicio, o mira read_aloud_piper\runtime\setup.log.' = 'Read Aloud no puede leer sin el motor de voz y la voz en español. Abre Instalar o reparar las voces en el menú Inicio, o mira read_aloud_piper\runtime\setup.log.'
+}
+
 function Set-UiLanguage {
     param([string]$Lang)
     $script:RA_UiLang = $(if ($Lang -eq 'en') { 'en' } else { 'es' })
@@ -558,27 +683,48 @@ function Get-EnglishTable {
     return $script:RA_En
 }
 
+function Get-SpanishTable {
+    return $script:RA_Es
+}
+
 function T {
     # El texto en el idioma de la interfaz; el espanol original si no hay traduccion.
     param([string]$Es)
 
-    if ($script:RA_UiLang -eq 'en' -and $script:RA_En.ContainsKey($Es)) { return $script:RA_En[$Es] }
+    $tabla = $(if ($script:RA_UiLang -eq 'en') { $script:RA_En } else { $script:RA_Es })
+    if ($tabla.ContainsKey($Es)) { return $tabla[$Es] }
     return $Es
+}
+
+function Get-RedoVoiceLabel {
+    if ($script:RA_UiLang -eq 'en') { return 'Regenerate this passage and restart reading' }
+    return 'Regenerar este fragmento y reiniciar la lectura'
+}
+
+function Get-TranslationNotice {
+    param([string]$Kind)
+    switch ($Kind) {
+        'AskTranslation' { return (T '¿Leer la traducción propuesta? Elige No para leer el original o Cancelar para detener la lectura.') }
+        'AskOriginal' { return (T '¿Continuar en el idioma original para este fragmento? Elige No para detener la lectura.') }
+        'Style' { return (T 'Revisa la puntuación de la traducción.') }
+        'Original' { return (T 'No se pudo verificar la traducción. Se conserva el original.') }
+    }
 }
 
 function Convert-XamlLanguage {
     # Traduce los textos de un XAML (Text, Content, ToolTip, Header, Title). En
-    # espanol lo devuelve igual.
+    # espanol solo pone las tildes de los que se escribieron sin ellas.
     param([string]$Xaml)
 
-    if ($script:RA_UiLang -ne 'en') { return $Xaml }
+    $tabla = $(if ($script:RA_UiLang -eq 'en') { $script:RA_En } else { $script:RA_Es })
 
     # La traduccion va escapada para XML: unas comillas dentro ("Look up")
     # cerraban el atributo y el XAML entero dejaba de cargar.
     return [regex]::Replace($Xaml, '\b(Text|Content|ToolTip|Header|Title|AutomationProperties\.Name|AutomationProperties\.HelpText)="([^"{][^"]*)"', [Text.RegularExpressions.MatchEvaluator]{
         param($m)
-        $value = $m.Groups[2].Value
-        if ($script:RA_En.ContainsKey($value)) { return $m.Groups[1].Value + '="' + [Security.SecurityElement]::Escape([string]$script:RA_En[$value]) + '"' }
+        # El residente es ASCII: sus acentos llegan como entidad (&#225;).
+        $value = [Net.WebUtility]::HtmlDecode($m.Groups[2].Value)
+        if ($tabla.ContainsKey($value)) { return $m.Groups[1].Value + '="' + [Security.SecurityElement]::Escape([string]$tabla[$value]) + '"' }
         return $m.Value
     })
 }
@@ -592,6 +738,17 @@ function Add-AutomationNames {
         param($m)
         $tag = $m.Value
         if ($tag -match 'AutomationProperties\.Name=') { return $tag }
+        # Un boton con palabras ya se llama como ellas; su ToolTip queda de ayuda.
+        if ($tag -match '\bContent="([^"{][^"]*)"' -and [Net.WebUtility]::HtmlDecode($Matches[1]) -match '\p{L}{3}') { return $tag }
         return '<' + $m.Groups[1].Value + $m.Groups[2].Value + 'ToolTip="' + $m.Groups[3].Value + '" AutomationProperties.Name="' + $m.Groups[3].Value + '"' + $m.Groups[4].Value + '>'
     })
+}
+
+function Set-ButtonHint {
+    # La descripcion de un boton con icono y su nombre para los lectores de
+    # pantalla: si cambia una sola, el otro sigue diciendo lo de antes.
+    param($Button, [string]$Text)
+
+    $Button.ToolTip = $Text
+    [Windows.Automation.AutomationProperties]::SetName($Button, $Text)
 }

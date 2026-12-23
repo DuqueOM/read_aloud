@@ -5,8 +5,8 @@
 # prueba con Pester. Lo que si toca la red se limita a Get-LatestRelease, a
 # Save-ReleaseInstaller y a Update-GitCheckout. Se consulta GitHub solo con
 # "Actualizar solo" (UpdateAuto, 1.5.4: al abrir Read Aloud y una vez al dia),
-# con el aviso de versiones nuevas (UpdateCheck) o al pulsar el boton. No se
-# envia ningun dato.
+# con el aviso de versiones nuevas (UpdateCheck) o al pulsar el boton. La consulta
+# no incluye texto ni audio de lectura.
 #
 # Solo ASCII: el archivo se carga tambien desde Windows PowerShell 5.1.
 
@@ -54,14 +54,16 @@ function Select-InstallerAsset {
     # su suma SHA-256. Devuelve $null si el release no trae instalador.
     param($Release)
 
-    $exe = $null
-    $sha = $null
-    foreach ($a in @($Release.assets)) {
-        if ($a.name -like 'ReadAloud-Setup-*.exe') { $exe = $a }
-        elseif ($a.name -like 'ReadAloud-Setup-*.exe.sha256') { $sha = $a }
-    }
-    if ($null -eq $exe) { return $null }
-    return @{ Name = $exe.name; Url = $exe.browser_download_url; Size = [long]$exe.size; ShaUrl = $(if ($sha) { $sha.browser_download_url } else { '' }) }
+    $tag = ([string]$Release.tag_name) -replace '^v',''
+    $candidatos = @($Release.assets | Where-Object {
+        $_.name -match '^ReadAloud-Setup-[0-9]+(\.[0-9]+){2,3}(-[A-Za-z0-9.-]+)?\.exe$' -and
+        (!$tag -or $_.name -ceq "ReadAloud-Setup-$tag.exe")
+    })
+    if ($candidatos.Count -ne 1) { return $null }
+    $exe = $candidatos[0]
+    $suma = @($Release.assets | Where-Object { $_.name -ceq ($exe.name + '.sha256') })
+    if ($suma.Count -ne 1) { return $null }
+    return @{ Name = $exe.name; Url = $exe.browser_download_url; Size = [long]$exe.size; ShaUrl = $suma[0].browser_download_url }
 }
 
 function Get-ExpectedHash {
@@ -107,8 +109,8 @@ function Get-ReleaseNotesSummary {
 }
 
 function Get-LatestRelease {
-    # Consulta el ultimo release publicado. Solo al pulsar "Buscar
-    # actualizaciones". Devuelve el objeto de la API o lanza el error.
+    # Consulta manual o automatica del ultimo release publicado.
+    # Devuelve el objeto de la API o lanza el error.
     param([string]$Repo = $script:RA_Repo, [int]$TimeoutSec = 10)
 
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -168,8 +170,9 @@ function Get-DiagnosticText {
         }
     }
     if ($LogTail.Count -gt 0) {
-        $lines.Add('Registro (ultimas lineas):')
-        foreach ($l in $LogTail) { $lines.Add('  ' + $l) }
+        # Solo contadores. Las excepciones pueden incluir rutas, voces y texto.
+        $errores = @($LogTail | Where-Object { $_ -match 'error|fallo|no se pudo' }).Count
+        $lines.Add(('Registro: {0} eventos recientes, {1} posibles errores.' -f $LogTail.Count, $errores))
     }
 
     # Las rutas de usuario no hacen falta para diagnosticar.
@@ -203,18 +206,26 @@ function Read-UpdateState {
     if (-not (Test-Path -LiteralPath $Path)) { return $state }
     try {
         $j = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
+        if ($null -eq $j -or !$j.PSObject.Properties.Count) { throw "Estado vacio" }
         if ($j.LastCheckUtc) { $state.LastCheckUtc = [datetime]::Parse([string]$j.LastCheckUtc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal) }
         if ($j.NotifiedVersion) { $state.NotifiedVersion = [string]$j.NotifiedVersion }
         if ($j.LastRunVersion) { $state.LastRunVersion = [string]$j.LastRunVersion }
         if ($j.AutoVersion) { $state.AutoVersion = [string]$j.AutoVersion }
         if ($j.AutoAttempts) { $state.AutoAttempts = [int]$j.AutoAttempts }
         if ($j.ShowAbout) { $state.ShowAbout = $true }
-    } catch { }
+    } catch {
+        $state.Damaged = $true
+        if ($Path -notlike '*.bak' -and (Test-Path -LiteralPath "$Path.bak")) {
+            $state = Read-UpdateState -Path "$Path.bak"
+            $state.Damaged = $true
+        }
+    }
     return $state
 }
 
 function Write-UpdateState {
-    param([string]$Path, $State)
+    param([string]$Path, $State, [switch]$Required)
+    $tmp = "$Path.$([guid]::NewGuid().ToString('N')).tmp"
 
     try {
         $dir = Split-Path -Parent $Path
@@ -222,8 +233,17 @@ function Write-UpdateState {
         $last = ''
         if ($null -ne $State.LastCheckUtc) { $last = ([datetime]$State.LastCheckUtc).ToUniversalTime().ToString('o', [Globalization.CultureInfo]::InvariantCulture) }
         $json = @{ LastCheckUtc = $last; NotifiedVersion = [string]$State.NotifiedVersion; LastRunVersion = [string]$State.LastRunVersion; AutoVersion = [string]$State.AutoVersion; AutoAttempts = [int]$State.AutoAttempts; ShowAbout = [bool]$State.ShowAbout } | ConvertTo-Json
-        [IO.File]::WriteAllText($Path, $json, (New-Object Text.UTF8Encoding($false)))
-    } catch { }
+        if ($State.Damaged) { throw 'Estado de actualizacion danado. Revisa el archivo antes de continuar.' }
+        [IO.File]::WriteAllText($tmp, $json, (New-Object Text.UTF8Encoding($false)))
+        if ([IO.File]::Exists($Path)) {
+            [IO.File]::Replace($tmp, $Path, "$Path.bak")
+        } else { [IO.File]::Move($tmp, $Path) }
+    } catch {
+        if ($Required) { throw }
+        Write-Verbose $_.Exception.Message
+    } finally {
+        if ([IO.File]::Exists($tmp)) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 # --------------------------------------------------------------------------
@@ -253,7 +273,11 @@ function Get-AutoUpdateKind {
 $script:RA_AutoInstallMaxAttempts = 2
 
 function Test-AutoInstallAllowed {
-    param($State, [string]$Version)
+    # VcRuntime: si falta Visual C++, el instalador sin ventanas no puede pedir
+    # el permiso de administrador (nadie lo ve y caduca). Se avisa, y "Descargar
+    # e instalar" abre el asistente, que si lo pide a la vista.
+    param($State, [string]$Version, [bool]$VcRuntime = $true)
+    if ($State.Damaged -or -not $VcRuntime) { return $false }
     if ([string]$State.AutoVersion -ne $Version) { return $true }
     return ([int]$State.AutoAttempts -lt $script:RA_AutoInstallMaxAttempts)
 }

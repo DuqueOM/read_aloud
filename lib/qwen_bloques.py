@@ -98,7 +98,7 @@ def en_palabras(n: int, idioma: str) -> str:
 # Solo convertir cantidades con unidad. Un teléfono o una etiqueta conserva sus grupos.
 CANTIDAD = re.compile(
     r"(?<![\w.,:/+])(?<!\d[ \u00a0\u202f])([1-9][0-9]{0,2}(?:[ \u00a0\u202f][0-9]{3}){1,2})"
-    r"(?=\s+(?:de\s+)?(pesos?|euros?|dólares?|dollars?|pounds?|personas|people|metros|meters|km|kg|km/h|USD|MXN|EUR)\b)",
+    r"(?=\s+(?:de\s+)?(pesos?|euros?|dólares?|dollars?|pounds?|personas|people|metros|meters|kilómetros|kilometers|kilogramos|kilograms|centímetros|centimeters|km|kg|km/h|USD|MXN|EUR)\b)",
     re.IGNORECASE,
 )
 
@@ -136,8 +136,16 @@ TELEFONO = re.compile(
     r"(?!\s+(?:personas|people|pesos|euros|dollars|USD|MXN|EUR)\b)",
     re.I,
 )
+# Leer el par completo antes de interpretar signos sueltos. Un guion
+# pegado solo al segundo valor ("5% -10%") conserva su signo negativo.
+_VALOR_PCT = r"([+\-\u2212]?)(0|[1-9][0-9]{0,5})(?:[.,]([0-9]{1,6}))?[ \u00a0\u202f]*%"
+_SEPARADOR_PCT = (
+    r"([ \u00a0\u202f]*[+/\u2212\u2010-\u2014][ \u00a0\u202f]*"
+    r"|-[ \u00a0\u202f]*|[ \u00a0\u202f]+-[ \u00a0\u202f]+)"
+)
+_SEGUNDO_PCT = re.compile(_SEPARADOR_PCT + _VALOR_PCT)
 PORCENTAJE = re.compile(
-    r"(?<!\d[ \u00a0\u202f])(?<![\w.,:+/\-\u2212])([+\-\u2212]?)(0|[1-9][0-9]{0,5})(?:([.,])([0-9]{1,6}))?[ \u00a0\u202f]*%"
+    r"(?<!\d[ \u00a0\u202f])(?<![\w%.,:+/\-\u2212])" + _VALOR_PCT + r"((?:" + _SEGUNDO_PCT.pattern + r")*)(?!\w)"
 )
 VERSION = re.compile(r"(\bversi[o\u00f3]n\s+)([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})(?![\w-]|\.\d)", re.I)
 
@@ -147,6 +155,26 @@ IMPORTE_ES = re.compile(
     r"(?<![\w.,:/+\-\u2212])(?<!\d[ \u00a0\u202f])([+\-\u2212]?)"
     r"([1-9][0-9]{0,2})([.,])([0-9]{3})(?!\3)[.,]([0-9]{2})"
     r"[ \u00a0\u202f]+(euros|pesos)\b",
+    re.I,
+)
+
+
+# Solo cantidades con unidad expresa y dos grupos de miles inequívocos.
+# No confundir el signo matemático menos con un intervalo.
+_GRUPO_MIL = r"[1-9][0-9]{0,2}[ \u00a0\u202f][0-9]{3}"
+_GUION = r"[ \u00a0\u202f]*[-\u2010-\u2014][ \u00a0\u202f]*"
+RANGO_MILES = re.compile(
+    rf"(?<![\w.,:/+\-\u2212\u2010-\u2014])(?<!\d[ \u00a0\u202f])({_GRUPO_MIL}){_GUION}({_GRUPO_MIL})"
+    r"(?=[ \u00a0\u202f]+(?:pesos|euros|dólares|dollars|pounds|USD|MXN|EUR|metros|meters|kilómetros|kilometers|kilogramos|kilograms|centímetros|centimeters|km|kg)\b)",
+    re.I,
+)
+# Los dos importes deben usar la misma moneda y los mismos separadores.
+RANGO_CENTAVOS = re.compile(
+    r"(?<![\w.,:/+\-\u2212\u2010-\u2014])(?<!\d[ \u00a0\u202f])"
+    r"(?P<inicio>[1-9][0-9]{0,2}(?P<mil>[.,])[0-9]{3}(?!(?P=mil))(?P<dec>[.,])[0-9]{2}"
+    r"[ \u00a0\u202f]+(?P<moneda>euros|pesos))"
+    + _GUION
+    + r"(?P<fin>[1-9][0-9]{0,2}(?P=mil)[0-9]{3}(?P=dec)[0-9]{2}[ \u00a0\u202f]+(?P=moneda))\b",
     re.I,
 )
 
@@ -168,15 +196,35 @@ def cifras(texto: str, idioma: str) -> str:
 
 
 def porcentaje(m: re.Match, idioma: str) -> str:
-    # 1.234% puede ser un decimal o millares. Conservar la cifra ambigua.
-    if m[2] != "0" and m[4] and len(m[4]) == 3:
-        return m[0]
+    # No expandir medio intervalo si una cifra puede indicar millares.
     es = idioma == "es"
-    signo = ("m\u00e1s " if es else "plus ") if m[1] == "+" else ("menos " if es else "minus ") if m[1] else ""
-    parte = en_palabras(int(m[2]), idioma)
-    if m[4]:
-        parte += (" coma " if es else " point ") + cifras(m[4], idioma)
-    return signo + parte + (" por ciento" if es else " percent")
+    signos = {"+": "más" if es else "plus", "-": "menos" if es else "minus", "−": "menos" if es else "minus"}
+
+    def valor(signo: str, entero: str, decimal: str | None) -> str:
+        parte = en_palabras(int(entero), idioma)
+        if decimal:
+            parte += (" coma " if es else " point ") + cifras(decimal, idioma)
+        return (signos[signo] + " " if signo else "") + parte + (" por ciento" if es else " percent")
+
+    def ambiguo(entero: str, decimal: str | None) -> bool:
+        return entero != "0" and decimal is not None and len(decimal) == 3
+
+    signo, entero, decimal, resto = m[1], m[2], m[3], m[4]
+    if ambiguo(entero, decimal):
+        return m[0]
+    primero = valor(signo, entero, decimal)
+    if not resto:
+        return primero
+    # Una barra o una cadena de tres valores no especifica un intervalo simple.
+    segundo = _SEGUNDO_PCT.fullmatch(resto)
+    if not segundo:
+        return m[0]
+    separador, signo, entero, decimal = segundo.groups()
+    operador = separador.strip()
+    if operador == "/" or ambiguo(entero, decimal):
+        return m[0]
+    enlace = signos[operador] if operador in ("+", "−") else ("a" if es else "to")
+    return f"{primero} {enlace} {valor(signo, entero, decimal)}"
 
 
 def para_decir(texto: str, idioma: str) -> str:
@@ -221,7 +269,13 @@ def para_decir(texto: str, idioma: str) -> str:
             cifras(c, idioma) if c.startswith("0") else en_palabras(int(c), idioma) for c in m[2].split(".")
         )
 
+    def rango_miles(m: re.Match) -> str:
+        inicio = en_palabras(int("".join(m[1].split())), idioma)
+        return inicio + (" a " if idioma == "es" else " to ") + m[2]
+
+    texto = RANGO_MILES.sub(rango_miles, texto)
     if idioma == "es":
+        texto = RANGO_CENTAVOS.sub(r"\g<inicio> a \g<fin>", texto)
         texto = IMPORTE_ES.sub(importe_es, texto)
     texto = TELEFONO.sub(telefono, texto)
     texto = PORCENTAJE.sub(lambda m: porcentaje(m, idioma), texto)
@@ -356,5 +410,7 @@ def huella(carpeta: Path) -> str:
         archivo = carpeta / nombre
         if archivo.exists():
             suma.update(nombre.encode("ascii"))
-            suma.update(archivo.read_bytes())
+            with archivo.open("rb") as origen:
+                while bloque := origen.read(1024 * 1024):
+                    suma.update(bloque)
     return suma.hexdigest()[:16]

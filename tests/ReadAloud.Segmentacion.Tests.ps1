@@ -192,6 +192,49 @@ Describe 'Prepare-TextForPiper y las comas' {
 }
 
 Describe 'Build-SpeechPlan: arboles y frases largas' {
+    It 'aprovecha la coma temprana y conserva la relativa en <Motor>' -ForEach @(
+        @{ Motor = 'qwen' }
+        @{ Motor = 'piper' }
+    ) {
+        $inicio = "Avanc$([char]0xe9) en cuatro hitos,"
+        $resto = "correg$([char]0xed) varios fallos y llegu$([char]0xe9) a una decisi$([char]0xf3)n funcional que conviene que tomes antes de integrar la traducci$([char]0xf3)n."
+        $plan = Build-SpeechPlan -Text "$inicio $resto" -Requested 'es' -Engine $Motor
+        $plan.Chunks.Count | Should -Be 2
+        $plan.Chunks[0].Text | Should -BeExactly $inicio
+        $plan.Chunks[0].PauseAfter | Should -Be 0
+        $plan.Chunks[1].Text | Should -BeExactly $resto
+        ($plan.Chunks.Display -join ' ') | Should -BeExactly "$inicio $resto"
+    }
+
+    It 'un corte forzado sin coma no inventa finales de frase' {
+        $texto = ('palabra ' * 34) + 'fin.'
+        $plan = Build-SpeechPlan -Text $texto -Requested 'es' -Engine 'qwen'
+        $plan.Chunks.Count | Should -BeGreaterThan 1
+        ($plan.Chunks.Text -join ' ') | Should -BeExactly $texto
+    }
+
+    It 'no deja que separado de conviene al forzar un corte' {
+        $texto = ('palabra ' * 6) + 'que conviene ' + ('continuar ' * 6)
+        $partes = @(Split-LongText -Text $texto -Limits @(52, 105))
+        $partes[1] | Should -Match '^que conviene '
+        ($partes -join ' ') | Should -BeExactly $texto.Trim()
+    }
+
+    It 'mantiene junta la cifra con su escala y unidad cerca del limite' {
+        foreach ($expr in '5 mg','10 000-20 000 metros','2.5 kg','3 millones de pesos','12 + 7 = 19') {
+            $texto = ('palabra ' * 6) + $expr + ' ' + ('continuar ' * 8)
+            $partes = @(Split-LongText -Text $texto -Limits @(52,105))
+            $partes[1].StartsWith($expr) | Should -BeTrue
+            ($partes -join ' ') | Should -BeExactly $texto.Trim()
+        }
+    }
+
+    It 'una coma decimal temprana no se convierte en una pausa' {
+        $texto = 'el total llega hasta 2,5 millones de unidades ' + ('cada semana ' * 12)
+        $partes = @(Split-LongText -Text $texto -Limits @(70))
+        $partes[0] | Should -Match '2,5 millones'
+    }
+
     It 'cada linea de un arbol es un fragmento, sin trazos en lo que dice la voz' {
         $texto = @(
             'proyecto/'

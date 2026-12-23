@@ -237,6 +237,17 @@ Describe 'La ventana del reproductor, dibujada sin mostrarla' {
         $script:panelAncho | Should -Be $script:barLayout.MinWidth
     }
 
+    It 'los avisos que ocupan el sitio de la barra de posicion caben enteros en su ancho natural (<_>)' -ForEach 'es', 'en' {
+        Set-UiLanguage $_
+        try {
+            foreach ($aviso in 'Preparando el audio...', 'Traduciendo...', 'Fallo el audio: pulsa reproducir') {
+                $t = New-Object Windows.Controls.TextBlock -Property @{ Text = (T $aviso); FontFamily = 'Segoe UI'; FontSize = 11 }
+                $t.Measure((New-Object Windows.Size(9999, 99)))
+                $t.DesiredSize.Width | Should -BeLessOrEqual 170 -Because $t.Text
+            }
+        } finally { Set-UiLanguage 'es' }
+    }
+
     It 'el menu ofrece lo que no cupo, con su estado, y cada opcion pulsa su boton' {
         Set-Escenario -Traduccion -Subtitulos -Ventana 360
         Update-MoreMenu
@@ -280,6 +291,6 @@ Describe 'El ancho del reproductor en el daemon y en los ajustes' {
     }
 
     It 'la barra de lo ya generado mide lo que la de posicion' {
-        $d | Should -Match '\$ui\.BufferBar\.Width = \$ui\.SeekArea\.ActualWidth'
+        $d | Should -Match '\$ui\.BufferBar\.Width = if \(\$state\.Total -gt 0\) \{\s+\$ui\.SeekArea\.ActualWidth \* '
     }
 }

@@ -17,17 +17,6 @@
 # Foto del equipo.
 # --------------------------------------------------------------------------
 
-function Get-RamAvailableMiB {
-    # La RAM disponible, la misma cifra que el contador \Memory\Available
-    # MBytes (GlobalMemoryStatusEx). 0 si no se puede leer.
-    try {
-        Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction Stop
-        return [double]((New-Object Microsoft.VisualBasic.Devices.ComputerInfo).AvailablePhysicalMemory / 1MB)
-    } catch {
-        return 0.0
-    }
-}
-
 function Get-PhysicalCoreCount {
     # Los nucleos fisicos de todos los procesadores. Si WMI no responde, la
     # mitad de los procesadores logicos.
@@ -43,13 +32,14 @@ function Get-PhysicalCoreCount {
 }
 
 function Get-NvidiaMemory {
-    # La memoria de la tarjeta NVIDIA segun nvidia-smi (FreeMiB, UsedMiB,
-    # TotalMiB). Sin nvidia-smi, FreeMiB es -1.
+    # La memoria de la tarjeta NVIDIA elegida (Get-SelectedGpu) segun nvidia-smi
+    # (FreeMiB, UsedMiB, TotalMiB). Sin tarjeta, FreeMiB es -1.
     param([string]$Smi)
 
-    if (-not $Smi) { return @{ FreeMiB = -1.0; UsedMiB = 0.0; TotalMiB = 0.0 } }
+    $gpu = Get-SelectedGpu -Smi $Smi
+    if ($null -eq $gpu) { return @{ FreeMiB = -1.0; UsedMiB = 0.0; TotalMiB = 0.0 } }
     try {
-        $lineas = @(& $Smi '--query-gpu=memory.free,memory.used,memory.total' '--format=csv,noheader,nounits' 2>$null)
+        $lineas = @(& $Smi '-i' $gpu.Uuid '--query-gpu=memory.free,memory.used,memory.total' '--format=csv,noheader,nounits' 2>$null)
         return ConvertFrom-NvidiaSmiMemory -Lines $lineas
     } catch {
         return @{ FreeMiB = -1.0; UsedMiB = 0.0; TotalMiB = 0.0 }
@@ -79,6 +69,13 @@ function Get-TranslateDeviceSnapshot {
 # Bergamot con translateLocally -p: mensajes JSON con su largo delante.
 # --------------------------------------------------------------------------
 
+function Get-TranslationTimeLeft {
+    param($Clock, [int]$TimeoutMs)
+    $remaining = $TimeoutMs - $Clock.ElapsedMilliseconds
+    if ($remaining -le 0) { throw 'Tiempo de traduccion agotado' }
+    return [int]$remaining
+}
+
 function Read-ExactBytes {
     # Lee Count bytes del flujo o lanza un error si se cierra o si pasa
     # TimeoutMs: un traductor colgado no debe dejar el hilo esperando siempre.
@@ -90,9 +87,9 @@ function Read-ExactBytes {
 
     $buf = New-Object byte[] $Count
     $leidos = 0
-    $limite = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     while ($leidos -lt $Count) {
-        $resta = [int][Math]::Max(1, ($limite - [DateTime]::UtcNow).TotalMilliseconds)
+        $resta = Get-TranslationTimeLeft $clock $TimeoutMs
         $tarea = $Stream.ReadAsync($buf, $leidos, $Count - $leidos)
         if (-not $tarea.Wait($resta)) { throw "El traductor no respondio en $TimeoutMs ms." }
         if ($tarea.Result -le 0) { throw 'El traductor cerro su salida.' }
@@ -109,11 +106,12 @@ function Read-BergamotMessage {
         [int]$TimeoutMs = 30000
     )
 
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     $cabeza = Read-ExactBytes -Stream $Stream -Count 4 -TimeoutMs $TimeoutMs
     if (-not [BitConverter]::IsLittleEndian) { [Array]::Reverse($cabeza) }
     $largo = [BitConverter]::ToUInt32($cabeza, 0)
     if ($largo -eq 0 -or $largo -gt 67108864) { throw "Respuesta de translateLocally con un largo raro: $largo bytes." }
-    $cuerpo = Read-ExactBytes -Stream $Stream -Count ([int]$largo) -TimeoutMs $TimeoutMs
+    $cuerpo = Read-ExactBytes -Stream $Stream -Count ([int]$largo) -TimeoutMs (Get-TranslationTimeLeft $clock $TimeoutMs)
     return ((New-Object Text.UTF8Encoding($false)).GetString($cuerpo) | ConvertFrom-Json)
 }
 
@@ -201,6 +199,7 @@ function Invoke-BergamotTranslate {
         [switch]$Html
     )
 
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     $id = [int]$Client.NextId
     $Client.NextId = $id + 1
     $mensaje = ConvertTo-BergamotMessage -Id $id -Command 'Translate' -Data (Get-BergamotTranslateData -Text $Text -Source $Source -Target $Target -Html:$Html)
@@ -208,7 +207,7 @@ function Invoke-BergamotTranslate {
     $Client.In.Flush()
 
     while ($true) {
-        $r = Read-BergamotMessage -Stream $Client.Out -TimeoutMs $TimeoutMs
+        $r = Read-BergamotMessage -Stream $Client.Out -TimeoutMs (Get-TranslationTimeLeft $clock $TimeoutMs)
         if ($r.update -eq $true) { continue }
         if ([int]$r.id -ne $id) { continue }
         if ($r.success -ne $true) { throw ('Bergamot no pudo traducir: {0}' -f $r.error) }
@@ -227,10 +226,11 @@ function Invoke-BergamotRoute {
         [switch]$Html
     )
 
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     $texto = $Text
     foreach ($paso in @($Route)) {
         $antes = $texto
-        $texto = Invoke-BergamotTranslate -Client $Client -Text $texto -Source ([string]$paso.Source) -Target ([string]$paso.Target) -TimeoutMs $TimeoutMs -Html:$Html
+        $texto = Invoke-BergamotTranslate -Client $Client -Text $texto -Source ([string]$paso.Source) -Target ([string]$paso.Target) -TimeoutMs (Get-TranslationTimeLeft $clock $TimeoutMs) -Html:$Html
         # "The audio plays": se reproduce, no "se juega" (1.6.1).
         if ([string]$paso.Source -eq 'en' -and [string]$paso.Target -eq 'es') { $texto = Repair-PlaySense -Source $antes -Translation $texto }
     }
@@ -269,7 +269,7 @@ function Get-FreeTcpPort {
 function Get-VulkanNvidiaDevice {
     # El dispositivo Vulkan de la NVIDIA ("Vulkan0"), segun
     # llama-server --list-devices. '' si no hay o si no responde.
-    param([string]$Server, [int]$TimeoutMs = 20000)
+    param([string]$Server, [int]$TimeoutMs = 20000, $Gpu = $null)
 
     try {
         $psi = New-Object Diagnostics.ProcessStartInfo
@@ -289,7 +289,7 @@ function Get-VulkanNvidiaDevice {
         [void]$errores.Wait(2000)
         $texto = ([string]$salida.Result) + "`n" + ([string]$errores.Result)
         $p.Dispose()
-        return ConvertFrom-VulkanDeviceList -Lines ($texto -split "`r?`n")
+        return ConvertFrom-VulkanDeviceList -Lines ($texto -split "`r?`n") -Gpu $Gpu
     } catch {
         return ''
     }
@@ -346,18 +346,21 @@ function Test-LlamaServerHealth {
 
 function Wait-LlamaServerReady {
     # Espera a que el modelo cargue. Devuelve los segundos que tardo, o lanza
-    # un error si el proceso termina o pasa TimeoutSeconds.
+    # un error si el proceso termina, si Cancel devuelve $true o si pasa
+    # TimeoutSeconds.
     param(
         [Diagnostics.Process]$Process,
         [int]$Port,
         [double]$TimeoutSeconds = 180,
-        [hashtable]$Sync = $null
+        [hashtable]$Sync = $null,
+        [scriptblock]$Cancel = $null
     )
 
     $reloj = [Diagnostics.Stopwatch]::StartNew()
     while ($reloj.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         if ($Process.HasExited) { throw ('llama-server termino al cargar el modelo (codigo {0}).' -f $Process.ExitCode) }
         if ($null -ne $Sync -and $Sync.Stopping) { throw 'El lector se esta cerrando.' }
+        if ($null -ne $Cancel -and (& $Cancel)) { throw 'Ya no se pide ninguna traduccion.' }
         if (Test-LlamaServerHealth -Port $Port) { return $reloj.Elapsed.TotalSeconds }
         Start-Sleep -Milliseconds 150
     }
@@ -389,29 +392,46 @@ function Invoke-LlamaTranslate {
     try { $cuerpo.Write($bytes, 0, $bytes.Length) } finally { $cuerpo.Close() }
 
     $resp = $req.GetResponse()
-    $texto = New-Object Text.StringBuilder
-    $primero = -1.0
-    $tiempos = $null
     try {
-        $lector = New-Object IO.StreamReader($resp.GetResponseStream(), (New-Object Text.UTF8Encoding($false)))
-        while ($null -ne ($linea = $lector.ReadLine())) {
-            if ($linea.Trim() -eq 'data: [DONE]') { break }
-            $d = ConvertFrom-TranslationStreamLine -Line $linea -Family $Family
-            if ($null -eq $d) { continue }
-            if ($d.Text) {
-                if ($primero -lt 0) { $primero = $reloj.Elapsed.TotalSeconds }
-                [void]$texto.Append($d.Text)
-            }
-            if ($null -ne $d.Timings) { $tiempos = $d.Timings }
-        }
+        $lector = New-Object IO.StreamReader($resp.GetResponseStream(), (New-Object Text.UTF8Encoding($false, $true)))
+        return Read-TranslationStream -Reader $lector -Family $Family -Clock $reloj -TimeoutMs ($TimeoutSeconds * 1000)
     } finally {
         try { $resp.Close() } catch { }
     }
+}
 
+function Read-TranslationStream {
+    param([IO.TextReader]$Reader, [string]$Family, $Clock, [int]$TimeoutMs)
+    $texto = New-Object Text.StringBuilder
+    $primero = -1.0
+    $tiempos = $null
+    # Un EOF antes de la marca final puede dejar una frase aparentemente
+    # correcta. Nunca entregarla al panel, a la cache ni al sintetizador.
+    while ($true) {
+        $ms = $TimeoutMs - $Clock.ElapsedMilliseconds
+        if ($ms -le 0) { throw 'Tiempo de traduccion agotado' }
+        $pendingLine = $Reader.ReadLineAsync()
+        if (!$pendingLine.Wait([int]$ms)) { throw 'Tiempo de traduccion agotado' }
+        $linea = $pendingLine.Result
+        if ($null -eq $linea) { throw 'Traduccion interrumpida antes del final' }
+        $d = ConvertFrom-TranslationStreamLine -Line $linea -Family $Family
+        if ($null -eq $d) {
+            if ($linea.Trim().StartsWith('data:')) { throw 'Respuesta de traduccion ilegible' }
+            continue
+        }
+        if ($d.Incomplete) { throw 'Traduccion incompleta' }
+        if ($d.Text) {
+            if ($primero -lt 0) { $primero = $Clock.Elapsed.TotalSeconds }
+            if ($texto.Length + $d.Text.Length -gt 8192) { throw 'Traduccion demasiado larga' }
+            [void]$texto.Append($d.Text)
+        }
+        if ($null -ne $d.Timings) { $tiempos = $d.Timings }
+        if ($d.Done) { break }
+    }
     return @{
         Text              = $texto.ToString()
         FirstTokenSeconds = $primero
-        Seconds           = $reloj.Elapsed.TotalSeconds
+        Seconds           = $Clock.Elapsed.TotalSeconds
         Timings           = $tiempos
     }
 }

@@ -41,6 +41,7 @@ import queue
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -68,6 +69,7 @@ argumentos.add_argument("--marca", default="", help="archivo que otro paso deja 
 argumentos.add_argument(
     "--listo", default="", help="archivo que se crea cuando el modelo ya esta cargado y se borra al terminar"
 )
+argumentos.add_argument("--clave", default="", help="lo que se escribe en --listo, para saber de que proceso es")
 argumentos.add_argument(
     "--reserva",
     default="",
@@ -80,8 +82,12 @@ argumentos.add_argument(
 )
 argumentos.add_argument("--cancelar", default="", help="archivo con el `turno` del grupo que ya no hace falta")
 argumentos.add_argument(
+    "--latido", default="", help="archivo cuya fecha cambia mientras se genera: el lector no lo toma por colgado"
+)
+argumentos.add_argument(
     "--prueba", default="", help="lee una frase con --voz, la guarda en este WAV y termina: 0 si la voz sirve"
 )
+argumentos.add_argument("--medir-identidad", action="store_true", help="diagnóstico local de similitud por WAV")
 opciones = argumentos.parse_args()
 
 registro = open(opciones.registro, "a", encoding="utf-8", buffering=1)
@@ -90,6 +96,11 @@ os.dup2(registro.fileno(), sys.stderr.fileno())
 sys.stdout = sys.stderr = registro
 os.environ["HF_HOME"] = opciones.hf_home
 os.environ["HF_HUB_OFFLINE"] = "1"
+# ONNX Runtime (lo importa qwen_tts) puede traer su telemetria encendida.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+# OpenBLAS (numpy y scipy traen uno cada uno) aparta memoria por cada hilo del
+# procesador: con 24, 1,5 GB comprometidos. Aqui el trabajo va en la tarjeta.
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
 
 import numpy as np
 import soundfile as sf
@@ -98,13 +109,16 @@ from huggingface_hub import snapshot_download
 from peft import LoraConfig, inject_adapter_in_model, set_peft_model_state_dict
 from peft.tuners.lora import LoraLayer
 from qwen_tts import Qwen3TTSModel
+from qwen_tts.core.models.modeling_qwen3_tts import mel_spectrogram
 from qwen_tts.inference.qwen3_tts_model import VoiceClonePromptItem
 from safetensors.torch import load_file
 
 sys.path.insert(0, str(Path(__file__).parent))
 import crear_voz_qwen
+import identidad_voz
 import qwen_bloques
 import qwen_rapido
+from memoria_voz import SinRetenerRam
 
 # Cada voz ocupa un hueco de la tabla de voces del modelo, desde ID_VOZ (el de
 # la receta oficial); su nombre es solo la etiqueta con que se pide al generar.
@@ -152,6 +166,16 @@ SALIDA_OTRO_PROGRAMA = 5
 
 
 def proceso_vivo(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if sys.platform == "linux":
+        # Solo se admiten marcas del mismo espacio de PID. No usar marcas
+        # del anfitrion en contenedores con identificadores independientes.
+        try:
+            state = (Path("/proc") / str(pid) / "stat").read_text(encoding="utf-8", errors="replace")
+            return state.rsplit(") ", 1)[1].split()[0] not in {"Z", "X", "x"}
+        except (OSError, IndexError):
+            return False
     proceso = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
     if not proceso:
         return False
@@ -207,6 +231,10 @@ class _Filetime(ctypes.Structure):
 def tiempos_cpu() -> tuple[int, int] | None:
     """(inactivo, total) del procesador desde que arranco Windows, sumando
     todos los nucleos, en unidades de 100 ns."""
+    if sys.platform != "win32":
+        # /proc/stat puede incluir nucleos ajenos al contenedor.
+        # No atribuir al lector una medicion de otra maquina.
+        return None
     inactivo, nucleo, usuario = _Filetime(), _Filetime(), _Filetime()
     if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(inactivo), ctypes.byref(nucleo), ctypes.byref(usuario)):
         return None
@@ -318,6 +346,9 @@ class Cancelado(Exception):
     """Read Aloud ya no necesita el grupo que se esta generando."""
 
 
+TASA_HABLANTE = 24000  # la del codificador de hablante
+
+
 def turno_cancelado(turno: str) -> bool:
     """Si --cancelar nombra este grupo. Cada grupo lleva un turno que no se
     repite: lo que quede escrito de otro no cuenta."""
@@ -327,6 +358,33 @@ def turno_cancelado(turno: str) -> bool:
         return Path(opciones.cancelar).read_text(encoding="ascii").strip() == turno
     except (OSError, ValueError):
         return False
+
+
+ultimo_latido = 0.0
+
+
+def latir() -> None:
+    """Marca que se sigue generando, una vez por segundo como mucho."""
+    global ultimo_latido
+    ahora = time.monotonic()
+    if not opciones.latido or ahora - ultimo_latido < 1:
+        return
+    ultimo_latido = ahora
+    try:
+        Path(opciones.latido).touch()
+    except OSError:
+        pass
+
+
+def guardar_ancla(archivo: Path, codigos, texto: str) -> None:
+    """Una escritura truncada nunca reemplaza la referencia anterior."""
+    with tempfile.NamedTemporaryFile(dir=archivo.parent, suffix=".part", delete=False) as temporal:
+        ruta = Path(temporal.name)
+    try:
+        torch.save({"codigos": codigos, "texto": texto}, ruta)
+        ruta.replace(archivo)
+    finally:
+        ruta.unlink(missing_ok=True)
 
 
 class Voces:
@@ -352,6 +410,10 @@ class Voces:
         self.modelo.config.talker_config.spk_is_dialect = {}
         self.defecto = ""
         self.vectores: dict[str, torch.Tensor] = {}
+        self.umbrales: dict[str, float] = {}  # solo las voces calibradas
+        self.minimos: dict[str, float] = {}  # desde que duracion se mide cada una
+        self.sustituidas: set[str] = set()
+        self.huellas: dict[str, str] = {}
         self.anclas: dict[tuple[str, str], object] = {}
         self.sin_ancla: set[tuple[str, str]] = set()  # (carpeta, idioma) por preparar
         self.codigos: list[torch.Tensor] = []
@@ -370,6 +432,7 @@ class Voces:
         self.turno = ""
 
         def revisar(*_):
+            latir()
             if turno_cancelado(self.turno):
                 raise Cancelado
 
@@ -384,6 +447,10 @@ class Voces:
         ajuste = json.loads((carpeta / "ajuste.json").read_text(encoding="utf-8"))
         if ajuste["modelo_base"] != self.base:
             raise ValueError(f"la voz usa otro modelo base: {ajuste['modelo_base']}")
+        # La referencia pertenece a los pesos cargados. No volver a calcular
+        # su nombre al guardar si otra version ocupa despues la misma ruta.
+        if opciones.anclas:
+            self.huellas[clave] = qwen_bloques.huella(carpeta)
         voz = load_file(carpeta / "voz.safetensors")["voz"]
         lora = ""
         if (carpeta / "lora.safetensors").exists():
@@ -401,6 +468,10 @@ class Voces:
         self.modelo.supported_speakers = self.modelo.config.talker_config.spk_id.keys()
         self.por_carpeta[clave] = (nombre, lora)
         self.vectores[clave] = voz[0].to(self.modelo.dtype).to(self.modelo.device)
+        umbral = identidad_voz.leer_umbral(carpeta)
+        if umbral is not None:
+            self.umbrales[clave] = umbral
+            self.minimos[clave] = identidad_voz.leer_minimo(carpeta)
         return clave
 
     def ancla(self, clave: str, idioma: str):
@@ -410,18 +481,23 @@ class Voces:
             return None
         par = (clave, idioma)
         if par not in self.anclas:
-            archivo = Path(opciones.anclas) / f"{qwen_bloques.huella(Path(clave))}_{idioma}.pt"
-            guardada = None
+            archivo = Path(opciones.anclas) / f"{self.huellas[clave]}_{idioma}.pt"
+            ficha = None
             if archivo.exists():
                 try:
-                    guardada = torch.load(archivo, weights_only=True)
+                    guardada = torch.load(archivo, map_location="cpu", weights_only=True)
+                    codigos = guardada["codigos"]
+                    texto = guardada["texto"]
+                    if texto not in qwen_bloques.FRASES_ANCLA[idioma] or not torch.is_tensor(codigos):
+                        raise ValueError("referencia incorrecta")
+                    if codigos.ndim != 2 or not codigos.numel():
+                        raise ValueError("referencia vacia")
+                    ficha = self._ficha(clave, codigos, texto)
                 except Exception as error:
-                    log(f"ancla ilegible, se hace de nuevo: {error!r}")
-            if guardada is None:
+                    log(f"ancla ilegible, se hace de nuevo ({type(error).__name__})")
+            if ficha is None:
                 self.sin_ancla.add(par)
-                self.anclas[par] = None
-            else:
-                self.anclas[par] = self._ficha(clave, guardada["codigos"], guardada["texto"])
+            self.anclas[par] = ficha
         return self.anclas[par]
 
     def _ficha(self, clave: str, codigos: torch.Tensor, texto: str) -> VoiceClonePromptItem:
@@ -461,10 +537,10 @@ class Voces:
             log(f"sin ancla para {Path(clave).name} ({idioma}): se lee frase por frase")
             return
         texto, codigos, _ = lecturas[elegida]
-        archivo = Path(opciones.anclas) / f"{qwen_bloques.huella(Path(clave))}_{idioma}.pt"
+        archivo = Path(opciones.anclas) / f"{self.huellas[clave]}_{idioma}.pt"
         archivo.parent.mkdir(parents=True, exist_ok=True)
-        torch.save({"codigos": codigos, "texto": texto}, archivo)
         self.anclas[par] = self._ficha(clave, codigos, texto)
+        guardar_ancla(archivo, codigos, texto)
         log(f"ancla de {Path(clave).name} ({idioma}) lista en {time.perf_counter() - inicio:.1f} s")
 
     def leer_bloques(self, textos: list[str], idiomas: list[str], anclas: list, tope: int):
@@ -516,7 +592,8 @@ class Voces:
         try:
             return self.agregar(Path(carpeta))
         except Exception as error:
-            log(f"no se pudo cargar la voz {Path(carpeta).name}: {error!r}")
+            self.sustituidas.add(orden["output_file"])
+            log(f"no se pudo cargar la voz solicitada ({type(error).__name__}), se usa la inicial sin cache")
             return self.defecto
 
     @torch.no_grad()
@@ -631,6 +708,15 @@ def razonable(texto: str, segundos: float) -> bool:
     return 0.35 * esperado <= segundos <= 2.5 * esperado + 1.0
 
 
+def voz_del_bloque(voces: Voces, ordenes: list[dict], indices: list[int]) -> str:
+    """Las frases de un bloque comparten voz, incluida una sustitución."""
+    primera = ordenes[indices[0]]
+    clave = voces.de_la_orden(primera)
+    if primera["output_file"] in voces.sustituidas:
+        voces.sustituidas.update(ordenes[i]["output_file"] for i in indices)
+    return clave
+
+
 def generar_bloques(voces: Voces, ordenes: list[dict], hecho: dict) -> list[int]:
     """Genera las ordenes que traen `bloque` y tienen ancla, y suma lo hecho en
     `hecho`. Devuelve los indices de las que faltan: las que no van por
@@ -641,7 +727,7 @@ def generar_bloques(voces: Voces, ordenes: list[dict], hecho: dict) -> list[int]
     for puestos in qwen_bloques.juntar([ordenes[i] for i in con_bloque]):
         indices = [con_bloque[p] for p in puestos]
         orden = ordenes[indices[0]]
-        clave = voces.de_la_orden(orden)
+        clave = voz_del_bloque(voces, ordenes, indices)
         ancla = voces.ancla(clave, orden.get("lang", "es"))
         if ancla is None:
             sueltas += indices
@@ -722,7 +808,7 @@ def generar(voces: Voces, ordenes: list[dict]) -> dict:
             repetir = []
             for i, wav in zip(pendientes, wavs):
                 if intento == 0 and not razonable(textos[i], len(wav) / tasa):
-                    log(f"duracion rara ({len(wav) / tasa:.1f} s), se repite: {textos[i]!r}")
+                    log(f"duracion rara ({len(wav) / tasa:.1f} s), se repite la posicion {i}")
                     repetir.append(i)
                     continue
                 pulido, quitado = pulir(wav, tasa)
@@ -739,6 +825,121 @@ def generar(voces: Voces, ordenes: list[dict]) -> dict:
     return hecho
 
 
+def medir_identidad(voces: Voces, ordenes: list[dict]) -> list[float | None]:
+    """Diagnóstico optativo sobre WAV terminados. Sin segunda copia del modelo.
+
+    No cambiar el audio ni decidir por un umbral no calibrado. Un valor nulo
+    indica evidencia insuficiente, nunca una coincidencia.
+    """
+    resultado = []
+    for orden in ordenes:
+        if turno_cancelado(voces.turno):
+            raise Cancelado
+        if orden["output_file"] in voces.sustituidas:
+            resultado.append(None)
+            continue
+        clave = os.path.normcase(str(Path(orden["voz"]))) if orden.get("voz") else voces.defecto
+        referencia = voces.vectores.get(clave)
+        if referencia is None:
+            resultado.append(None)
+            continue
+        try:
+            audio, tasa = sf.read(orden["output_file"], dtype="float32")
+            if audio.ndim != 1 or tasa <= 0 or len(audio) < 2 * tasa:
+                resultado.append(None)
+                continue
+            modelo = voces.modelo
+            anterior = modelo.tts_model_type, modelo.config.tts_model_type
+            try:
+                modelo.tts_model_type = modelo.config.tts_model_type = "base"
+                ficha = voces.qwen.create_voice_clone_prompt(ref_audio=(audio, tasa), x_vector_only_mode=True)[0]
+            finally:
+                modelo.tts_model_type, modelo.config.tts_model_type = anterior
+            a = referencia.detach().float().flatten()
+            b = ficha.ref_spk_embedding.detach().float().flatten().to(a.device)
+            if a.shape != b.shape or not (a.norm() > 0 and b.norm() > 0):
+                resultado.append(None)
+                continue
+            valor = float(torch.nn.functional.cosine_similarity(a, b, dim=0))
+            resultado.append(round(valor, 4) if -1.00001 <= valor <= 1.00001 else None)
+        except Cancelado:
+            raise
+        except Exception as error:
+            log(f"medición de identidad no disponible ({type(error).__name__})")
+            resultado.append(None)
+    return resultado
+
+
+@torch.inference_mode()
+def parecidos(voces: Voces, clave: str, trozos: list[np.ndarray], tasa: int) -> list[float]:
+    """Coseno entre la referencia de la voz y cada trozo, todos del mismo largo
+    y en una sola pasada."""
+    if tasa != TASA_HABLANTE:
+        raise ValueError("tasa")
+    modelo = voces.modelo
+    mel = mel_spectrogram(
+        torch.from_numpy(np.stack(trozos).astype(np.float32)),
+        n_fft=1024,
+        num_mels=128,
+        sampling_rate=tasa,
+        hop_size=256,
+        win_size=1024,
+        fmin=0,
+        fmax=12000,
+    ).transpose(1, 2)
+    vectores = modelo.speaker_encoder(mel.to(modelo.device).to(modelo.dtype)).float()
+    referencia = voces.vectores[clave].detach().float().reshape(1, -1).to(vectores.device)
+    return torch.nn.functional.cosine_similarity(vectores, referencia, dim=1).tolist()
+
+
+def vigilar_voz(voces: Voces, ordenes: list[dict]) -> tuple[list[int], int]:
+    """Las frases en las que la voz suena a otra, tras repetirlas una vez.
+
+    Solo con una voz calibrada (identidad_voz). Un fallo de la medida deja el
+    audio como esta: nunca impide leer."""
+
+    def clave_de(i: int) -> str:
+        orden = ordenes[i]
+        return os.path.normcase(str(Path(orden["voz"]))) if orden.get("voz") else voces.defecto
+
+    def umbral(i: int) -> float | None:
+        # Una voz sustituida ya lleva su aviso.
+        return None if ordenes[i]["output_file"] in voces.sustituidas else voces.umbrales.get(clave_de(i))
+
+    def medir(i: int, archivo: str = "") -> float | None:
+        if turno_cancelado(voces.turno):
+            raise Cancelado
+        audio, tasa = sf.read(archivo or ordenes[i]["output_file"], dtype="float32")
+        minimo = voces.minimos.get(clave_de(i), identidad_voz.VENTANA_S)
+        return identidad_voz.peor_parecido(audio, tasa, lambda x, t: parecidos(voces, clave_de(i), x, t), minimo)
+
+    def repetir(i: int) -> float | None:
+        archivo = Path(ordenes[i]["output_file"])
+        otra = archivo.with_suffix(".otra.wav")
+        suelta = {k: v for k, v in ordenes[i].items() if k != "bloque"}
+        try:
+            antes = medir(i)
+            agudos = identidad_voz.agudos_db(*sf.read(str(archivo), dtype="float32"))
+            generar(voces, [{**suelta, "output_file": str(otra)}])
+            nuevo = medir(i, str(otra))
+            otra_medida = "sin medir" if nuevo is None else f"{nuevo:.3f}"
+            log(f"voz dudosa en la posicion {i}: {antes:.3f}, agudos {agudos:.0f} dB, otra toma {otra_medida}")
+            if nuevo is None or nuevo <= antes:
+                return antes
+            otra.replace(archivo)
+            return nuevo
+        finally:
+            otra.unlink(missing_ok=True)
+
+    try:
+        return identidad_voz.vigilar(list(range(len(ordenes))), umbral, medir, repetir)
+    except Cancelado:
+        raise
+    except Exception as error:
+        log(f"vigilancia de la voz no disponible ({type(error).__name__})")
+        return [], 0
+
+
 def medir_grupo(voces: Voces, ordenes: list[dict]) -> dict:
     """Genera el grupo, lo anota en el registro y devuelve sus medidas."""
     grupo = ordenes[0].get("grupo") if ordenes else None
@@ -746,9 +947,22 @@ def medir_grupo(voces: Voces, ordenes: list[dict]) -> dict:
     cpu_antes = tiempos_cpu()
     muestra = MuestraTarjeta()
     inicio = time.perf_counter()
+    voces.sustituidas.clear()
     voces.turno = str(ordenes[0].get("turno") or "") if ordenes else ""
     try:
         hecho = generar(voces, ordenes)
+        diagnostico = {}
+        dudosas: list[int] = []
+        if voces.umbrales:
+            comienzo = time.perf_counter()
+            dudosas, otras = vigilar_voz(voces, ordenes)
+            hecho["repetidas"] += otras
+            diagnostico["voz_dudosa"] = dudosas
+            diagnostico["vigilar_ms"] = round((time.perf_counter() - comienzo) * 1000, 1)
+        if opciones.medir_identidad:
+            comienzo = time.perf_counter()
+            diagnostico["similitud_voz"] = medir_identidad(voces, ordenes)
+            diagnostico["identidad_ms"] = round((time.perf_counter() - comienzo) * 1000, 1)
     except Cancelado:
         log(f"grupo {grupo} cancelado a los {time.perf_counter() - inicio:.1f} s: ya no hacia falta")
         return {"grupo": grupo, "s": round(time.perf_counter() - inicio, 3), "cancelado": True}
@@ -782,7 +996,13 @@ def medir_grupo(voces: Voces, ordenes: list[dict]) -> dict:
         "s": round(gasto, 3),
         "audio_s": round(audio, 3),
         "factor": round(factor, 3) if factor else None,
+        **diagnostico,
         "repetidas": hecho["repetidas"],
+        # Posiciones dentro de este intento, nunca rutas, referencias ni texto.
+        # Una frase dudosa cuenta igual: ni se guarda ni se calla.
+        "voz_sustituida": [
+            i for i, orden in enumerate(ordenes) if orden["output_file"] in voces.sustituidas or i in dudosas
+        ],
         "bloques": hecho["bloques"],
         "recorte_s": round(hecho["recortado"], 3),
         "cpu_pct": cpu,
@@ -804,8 +1024,19 @@ def marcar_listo() -> None:
     mientras este archivo no exista, lee con Piper. Se borra al terminar."""
     if not opciones.listo:
         return
-    Path(opciones.listo).write_text(str(os.getpid()), encoding="ascii")
-    atexit.register(lambda: Path(opciones.listo).unlink(missing_ok=True))
+    archivo = Path(opciones.listo)
+    archivo.write_text(opciones.clave or str(os.getpid()), encoding="ascii")
+    atexit.register(quitar_listo, archivo, opciones.clave or str(os.getpid()))
+
+
+def quitar_listo(archivo: Path, clave: str) -> None:
+    """Un servidor que tarda en cerrarse no debe borrar el aviso del que ya lo
+    reemplazo: Read Aloud seguiria leyendo con Piper con la voz ya cargada."""
+    try:
+        if archivo.read_text(encoding="ascii").strip() == clave:
+            archivo.unlink()
+    except OSError:
+        pass
 
 
 def probar() -> int:
@@ -819,9 +1050,10 @@ def probar() -> int:
     carpeta = Path(opciones.voz)
     try:
         idioma = json.loads((carpeta / "ajuste.json").read_text(encoding="utf-8")).get("idioma") or "es"
-        voces = cargar(carpeta)
         frase = qwen_bloques.FRASES_ANCLA.get(idioma, ["1, 2, 3, 4, 5, 6, 7, 8, 9, 10."])[0]
-        generar(voces, [{"text": frase, "lang": idioma, "output_file": opciones.prueba}])
+        with SinRetenerRam():
+            voces = cargar(carpeta)
+            generar(voces, [{"text": frase, "lang": idioma, "output_file": opciones.prueba}])
         audio, tasa = sf.read(opciones.prueba, dtype="float32")
     except Exception as error:
         log(f"la voz no sirve: {error!r}")
@@ -833,10 +1065,8 @@ def probar() -> int:
     return 0
 
 
-def main() -> int:
-    if opciones.prueba:
-        return probar()
-    inicio = time.perf_counter()
+def preparar(inicio: float) -> Voces:
+    """Carga el modelo y lo calienta: ninguna lectura debe pagar esa espera."""
     voces = cargar(Path(opciones.voz))
     log(f"pesos listos en {time.perf_counter() - inicio:.1f} s")
     # El modelo chico se graba una vez por tamano de grupo; se hace aqui para
@@ -856,10 +1086,27 @@ def main() -> int:
             max_new_tokens=40,
             **muestreo,
         )
+    if voces.defecto in voces.umbrales:
+        # La primera medida tarda segundos: que no la pague una lectura.
+        try:
+            ruido = np.random.default_rng(1).normal(0, 0.1, 2 * TASA_HABLANTE)
+            for cuantos in (1, 4):
+                parecidos(voces, voces.defecto, [ruido] * cuantos, TASA_HABLANTE)
+        except Exception as error:
+            log(f"vigilancia de la voz no disponible ({type(error).__name__})")
     torch.cuda.empty_cache()
     for idioma in qwen_bloques.FRASES_ANCLA:
         voces.ancla(voces.defecto, idioma)
     log(f"modelo cargado en {time.perf_counter() - inicio:.1f} s")
+    return voces
+
+
+def main() -> int:
+    if opciones.prueba:
+        return probar()
+    inicio = time.perf_counter()
+    with SinRetenerRam():
+        voces = preparar(inicio)
     marcar_listo()
     otros_al_cargar = memoria_de_otros_gb()
     log(f"memoria de la tarjeta en uso por otros al cargar: {otros_al_cargar:.1f} GB")
@@ -906,8 +1153,9 @@ def main() -> int:
             ordenes = datos if isinstance(datos, list) else [datos]
             medidas = medir_grupo(voces, ordenes)
         except Exception as error:  # una orden mala no debe tumbar el proceso
-            log(f"error: {error!r}")
-            medidas["error"] = repr(error)
+            # Una excepcion del modelo puede incluir la entrada privada.
+            log(f"error: {type(error).__name__}")
+            medidas["error"] = type(error).__name__
         # Una ruta por orden, como Piper, aunque haya fallado: Read Aloud
         # comprueba que el WAV exista. La primera lleva las medidas del grupo.
         for n, orden in enumerate(ordenes):

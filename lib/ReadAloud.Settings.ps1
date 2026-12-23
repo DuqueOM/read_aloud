@@ -129,6 +129,7 @@ $xamlAjustes = @'
       <Setter Property="ItemContainerStyle">
         <Setter.Value>
           <Style TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource MarcaFoco}"/>
             <Setter Property="Padding" Value="6,3"/>
             <Setter Property="Foreground" Value="#E6E6EA"/>
             <Setter Property="Template">
@@ -166,6 +167,21 @@ $xamlAjustes = @'
       <Setter Property="FontSize" Value="11"/>
       <Setter Property="Foreground" Value="#C8C8CC"/>
       <Setter Property="Padding" Value="9,7"/>
+    </Style>
+
+    <!-- Donde esta el foco del teclado, en lo que no es un boton. La marca de
+         Windows es negra y punteada: sobre el fondo oscuro no se ve. -->
+    <Style x:Key="MarcaFoco">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Rectangle Stroke="#9AE6B4" StrokeThickness="1" RadiusX="4" RadiusY="4" Margin="-1"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="Slider">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource MarcaFoco}"/>
     </Style>
 
     <!-- El interruptor de un Si/No: un CheckBox con su grupo en Tag. -->
@@ -384,7 +400,7 @@ $xamlAjustes = @'
             <Border x:Name="Fondo" Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="6" Padding="6,6">
               <Grid>
                 <TextBlock x:Name="Pista" Text="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
-                           Foreground="#8A8A94" Margin="2,0,0,0" Visibility="Collapsed" IsHitTestVisible="False"/>
+                           Foreground="#B8B8BF" Margin="2,0,0,0" Visibility="Collapsed" IsHitTestVisible="False"/>
                 <ScrollViewer x:Name="PART_ContentHost" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
               </Grid>
             </Border>
@@ -446,7 +462,7 @@ $xamlAjustes = @'
             <TextBlock Text="Ajustes" Foreground="#E6E6EA" FontFamily="Segoe UI" FontSize="16" FontWeight="SemiBold"/>
           </Border>
           <TextBox x:Name="Busqueda" DockPanel.Dock="Top" Style="{StaticResource Buscador}" AutomationProperties.Name="Buscar un ajuste" Margin="0,0,0,10"/>
-          <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Nota}" Text="Los cambios se guardan solos." Margin="10,8,0,0"/>
+          <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Nota}" Foreground="#B8B8BF" Text="Los cambios se guardan solos." Margin="10,8,0,0"/>
           <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel x:Name="Menu">
               <RadioButton Style="{StaticResource Categoria}" GroupName="Paginas" Tag="apariencia" Content="Apariencia"/>
@@ -721,6 +737,26 @@ $xamlAjustes = @'
                 <Button x:Name="BtnAgregarAlta" Content="Descargar" Padding="12,5" Background="#333B82F6"/>
               </HeaderedContentControl>
               <TextBlock Style="{StaticResource Seccion}" Text="En el reproductor"/>
+              <HeaderedContentControl x:Name="TradRevisionFila" Style="{StaticResource Fila}" Header="Si la traducción es dudosa"
+                                      AutomationProperties.HelpText="Si cambian cifras o unidades se conserva el original. Se aplica en la próxima lectura.">
+                <ComboBox Tag="TradRevision">
+                  <ComboBoxItem Tag="A2" Content="Mejor traducción con aviso"/>
+                  <ComboBoxItem Tag="A1" Content="Original con aviso"/>
+                  <ComboBoxItem Tag="B" Content="Pausar y preguntar"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="TradAvisoFila" Style="{StaticResource Fila}" Header="Aviso sonoro de traducción dudosa">
+                <CheckBox Style="{StaticResource Interruptor}" Tag="TradAviso"/>
+              </HeaderedContentControl>
+              <HeaderedContentControl x:Name="TradGlosarioFila" Style="{StaticResource Fila}" Header="Nombres que se conservan"
+                                      AutomationProperties.HelpText="Uno por línea, hasta 32. Se guardan en este equipo y se aplican en la próxima lectura. Vacía la lista y guarda para borrarla.">
+                <StackPanel Width="220">
+                  <TextBox x:Name="TradGlosario" AutomationProperties.Name="Nombres que se conservan" Style="{StaticResource Campo}"
+                           AcceptsReturn="True" MinLines="2" MaxLines="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                  <Button x:Name="TradGuardar" Content="Guardar" HorizontalAlignment="Right" Padding="12,5" Background="#333B82F6"/>
+                  <TextBlock x:Name="TradGlosarioEstado" TextWrapping="Wrap" Foreground="#E6E6EA" FontSize="12"/>
+                </StackPanel>
+              </HeaderedContentControl>
               <HeaderedContentControl x:Name="TradSubtitulosFila" Style="{StaticResource Fila}" Header="Modo subtítulos"
                                       AutomationProperties.HelpText="Lee el original con la voz de su idioma y pone la traducción debajo de cada frase. También se cambia con el botón de subtítulos del reproductor.">
                 <CheckBox Style="{StaticResource Interruptor}" Tag="TradPractica"/>
@@ -837,6 +873,37 @@ $xamlAjustes = @'
             </StackPanel>
 
             <StackPanel x:Name="PagEquipo" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Seccion}" Text="Cuánto del equipo se usa"/>
+              <HeaderedContentControl x:Name="PerfilFila" Style="{StaticResource Fila}" Header="Perfil del equipo"
+                                      AutomationProperties.HelpText="Decide cuánta memoria, procesador y tarjeta gráfica puede usar Read Aloud. No cierra tus programas.">
+                <ComboBox Tag="Perfil">
+                  <ComboBoxItem Tag="auto" Content="Automático"/>
+                  <ComboBoxItem Tag="limited" Content="Equipo limitado"/>
+                  <ComboBoxItem Tag="balanced" Content="Equilibrado"/>
+                  <ComboBoxItem Tag="maximum" Content="Máximo"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <ContentControl Style="{StaticResource Bloque}">
+                <TextBlock x:Name="PerfilNota" Style="{StaticResource Nota}"/>
+              </ContentControl>
+              <HeaderedContentControl x:Name="AnticipadaFila" Style="{StaticResource Fila}" Header="Generación anticipada"
+                                      AutomationProperties.HelpText="Cuánto audio se prepara por delante de lo que suena, también en pausa. Más permite saltar sin esperar; menos gasta menos procesador, batería y disco.">
+                <ComboBox Tag="Anticipada">
+                  <ComboBoxItem Tag="auto" Content="Automática"/>
+                  <ComboBoxItem Tag="full" Content="Completa"/>
+                  <ComboBoxItem Tag="balanced" Content="Equilibrada (unos 15 min)"/>
+                  <ComboBoxItem Tag="limited" Content="Limitada (unos 3 min)"/>
+                  <ComboBoxItem Tag="demand" Content="Bajo demanda (unos 30 s)"/>
+                </ComboBox>
+              </HeaderedContentControl>
+              <ContentControl Style="{StaticResource Bloque}">
+                <TextBlock x:Name="AnticipadaNota" Style="{StaticResource Nota}"/>
+              </ContentControl>
+              <HeaderedContentControl x:Name="MuestraFila" Style="{StaticResource Fila}" Header="Muestra corta"
+                                      AutomationProperties.HelpText="Una frase con la voz que leería ahora. Si hay una lectura, se pausa y sigue después.">
+                <Button x:Name="BtnMuestra" Content="Escuchar" Padding="12,5" Background="#14FFFFFF"/>
+              </HeaderedContentControl>
+
               <TextBlock Style="{StaticResource Seccion}" Text="Lo instalado"/>
               <HeaderedContentControl x:Name="DescargasFila" Style="{StaticResource FilaAbre}" Header="Descargas y reparación"
                                       AutomationProperties.HelpText="Qué hay instalado, qué falta y cuánto ocupa.">
@@ -958,11 +1025,11 @@ $xamlAjustes = @'
               <!-- Actualizar solo (1.5.4): UpdateAuto. Con No, el aviso de antes
                    (UpdateCheck); Update-ActualizarFila lo muestra u oculta. -->
               <HeaderedContentControl Style="{StaticResource Fila}" Header="Actualizar solo"
-                                      AutomationProperties.HelpText="Al abrir Read Aloud (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Read Aloud se cierra y vuelve a abrirse solo. Tus ajustes se conservan y no se envía ningún dato tuyo.">
+                                      AutomationProperties.HelpText="Al abrir Read Aloud (y una vez al día) busca una versión nueva en GitHub; si la hay, la baja, comprueba su suma SHA-256 y la instala cuando no estás leyendo: Read Aloud se cierra y vuelve a abrirse solo. Tus ajustes se conservan. La consulta no incluye tu texto ni el audio.">
                 <CheckBox Style="{StaticResource Interruptor}" Tag="ActualizarSolo"/>
               </HeaderedContentControl>
               <HeaderedContentControl x:Name="AvisoUpdateFila" Style="{StaticResource Fila}" Header="Avisarme cuando haya una versión nueva"
-                                      AutomationProperties.HelpText="Una consulta a GitHub al día; solo muestra un aviso, no instala nada sin que lo confirmes y no envía ningún dato tuyo.">
+                                      AutomationProperties.HelpText="Consulta GitHub una vez al día sin enviar tu texto ni el audio. Solo avisa. Desactiva este aviso para detener las consultas automáticas.">
                 <CheckBox Style="{StaticResource Interruptor}" Tag="AvisoUpdate"/>
               </HeaderedContentControl>
 
@@ -1012,6 +1079,7 @@ foreach ($m in [regex]::Matches($xamlAjustes, '\sx:Name="(\w+)"')) {
     $control = $ajustesVentana.FindName($m.Groups[1].Value)
     if ($null -ne $control) { $aj[$m.Groups[1].Value] = $control }
 }
+Enable-LiveRegion $aj.PerfilNota, $aj.AnticipadaNota, $aj.TradGlosarioEstado
 
 $invariante = [Globalization.CultureInfo]::InvariantCulture
 # Mientras el panel se llena con los valores actuales, los cambios de los
@@ -1028,6 +1096,27 @@ function Save-Ajuste {
         Write-DaemonLog "No pude guardar el ajuste ${Nombre}: $($_.Exception.Message)"
     }
 }
+
+$aj.TradGlosario.Add_TextChanged({
+    if (!$script:cargandoAjustes) { $aj.TradGlosarioEstado.Text = T 'Cambios sin guardar' }
+})
+$aj.TradGuardar.Add_Click({
+    $lines = @($aj.TradGlosario.Text -split '[\r\n]+' | Where-Object { $_.Trim() })
+    try {
+        $names = [string[]]@(Get-TranslationGlossary -Value $lines)
+    } catch {
+        $aj.TradGlosarioEstado.Text = T 'Usa hasta 32 nombres de 100 caracteres como máximo.'
+        return
+    }
+    try {
+        Save-UserSetting -Paths $paths -Name 'TranslateGlossary' -Value $names
+        $settings.TranslateGlossary = $names
+        $aj.TradGlosario.Text = $names -join [Environment]::NewLine
+        $aj.TradGlosarioEstado.Text = T 'Glosario guardado'
+    } catch {
+        $aj.TradGlosarioEstado.Text = T 'No se pudo guardar el glosario.'
+    }
+})
 
 function Save-VozIdioma {
     # La voz de Piper de un idioma (ADR 0018): en Voices, y en VoiceEs o
@@ -1052,6 +1141,7 @@ $script:aplicarVoz.Add_Tick({
     Update-MotorNota
     Update-RendimientoNota
     Update-VozBasicaNota
+    Update-PerfilNota
     Update-IdiomasVoces
 })
 function Request-SynthApply {
@@ -1092,7 +1182,7 @@ function Update-MotorNota {
     $conQwen = New-Object System.Collections.Generic.List[string]
     foreach ($lang in @(Get-IdiomasDeAjustes)) {
         $nombre = Get-LanguageName -Catalog $languageCatalog -Lang $lang
-        $r = Resolve-LanguageVoice -Settings $settings -Lang $lang -Voices $voces -Runtime $conEntorno -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB)
+        $r = Limit-VoiceToProfile -Policy $script:perfil -Voice (Resolve-LanguageVoice -Settings $settings -Lang $lang -Voices $voces -Runtime $conEntorno -VramGB $vramGB -MinVramGB ([double]$settings.QwenMinVramGB))
         if ($r.Engine -eq 'qwen') { $conQwen.Add($nombre) }
         elseif ($r.Reason) {
             $porque = $(if ($conEntorno -and $vramGB -lt [double]$settings.QwenMinVramGB) {
@@ -1120,13 +1210,13 @@ function Update-VozBasicaNota {
             T 'Lee Piper. Kokoro suena más natural en español e inglés y va en la mayoría de equipos: está en Descargas y reparación.'
         } elseif (Test-LeeKokoro 'es') {
             ((T 'Kokoro lee el español y el inglés cuando no lee Qwen3-TTS; Piper, los demás idiomas y lo que falle.') + ' ' + $medida).Trim()
-        } elseif ([string]$settings.BasicVoice -eq 'auto') {
+        } elseif ([string](Get-ProfileValue $script:perfil $settings 'BasicVoice') -eq 'auto') {
             ((T 'Lee Piper: en este equipo Kokoro no va con holgura, o falta medirla.') + ' ' + $medida).Trim()
         } else { T 'Lee Piper.' })
 }
 
 function Update-RendimientoNota {
-    $ahorroElegido = ([string]$settings.Performance) -eq 'ahorro'
+    $ahorroElegido = ([string](Get-ProfileValue $script:perfil $settings 'Performance')) -eq 'ahorro'
     $aj.MinutosFila.Visibility = $(if ($ahorroElegido) { 'Visible' } else { 'Collapsed' })
     Set-FilaAyuda $aj.RendimientoFila $(if (-not ((Test-QwenRuntime -QwenVoice $qwenVoice) -and $vramGB -ge [double]$settings.QwenMinVramGB)) {
             T 'Solo cambia algo con las voces de Qwen3-TTS: Piper apenas usa recursos.'
@@ -1134,6 +1224,132 @@ function Update-RendimientoNota {
             T 'La voz de Qwen3-TTS se carga al leer (la primera lectura espera unos 20 s) y se libera tras el tiempo de abajo sin leer. Sin lecturas no ocupa la tarjeta ni la memoria.'
         } else {
             T 'La voz de Qwen3-TTS queda cargada: cada lectura empieza en 1 o 2 s. Ocupa unos 5 GB de la tarjeta y 2,3 GB de RAM, y los cede si otro programa los necesita.'
+        })
+}
+
+function Get-PerfilTexto {
+    # Con que se leeria y se traduciria ahora mismo, y por que. La traduccion la
+    # decide su hilo (TranslateStatus.Preview) con la memoria que hay.
+    $lineas = New-Object System.Collections.Generic.List[string]
+    $basica = $(if (Test-LeeKokoro (Get-UiLanguage)) { 'Kokoro' } else { 'Piper' })
+    $conPropia = @($engines.Values) -contains 'qwen'
+    $entorno = Test-QwenRuntime -QwenVoice $qwenVoice
+    if ($conPropia) { $lineas.Add((T 'Lectura: tu voz de Qwen3-TTS, en la tarjeta gráfica.')) }
+    else {
+        $porque = $(if (-not $script:perfil.GpuAllowed) { T 'este perfil no usa la tarjeta gráfica' }
+            elseif (-not $entorno) { T 'no hay una voz propia instalada' }
+            elseif ($vramGB -le 0) { T 'no hay una tarjeta NVIDIA' }
+            elseif ($vramGB -lt [double]$settings.QwenMinVramGB) { (T 'la tarjeta gráfica tiene {0:N1} GB y esa voz pide {1}') -f $vramGB, [double]$settings.QwenMinVramGB }
+            else { T 'es la voz elegida en Idiomas y voces' })
+        $lineas.Add(((T 'Lectura: {0}, en el procesador; {1}.') -f $basica, $porque))
+    }
+    $p = $(if ($null -ne $sync.TranslateStatus) { $sync.TranslateStatus.Preview })
+    if ([bool]$settings.Translate -and $null -ne $p -and $p.Id) {
+        $nombre = { param($id) if ($id -eq 'bergamot') { 'Bergamot' } elseif ($nombresModelo.ContainsKey($id)) { $nombresModelo[$id] } else { $id } }
+        $linea = $(if ($p.Where -eq 'gpu') { T 'Traducción: {0}, en la tarjeta gráfica.' } else { T 'Traducción: {0}, en el procesador.' }) -f (& $nombre $p.Id)
+        if ($conPropia -and $p.Voice -eq 'piper' -and $p.Where -eq 'gpu') { $linea += ' ' + ((T 'Mientras tanto se lee con {0}: tu voz le deja la tarjeta.') -f $basica) }
+        if ($null -ne $p.Blocked) {
+            $quien = & $nombre $p.Blocked.Id
+            $linea += ' ' + $(switch ($p.Blocked.Kind) {
+                    'busy' { (T '{0} espera: otro paso está usando la tarjeta gráfica.') -f $quien }
+                    'nogpu' { (T '{0} necesita una tarjeta NVIDIA.') -f $quien }
+                    default { (T '{0} no cabe ahora: necesita {1:N1} GB y hay {2:N1}.') -f $quien, ($p.Blocked.NeedMiB / 1024), ([Math]::Max(0, $p.Blocked.HaveMiB) / 1024) }
+                })
+        }
+        $lineas.Add($linea)
+    }
+    switch ($script:perfil.Id) {
+        'auto' { if ($script:perfil.Limited) { $lineas.Add((T 'Este equipo tiene poca memoria o pocos núcleos: se usa lo más ligero, salvo lo que elijas tú.')) } }
+        'limited' { $lineas.Add((T 'El traductor cede el paso a tus otros programas.')) }
+        'balanced' { $lineas.Add((T 'Un solo modelo pesado a la vez en la tarjeta gráfica: tu voz no se cierra para traducir.')) }
+        'maximum' { $lineas.Add((T 'Lo mejor que haya instalado, aunque tarde más en empezar y ocupe más memoria.')) }
+    }
+    if ($script:perfil.Id -ne 'auto') { $lineas.Add((T 'Este perfil decide los ajustes que se ven apagados; los tuyos vuelven con Automático.')) }
+    return ($lineas -join "`n")
+}
+
+function Get-AnticipadaTexto {
+    # Que se prepara por delante ahora y por que. Sin una lectura en curso se
+    # decide como si empezara una corta.
+    if ($null -eq $state.Ahead.Policy -or $state.Chunks.Count -eq 0) { Update-ReadAheadPolicy }
+    $p = $state.Ahead.Policy
+    $que = switch ($p.Effective) {
+        'full' { T 'Se prepara el texto entero, también en pausa: puedes saltar a cualquier parte.' }
+        'balanced' { T 'Se preparan unos 15 minutos por delante.' }
+        'limited' { T 'Se preparan unos 3 minutos por delante.' }
+        default { T 'Se preparan unos 30 segundos por delante: gasta lo mínimo, y un salto hacia delante casi siempre espera.' }
+    }
+    $porque = switch ($p.Why) {
+        'profile' { T 'Es lo que corresponde a un equipo limitado.' }
+        'battery' { T 'El equipo funciona con batería; enchufado se prepara entero.' }
+        'size' { T 'El texto es muy largo y entero ocuparía más de 2 GB.' }
+        'disk' { T 'Queda poco espacio en el disco, y se deja 1 GB libre.' }
+        default { '' }
+    }
+    return ("$que $porque").Trim()
+}
+
+function Update-PerfilNota {
+    $aj.PerfilNota.Text = Get-PerfilTexto
+    $aj.AnticipadaNota.Text = Get-AnticipadaTexto
+    foreach ($par in @(@('BasicVoice', 'VozBasicaFila'), @('Performance', 'RendimientoFila'), @('TranslateQuality', 'TradCalidadFila'), @('TranslatePriority', 'TradPrioridadFila'), @('TranslateDevice', 'TradDondeFila'))) {
+        $aj[$par[1]].IsEnabled = $script:perfil.Id -eq 'auto' -or -not $script:perfil.Overrides.ContainsKey($par[0])
+    }
+}
+
+# Al cambiar algo que afecta a la traduccion, su hilo vuelve a decidir en un
+# momento: la nota lo espera hasta 10 s.
+$script:perfilTimer = New-Object Windows.Threading.DispatcherTimer
+$script:perfilTimer.Interval = [timespan]::FromMilliseconds(500)
+$script:perfilTimer.Add_Tick({
+    $script:perfilVueltas--
+    Update-PerfilNota
+    if ($script:perfilVueltas -le 0) { $script:perfilTimer.Stop() }
+})
+function Request-ProfileApply {
+    param([switch]$Voice)
+    Update-ProfilePolicy
+    Update-ProfileOptions
+    Reset-ReadAhead -Apply
+    [void]$sync.TranslateSignal.Set()
+    if ($Voice) { Request-SynthApply }
+    Update-PerfilNota
+    $script:perfilVueltas = 20
+    $script:perfilTimer.Start()
+}
+
+function Confirm-MaximumProfile {
+    # Maximo dice antes cuanto puede ocupar y que se cierra, y pide un si.
+    param([string]$Valor)
+    if ($Valor -ne 'maximum') { return $true }
+    $p = $(if ($null -ne $sync.TranslateStatus) { $sync.TranslateStatus.Preview })
+    $partes = New-Object System.Collections.Generic.List[string]
+    $partes.Add((T 'Máximo usa lo mejor que haya instalado, aunque el equipo vaya más lento mientras tanto.'))
+    if ($null -ne $p -and $null -ne $p.Cost) {
+        if ($p.Cost.GpuMiB -gt 0) { $partes.Add(((T 'Tarjeta gráfica: hasta {0:N1} GB (ahora hay {1:N1} libres).') -f ($p.Cost.GpuMiB / 1024), ([Math]::Max(0, $p.GpuFreeMiB) / 1024))) }
+        if ($p.Cost.RamMiB -gt 0) { $partes.Add(((T 'Memoria RAM: hasta {0:N1} GB (ahora hay {1:N1} disponibles).') -f ($p.Cost.RamMiB / 1024), ($p.RamAvailableMiB / 1024))) }
+        if ($p.Cost.Suspends) { $partes.Add((T 'Tu voz puede cerrarse mientras traduce el modelo grande, y vuelve después.')) }
+    } else { $partes.Add((T 'Todavía no se sabe cuánta memoria ocuparía.')) }
+    $partes.Add((T 'No cierra ninguno de tus programas y deja libre el margen de siempre: lo que no quepa no se carga.'))
+    $partes.Add((T '¿Usar el perfil Máximo?'))
+    return (Show-MaximumQuestion ($partes -join "`n`n")) -eq 'Yes'
+}
+
+function Show-MaximumQuestion {
+    param([string]$Texto)
+    return Invoke-SettingsDialog { [Windows.MessageBox]::Show($ajustesVentana, $Texto, 'Read Aloud', 'YesNo', 'Question', 'No') }
+}
+
+function Update-MuestraNota {
+    param([string]$Estado, [string]$Motor = '', [bool]$Suplente = $false)
+    $activa = $Estado -in 'generando', 'suena'
+    $aj.BtnMuestra.Content = $(if ($activa) { T 'Parar' } else { T 'Escuchar' })
+    $nombre = $(switch ($Motor) { 'qwen' { T 'tu voz de Qwen3-TTS' } 'kokoro' { 'Kokoro' } default { 'Piper' } })
+    Set-FilaAyuda $aj.MuestraFila $(switch ($Estado) {
+            'generando' { T 'Preparando la muestra...' }
+            'suena' { ((T 'Suena {0}.') -f $nombre) + $(if ($Suplente) { ' ' + (T 'Tu voz no está cargada ahora, y la muestra no la carga.') } else { '' }) }
+            'fallo' { T 'No se pudo generar la muestra.' }
+            default { T 'Una frase con la voz que leería ahora. Si hay una lectura, se pausa y sigue después.' }
         })
 }
 
@@ -1171,6 +1387,9 @@ function Update-TraduccionPanel {
         $aj.BtnAgregarAlta.IsEnabled = $null -eq $script:idiomaEnMarcha
     }
     $aj.AgregarAltaFila.Visibility = Get-Visibilidad $puedeAlta
+    $aj.TradRevisionFila.Visibility = Get-Visibilidad $activa
+    $aj.TradAvisoFila.Visibility = Get-Visibilidad $activa
+    $aj.TradGlosarioFila.Visibility = Get-Visibilidad $activa
     $aj.TradSubtitulosFila.Visibility = Get-Visibilidad $activa
     $aj.TradMarcaFila.Visibility = Get-Visibilidad $activa
     $prioridad = $activa -and $null -ne $s -and [bool]$s.PriorityNeeded
@@ -1281,6 +1500,8 @@ $gruposAjustes = @{
     # pulso, asi que se aplica al momento.
     Tablas      = @{ Clave = 'ReadTables'; Tipo = 'bool' }
     Palabra     = @{ Clave = 'HighlightWord'; Tipo = 'bool'; Aplicar = { param($v) if (-not $v) { Clear-WordHighlight } } }
+    Perfil      = @{ Clave = 'DeviceProfile'; Confirmar = { param($v) Confirm-MaximumProfile $v }; Aplicar = { param($v) Request-ProfileApply -Voice; Update-RendimientoNota } }
+    Anticipada  = @{ Clave = 'ReadAhead'; Aplicar = { param($v) Reset-ReadAhead -Apply; Update-PerfilNota } }
     Rendimiento = @{ Clave = 'Performance'; Aplicar = { param($v) Update-RendimientoNota; Request-SynthApply } }
     AvisoUpdate = @{ Clave = 'UpdateCheck'; Tipo = 'bool' }
     # Actualizar solo (1.5.4): con No aparece el aviso de antes.
@@ -1294,12 +1515,14 @@ $gruposAjustes = @{
     # Traduccion (ADR 0016): el hilo de traduccion lee $translateConfig en cada
     # traduccion y en cada revision, asi que se aplica al momento.
     Traducir      = @{ Clave = 'Translate'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.Enabled = [bool]$v; Update-TraduccionPanel; Update-TranslateButtons } }
-    TradCalidad   = @{ Clave = 'TranslateQuality'; Aplicar = { param($v) $translateConfig.Quality = [string]$v } }
-    TradPrioridad = @{ Clave = 'TranslatePriority'; Aplicar = { param($v) $translateConfig.Priority = [string]$v } }
+    TradCalidad   = @{ Clave = 'TranslateQuality'; Aplicar = { param($v) Request-ProfileApply } }
+    TradPrioridad = @{ Clave = 'TranslatePriority'; Aplicar = { param($v) Request-ProfileApply } }
     TradVuelta    = @{ Clave = 'TranslateAutoReturn'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.AutoReturn = [bool]$v; Update-TraduccionPanel } }
     TradMinutos   = @{ Clave = 'TranslateReturnMinutes'; Tipo = 'double'; Aplicar = { param($v) $translateConfig.ReturnMinutes = [double]$v } }
     # El modo subtitulos guarda tambien el ajuste viejo (modo practica), con
     # el mismo valor, para que una version anterior lo lea igual.
+    TradRevision  = @{ Clave = 'TranslateReview' }
+    TradAviso     = @{ Clave = 'TranslateReviewSound'; Tipo = 'bool' }
     TradPractica  = @{ Clave = 'TranslateSubtitles'; Tipo = 'bool'; Tambien = 'TranslatePractice' }
     # La marca del texto pequeno de una traduccion (1.5.3): se vuelve a pintar
     # al momento.
@@ -1310,7 +1533,7 @@ $gruposAjustes = @{
     DicMostrar    = @{ Clave = 'DictionaryShow' }
     DicPropio     = @{ Clave = 'DictionaryOwnLanguage'; Tipo = 'bool'; Aplicar = { param($v) $translateConfig.DictOwn = [bool]$v } }
     TradModelo    = @{ Clave = 'TranslateModel'; Aplicar = { param($v) $translateConfig.Model = [string]$v } }
-    TradDonde     = @{ Clave = 'TranslateDevice'; Aplicar = { param($v) $translateConfig.Where = [string]$v } }
+    TradDonde     = @{ Clave = 'TranslateDevice'; Aplicar = { param($v) Request-ProfileApply } }
     DicIdioma   = @{ Clave = ''; Defecto = 'es'; Aplicar = { param($v) $script:dicIdioma = $v; Update-DicLista } }
     DicMotor    = @{ Clave = ''; Defecto = 'piper'; Aplicar = { param($v) $script:dicMotor = $v; Update-DicLista } }
 }
@@ -1917,6 +2140,7 @@ $script:alElegirOpcion = {
     if ($sender -is [Windows.Controls.CheckBox]) { $v = [bool]$sender.IsChecked }
     elseif ($null -eq $sender.SelectedItem) { return }
     else { $v = ConvertTo-ValorAjuste ([string]$sender.SelectedItem.Tag) $g.Tipo }
+    if ($g.Confirmar -and -not (& $g.Confirmar $v)) { Sync-OpcionesAjuste ([string]$sender.Tag); return }
     if ($g.Clave -ne '') { Save-Ajuste $g.Clave $v }
     if ($g.Tambien) { Save-Ajuste $g.Tambien $v }
     if ($g.Aplicar) { & $g.Aplicar $v }
@@ -2285,6 +2509,8 @@ function Show-SettingsWindow {
 
     $script:cargandoAjustes = $true
     try {
+        $aj.TradGlosario.Text = $settings.TranslateGlossary -join [Environment]::NewLine
+        $aj.TradGlosarioEstado.Text = ''
         $aj.Opacidad.Value = $script:opacidadReposo
         $aj.Fuente.Value = $script:fuente
         $aj.PanelAncho.Minimum = $script:barLayout.MinWidth
@@ -2298,6 +2524,7 @@ function Show-SettingsWindow {
     Update-IdiomasVoces
     Update-MotorNota
     Update-RendimientoNota
+    Update-PerfilNota
     Update-VozAviso
     Update-TraduccionPanel
     Update-DiccionarioAjuste
@@ -2508,6 +2735,24 @@ public static extern short GetAsyncKeyState(int key);
 public static extern System.IntPtr GetForegroundWindow();
 "@
 }
+# Pulsar la tuerca con Ajustes a la vista activa el reproductor, y Ajustes se
+# cierra antes de que llegue el clic: sin esto el clic la volvia a abrir. Al
+# bajar el boton se anota si acaba de cerrarse, y ese clic no la abre.
+$script:ajustesOcultaDesde = [Diagnostics.Stopwatch]::new()
+$script:ajustesClicGastado = $false
+function Hide-SettingsOutside {
+    if ($ajustesVentana.IsVisible) { $script:ajustesOcultaDesde.Restart() }
+    $ajustesVentana.Hide()
+}
+function Set-SettingsButtonDown {
+    param([bool]$Over)
+    $script:ajustesClicGastado = $Over -and $script:ajustesOcultaDesde.IsRunning -and $script:ajustesOcultaDesde.ElapsedMilliseconds -lt 400
+}
+function Invoke-SettingsButton {
+    $gastado = $script:ajustesClicGastado
+    $script:ajustesClicGastado = $false
+    if (-not $gastado) { Show-SettingsWindow }
+}
 $script:ajustesFueraTimer = New-Object Windows.Threading.DispatcherTimer
 $script:ajustesFueraTimer.Interval = [TimeSpan]::FromMilliseconds(25)
 $script:ajustesFueraTimer.Add_Tick({
@@ -2522,7 +2767,7 @@ $script:ajustesFueraTimer.Add_Tick({
             $punto = $ajustesVentana.PointFromScreen([Windows.Point]::new($cursor.X, $cursor.Y))
             if ($punto.X -lt 0 -or $punto.Y -lt 0 -or
                 $punto.X -ge $ajustesVentana.ActualWidth -or $punto.Y -ge $ajustesVentana.ActualHeight) {
-                $ajustesVentana.Hide()
+                Hide-SettingsOutside
             }
         }
     }
@@ -2541,12 +2786,11 @@ $ajustesVentana.Add_IsVisibleChanged({
 
 $ajustesVentana.Add_Deactivated({
     Stop-HotkeyRecording
-    if (-not $script:dialogoAjustesAbierto) {
-        $ajustesVentana.Hide()
-    }
+    if (-not $script:dialogoAjustesAbierto) { Hide-SettingsOutside }
 })
 # El reproductor puede recibir clics sin activar su ventana.
 $window.Add_PreviewMouseDown({
+    Set-SettingsButtonDown $ui.BtnSettings.IsMouseOver
     if ($ajustesVentana.IsVisible -and -not $ui.BtnSettings.IsMouseOver) {
         $ajustesVentana.Hide()
     }
@@ -2848,9 +3092,9 @@ $aj.BtnInstalarUpdate.Add_Click({
     if ($respuesta -ne 'Yes') { return }
 
     # Sin ventanas, como "Actualizar solo": el instalador vuelve a abrir Read
-    # Aloud al terminar. Si asi ya fallo dos veces con esta version, se abre el
+    # Aloud al terminar. Si asi ya fallo dos veces con esta version, o falta Visual C++, se abre el
     # asistente, que muestra que pasa.
-    if (Test-AutoInstallAllowed -State $script:estadoActualizaciones -Version ([string]$script:actualizacionRelease.tag_name)) {
+    if (Test-AutoInstallAllowed -State $script:estadoActualizaciones -Version ([string]$script:actualizacionRelease.tag_name) -VcRuntime (Test-VcRuntime)) {
         Set-ActualizarNota (T 'Descargando. Read Aloud se cierra, se actualiza y vuelve a abrirse solo en un minuto.')
         $aj.BtnInstalarUpdate.Visibility = 'Collapsed'
         Start-AutoUpdate -Release $script:actualizacionRelease -Manual
@@ -2884,6 +3128,7 @@ $aj.Restablecer.Add_Click({
 $aj.BtnTradDescargas.Add_Click({ Show-Pagina 'descargas' })
 $aj.BtnDicDescargas.Add_Click({ Show-Pagina 'descargas' })
 $aj.BtnDescargas.Add_Click({ Show-Pagina 'descargas' })
+$aj.BtnMuestra.Add_Click({ Start-VoiceSample })
 
-$ui.BtnSettings.Add_Click({ Show-SettingsWindow })
+$ui.BtnSettings.Add_Click({ Invoke-SettingsButton })
 Update-SkipLabels

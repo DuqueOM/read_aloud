@@ -85,10 +85,11 @@ Describe 'Las opciones de la 1.6.1' {
         if ($Aplica) { ($script:llamadas -join "`n") | Should -Match $Aplica }
     }
 
-    # 29 de la 1.6.1 y "Leer tablas y diagramas" (1.7.1).
+    # 29 de la 1.6.1, "Leer tablas y diagramas" (1.7.1) y los dos de la
+    # revision de la traduccion y la generacion anticipada (1.11.0).
     It 'no sobra ningun control sin ajuste ni ningun ajuste sin control' {
         foreach ($g in $gruposAjustes.Keys) { $script:controlesAjuste.ContainsKey($g) | Should -BeTrue -Because $g }
-        $gruposAjustes.Count | Should -Be (32 + 1)
+        $gruposAjustes.Count | Should -Be (34 + 3)
     }
 
     It 'leer tablas y diagramas guarda ReadTables' {
@@ -96,6 +97,101 @@ Describe 'Las opciones de la 1.6.1' {
         $settings.ReadTables | Should -BeTrue
         Set-Opcion 'Tablas' $false
         $settings.ReadTables | Should -BeFalse
+    }
+
+    It 'la generacion anticipada guarda ReadAhead, se aplica ya y dice que prepara' {
+        foreach ($par in @(@('demand', 30, '30 segundos'), @('limited', 180, '3 minutos'), @('balanced', 900, '15 minutos'), @('full', 0, 'texto entero'))) {
+            Set-Opcion 'Anticipada' $par[0]
+            $settings.ReadAhead | Should -Be $par[0]
+            $state.Ahead.Policy.Seconds | Should -Be $par[1]
+            $aj.AnticipadaNota.Text | Should -Match $par[2]
+        }
+        (Get-Content -Raw -LiteralPath $paths.UserSettingsFile | ConvertFrom-Json).ReadAhead | Should -Be 'full'
+        # El perfil Equipo limitado solo decide en Automatica.
+        Set-Opcion 'Perfil' 'limited'
+        $aj.AnticipadaNota.Text | Should -Match 'texto entero'
+        Set-Opcion 'Anticipada' 'auto'
+        $aj.AnticipadaNota.Text | Should -Match '3 minutos por delante.*equipo limitado'
+        Set-Opcion 'Perfil' 'auto'
+    }
+
+    It 'la tuerca con Ajustes a la vista la cierra y no la vuelve a abrir' {
+        Mock Show-SettingsWindow { }
+        # Al pulsar, el reproductor se activa y Ajustes se cierra; luego llega el clic.
+        $script:ajustesOcultaDesde.Restart()
+        Set-SettingsButtonDown $true
+        Invoke-SettingsButton
+        Should -Invoke Show-SettingsWindow -Times 0 -Exactly
+        # El clic siguiente la abre, aunque sea enseguida.
+        Set-SettingsButtonDown $true
+        $script:ajustesOcultaDesde.Reset()
+        Set-SettingsButtonDown $true
+        Invoke-SettingsButton
+        Should -Invoke Show-SettingsWindow -Times 1 -Exactly
+        # Cerrada con un clic en otra parte del reproductor, la tuerca la abre.
+        $script:ajustesOcultaDesde.Restart()
+        Set-SettingsButtonDown $false
+        Invoke-SettingsButton
+        Should -Invoke Show-SettingsWindow -Times 2 -Exactly
+    }
+
+    It 'el perfil manda sobre unos ajustes sin borrarlos, y vuelven con Automatico' {
+        $ruta = Join-Path $paths.RuntimeDir 'ajustes.json'
+        Set-Opcion 'TradCalidad' 'high'
+        Set-Opcion 'Perfil' 'limited'
+        $translateConfig.Quality | Should -Be 'basic'
+        $translateConfig.Where | Should -Be 'cpu'
+        $translateConfig.GpuAllowed | Should -BeFalse
+        $aj.TradCalidadFila.IsEnabled | Should -BeFalse
+        $aj.PerfilNota.Text | Should -Match 'este perfil no usa la tarjeta'
+        ([IO.File]::ReadAllText($ruta) | ConvertFrom-Json).TranslateQuality | Should -Be 'high'
+        ([IO.File]::ReadAllText($ruta) | ConvertFrom-Json).DeviceProfile | Should -Be 'limited'
+        Set-Opcion 'Perfil' 'auto'
+        $translateConfig.Quality | Should -Be 'high'
+        $aj.TradCalidadFila.IsEnabled | Should -BeTrue
+        Set-Opcion 'TradCalidad' 'auto'
+    }
+
+    It 'Maximo dice lo que cuesta y pide un si; con No queda el perfil de antes' {
+        $sync.TranslateStatus = @{ Preview = @{ Id = 'hymt2-7b'; Voice = 'piper'; Where = 'gpu'; Blocked = $null
+                GpuFreeMiB = 2048.0; RamAvailableMiB = 9216.0; Cost = @{ GpuMiB = 6554.0; RamMiB = 2355.0; Suspends = $true } } }
+        $script:preguntas = New-Object System.Collections.Generic.List[string]
+        $script:respuesta = 'No'
+        function Show-MaximumQuestion { param([string]$Texto) $script:preguntas.Add($Texto); return $script:respuesta }
+        Set-Opcion 'Perfil' 'maximum'
+        $settings.DeviceProfile | Should -Be 'auto'
+        [string]$script:controlesAjuste.Perfil.SelectedItem.Tag | Should -Be 'auto'
+        $preguntas[0] | Should -Match ('hasta {0:N1} GB \(ahora hay {1:N1} libres\)' -f 6.4, 2.0)
+        $preguntas[0] | Should -Match 'Tu voz puede cerrarse'
+        $preguntas[0] | Should -Match 'No cierra ninguno de tus programas'
+        $script:respuesta = 'Yes'
+        Set-Opcion 'Perfil' 'maximum'
+        $settings.DeviceProfile | Should -Be 'maximum'
+        $translateConfig.Quality | Should -Be 'high'
+        Set-Opcion 'Perfil' 'auto'
+        $preguntas.Count | Should -Be 2
+    }
+
+    It 'la nota dice con que se traduce y por que no con algo mejor (<Kind>)' -ForEach @(
+        @{ Kind = 'room'; Dice = 'Hy-MT2 7B no cabe ahora: necesita' }
+        @{ Kind = 'busy'; Dice = 'Hy-MT2 7B espera: otro paso' }
+        @{ Kind = 'nogpu'; Dice = 'Hy-MT2 7B necesita una tarjeta NVIDIA' }
+    ) {
+        $settings.Translate = $true
+        $sync.TranslateStatus = @{ Preview = @{ Id = 'bergamot'; Voice = 'piper'; Where = 'cpu'; Blocked = @{ Id = 'hymt2-7b'; Where = 'gpu'; Kind = $Kind; NeedMiB = 5923.0; HaveMiB = -200.0 } } }
+        Update-PerfilNota
+        $aj.PerfilNota.Text | Should -Match 'Bergamot, en el procesador'
+        $aj.PerfilNota.Text | Should -Match $Dice
+    }
+
+    It 'la muestra se pide y se para con el mismo boton, y dice que voz suena' {
+        $aj.BtnMuestra.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+        $script:llamadas | Should -Contain 'Start-VoiceSample '
+        Update-MuestraNota 'suena' 'piper' $true
+        $aj.BtnMuestra.Content | Should -Be 'Parar'
+        [Windows.Automation.AutomationProperties]::GetHelpText($aj.BtnMuestra) | Should -Match 'Suena Piper.*la muestra no la carga'
+        Update-MuestraNota 'fin'
+        $aj.BtnMuestra.Content | Should -Be 'Escuchar'
     }
 
     It 'el modo subtitulos guarda tambien el ajuste viejo, y los del traductor pasan a su hilo' {
@@ -201,6 +297,25 @@ Describe 'Paginas y menu' {
         } finally { $settings.TranslateAutoReturn = $antes; Update-TraduccionPanel }
     }
 
+    It 'los avisos se anuncian al cambiar, y solo si estan a la vista' {
+        foreach ($n in 'PerfilNota', 'AnticipadaNota', 'TradGlosarioEstado') { [string][Windows.Automation.AutomationProperties]::GetLiveSetting($aj[$n]) | Should -Be 'Polite' }
+        $script:dichos = 0
+        Mock Send-LiveRegion { $script:dichos++ }
+        $antes = $aj.AnticipadaNota.Text
+        $aj.AnticipadaNota.Text = 'otra cosa'
+        $script:dichos | Should -Be 1
+        $aj.AnticipadaNota.Text = 'otra cosa'
+        $script:dichos | Should -Be 1
+        $aj.AnticipadaNota.Text = $antes
+    }
+
+    It 'el lector pide la accesibilidad nueva antes de cargar WPF: sin ella no se anuncia nada' {
+        $codigo = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'read_aloud_daemon.ps1'))
+        $pide = $codigo.IndexOf("[AppContext]::SetSwitch('Switch.UseLegacyAccessibilityFeatures', `$false)")
+        $pide | Should -BeGreaterThan 0
+        $pide | Should -BeLessThan $codigo.IndexOf('Add-Type')
+    }
+
     It 'cada control tiene nombre para los lectores de pantalla' {
         # Los botones de cada pieza toman su nombre al mirar su estado.
         Show-Pagina 'descargas'
@@ -261,7 +376,7 @@ Describe 'Descargas y reparacion' {
     BeforeAll {
         # Sin preguntas ni setup.ps1 de verdad: se anota lo que pediria.
         function Invoke-SettingsDialog { param($Show) $script:preguntas.Add($pregunta); return $script:contesta }
-        function Start-SetupDePieza { param([string[]]$Arguments, [string]$Avance) $script:pedidos.Add($Arguments -join ' '); return $script:proceso }
+        function Start-SetupDePieza { param([string[]]$Arguments, [string]$Avance, [string]$DownloadId) $script:pedidos.Add($Arguments -join ' '); return $script:proceso }
         function Set-Avance { param([string[]]$Lineas) [IO.File]::WriteAllLines((Join-Path $paths.RuntimeDir 'avance_pieza.txt'), $Lineas) }
         function Get-Ayuda { param([string]$Id) return [Windows.Automation.AutomationProperties]::GetHelpText($script:filasDePiezas[$Id].Fila) }
         $script:buenEquipo = @{ RamGB = 31.8; Avx2 = $true; VramGB = 8.0; FolderBytes = [long]0 }
@@ -354,9 +469,9 @@ Describe 'Descargas y reparacion' {
 
     It 'cancelar cierra setup.ps1 y borra lo que estaba a medias' {
         $script:proceso = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 60'
-        $medias = Join-Path $paths.TranslateDir '_descarga_0a1b2c3d'
-        [void](New-Item -ItemType Directory -Path $medias -Force)
         Start-Pieza -Id 'high' -Accion 'bajar'
+        $medias = Join-Path $paths.TranslateDir ('_descarga_' + $script:piezaEnMarcha.DownloadId + '_0a1b2c3d')
+        [void](New-Item -ItemType Directory -Path $medias -Force)
         Stop-Pieza
         $script:proceso.WaitForExit(10000) | Should -BeTrue
         Update-AvanceDePieza
@@ -460,5 +575,30 @@ Describe 'La pagina de un idioma' {
         @($aj.PagIdioma.Children | ForEach-Object { [string]$_.Header }) | Should -Not -Contain 'Quitar este idioma'
         Show-PaginaIdioma 'en'
         @($aj.PagIdioma.Children | ForEach-Object { [string]$_.Header }) | Should -Contain 'Quitar este idioma'
+    }
+}
+
+Describe 'Teclado, foco, avisos y recortes en un escritorio aparte' {
+    # En otro escritorio de Windows, que no se ve ni recibe el teclado de nadie.
+    # Las tres a la vez: cada una tarda medio minuto.
+    BeforeAll {
+        $guion = (Resolve-Path (Join-Path $PSScriptRoot '..\docs\auditoria\H5\teclado-aislado.ps1')).Path
+        $script:corridas = @(foreach ($caso in @('es', '1.0'), @('en', '1.5'), @('es', '1.25')) {
+            $i = New-Object Diagnostics.ProcessStartInfo (Get-Process -Id $PID).Path
+            $i.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Idioma {1} -Escala {2}' -f $guion, $caso[0], $caso[1]
+            $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.RedirectStandardOutput = $true
+            $i.EnvironmentVariables['POWERSHELL_TELEMETRY_OPTOUT'] = '1'
+            $p = [Diagnostics.Process]::Start($i)
+            @{ Caso = $caso -join ' '; P = $p; Texto = $p.StandardOutput.ReadToEndAsync() }
+        })
+    }
+
+    It 'sin fallos en <_>' -ForEach @('es 1.0', 'en 1.5', 'es 1.25') {
+        $caso = $_
+        $c = $script:corridas | Where-Object { $_.Caso -eq $caso }
+        $texto = $c.Texto.Result
+        $c.P.WaitForExit()
+        $texto | Should -Match 'OK \d+ controles'
+        $c.P.ExitCode | Should -Be 0 -Because $texto
     }
 }

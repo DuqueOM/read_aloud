@@ -222,6 +222,33 @@ function Split-TranslationParts {
     return @{ Blocks = $bloques; Parts = $partes }
 }
 
+function Get-TranslationPanelRange {
+    # Las posiciones son relativas al bloque, aunque Pairs sea una lista global.
+    param([hashtable]$Panel, [hashtable]$EventData, [switch]$Alignment)
+
+    if (!$Panel -or $null -eq $Panel.Pairs -or $null -eq $Panel.FirstPair -or
+        $EventData.Id -isnot [int] -or $EventData.Id -ne $Panel.Id) { return }
+    $block = $EventData.Block
+    $from = $EventData.SentenceFrom
+    $to = $EventData.SentenceTo
+    if ($block -isnot [int] -or $from -isnot [int] -or $to -isnot [int] -or
+        $from -lt 0 -or $to -lt $from -or !$Panel.FirstPair.ContainsKey($block)) { return }
+    $base = $Panel.FirstPair[$block]
+    if ($to -ge ($Panel.Pairs.Count - $base)) { return }
+    $first = $base + $from
+    $last = $base + $to
+    for ($i = $first; $i -le $last; $i++) {
+        $row = $Panel.Pairs[$i]
+        if ($null -eq $row -or $row.Block -ne $block) { return }
+        if (!$Alignment -and $null -ne $row.PartFirst) { return }
+        if ($Alignment -and ($null -eq $row.PartFirst -or $row.PartFirst -ne $first -or
+            $row.PartLast -ne $last)) { return }
+    }
+    if ($Alignment -and ($EventData.Pairs -isnot [array] -or
+        $EventData.Pairs.Count -ne $Panel.Pairs[$first].AlignmentCount)) { return }
+    return @{ First=$first; Last=$last }
+}
+
 function Get-PartSentences {
     # La traduccion de una parte de varias frases (Split-TranslationParts sin
     # -Sentences), partida en Count frases para ponerlas debajo de las
@@ -304,6 +331,20 @@ function Get-TranslationRequest {
     }
 }
 
+function Get-TranslationGlossary {
+    param($Value)
+    if ($null -eq $Value) { return }
+    if (@($Value).Count -gt 32) { throw 'TranslateGlossary: maximo 32 terminos' }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($item in $Value) {
+        if ($item -isnot [string] -or [string]::IsNullOrWhiteSpace($item) -or
+            $item.Length -gt 100 -or $item -match '[\x00-\x1f]') {
+            throw 'TranslateGlossary: use nombres de 1 a 100 caracteres en una sola linea'
+        }
+        if ($seen.Add($item.Trim())) { $item.Trim() }
+    }
+}
+
 function ConvertFrom-TranslationStreamLine {
     # Una linea del streaming de llama-server ("data: {...}"). Devuelve el
     # texto nuevo, si es el final y los tiempos que informa el servidor, o
@@ -322,17 +363,22 @@ function ConvertFrom-TranslationStreamLine {
 
     $texto = ''
     $fin = $false
+    $incomplete = $null -ne $d.error
     if ($Family -eq 'tgemma') {
+        if ($d.stopped_limit -eq $true -or $d.stop_type -eq 'limit' -or $d.truncated -eq $true) { $incomplete = $true }
         if ($null -ne $d.content) { $texto = [string]$d.content }
         if ($d.stop -eq $true) { $fin = $true }
     } else {
         foreach ($c in @($d.choices)) {
             if ($null -eq $c) { continue }
             if ($null -ne $c.delta -and $null -ne $c.delta.content) { $texto += [string]$c.delta.content }
-            if ($c.finish_reason) { $fin = $true }
+            if ($c.finish_reason) {
+                $fin = $true
+                if ($c.finish_reason -ne 'stop') { $incomplete = $true }
+            }
         }
     }
-    return @{ Text = $texto; Done = $fin; Timings = $d.timings }
+    return @{ Text = $texto; Done = $fin; Timings = $d.timings; Incomplete = $incomplete }
 }
 
 function ConvertTo-BergamotMessage {
@@ -651,18 +697,22 @@ function Test-TranslatorFits {
         [string]$VoiceName = 'piper'
     )
 
-    $r = @{ Fits = $false; NeedMiB = 0.0; HaveMiB = 0.0; Reason = '' }
+    # Kind: 'nogpu', 'busy' o 'room' si no cabe.
+    $r = @{ Fits = $false; NeedMiB = 0.0; HaveMiB = 0.0; Reason = ''; Kind = '' }
     $usaQwen = ($VoiceName -eq 'qwen') -and $Voice.QwenAvailable
 
     if ($Where -eq 'gpu') {
-        if ($null -eq $Device.GpuFreeMiB -or [double]$Device.GpuFreeMiB -lt 0) { $r.Reason = 'no hay tarjeta NVIDIA'; return $r }
-        if ($Device.GpuBusy) { $r.Reason = 'la tarjeta esta ocupada por otro programa'; return $r }
+        if ($null -eq $Device.GpuFreeMiB -or [double]$Device.GpuFreeMiB -lt 0) { $r.Reason = 'no hay tarjeta NVIDIA'; $r.Kind = 'nogpu'; return $r }
+        if ($Device.GpuBusy) { $r.Reason = 'la tarjeta esta ocupada por otro programa'; $r.Kind = 'busy'; return $r }
         $tiene = [double]$Device.GpuFreeMiB
         if ($usaQwen) {
             $tiene -= [double]$Voice.QwenReadingMiB
             if (-not $Voice.QwenLoaded) { $tiene -= [double]$Voice.QwenResidentMiB }
         } elseif ($Voice.QwenAvailable -and $Voice.QwenLoaded) {
-            $tiene += [double]$Voice.QwenResidentMiB
+            # Lo que devuelve la voz no puede ser mas de lo que hay en uso.
+            $suelta = [double]$Voice.QwenResidentMiB
+            if ($null -ne $Device.GpuUsedMiB) { $suelta = [Math]::Min($suelta, [double]$Device.GpuUsedMiB) }
+            $tiene += $suelta
         }
         $necesita = [double]$Translator.FileMiB + [double]$Translator.CacheMiB + $script:RA_GpuComputeMiB + $script:RA_GpuMarginMiB
     } else {
@@ -675,6 +725,7 @@ function Test-TranslatorFits {
     $r.HaveMiB = $tiene
     $r.Fits = ($tiene -ge $necesita)
     if (-not $r.Fits) {
+        $r.Kind = 'room'
         $lugar = 'la tarjeta'
         if ($Where -ne 'gpu') { $lugar = 'la RAM' }
         # Lo que toma la voz propia puede dejar el saldo por debajo de cero:
@@ -747,6 +798,8 @@ function Select-TranslationCombo {
                 if ($t.Engine -eq 'llama' -and $modelo -ne '' -and $t.Id -ne $modelo) { $permitido = $false }
                 if ($t.Engine -eq 'llama' -and $donde -ne 'auto' -and $w -ne $donde) { $permitido = $false }
                 if ($conQwen -and $prioridad -eq 'voice' -and $v -ne 'qwen') { $permitido = $false }
+                # Un solo modelo pesado en la tarjeta (perfil Equilibrado).
+                if ($Options -and $Options.SingleOwner -and $v -eq 'qwen' -and $w -eq 'gpu') { $permitido = $false }
 
                 [void]$todos.Add(@{
                     Id         = $id
@@ -758,6 +811,9 @@ function Select-TranslationCombo {
                     Metrics    = $m
                     Fits       = [bool]$cabe.Fits
                     Reason     = $cabe.Reason
+                    Kind       = $cabe.Kind
+                    NeedMiB    = $cabe.NeedMiB
+                    HaveMiB    = $cabe.HaveMiB
                     Allowed    = $permitido
                 })
             }
@@ -779,6 +835,17 @@ function Select-TranslationCombo {
             $elegibles = $sinVoz
         } elseif ($elegibles.Count -gt 0) {
             [void]$notas.Add('Prioridad de traduccion: ningun traductor cabe en la tarjeta; se traduce junto a la voz propia.')
+        }
+    }
+
+    if ($Options -and $Options.BestTranslator) {
+        # Perfil Maximo: primero la calidad de la traduccion y, entre las
+        # combinaciones de ese traductor, la de mejor nota. Sin las que hacen
+        # esperar a mitad de la lectura (el 7B en el procesador).
+        $seguidos = @($elegibles | Where-Object { [double]$_.Metrics.Slowdown -le 0.25 })
+        if ($seguidos.Count -gt 0) {
+            $tope = [double](($seguidos | ForEach-Object { [double]$_.Translator.Quality } | Measure-Object -Maximum).Maximum)
+            $elegibles = @($seguidos | Where-Object { [double]$_.Translator.Quality -eq $tope })
         }
     }
 
@@ -807,6 +874,23 @@ function Select-TranslationCombo {
     }
 
     return @{ Combo = $elegido; Candidates = $todos; Notes = $notas }
+}
+
+function Get-TranslationPreview {
+    # Para explicar la eleccion en Ajustes, sin textos: con que se traduciria
+    # (Id, Voice, Where, Engine) y Blocked, el mejor traductor de mas calidad
+    # que no cabe, con su motivo (Kind) y las cifras.
+    param([hashtable]$Selection)
+
+    $c = $Selection.Combo
+    $r = @{ Id = ''; Voice = ''; Where = ''; Engine = ''; Blocked = $null }
+    if ($null -ne $c) { $r.Id = [string]$c.Translator.Id; $r.Voice = [string]$c.Voice; $r.Where = [string]$c.Where; $r.Engine = [string]$c.Translator.Engine }
+    $mejor = @($Selection.Candidates | Where-Object { $_.Allowed -and -not $_.Fits -and ($null -eq $c -or [double]$_.Translator.Quality -gt [double]$c.Translator.Quality) } |
+            Sort-Object { [double]$_.Score } -Descending) | Select-Object -First 1
+    if ($null -ne $mejor) {
+        $r.Blocked = @{ Id = [string]$mejor.Translator.Id; Where = [string]$mejor.Where; Kind = [string]$mejor.Kind; NeedMiB = [double]$mejor.NeedMiB; HaveMiB = [double]$mejor.HaveMiB }
+    }
+    return $r
 }
 
 function Test-PriorityChoiceNeeded {
@@ -840,6 +924,8 @@ function Get-VoiceReturnState {
     #  - Con la prioridad Traduccion o Automatica y "Volver sola a la voz
     #    propia" activada, tras Minutes sin traducir.
     #  - Con la prioridad Voz propia, enseguida (se acaba de cambiar).
+    #  - Con Unused, en cuanto se pueda: el traductor al que le cedio la
+    #    tarjeta se cerro por un fallo y nadie la esta usando.
     #  - Nunca a mitad de una lectura: espera a que termine.
     # Devuelve Due (volver ya), Active (hay una cuenta atras) y SecondsLeft.
     param(
@@ -849,13 +935,14 @@ function Get-VoiceReturnState {
         [double]$Minutes = 15,
         [DateTime]$LastTranslation,
         [DateTime]$Now,
-        [bool]$Reading = $false
+        [bool]$Reading = $false,
+        [bool]$Unused = $false
     )
 
     $r = @{ Due = $false; Active = $false; SecondsLeft = -1.0 }
     if (-not $VoiceYielded) { return $r }
 
-    if ($Priority -eq 'voice') {
+    if ($Priority -eq 'voice' -or $Unused) {
         $r.SecondsLeft = 0.0
         $r.Due = -not $Reading
         return $r
@@ -886,20 +973,27 @@ function ConvertFrom-VulkanDeviceList {
     # "  Vulkan0: NVIDIA GeForce RTX ... (8151 MiB, 7000 MiB free)". Devuelve
     # el nombre del dispositivo de la NVIDIA, o '' si no hay. Sin fijarlo, la
     # version Vulkan reparte las capas con los graficos integrados, que van
-    # cuatro veces mas lentos que el procesador.
-    param([string[]]$Lines)
+    # cuatro veces mas lentos que el procesador. Con varias NVIDIA, la de Gpu
+    # (Get-SelectedGpu), por el nombre: en Vulkan van en otro orden. Si hay dos
+    # iguales no se sabe cual es, y no se usa ninguna.
+    param([string[]]$Lines, $Gpu = $null)
 
-    foreach ($l in @($Lines)) {
-        $m = [regex]::Match([string]$l, '^\s*(Vulkan\d+)\s*:\s*(.*)$')
-        if ($m.Success -and $m.Groups[2].Value -match 'NVIDIA') { return $m.Groups[1].Value }
+    $nvidia = @(foreach ($l in @($Lines)) {
+        $m = [regex]::Match([string]$l, '^\s*(Vulkan\d+)\s*:\s*(.*?)\s*(\(\d+ MiB.*)?$')
+        if ($m.Success -and $m.Groups[2].Value -match 'NVIDIA') { @{ Id = $m.Groups[1].Value; Name = $m.Groups[2].Value } }
+    })
+    if ($null -ne $Gpu -and $Gpu.Count -gt 1) {
+        $nvidia = @($nvidia | Where-Object { $_.Name -eq $Gpu.Name })
+        if ($nvidia.Count -ne 1) { return '' }
     }
-    return ''
+    if ($nvidia.Count -eq 0) { return '' }
+    return $nvidia[0].Id
 }
 
 function ConvertFrom-NvidiaSmiMemory {
     # Las lineas de "nvidia-smi --query-gpu=memory.free,memory.used,memory.total
-    # --format=csv,noheader,nounits": la tarjeta con mas memoria libre, en
-    # MiB. Sin ninguna linea valida, FreeMiB es -1 (no hay NVIDIA).
+    # --format=csv,noheader,nounits", en MiB. Se piden de una sola tarjeta; si
+    # llegan varias, la de menos libre, para no contar con la de otra. Sin ninguna linea valida, FreeMiB es -1 (no hay NVIDIA).
     param([string[]]$Lines)
 
     $invariante = [Globalization.CultureInfo]::InvariantCulture
@@ -914,7 +1008,7 @@ function ConvertFrom-NvidiaSmiMemory {
             if (-not [double]::TryParse($c[$i], [Globalization.NumberStyles]::Float, $invariante, [ref]$n)) { $ok = $false; break }
             $v[$i] = $n
         }
-        if ($ok -and $v[0] -gt $r.FreeMiB) { $r = @{ FreeMiB = $v[0]; UsedMiB = $v[1]; TotalMiB = $v[2] } }
+        if ($ok -and ($r.FreeMiB -lt 0 -or $v[0] -lt $r.FreeMiB)) { $r = @{ FreeMiB = $v[0]; UsedMiB = $v[1]; TotalMiB = $v[2] } }
     }
     return $r
 }
@@ -967,21 +1061,6 @@ function ConvertTo-CommandLine {
         if ($s -eq '' -or $s -match '[\s"]') { '"' + ($s -replace '"', '\"') + '"' } else { $s }
     }
     return (@($partes) -join ' ')
-}
-
-function Test-GpuBusyFile {
-    # La marca gpu_ocupada (BusyFile de Get-QwenVoice): un paso pesado de la
-    # voz personalizada usa la tarjeta mientras su proceso siga vivo. La marca
-    # de un proceso que ya termino no cuenta.
-    param([string]$BusyFile)
-
-    if (-not $BusyFile -or -not (Test-Path -LiteralPath $BusyFile)) { return $false }
-    try {
-        $dueno = [int]((Get-Content -LiteralPath $BusyFile -Raw -ErrorAction Stop).Trim())
-        return $null -ne (Get-Process -Id $dueno -ErrorAction SilentlyContinue)
-    } catch {
-        return $false
-    }
 }
 
 function Get-TranslatorTransition {

@@ -56,6 +56,23 @@ Describe 'Acentos y colores en codigo' {
         (Get-ThemePalette -Mode 'dark' -Accent 'nada').AccentText | Should -BeExactly '#9AE6B4'
     }
 
+    It 'los textos se leen: contraste de 4,5 o mas sobre la barra y el panel (<_>)' -ForEach 'dark', 'light' {
+        function Get-Luz([string]$Hex) {
+            $h = $Hex.Substring($Hex.Length - 6)
+            $c = foreach ($i in 0, 2, 4) { $v = [Convert]::ToInt32($h.Substring($i, 2), 16) / 255; if ($v -le 0.03928) { $v / 12.92 } else { [Math]::Pow(($v + 0.055) / 1.055, 2.4) } }
+            return 0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2]
+        }
+        foreach ($acento in (Get-ThemeAccents).Keys) {
+            $p = Get-ThemePalette -Mode $_ -Accent $acento
+            foreach ($fondo in 'PanelBg', 'TextPanelBg') {
+                foreach ($texto in 'Text1', 'Text2', 'Text3', 'Text4', 'TextDim', 'TextNote', 'TextCurrent', 'AccentText', 'Warning') {
+                    $l = @((Get-Luz $p[$fondo]), (Get-Luz $p[$texto])) | Sort-Object -Descending
+                    (($l[0] + 0.05) / ($l[1] + 0.05)) | Should -BeGreaterOrEqual 4.5 -Because "$texto sobre $fondo con $acento"
+                }
+            }
+        }
+    }
+
     It 'los ocho acentos tienen todos sus colores' {
         (Get-ThemeAccents).Count | Should -Be 8
         foreach ($k in (Get-ThemeAccents).Keys) {

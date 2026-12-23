@@ -33,9 +33,11 @@ $vramGB = 0.0
 $engines = @{ es = 'piper'; en = 'piper' }
 $synthConfig = @{ Qwen = @{ WaitSeconds = 0 } }
 $translateConfig = @{}
-$state = @{ Translation = $null; IsPlaying = $false }
+$ramTotalMiB = 16384
+$procesadores = 8
+$state = @{ Translation = $null; IsPlaying = $false; Chunks = @(); Total = 0.0; ReadyDuration = 0.0; Finished = $false; Ahead = (New-ReadAhead) }
 $sync = [hashtable]::Synchronized(@{
-        TranslateStatus = @{}; TranslateJobs = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
+        AheadFloor = 0; AheadLimit = 2; TranslateStatus = @{}; TranslateJobs = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
         TranslateSignal = New-Object Threading.ManualResetEventSlim($false); Requests = New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]' })
 $ui = @{ TextPanel = (New-Object Windows.Controls.Border); BtnSettings = (New-Object Windows.Controls.Button)
          BtnBack = (New-Object Windows.Controls.Button); BtnFwd = (New-Object Windows.Controls.Button) }
@@ -55,9 +57,10 @@ $script:hotkeyReport = @(foreach ($accion in (Get-HotkeyActions).Keys) { @{ Acti
 $script:llamadas = New-Object System.Collections.Generic.List[string]
 foreach ($nombreFuncion in 'Write-DaemonLog', 'Update-SynthSettings', 'Save-PlayerState', 'Set-AppTheme', 'Set-PlayerScale', 'Update-BarLayout', 'Set-PlayerPosition',
     'Clear-WordHighlight', 'Update-PinButton', 'Update-TranslateButtons', 'Update-Highlight', 'Set-TextFont', 'Start-AutoUpdate', 'Set-ActualizacionPedida',
-    'Enable-SliderTrackDrag', 'Update-SpeechDictionary', 'Register-ReadAloudHotkeys', 'Unregister-ReadAloudHotkeys') {
+    'Enable-SliderTrackDrag', 'Update-SpeechDictionary', 'Start-VoiceSample', 'Register-ReadAloudHotkeys', 'Unregister-ReadAloudHotkeys') {
     Set-Item -Path "function:$nombreFuncion" -Value ([scriptblock]::Create("`$script:llamadas.Add('$nombreFuncion' + ' ' + (`$args -join ' '))"))
 }
+Update-ProfilePolicy
 function Get-AnkiFilePath { return 'C:\Estudio\palabras_anki.csv' }
 
 . (Join-Path $Raiz 'lib\ReadAloud.Settings.ps1')

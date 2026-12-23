@@ -617,11 +617,6 @@ Describe 'El asistente de instalacion y el diccionario' {
         $script:iss | Should -Match "if not WizardIsTaskSelected\('dictionary'\) then Result := ' -SkipDictionary';"
         $script:iss | Should -Match 'ArgumentosTraduccion \+ ArgumentosDiccionario'
     }
-
-    It 'al desinstalar borra read_aloud_piper\diccionario' {
-        $f = [regex]::Match($script:iss, '(?s)procedure CurUninstallStepChanged.*?\nend;').Value
-        $f | Should -Match "DelTree\(ExpandConstant\('\{app\}\\read_aloud_piper\\diccionario'\)"
-    }
 }
 
 Describe 'Rutas, repositorio y atribucion' {

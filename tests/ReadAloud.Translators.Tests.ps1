@@ -6,6 +6,7 @@
 # equipo.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Core.ps1')
     . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Text.ps1')
     . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Translate.ps1')
     . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Translators.ps1')

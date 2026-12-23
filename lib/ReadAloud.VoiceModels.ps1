@@ -23,6 +23,8 @@ $script:RA_DefaultOwnVoice = 'voz_app'
 # El modelo base con el que se entrenan y crean las voces de Read Aloud. Una
 # voz puede pedir otro: la carpeta de un Qwen3-TTS Base que la persona bajo.
 $script:RA_BaseModel = 'Qwen/Qwen3-TTS-12Hz-1.7B-Base'
+# La version del paquete de voz que se sabe importar (paquete.json).
+$script:RA_VoicePackage = 1
 
 function Test-VoiceId {
     # El id de una voz de Qwen es el nombre de su carpeta: sin rutas.
@@ -292,6 +294,25 @@ function New-VoiceId {
     return $nuevo
 }
 
+function Test-VoicePackage {
+    # El paquete.json que deja el motor de voces al exportar: la version del
+    # formato y la suma SHA-256 de cada archivo. Devuelve '' si todo coincide.
+    # Files: los archivos que se van a copiar; ninguno puede quedar sin suma.
+    param([string]$Path, [string[]]$Files)
+
+    try { $p = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $p = $null }
+    if (-not $p -or [string]$p.formato -cnotmatch '^paquete-voz/([0-9]{1,4})$' -or -not $p.archivos) { return 'El paquete.json de la voz no se puede leer.' }
+    if ([int]$Matches[1] -ne $script:RA_VoicePackage) { return 'Esa voz se exporto con otro formato, que esta version de Read Aloud no conoce.' }
+    if ([string]$p.motor -cne 'qwen3-tts') { return 'Esa voz es de un motor que Read Aloud no puede usar.' }
+    $anotados = @($p.archivos.PSObject.Properties | ForEach-Object { $_.Name })
+    if (@(Compare-Object $anotados $Files -CaseSensitive).Count) { return 'A la voz le falta un archivo o le sobra uno: vuelve a exportarla.' }
+    foreach ($nombre in $Files) {
+        $suma = (Get-FileHash -LiteralPath ([IO.Path]::Combine((Split-Path -Parent $Path), $nombre)) -Algorithm SHA256).Hash
+        if ($suma -ne [string]$p.archivos.$nombre) { return 'Un archivo de la voz cambio despues de exportarla: vuelve a exportarla.' }
+    }
+    return ''
+}
+
 function Get-VoiceImport {
     # Comprueba, sin tocar nada, la voz que la persona eligio: su .onnx o su
     # ajuste.json. Devuelve Error ('' si sirve), Kind ('piper' o 'qwen'), Lang,
@@ -357,6 +378,12 @@ function Get-VoiceImport {
             return (Deny-Import 'El entrenamiento (lora.safetensors) no corresponde a su ajuste.json.')
         }
         $r.Files += @{ From = $lora; To = 'lora.safetensors' }
+    }
+    $paquete = [IO.Path]::Combine($carpeta, 'paquete.json')
+    if (Test-Path -LiteralPath $paquete) {
+        $motivo = Test-VoicePackage -Path $paquete -Files @($r.Files | ForEach-Object { $_.To })
+        if ($motivo) { return (Deny-Import $motivo) }
+        $r.Files += @{ From = $paquete; To = 'paquete.json' }
     }
     $r.Lang = ([string]$a.idioma).ToLowerInvariant()
     $r.Id = New-VoiceId -Text (Split-Path -Leaf $carpeta) -Taken $Taken

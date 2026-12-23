@@ -1275,25 +1275,37 @@ function Add-AnkiCard {
 
     $dir = Split-Path -Parent $Path
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    $clave = (ConvertTo-PlainWord $Word.Trim()) + [char]9 + (ConvertTo-PlainWord (($Sentence -replace '\s+', ' ').Trim()))
-    $nuevo = -not (Test-Path -LiteralPath $Path)
-    if (-not $nuevo) {
-        foreach ($linea in [IO.File]::ReadAllLines($Path, $script:RA_DictUtf8)) {
-            if (-not $linea -or $linea.StartsWith('#')) { continue }
+    # Para tarjetas, la identidad conserva signos y acentos aunque la busqueda sea flexible.
+    $clave = ($Word.Trim() + [char]9 + ($Sentence -replace '\s+', ' ').Trim()).Normalize()
+    $utf = New-Object Text.UTF8Encoding($false, $true)
+    $archivo = [IO.File]::Open($Path, 'OpenOrCreate', 'ReadWrite', 'Read')
+    try {
+        $lector = [IO.StreamReader]::new($archivo, $utf, $false, 4096, $true)
+        try { $contenido = $lector.ReadToEnd().TrimStart([char]0xFEFF) }
+        finally { $lector.Dispose() }
+        foreach ($linea in ($contenido -split '\r?\n')) {
+            if (!$linea -or $linea.StartsWith('#')) { continue }
             $c = ConvertFrom-AnkiCsvLine -Line $linea
-            if ($c.Count -ge 2) {
-                $k = (ConvertTo-PlainWord $c[0].Trim()) + [char]9 + (ConvertTo-PlainWord (($c[1] -replace '\s+', ' ').Trim()))
-                if ($k -eq $clave) { return 'duplicate' }
-            }
+            if ($c.Count -ne 5) { throw 'El archivo de Anki debe tener cinco columnas. No se modifico.' }
+            $k = ($c[0].Trim() + [char]9 + ($c[1] -replace '\s+', ' ').Trim()).Normalize()
+            if ([string]::Equals($k, $clave, [StringComparison]::OrdinalIgnoreCase)) { return 'duplicate' }
         }
-    }
-    $fila = (@($Word, $Sentence, $Translation, $Definition, $Date.ToString('yyyy-MM-dd')) | ForEach-Object { ConvertTo-AnkiCsvField $_ }) -join ','
-    $lineas = New-Object System.Collections.Generic.List[string]
-    if ($nuevo) { foreach ($h in (Get-AnkiHeader)) { $lineas.Add($h) } }
-    $lineas.Add($fila)
-    $texto = ($lineas.ToArray() -join "`r`n") + "`r`n"
-    [IO.File]::AppendAllText($Path, $texto, $script:RA_DictUtf8)
-    return 'added'
+        $fila = (@($Word, $Sentence, $Translation, $Definition, $Date.ToString('yyyy-MM-dd')) | ForEach-Object { ConvertTo-AnkiCsvField $_ }) -join ','
+        $prefijo = ''
+        if (!$contenido) { $prefijo = ((Get-AnkiHeader) -join "`r`n") + "`r`n" }
+        elseif (!$contenido.EndsWith("`n")) { $prefijo = "`r`n" }
+        $bytes = $utf.GetBytes($prefijo + $fila + "`r`n")
+        $inicio = $archivo.Length
+        $archivo.Position = $inicio
+        try {
+            $archivo.Write($bytes,0,$bytes.Length)
+            $archivo.Flush($true)
+        } catch {
+            $archivo.SetLength($inicio)
+            throw
+        }
+        return 'added'
+    } finally { $archivo.Dispose() }
 }
 
 # --------------------------------------------------------------------------
@@ -2672,7 +2684,8 @@ function Install-DictionaryPiece {
     param(
         [string]$ZipPath,
         [hashtable]$Piece,
-        [string]$DictionaryDir
+        [string]$DictionaryDir,
+        [ValidatePattern('^[a-f0-9]{32}$')][string]$DownloadId = [Guid]::NewGuid().ToString('N')
     )
 
     $nombre = Split-Path -Leaf $ZipPath
@@ -2683,7 +2696,7 @@ function Install-DictionaryPiece {
     }
 
     if (-not (Test-Path -LiteralPath $DictionaryDir)) { New-Item -ItemType Directory -Path $DictionaryDir -Force | Out-Null }
-    $trabajo = Join-Path $DictionaryDir ('_extraer_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $trabajo = Join-Path $DictionaryDir ('_extraer_' + $DownloadId + '_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     try {
         Expand-DictionaryZip -ZipPath $ZipPath -Destination $trabajo -Exclude ([string[]]@($Piece.Excluir))
 

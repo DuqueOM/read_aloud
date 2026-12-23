@@ -4,7 +4,16 @@
 # (lib\ReadAloud.Cache.ps1).
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Core.ps1')
     . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Cache.ps1')
+    # Un WAV mono de 16 bits con Datos bytes de audio.
+    function New-WavBytes([int]$Datos) {
+        $m = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter($m); $a = [Text.Encoding]::ASCII
+        $w.Write($a.GetBytes('RIFF')); $w.Write([uint32](36 + $Datos)); $w.Write($a.GetBytes('WAVEfmt ')); $w.Write([uint32]16)
+        $w.Write([uint16]1); $w.Write([uint16]1); $w.Write([uint32]1000); $w.Write([uint32]2000); $w.Write([uint16]2); $w.Write([uint16]16)
+        $w.Write($a.GetBytes('data')); $w.Write([uint32]$Datos); $w.Write((New-Object byte[] $Datos))
+        return , $m.ToArray()
+    }
     $ahora = [DateTime]'2026-11-27T10:00:00'
     $sonido = @{ LengthScale = 1.06; NoiseScale = 0.667; NoiseW = 0.8; SentenceSilence = 0.36 }
 }
@@ -107,7 +116,7 @@ Describe 'Audio guardado en disco' {
     BeforeEach {
         $cache = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         $wav = Join-Path $TestDrive 'frase.wav'
-        [IO.File]::WriteAllBytes($wav, [byte[]](1..100))
+        [IO.File]::WriteAllBytes($wav, (New-WavBytes 56))
         $clave = Get-AudioCacheKey -Engine 'piper' -Voice 'v' -Lang 'es' -Text 'Hola.' -Sound $sonido
     }
 
@@ -116,6 +125,41 @@ Describe 'Audio guardado en disco' {
         $destino = Join-Path $TestDrive 'copia.wav'
         Copy-AudioFromCache -CacheDir $cache -Key $clave -Destination $destino -Minutes 10 -Now $ahora.AddMinutes(9) | Should -BeTrue
         [IO.File]::ReadAllBytes($destino).Length | Should -Be 100
+    }
+
+    It 'un audio guardado a medias (<Caso>) no se usa ni se renueva, y el nuevo lo reemplaza' -ForEach @(
+        @{ Caso = 'la cabecera anuncia mas'; Quedan = 80 }
+        @{ Caso = 'cabecera parcial'; Quedan = 30 }
+        @{ Caso = 'vacio'; Quedan = 0 }
+    ) {
+        [void][IO.Directory]::CreateDirectory($cache)
+        $guardado = Get-AudioCachePath -CacheDir $cache -Key $clave
+        $roto = New-Object byte[] $Quedan
+        [Array]::Copy((New-WavBytes 56), $roto, $Quedan)
+        [IO.File]::WriteAllBytes($guardado, $roto)
+        [IO.File]::SetLastWriteTime($guardado, $ahora)
+        $destino = Join-Path $TestDrive ([guid]::NewGuid().ToString('N') + '.wav')
+        Copy-AudioFromCache -CacheDir $cache -Key $clave -Destination $destino -Minutes 10 -Now $ahora.AddMinutes(9) | Should -BeFalse
+        Test-Path -LiteralPath $destino | Should -BeFalse
+        [IO.File]::GetLastWriteTime($guardado) | Should -Be $ahora
+        Save-AudioToCache -Wav $wav -CacheDir $cache -Key $clave -Now $ahora.AddMinutes(9) | Should -BeTrue
+        Copy-AudioFromCache -CacheDir $cache -Key $clave -Destination $destino -Minutes 10 -Now $ahora.AddMinutes(18) | Should -BeTrue
+        [IO.File]::ReadAllBytes($destino).Length | Should -Be 100
+    }
+
+    It 'uno valido pero mas corto no se distingue por la cabecera' {
+        [void](Save-AudioToCache -Wav $wav -CacheDir $cache -Key $clave -Now $ahora)
+        Copy-AudioFromCache -CacheDir $cache -Key $clave -Destination (Join-Path $TestDrive 'corto.wav') -Minutes 10 -Now $ahora | Should -BeTrue
+    }
+
+    It 'con el guardado abierto en exclusiva se genera de nuevo, sin error' {
+        [void](Save-AudioToCache -Wav $wav -CacheDir $cache -Key $clave -Now $ahora)
+        $h = [IO.File]::Open((Get-AudioCachePath -CacheDir $cache -Key $clave), 'Open', 'ReadWrite', 'None')
+        try {
+            Copy-AudioFromCache -CacheDir $cache -Key $clave -Destination (Join-Path $TestDrive 'c.wav') -Minutes 10 -Now $ahora | Should -BeFalse
+            Save-AudioToCache -Wav $wav -CacheDir $cache -Key $clave -Now $ahora | Should -BeFalse
+        } finally { $h.Dispose() }
+        @(Get-ChildItem -LiteralPath $cache -Filter '*.part').Count | Should -Be 0
     }
 
     It 'cada uso renueva el plazo' {
@@ -241,6 +285,42 @@ Describe 'Get-SynthAudioKey' {
         }
     }
 
+    It 'invalida los porcentajes contiguos de Qwen pero conserva los aislados' {
+        $c = New-TestSynthConfig
+        foreach ($lang in 'es','en') {
+            foreach ($t in '5%-10%', '5% + 10%', '5%abc', '5%/10%', '5%10%', '5% y 10%', '-10%') {
+                $prev = @{ SentenceSilence=[string]$c.SentenceSilence; Numeros='2' }
+                $actual = $prev.Clone()
+                if ($t -notin '5% y 10%', '-10%') { $actual.Numeros = '4' }
+                $voz = $c.Qwen.VoiceDir
+                if ($c.Qwen.Dirs -and $c.Qwen.Dirs[$lang]) { $voz = $c.Qwen.Dirs[$lang] }
+                $esperada = Get-AudioCacheKey -Engine qwen -Voice $voz -Lang $lang -Text $t -Sound $actual
+                Get-SynthAudioKey -Config $c -Engine qwen -Lang $lang -Text $t | Should -Be $esperada
+            }
+        }
+    }
+
+    It 'renueva intervalos monetarios sin invalidar importes simples o fechas' {
+        $c = New-TestSynthConfig
+        foreach ($caso in @(
+            @('10 000-20 000 pesos','es','5'),
+            @('10 000-20 000 meters','en','5'),
+            @('20 000 kilogramos','es','5'),
+            @('10 000 - 20 000 dollars','en','5'),
+            @('1.500,20 euros-2.500,30 euros','es','5'),
+            @('1.500,20 euros-2.500,30 euros','en','2'),
+            @('1.500,20 euros','es','3'),
+            @('2026-12-19','es','2')
+        )) {
+            $t, $lang, $version = $caso
+            $voz = $c.Qwen.VoiceDir
+            if ($c.Qwen.Dirs -and $c.Qwen.Dirs[$lang]) { $voz = $c.Qwen.Dirs[$lang] }
+            $sound = @{ SentenceSilence=[string]$c.SentenceSilence; Numeros=$version }
+            $esperada = Get-AudioCacheKey -Engine qwen -Voice $voz -Lang $lang -Text $t -Sound $sound
+            Get-SynthAudioKey -Config $c -Engine qwen -Lang $lang -Text $t | Should -Be $esperada
+        }
+    }
+
     It 'la voz propia por bloques no usa el audio guardado frase por frase' {
         $c = New-TestSynthConfig
         $antes = Get-SynthAudioKey -Config $c -Engine 'qwen' -Lang 'es' -Text 'Hola.'
@@ -291,5 +371,27 @@ Describe 'read_aloud_daemon.ps1 y el audio guardado' {
     It 'la pausa del bloque se pega despues, en el reproductor, no en lo guardado' {
         $texto | Should -Match 'Add-WavSilence -Path \$done\.Wav'
         $texto | Should -Not -Match 'Add-WavSilence -Path [^\r\n]*AudioCache'
+    }
+}
+
+Describe 'Cache por voz efectiva de cada intento' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '../lib/ReadAloud.Events.ps1')
+    }
+    It 'omite solo las posiciones de voz sustituida y acepta un intento nuevo' {
+        $first = ConvertFrom-SynthOutput ("uno.wav" + [char]9 + '{"voz_sustituida":[1]}')
+        Test-QwenCacheAdmission $first.Metrics 0 'a' 'a' | Should -BeTrue
+        Test-QwenCacheAdmission $first.Metrics 1 'a' 'a' | Should -BeFalse
+        Test-QwenCacheAdmission $first.Metrics 2 'a' 'a' | Should -BeTrue
+        $next = ConvertFrom-SynthOutput ("dos.wav" + [char]9 + '{"voz_sustituida":[]}')
+        Test-QwenCacheAdmission $next.Metrics 0 'a' 'a' | Should -BeTrue
+        Test-QwenCacheAdmission $next.Metrics 0 'a' 'b' | Should -BeFalse
+    }
+    It 'no reutiliza voces sin confirmacion o tras cancelacion y errores' {
+        Test-QwenCacheAdmission $null 0 'a' 'a' | Should -BeFalse
+        Test-QwenCacheAdmission @{} 0 'a' 'a' | Should -BeFalse
+        Test-QwenCacheAdmission @{voz_sustituida=@('1')} 0 'a' 'a' | Should -BeFalse
+        Test-QwenCacheAdmission @{voz_sustituida=@();cancelado=$true} 0 'a' 'a' | Should -BeFalse
+        Test-QwenCacheAdmission @{voz_sustituida=@();error='x'} 0 'a' 'a' | Should -BeFalse
     }
 }

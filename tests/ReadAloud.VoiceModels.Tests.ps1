@@ -183,6 +183,34 @@ Describe 'Voces que trae la persona' {
         (Get-VoiceImport -Path $ajena).Error | Should -Match 'modelo base'
     }
 
+    It 'un paquete exportado se comprueba antes de copiar nada' {
+        $dir = Join-Path $TestDrive 'paquete'
+        $ok = New-VozFalsa -Dir $dir -Ajuste @{ modelo_base = 'Qwen/Qwen3-TTS-12Hz-1.7B-Base'; idioma = 'es' }
+        function Write-Paquete {
+            param($Formato = 'paquete-voz/1', $Motor = 'qwen3-tts', [string[]]$Archivos = @('ajuste.json', 'voz.safetensors'))
+            $sumas = @{}
+            foreach ($a in $Archivos) { $sumas[$a] = $(if (Test-Path (Join-Path $dir $a)) { (Get-FileHash (Join-Path $dir $a)).Hash.ToLowerInvariant() } else { '00' }) }
+            [IO.File]::WriteAllText((Join-Path $dir 'paquete.json'), (ConvertTo-Json @{ formato = $Formato; motor = $Motor; archivos = $sumas }))
+        }
+        Write-Paquete
+        $r = Get-VoiceImport -Path $ok
+        $r.Error | Should -BeNullOrEmpty
+        @($r.Files.To) | Should -Be @('ajuste.json', 'voz.safetensors', 'paquete.json')
+        Write-Paquete -Formato 'paquete-voz/2'
+        (Get-VoiceImport -Path $ok).Error | Should -Match 'otro formato'
+        Write-Paquete -Motor 'otro'
+        (Get-VoiceImport -Path $ok).Error | Should -Match 'motor'
+        Write-Paquete -Archivos 'ajuste.json'
+        (Get-VoiceImport -Path $ok).Error | Should -Match 'falta un archivo'
+        Write-Paquete -Archivos 'ajuste.json', 'voz.safetensors', '..\fuera.txt'
+        (Get-VoiceImport -Path $ok).Error | Should -Match 'sobra'
+        [IO.File]::WriteAllText((Join-Path $dir 'paquete.json'), '{ roto')
+        (Get-VoiceImport -Path $ok).Error | Should -Match 'paquete\.json'
+        Write-Paquete
+        [IO.File]::AppendAllText((Join-Path $dir 'voz.safetensors'), 'x')
+        (Get-VoiceImport -Path $ok).Error | Should -Match 'cambio'
+    }
+
     It 'un modelo base necesita ser Base y traer solo safetensors' {
         $dir = Join-Path $TestDrive 'modelo'
         New-Item -ItemType Directory -Path (Join-Path $dir 'speech_tokenizer') -Force | Out-Null

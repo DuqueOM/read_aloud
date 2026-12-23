@@ -5,6 +5,7 @@
 # traductor, regla de memoria y vuelta a la voz propia.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Core.ps1')
     . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Text.ps1')
     . (Join-Path $PSScriptRoot '..\lib\ReadAloud.Translate.ps1')
 }
@@ -574,6 +575,13 @@ Describe 'Los traductores en el proceso residente' {
             ConvertFrom-VulkanDeviceList -Lines $lineas | Should -BeExactly 'Vulkan1'
         }
 
+        It 'con varias NVIDIA, la elegida por su nombre; con dos iguales, ninguna' {
+            $lineas = @('  Vulkan0: NVIDIA GeForce RTX 5070 (12000 MiB, 11000 MiB free)', '  Vulkan1: NVIDIA GeForce RTX 5070 Ti (16000 MiB, 1000 MiB free)')
+            ConvertFrom-VulkanDeviceList -Lines $lineas -Gpu @{ Name = 'NVIDIA GeForce RTX 5070 Ti'; Count = 2 } | Should -BeExactly 'Vulkan1'
+            ConvertFrom-VulkanDeviceList -Lines $lineas -Gpu @{ Name = 'NVIDIA GeForce RTX 5070'; Count = 2 } | Should -BeExactly 'Vulkan0'
+            ConvertFrom-VulkanDeviceList -Lines @($lineas[0], $lineas[0].Replace('Vulkan0', 'Vulkan1')) -Gpu @{ Name = 'NVIDIA GeForce RTX 5070'; Count = 2 } | Should -BeExactly ''
+        }
+
         It 'sin NVIDIA no devuelve nada' {
             ConvertFrom-VulkanDeviceList -Lines @('Available devices:', '  Vulkan0: AMD Radeon(TM) Graphics (512 MiB, 400 MiB free)') | Should -BeExactly ''
             ConvertFrom-VulkanDeviceList -Lines @() | Should -BeExactly ''
@@ -588,8 +596,8 @@ Describe 'Los traductores en el proceso residente' {
             $m.TotalMiB | Should -Be 8151
         }
 
-        It 'con dos tarjetas se queda con la de mas memoria libre' {
-            (ConvertFrom-NvidiaSmiMemory -Lines @('1000, 7000, 8000', '11000, 1000, 12000')).FreeMiB | Should -Be 11000
+        It 'si llegan dos tarjetas no cuenta con la memoria de la otra' {
+            (ConvertFrom-NvidiaSmiMemory -Lines @('11000, 1000, 12000', '1000, 7000, 8000')).FreeMiB | Should -Be 1000
         }
 
         It 'sin lineas validas no hay NVIDIA' {
@@ -642,24 +650,6 @@ Describe 'Los traductores en el proceso residente' {
 
         It 'un argumento vacio no desaparece' {
             ConvertTo-CommandLine -Arguments @('-a', '') | Should -BeExactly '-a ""'
-        }
-    }
-
-    Context 'Test-GpuBusyFile' {
-        It 'cuenta si el proceso de la marca sigue vivo' {
-            $f = Join-Path $TestDrive 'gpu_ocupada'
-            Set-Content -LiteralPath $f -Value $PID
-            Test-GpuBusyFile -BusyFile $f | Should -BeTrue
-        }
-
-        It 'no cuenta sin marca, con una marca rota o de un proceso que ya termino' {
-            Test-GpuBusyFile -BusyFile '' | Should -BeFalse
-            Test-GpuBusyFile -BusyFile (Join-Path $TestDrive 'no_existe') | Should -BeFalse
-            $f = Join-Path $TestDrive 'rota'
-            Set-Content -LiteralPath $f -Value 'abc'
-            Test-GpuBusyFile -BusyFile $f | Should -BeFalse
-            Set-Content -LiteralPath $f -Value 999999
-            Test-GpuBusyFile -BusyFile $f | Should -BeFalse
         }
     }
 
@@ -1263,7 +1253,8 @@ Describe 'La marca exacta en el panel (1.6.0)' {
         $ruta = Join-Path $PSScriptRoot '..\read_aloud_daemon.ps1'
         $errores = $null
         $ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path $ruta).Path, [ref]$null, [ref]$errores)
-        foreach ($nombre in 'Set-PairSecondary', 'Add-TranslationAlignment', 'Update-PairHighlight') {
+        foreach ($nombre in 'Set-PairSecondary', 'Add-TranslationAlignment', 'Update-PairHighlight',
+                              'Add-TranslationPart', 'Join-PairTranslation', 'Set-PairTranslation') {
             $f = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nombre }, $true)
             Invoke-Expression $f.Extent.Text
         }
@@ -1276,12 +1267,12 @@ Describe 'La marca exacta en el panel (1.6.0)' {
             # Una frase de una traduccion que se lee en dos fragmentos, con su
             # texto pequeno debajo.
             param([string]$Arriba1, [string]$Arriba2, [string]$Abajo, [bool]$Subtitulos = $false)
-            $par = @{ Second = (New-Object Windows.Documents.Paragraph); SecondRuns = $null; SecondText = ''; PrimaryParts = $null; Mark = $null; ChunkFrom = 0; ChunkTo = 1 }
+            $par = @{ Block = 0; PartFirst = 0; PartLast = 0; AlignmentCount = 1; Second = (New-Object Windows.Documents.Paragraph); SecondRuns = $null; SecondText = ''; PrimaryParts = $null; Mark = $null; ChunkFrom = 0; ChunkTo = 1 }
             Set-PairSecondary -Par $par -Text $Abajo
             $pares = New-Object System.Collections.Generic.List[object]
             [void]$pares.Add($par)
             $script:state = @{ HighlightIndex = 0; Chunks = @(@{ Display = $Arriba1 }, @{ Display = $Arriba2 })
-                               Translation = @{ Pairs = $pares; FirstPair = @{ 0 = 0 }; ReadOriginal = $Subtitulos } }
+                               Translation = @{ Id = 71; Pairs = $pares; FirstPair = @{ 0 = 0 }; ReadOriginal = $Subtitulos } }
             return $par
         }
         function Get-Encendido {
@@ -1295,9 +1286,40 @@ Describe 'La marca exacta en el panel (1.6.0)' {
         }
     }
 
+    It 'conserva las dos frases de origen al unir subtitulos y resalta la parte activa' {
+        function Update-Highlight { param([switch]$Force) }
+        $doc = New-Object Windows.Documents.FlowDocument
+        $ui = @{ TextView = @{ Document = $doc } }
+        $items = New-Object System.Collections.Generic.List[object]
+        foreach ($i in 0,1) {
+            $item = @{ Main=(New-Object Windows.Documents.Paragraph); Second=(New-Object Windows.Documents.Paragraph)
+                       Block=0; ChunkFrom=$i; ChunkTo=$i; Mark=$null }
+            $doc.Blocks.Add($item.Main)
+            $doc.Blocks.Add($item.Second)
+            Set-PairSecondary -Par $item -Text '...'
+            [void]$items.Add($item)
+        }
+        $script:state = @{ HighlightIndex=0; Chunks=@(@{Display='When the meeting ends.'},@{Display='We will send the report.'})
+            Translation=@{Id=72;Pairs=$items;FirstPair=@{0=0};ReadOriginal=$true;ByBlock=@{}} }
+        $eventData = @{Id=72; Block=0; SentenceFrom=0; SentenceTo=1; Closes=$true
+            Text='Enviaremos el informe cuando termine la reunion.'}
+        Add-TranslationPart -Evento $eventData
+        $items[0].ChunkTo | Should -Be 1
+        $doc.Blocks.Count | Should -Be 3
+        $items[1].Second | Should -BeNullOrEmpty
+        $eventData.Pairs = @($alineado)
+        Add-TranslationAlignment -Evento $eventData
+        Get-Encendido -Par $items[0] | Should -BeExactly 'cuando termine la reunion.'
+        Update-PairHighlight -Current 1
+        Get-Encendido -Par $items[0] | Should -BeExactly 'Enviaremos el informe'
+        Add-TranslationPart -Evento $eventData
+        $state.Translation.ByBlock[0] | Should -BeExactly $eventData.Text
+        $doc.Blocks.Count | Should -Be 3
+    }
+
     It 'al leer la traduccion, enciende el trozo del original que corresponde aunque cambie el orden' {
         $par = New-Escena -Arriba1 'Enviaremos el informe' -Arriba2 'cuando termine la reunion.' -Abajo 'When the meeting ends, we will send the report.'
-        Add-TranslationAlignment -Evento @{ Block = 0; SentenceFrom = 0; SentenceTo = 0; Pairs = @($alineado) }
+        Add-TranslationAlignment -Evento @{ Id = 71; Block = 0; SentenceFrom = 0; SentenceTo = 0; Pairs = @($alineado) }
         Get-Encendido -Par $par | Should -BeExactly 'we will send the report.'
         Update-PairHighlight -Current 1
         Get-Encendido -Par $par | Should -BeExactly 'When the meeting ends,'
@@ -1306,7 +1328,7 @@ Describe 'La marca exacta en el panel (1.6.0)' {
 
     It 'en el modo subtitulos, enciende la traduccion de lo que suena del original' {
         $par = New-Escena -Arriba1 'When the meeting ends,' -Arriba2 'we will send the report.' -Abajo 'Enviaremos el informe cuando termine la reunion.' -Subtitulos $true
-        Add-TranslationAlignment -Evento @{ Block = 0; SentenceFrom = 0; SentenceTo = 0; Pairs = @($alineado) }
+        Add-TranslationAlignment -Evento @{ Id = 71; Block = 0; SentenceFrom = 0; SentenceTo = 0; Pairs = @($alineado) }
         Get-Encendido -Par $par | Should -BeExactly 'cuando termine la reunion.'
         Update-PairHighlight -Current 1
         Get-Encendido -Par $par | Should -BeExactly 'Enviaremos el informe'
@@ -1321,7 +1343,7 @@ Describe 'La marca exacta en el panel (1.6.0)' {
 
     It 'una frase sin correspondencia en la lista se deja como estaba' {
         $par = New-Escena -Arriba1 'a' -Arriba2 'b' -Abajo 'uno dos tres.'
-        Add-TranslationAlignment -Evento @{ Block = 0; SentenceFrom = 0; SentenceTo = 0; Pairs = @($null) }
+        Add-TranslationAlignment -Evento @{ Id = 71; Block = 0; SentenceFrom = 0; SentenceTo = 0; Pairs = @($null) }
         $par.PrimaryParts | Should -BeNullOrEmpty
         @($par.SecondRuns).Count | Should -Be 1
     }

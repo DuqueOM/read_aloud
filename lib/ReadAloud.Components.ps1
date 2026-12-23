@@ -228,11 +228,155 @@ function Remove-ToRecycleBin {
 }
 
 function Remove-PartialDownloads {
-    # Lo que deja una descarga cancelada.
-    param([hashtable]$Paths)
+    # Solo carpetas temporales de esta operacion. No seguir enlaces y no
+    # adivinar la propiedad de restos antiguos ni de otros instaladores.
+    param([hashtable]$Paths, [string]$DownloadId)
+    if ($DownloadId -cnotmatch '\A[0-9a-f]{32}\z') { return }
+    $pattern = '\A_(descarga|extraer)_' + $DownloadId + '_[0-9a-f]{8}\z'
     foreach ($dir in $Paths.TranslateDir, $Paths.DictionaryDir, $Paths.VoicesDir, $Paths.KokoroDir) {
-        foreach ($d in @(Get-ChildItem -LiteralPath $dir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^_(descarga|extraer)_[0-9a-f]{8}$' })) {
-            Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction SilentlyContinue
-        }
+        if (!$dir -or ![IO.Path]::IsPathRooted($dir)) { continue }
+        try {
+            $root = Get-Item -LiteralPath $dir -Force -ErrorAction Stop
+            if (!$root.PSIsContainer -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+            foreach ($d in $root.EnumerateDirectories()) {
+                if ($d.Name -cnotmatch $pattern -or $d.Parent.FullName -ne $root.FullName) { continue }
+                $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+                $pending.Push($d)
+                $safe = $true
+                while ($pending.Count -and $safe) {
+                    $next = $pending.Pop()
+                    if ($next.Attributes -band [IO.FileAttributes]::ReparsePoint) { $safe = $false; break }
+                    foreach ($item in $next.EnumerateFileSystemInfos()) {
+                        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { $safe = $false; break }
+                        if ($item -is [IO.DirectoryInfo]) { $pending.Push($item) }
+                    }
+                }
+                if ($safe) { Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction Stop }
+            }
+        } catch { continue }
     }
+}
+
+# --------------------------------------------------------------------------
+# Al desinstalar (quitar_descargas.ps1): se va lo que bajo setup.ps1 y se queda
+# lo que alguien agrego a mano en las mismas carpetas (una voz de Piper, otro
+# modelo .gguf, otro diccionario).
+# --------------------------------------------------------------------------
+function Get-DownloadedItems {
+    # Lo que setup.ps1 puede haber instalado, de todos los idiomas y voces del
+    # catalogo. Tree: la carpeta entera es suya (setup.ps1 la reemplaza entera).
+    # Sha256 y Bytes: lo que tiene que ser para darlo por suyo, si se sabe.
+    param([hashtable]$Paths, [hashtable]$Catalog, [hashtable]$TranslateCatalog)
+
+    foreach ($v in (Get-PiperVoiceCatalog -Catalog $Catalog).Values) {
+        $modelo = Join-Path $Paths.VoicesDir ($v.Name + '.onnx')
+        @{ Path = $modelo; Bytes = $v.Bytes; Sha256 = $v.Sha256 }
+        @{ Path = $modelo + '.json'; Bytes = 0; Sha256 = $v.JsonSha256 }
+    }
+    foreach ($a in @(Get-KokoroFiles -Catalog $Catalog)) { @{ Path = Join-Path $Paths.KokoroDir $a.Name; Bytes = $a.Bytes; Sha256 = $a.Sha256 } }
+
+    $sumas = Read-ComponentSums -Dir $Paths.TranslateDir
+    $piezas = @($TranslateCatalog.Basica) + @($TranslateCatalog.Alta) + @($TranslateCatalog.Modelo7B) +
+        @(Get-CatalogLanguages -Catalog $Catalog | ForEach-Object { Get-TranslationPieces -Catalog $Catalog -Lang $_ })
+    foreach ($i in @($piezas | Where-Object { $null -ne $_ })) {
+        $ruta = Join-Path $Paths.TranslateDir $i.Destino
+        if ($i.Tipo -eq 'zip') { @{ Path = $ruta; Tree = $true } }
+        elseif ($i.Tipo -eq 'gz') {
+            # Lo extraido: su suma, si se anoto al instalarlo.
+            @{ Path = $ruta; Bytes = 0; Sha256 = [string]$sumas[[string]$i.Destino] }
+            foreach ($n in 'config.intgemm8bitalpha.yml', 'model_info.json') { @{ Path = Join-Path (Split-Path -Parent $ruta) $n; Bytes = 0; Sha256 = '' } }
+        } else { @{ Path = $ruta; Bytes = [long]$i.Bytes; Sha256 = [string]$i.Sha256 } }
+    }
+    foreach ($p in @(Get-DictionaryPieces -Catalog $Catalog)) { @{ Path = Join-Path $Paths.DictionaryDir $p.Destino; Tree = $true } }
+    foreach ($i in @(Get-DictionaryReverseIndexes -Catalog $Catalog -DictionaryDir $Paths.DictionaryDir)) {
+        @{ Path = $i.Path; Bytes = 0; Sha256 = '' }
+        @{ Path = [IO.Path]::ChangeExtension($i.Path, '.txt'); Bytes = 0; Sha256 = '' }
+    }
+}
+
+function Test-LinkInPath {
+    # Si Path, o una carpeta entre Base y Path (Base incluida), es un enlace: lo
+    # que hay detras puede ser de otra carpeta y no se toca.
+    param([string]$Path, [string]$Base)
+    $raiz = [IO.Path]::GetFullPath($Base).TrimEnd('\')
+    $ruta = [IO.Path]::GetFullPath($Path).TrimEnd('\')
+    if ($ruta -ne $raiz -and -not $ruta.StartsWith($raiz + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    while ($true) {
+        $a = try { [IO.File]::GetAttributes($ruta) } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { [IO.FileAttributes]::Normal } catch { return $true }
+        if ($a -band [IO.FileAttributes]::ReparsePoint) { return $true }
+        if ($ruta.Length -le $raiz.Length) { return $false }
+        $ruta = [IO.Path]::GetDirectoryName($ruta)
+    }
+}
+
+function Remove-FolderNoLinks {
+    # Borra una carpeta sin entrar en los enlaces que tenga: esos se quedan.
+    param([string]$Path)
+    foreach ($f in [IO.Directory]::GetFiles($Path)) {
+        if ([IO.File]::GetAttributes($f) -band [IO.FileAttributes]::ReparsePoint) { continue }
+        [IO.File]::SetAttributes($f, [IO.FileAttributes]::Normal)
+        [IO.File]::Delete($f)
+    }
+    foreach ($d in [IO.Directory]::GetDirectories($Path)) {
+        if (-not ([IO.File]::GetAttributes($d) -band [IO.FileAttributes]::ReparsePoint)) { Remove-FolderNoLinks -Path $d }
+    }
+    if ([IO.Directory]::GetFileSystemEntries($Path).Count -eq 0) { [IO.Directory]::Delete($Path) }
+}
+
+function Remove-EmptyFolders {
+    # Quita Path y sus subcarpetas si quedaron vacias.
+    param([string]$Path)
+    if (-not [IO.Directory]::Exists($Path) -or ([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint)) { return }
+    foreach ($d in [IO.Directory]::GetDirectories($Path)) { Remove-EmptyFolders -Path $d }
+    if ([IO.Directory]::GetFileSystemEntries($Path).Count -eq 0) { try { [IO.Directory]::Delete($Path) } catch { return } }
+}
+
+function Remove-DownloadedItems {
+    # Borra lo de Get-DownloadedItems que esta en el disco y es lo que bajo
+    # setup.ps1. Un archivo con el nombre de uno suyo pero otro contenido se
+    # queda. Devuelve Removed, Kept (otro contenido o detras de un enlace) y
+    # Failed (en uso o sin permiso).
+    # HashMax: por encima, un archivo con el nombre y el tamano exactos del
+    # catalogo se da por suyo sin leerlo (el modelo de 4,6 GB).
+    param([hashtable]$Paths, [hashtable]$Catalog, [hashtable]$TranslateCatalog, [switch]$ListOnly, [long]$HashMax = 500MB)
+
+    $r = @{ Removed = New-Object System.Collections.Generic.List[string]; Kept = New-Object System.Collections.Generic.List[string]; Failed = New-Object System.Collections.Generic.List[string] }
+    $vistos = @{}
+    foreach ($i in @(Get-DownloadedItems -Paths $Paths -Catalog $Catalog -TranslateCatalog $TranslateCatalog)) {
+        $ruta = [string]$i.Path
+        if ($vistos.ContainsKey($ruta) -or -not (Test-Path -LiteralPath $ruta)) { continue }
+        $vistos[$ruta] = $true
+        if (Test-LinkInPath -Path $ruta -Base $Paths.BaseDir) { $r.Kept.Add($ruta); continue }
+        try {
+            if ($i.Tree) {
+                if (-not $ListOnly) {
+                    Remove-FolderNoLinks -Path $ruta
+                    if ([IO.Directory]::Exists($ruta)) { $r.Kept.Add($ruta); continue }
+                }
+            } else {
+                $f = New-Object IO.FileInfo($ruta)
+                if (-not $f.Exists -or ($i.Bytes -gt 0 -and $f.Length -ne $i.Bytes)) { $r.Kept.Add($ruta); continue }
+                if ($i.Sha256 -and ($i.Bytes -le 0 -or $f.Length -le $HashMax) -and
+                    (Get-FileHash -LiteralPath $ruta -Algorithm SHA256 -ErrorAction Stop).Hash -ne $i.Sha256) { $r.Kept.Add($ruta); continue }
+                if (-not $ListOnly) { $f.IsReadOnly = $false; $f.Delete() }
+            }
+            $r.Removed.Add($ruta)
+        } catch { $r.Failed.Add($ruta) }
+    }
+    if ($ListOnly) { return $r }
+
+    $carpetas = @($Paths.VoicesDir, $Paths.KokoroDir, $Paths.TranslateDir, $Paths.DictionaryDir)
+    foreach ($d in $carpetas) {
+        if (-not (Test-Path -LiteralPath $d) -or (Test-LinkInPath -Path $d -Base $Paths.BaseDir)) { continue }
+        # Las descargas a medias llevan un nombre que solo pone setup.ps1.
+        foreach ($s in @([IO.Directory]::GetDirectories($d))) {
+            if ([IO.Path]::GetFileName($s) -cmatch '\A_(?:descarga|extraer)_([0-9a-f]{32})_[0-9a-f]{8}\z') { Remove-PartialDownloads -Paths $Paths -DownloadId $Matches[1] }
+        }
+        # sumas.txt es el registro de lo descargado: se va si no queda nada mas.
+        Remove-EmptyFolders -Path $d
+        $sumas = Join-Path $d 'sumas.txt'
+        if ([IO.File]::Exists($sumas) -and [IO.Directory]::GetFileSystemEntries($d).Count -eq 1) { try { [IO.File]::Delete($sumas) } catch { $r.Failed.Add($sumas) } }
+        Remove-EmptyFolders -Path $d
+    }
+    return $r
 }

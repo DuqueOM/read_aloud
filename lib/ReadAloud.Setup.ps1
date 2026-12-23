@@ -152,9 +152,9 @@ function Get-SetupStepPlan {
 
     $pasos = New-Object System.Collections.Generic.List[string]
     if ($Engine) {
+        $pasos.Add('vcredist')
         $pasos.Add('motor')
         foreach ($l in $idiomas) { if (-not $pasos.Contains('voz_' + $l)) { $pasos.Add('voz_' + $l) } }
-        $pasos.Add('vcredist')
         $pasos.Add('prueba')
         if ($Kokoro) { $pasos.Add('kokoro') }
     }

@@ -17,16 +17,10 @@ function Remove-Diacritics {
 
     if ([string]::IsNullOrEmpty($Text)) { return $Text }
 
+    # ASCII no necesita descomposicion ni recomposicion Unicode.
+    if ($Text -cnotmatch '[^\x00-\x7F]') { return $Text }
     $normalized = $Text.Normalize([Text.NormalizationForm]::FormD)
-    $builder = New-Object Text.StringBuilder
-
-    foreach ($ch in $normalized.ToCharArray()) {
-        if ([Globalization.CharUnicodeInfo]::GetUnicodeCategory($ch) -ne [Globalization.UnicodeCategory]::NonSpacingMark) {
-            [void]$builder.Append($ch)
-        }
-    }
-
-    return $builder.ToString().Normalize([Text.NormalizationForm]::FormC)
+    return [regex]::Replace($normalized, '\p{Mn}', '').Normalize([Text.NormalizationForm]::FormC)
 }
 
 # --------------------------------------------------------------------------
@@ -356,11 +350,11 @@ function Get-LanguageProfile {
     foreach ($l in $tablas.Langs) { $puntajes[$l] = 0.0 }
     $salida = @{ Lang = 'unknown'; Scores = $puntajes; EsScore = 0.0; EnScore = 0.0; Tokens = 0 }
 
-    $tokens = @(
-        ($Text -split '[^\p{L}\p{N}]+') |
-            Where-Object { $_ -ne '' } |
-            ForEach-Object { (Remove-Diacritics $_).ToLowerInvariant() }
-    )
+    $tokens = @(foreach ($word in ($Text -split '[^\p{L}\p{N}]+')) {
+        if (!$word.Length) { continue }
+        if ($word -cmatch '[^\x00-\x7F]') { $word = Remove-Diacritics $word }
+        $word.ToLowerInvariant()
+    })
     $tokenCount = $tokens.Count
     $salida.Tokens = $tokenCount
     if ($tokenCount -eq 0 -or $tablas.Langs.Count -eq 0) { return $salida }
@@ -456,6 +450,10 @@ function Get-DocumentLanguage {
 
     return $Fallback
 }
+
+# .NET guarda solo 15 expresiones de las que se usan sin objeto propio, y
+# preparar una frase usa mas: las volvia a analizar en cada una.
+if ([regex]::CacheSize -lt 256) { [regex]::CacheSize = 256 }
 
 # Los perfiles de config\idiomas, al cargar este archivo. Sin la carpeta (una
 # copia rota), ningun idioma se decide y se lee con el de respaldo.
@@ -911,6 +909,143 @@ function Expand-Units {
     return $t
 }
 
+function Get-SpokenNumberPatterns {
+    # Los patrones de Format-SpokenNumbers, armados una vez. Crear el evaluador
+    # de PowerShell cuesta mucho mas que buscar: por eso se pregunta antes con
+    # IsMatch, y una frase sin cifras que cambiar no lo paga.
+    if ($null -ne $script:RA_SpokenNumbers) { return $script:RA_SpokenNumbers }
+
+    $hueco = '[ \u00A0\u202F]'
+    $numero = "(?:[1-9]\d{0,2}(?:${hueco}\d{3})+(?!\d)|\d+(?:[.,:]\d+)*)"
+    $medida = '(?:%|[\u20AC\u00A3]|(?:km/h|[kcm]?m|[km]?g|m?l|[kmgt]b|[kmg]?hz|k?wh?|USD|EUR|MXN|' +
+        'pesos|euros|d\u00F3lares|dollars|pounds|c\u00E9ntimos|centavos|cents|metros|meters|kil\u00F3metros|kilometers|miles|' +
+        'cent\u00EDmetros|centimeters|mil\u00EDmetros|millimeters|kilos|kilogramos|kilograms|gramos|grams|litros|liters|grados|degrees|' +
+        'segundos|seconds|minutos|minutes|min|horas|hours|d\u00EDas|days|semanas|weeks|meses|months|a\u00F1os|years|' +
+        'personas|people|veces|times|palabras|words|puntos|points|millones|million|mil|thousand)(?![\p{L}\p{N}]))'
+    $moneda = '[$\u20AC\u00A3]'
+    # Un rango: raya corta entre dos numeros, o guion si el segundo lleva una
+    # medida, una moneda o los dos son horas. Si sigue otro guion o un igual, no.
+    $rango = "(?<![\p{L}\p{N}_.,:/+\-\u2212\u2010-\u2014$])(?<!\d$hueco)(?<a>${moneda}?${numero}(?:${hueco}?$medida)?)" +
+        "(?<g>${hueco}*\u2013${hueco}*|[-\u2010\u2011]|${hueco}+-${hueco}+)(?<b>(?<m>$moneda)?$numero)(?<u>${hueco}?$medida)?" +
+        "(?![\p{L}\p{N}_]|[.,:/]\d|${hueco}*[-+=/\u2212\u2010-\u2014]${hueco}*\d|${hueco}*=)"
+    $script:RA_SpokenNumbers = @{
+        Hueco         = $hueco
+        Rango         = New-Object regex($rango, 'IgnoreCase')
+        # Millares con espacio delante de una medida.
+        Millares      = New-Object regex("(?<![\p{L}\p{N}_.,:/+])(?<!\d$hueco)[1-9]\d{0,2}(?:${hueco}\d{3})+(?=${hueco}?(?:de\s+)?$medida)", 'IgnoreCase')
+        MillaresFijos = New-Object regex('(?<![\p{L}\p{N}_.,:/+])(?<!\d[ \u00A0\u202F])[1-9]\d{0,2}(?:[\u00A0\u202F]\d{3})+(?![\p{N}]|[ \u00A0\u202F]\d)')
+        Comas         = New-Object regex('(?<![\p{L}\p{N}_.,])\d{1,3}(?:,\d{3}){2,}(?![\p{N}]|,\d)')
+        Pesos         = New-Object regex('(?<![\p{L}\p{N}_.,])(?:(?<=\$ ?)[1-9]\d{0,2},\d{3}|[1-9]\d{0,2},\d{3}(?=(?:\.\d{2})?\s?(?:pesos|d\u00F3lares|USD|MXN)(?!\p{L})))(?![\p{N},])', 'IgnoreCase')
+        Dolares       = New-Object regex('(?<![\p{L}\p{N}$])\$(\d+(?:,\d{3})*(?:\.\d+)?)(\s+(?:thousand|million|billion|trillion))?(?![\p{L}\p{N}]|[.,]\d)', 'IgnoreCase')
+        Medidas       = New-Object regex('(?<=(\d))\s?(km|kg)(?![\p{L}\p{N}/])')
+    }
+    return $script:RA_SpokenNumbers
+}
+
+function Format-SpokenNumbers {
+    # Piper y Kokoro leen las cifras con su propio diccionario, que falla en
+    # estas formas (medido en espanol y en ingles): "10 000 metros" sale "diez
+    # cero cero cero", "5-8 km" pierde la "a", y "1,234,567" en espanol es un
+    # decimal. Qwen las resuelve en lib\qwen_bloques.py, salvo el nexo de los
+    # rangos con medida o moneda (-SoloNexo): "5 - 8 km" lo decia sin la "a" en
+    # espanol y con "minus" en ingles. Solo lo inequivoco: una fecha, un telefono, un marcador con guion o una resta quedan como estan.
+    param([string]$Text, [string]$Lang, [switch]$SoloNexo)
+
+    if ($Lang -notin 'es', 'en' -or $Text -notmatch '\d') { return $Text }
+    $n = Get-SpokenNumberPatterns
+    $hueco = $n.Hueco
+    $juntar = { param($v) [regex]::Replace($v, "(?<=\d)${hueco}(?=\d{3})", '') }
+    $a, $y = $(if ($Lang -eq 'es') { ' a ', ' y ' } else { ' to ', ' and ' })
+
+    $t = $Text
+    if ($n.Rango.IsMatch($t)) { $t = $n.Rango.Replace($t, [Text.RegularExpressions.MatchEvaluator]{
+        param($m)
+        $horas = $m.Groups['a'].Value -match '^\d{1,2}:\d{2}$' -and $m.Groups['b'].Value -match '^\d{1,2}:\d{2}$'
+        if ($m.Groups['g'].Value -notmatch '\u2013' -and -not $m.Groups['u'].Success -and -not $m.Groups['m'].Success -and -not $horas) { return $m.Value }
+        # "Entre 5-8" es "entre 5 y 8".
+        $union = $(if ($Text.Substring(0, $m.Index) -match '(?i)\b(?:entre|between)\s+$') { $y } else { $a })
+        if ($SoloNexo) {
+            # Los pares con dos signos ("5%-10%"), los millares con espacio y los importes con
+            # centavos los escribe en palabras qwen_bloques.py, ya medido.
+            if ($m.Groups['a'].Value -match '%' -or $m.Value -match "\d${hueco}\d{3}|\d[.,]\d{3}[.,]\d") { return $m.Value }
+            return $m.Groups['a'].Value + $union + $m.Groups['b'].Value + $m.Groups['u'].Value
+        }
+        return (& $juntar $m.Groups['a'].Value) + $union + (& $juntar $m.Groups['b'].Value) + $m.Groups['u'].Value
+    }) }
+    if ($SoloNexo) { return $t }
+
+    # Millares con espacio delante de una medida, o con un espacio que no parte.
+    if ($n.Millares.IsMatch($t)) { $t = $n.Millares.Replace($t, [Text.RegularExpressions.MatchEvaluator]{ param($m) & $juntar $m.Value }) }
+    if ($n.MillaresFijos.IsMatch($t)) { $t = $n.MillaresFijos.Replace($t, [Text.RegularExpressions.MatchEvaluator]{ param($m) & $juntar $m.Value }) }
+    if ($Lang -eq 'es') {
+        if ($n.Comas.IsMatch($t)) { $t = $n.Comas.Replace($t, [Text.RegularExpressions.MatchEvaluator]{ param($m) $m.Value.Replace(',', '') }) }
+        # "10,000 pesos" (la coma de Mexico) son miles: una moneda no lleva tres
+        # decimales. Sin moneda no se sabe, y queda igual.
+        if ($n.Pesos.IsMatch($t)) { $t = $n.Pesos.Replace($t, [Text.RegularExpressions.MatchEvaluator]{ param($m) $m.Value.Replace(',', '') }) }
+    } else {
+        if ($n.Dolares.IsMatch($t)) { $t = $n.Dolares.Replace($t, [Text.RegularExpressions.MatchEvaluator]{
+            param($m)
+            $m.Groups[1].Value + $m.Groups[2].Value + $(if ($m.Groups[1].Value -eq '1' -and -not $m.Groups[2].Success) { ' dollar' } else { ' dollars' })
+        }) }
+        # No en el .json: otros idiomas toman de ahi lo que les falta.
+        if ($n.Medidas.IsMatch($t)) { $t = $n.Medidas.Replace($t, [Text.RegularExpressions.MatchEvaluator]{
+            param($m)
+            $uno = $t.Substring(0, $m.Index) -match '(?<![\d.,])1$'
+            ' ' + $(if ($m.Groups[2].Value -eq 'km') { 'kilometer' } else { 'kilogram' }) + $(if (-not $uno) { 's' })
+        }) }
+    }
+    return $t
+}
+
+function Get-EngineText {
+    # El texto que recibe el motor que de verdad lee. El plan se escribe para el
+    # motor previsto; si Qwen aun carga o cede la tarjeta, lee Piper, y con las
+    # cifras preparadas para Qwen decia "diez cero cero cero metros".
+    # Repetirlo sobre un texto ya preparado no lo cambia.
+    param([string]$Engine, [string]$Lang, [string]$Text)
+    if ($Engine -eq 'qwen') { return $Text }
+    return Format-SpokenNumbers -Text $Text -Lang $Lang
+}
+
+function Remove-Laughter {
+    # Las voces personalizadas dicen mal una risa escrita ("jajaja"), y suena
+    # mejor la frase sin ella: el texto que se muestra la conserva. Solo la risa
+    # clara: "ja" suelto, el verbo "ha", "Jiji" o "haha.txt" quedan como estan.
+    # Una frase que solo es risa devuelve '', y el plan se la salta.
+    param([string]$Text, [string]$Lang)
+
+    if ($Lang -notin 'es', 'en', 'fr') { return $Text }
+    if ($null -eq $script:RA_Laughter) {
+        $junta = 'a?(?:j[a\u00E1]){2,}j?|(?:je){2,}j?|(?:ji){3,}j?|a?(?:ha){2,}h?|(?:he){2,}h?'
+        $una = @{
+            es = "(?:$junta|ja(?:[ ,-]{1,2}ja)+|je(?:[ ,-]{1,2}je)+)"
+            en = "(?:$junta|ha(?:[ ,-]{1,2}ha)+)"
+            fr = "(?:$junta)"
+        }
+        $script:RA_Laughter = @{}
+        foreach ($l in $una.Keys) {
+            $risa = "(?<![\p{L}\p{N}_@#/\\.-])$($una[$l])(?:[ ,]+$($una[$l]))*(?![\p{L}\p{N}_@/\\-]|\.[\p{L}\p{N}])"
+            $script:RA_Laughter[$l] = New-Object regex(
+                "\u00A1+$risa[!.\u2026]+|\($risa[!.\u2026]*\)|[`"\u201C\u00AB]$risa[!.\u2026]*[`"\u201D\u00BB]|$risa", 'IgnoreCase')
+        }
+    }
+    $r = $script:RA_Laughter[$Lang]
+    if (-not $r.IsMatch($Text)) { return $Text }
+
+    $m = [string][char]1
+    $t = $r.Replace($Text, $m)
+    # Al empezar una frase se va con su puntuacion, y la siguiente palabra
+    # queda como principio.
+    $t = [regex]::Replace($t, "(^\s*|[.!?\u2026]\s+|[\u00A1\u00BF]\s*)$m[ ,.;:!\u2026$m]*(\p{L}?)",
+        [Text.RegularExpressions.MatchEvaluator]{ param($x) $x.Groups[1].Value + $x.Groups[2].Value.ToUpperInvariant() })
+    # En medio o al final no deja comas ni espacios de mas.
+    $t = [regex]::Replace($t, "[ ,]*$m[ $m]*(?=[,.;:!?)\u2026]|\s*$)", '')
+    $t = [regex]::Replace($t, "(,?) *$m[ $m]*", '$1 ')
+    $t = [regex]::Replace($t, '[\u00A1\u00BF]\s*[!?]+', '')
+    if ($t -notmatch '[\p{L}\p{N}]') { return '' }
+    return $t.Trim()
+}
+
 function Normalize-ForSpeech {
     param(
         [string]$Text,
@@ -921,8 +1056,11 @@ function Normalize-ForSpeech {
     )
 
     $t = $Text
+    if ($Engine -eq 'qwen') { $t = Remove-Laughter -Text $t -Lang $Lang }
     # Lo que se dice en este idioma (las flechas, la barra, ML), de su .json.
     $palabras = Get-SpeechWords -Lang $Lang
+
+    $t = Format-SpokenNumbers -Text $t -Lang $Lang -SoloNexo:($Engine -eq 'qwen')
 
     $t = $t -replace ([string][char]0x201C), '"'
     $t = $t -replace ([string][char]0x201D), '"'
@@ -985,7 +1123,7 @@ function Normalize-ForSpeech {
 function Prepare-TextForPiper {
     # Piper corta por frases. Los encabezados y vinetas sin puntuacion suenan
     # atropellados, asi que se les agrega un punto.
-    param([string]$Text)
+    param([string]$Text, [switch]$Continues)
 
     $t = $Text -replace "`r`n", "`n"
     $t = $t -replace "`r", "`n"
@@ -1005,7 +1143,7 @@ function Prepare-TextForPiper {
 
         $trimmed = $trimmed -replace '^\s*[-*]\s+', ''
 
-        if (($trimmed.Length -lt 140) -and ($trimmed -notmatch '[\.\!\?\:\;\,]$')) {
+        if (!$Continues -and ($trimmed.Length -lt 140) -and ($trimmed -notmatch '[\.\!\?\:\;\,]$')) {
             $trimmed = "$trimmed."
         }
 
@@ -1257,7 +1395,7 @@ function Get-CssSelectorStart {
 }
 
 # Nombres que llevan una mayuscula adentro: no son dos etiquetas pegadas.
-$script:RA_NombresConMayuscula = 'GitHub|GitLab|ChatGPT|OpenAI|JavaScript|TypeScript|YouTube|PowerShell|PowerPoint|LinkedIn|WhatsApp|DevOps|MLOps|OneDrive|PostgreSQL|MySQL|NoSQL|DeepSeek|LangChain|FastAPI|macOS|iOS|iPhone|iPad|eBay'
+$script:RA_NombresConMayuscula = 'GitHub|GitLab|ChatGPT|OpenAI|JavaScript|TypeScript|YouTube|PowerShell|PowerPoint|LinkedIn|WhatsApp|DevOps|MLOps|OneDrive|PostgreSQL|MySQL|NoSQL|DeepSeek|LangChain|FastAPI|CosyVoice|NAudio|SoVITS|OpenGL|WebSocket'
 
 function Split-GluedLabels {
     # Las etiquetas de un diagrama llegan pegadas, sin nada entre ellas
@@ -1265,8 +1403,12 @@ function Split-GluedLabels {
     # minuscula, un numero o un cierre.
     param([string]$Text)
 
-    $marcado = [regex]::Replace($Text, '(?<!\p{L})(' + $script:RA_NombresConMayuscula + ')', { param($m) $m.Value.Substring(0, 1) + [regex]::Replace($m.Value.Substring(1), '(?=\p{Lu})', [string][char]1) })
-    $partes = [regex]::Split($marcado, '(?<=[\p{Ll}\d)\]?!%"\u00BB])(?=[\p{Lu}\u00BF\u00A1\u00AB])')
+    # Una marca tambien puede estar pegada a la etiqueta anterior.
+    # Los nombres que empiezan en minuscula requieren un limite izquierdo.
+    $nombres = '(?:(?<!\p{L})(?:macOS|iOS|iPhone|iPad|eBay)|(?=\p{Lu})(?:' + $script:RA_NombresConMayuscula + '))'
+    $marcado = [regex]::Replace($Text, $nombres, { param($m) $m.Value.Substring(0, 1) + [regex]::Replace($m.Value.Substring(1), '(?=\p{Lu})', [string][char]1) })
+    # WPFControlador -> WPF / Controlador. No partir APIs o IDs.
+    $partes = [regex]::Split($marcado, '(?<=\p{Lu}{2})(?=\p{Lu}\p{Ll}{2})|(?<=[\p{Ll}\d)\]?!%"\u00BB])(?=[\p{Lu}\u00BF\u00A1\u00AB])')
     return ,([string[]]@($partes | ForEach-Object { $_.Replace([string][char]1, '').Trim() } | Where-Object { $_ -ne '' }))
 }
 
@@ -1283,6 +1425,8 @@ function Remove-CopiedCode {
     $t = [regex]::Replace($Text, '(?is)<(style|script|svg)\b[^>]*>.*?</\1\s*>', ' ')
     if (-not $t.Contains('{')) { return $t }
 
+    # Algunas copias Markdown escapan el selector del diagrama.
+    $t = [regex]::Replace($t, '\\(?=#chatgpt-mermaid-[\w\\-]+[^{}\r\n]*\{)', '')
     $sale = New-Object Text.StringBuilder
     $llaves = [char[]]@('{', '}')
     $pos = 0          # hasta donde esta ya copiado o quitado
@@ -1477,11 +1621,18 @@ function Split-LongText {
         if ($rest.Length -le $max) { break }
 
         $minimo = [int][Math]::Floor($max * 0.4)
+        # Antes de forzar un corte por espacio, admitir una pausa algo
+        # anterior. Mantener la prioridad del intervalo normal.
+        $desde = $minimo
+        if ($rest.Length -gt [int]($max * 1.5)) {
+            $desde = [Math]::Min($minimo, [Math]::Max(19, [int]($max * 0.3)))
+        }
         $fuerte = -1
         $coma = -1
         $espacio = -1
 
-        for ($i = $max - 1; $i -ge $minimo; $i--) {
+        for ($i = $max - 1; $i -ge $desde; $i--) {
+            if ($i -lt $minimo -and $coma -ge 0) { break }
             $c = $rest[$i]
             $entreCifras = ($i + 1 -lt $rest.Length) -and [char]::IsDigit($rest[$i - 1]) -and [char]::IsDigit($rest[$i + 1])
             if ($c -eq ';' -or $c -eq ':') {
@@ -1493,7 +1644,7 @@ function Split-LongText {
                 if ((-not $entreCifras) -and $coma -lt 0) { $coma = $i }
             } elseif ($c -eq [char]0x2014 -or $c -eq [char]0x2013) {
                 if ((-not $entreCifras) -and $coma -lt 0) { $coma = $i }
-            } elseif ($c -eq ' ') {
+            } elseif ($c -eq ' ' -and $i -ge $minimo) {
                 if ($espacio -lt 0) { $espacio = $i }
             }
         }
@@ -1510,6 +1661,36 @@ function Split-LongText {
             $pieza = $rest.Substring(0, $coma + 1)
             $rest = $rest.Substring($coma + 1)
         } elseif ($espacio -ge 0) {
+            # Evitar dejar un enlace al final de una pieza forzada.
+            # Retroceso acotado, sin analizar todo el documento.
+            $cola = $rest.Substring($minimo, $espacio - $minimo)
+            if ($cola -match ' (?:para que|a pesar de|que|para|de|sin|con|el|la|los|las|un|una|y|o|no|the|to|of|and)$') {
+                $espacio -= $Matches[0].Length
+            }
+            # Conservar importes, rangos y operaciones en la misma llamada
+            # al normalizador. Examinar solo el entorno del corte candidato.
+            $base = [Math]::Max(0, $espacio - 96)
+            $zona = $rest.Substring($base, [Math]::Min($rest.Length - $base, $espacio - $base + 96))
+            if ($zona -match '\d') {
+                $cantidad = '(?:[$\u20ac\u00a3]\s*)?\d+(?:[.,:/]\d+|[ \u00a0\u202f]\d{3}\b)*(?:\s*%)?'
+                $escala = '(?:\s+(?:mil|millones|mill\u00f3n|million|thousand|billion)(?:\s+de)?\b)?'
+                $unidad = '(?:\s*(?:km/h|[kmc]?m|k?g|mg|ml|l|ms|s|min|h|[kmgt]?b(?:/s)?|[kmg]?hz|[kmg]?wh|USD|EUR|MXN|pesos?|euros?|dollars?|d\u00f3lar(?:es)?|meters?|metros?|kilogramos?|kilograms?|horas?|hours?|\u00b0[CF])\b)?'
+                $fecha = '(?:\s+de\s+\p{L}{3,10}\s+de\s+\d{4}\b)?'
+                $valor = $cantidad + $escala + $unidad + $fecha
+                $expr = $valor + '(?:\s*[-+=x/\u00d7\u00f7\u2212\u2013\u2014]\s*' + $valor + '){0,6}'
+                foreach ($span in [regex]::Matches($zona,$expr,'IgnoreCase',[timespan]::FromMilliseconds(100))) {
+                    $left = $base + $span.Index
+                    $right = $left + $span.Length
+                    if ($left -ge $espacio) { break }
+                    if ($right -le $espacio) { continue }
+                    if ($left -gt $minimo -and $rest[$left-1] -eq ' ') {
+                        $espacio = $left - 1
+                    } elseif ($right -lt $rest.Length -and $rest[$right] -eq ' ' -and $right -le $max + 48) {
+                        $espacio = $right
+                    }
+                    break
+                }
+            }
             $pieza = $rest.Substring(0, $espacio)
             $rest = $rest.Substring($espacio + 1)
         } else {
@@ -1526,11 +1707,12 @@ function Split-LongText {
     return $out.ToArray()
 }
 
-function Build-SpeechPlan {
-    # Punto de entrada unico: texto crudo -> lista de fragmentos listos para
-    # sintetizar. Cada fragmento lleva su idioma, el texto para la voz, el
-    # texto original para mostrar, el bloque al que pertenece y la pausa que
-    # lo sigue.
+function New-SpeechPlan {
+    # Empieza el plan de lectura de un texto: decide el idioma del documento y
+    # lo parte en bloques, que es lo unico que necesita el texto entero. Los
+    # fragmentos los va sacando Step-SpeechPlan, en orden, a Chunks. Cada uno
+    # lleva su idioma, el texto para la voz, el original para mostrar, el
+    # bloque al que pertenece y la pausa que lo sigue.
     #
     # Las frases se separan sobre el texto original y cada una se transforma
     # para la voz por separado. Hacerlo al reves, transformar y despues
@@ -1558,61 +1740,154 @@ function Build-SpeechPlan {
 
     $docLang = Get-DocumentLanguage -Text $Text -Requested $Requested -Fallback $Fallback
     $blocks = Split-IntoBlocks -Text $Text -Pauses $Pauses
+    $chars = 0
+    foreach ($b in $blocks) { $chars += $b.Text.Length }
 
-    $plan = New-Object System.Collections.Generic.List[object]
-    $numeroBloque = 0
+    return @{
+        DocumentLang = $docLang
+        Chunks       = New-Object System.Collections.Generic.List[object]
+        Done         = $false
+        # Caracteres del texto y cuantos ya pasaron, para estimar lo que falta.
+        Chars        = $chars
+        CharsDone    = 0
+        Options      = @{ Requested = $Requested; MlMode = $MlMode; MinChunkChars = $MinChunkChars
+                          First = $FirstChunkChars; Max = $MaxChunkChars; Engine = $Engine; EngineEn = $EngineEn; Engines = $Engines }
+        # Por donde va: el bloque, las frases que le quedan y el ultimo
+        # fragmento hecho, que espera a saber si cierra el bloque (la pausa
+        # va en el ultimo).
+        Blocks       = $blocks
+        Block        = 0
+        Units        = $null
+        Held         = $null
+        # Reutilizar solo resultados inmutables de esta lectura. El motor, el
+        # idioma y las mayusculas importan. El corte y la pausa se deciden despues.
+        Pieces       = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+        Languages    = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    }
+}
 
-    foreach ($block in $blocks) {
-        $textoBloque = $block.Text
-        if ($block.Kind -eq 'titulo') { $textoBloque = $textoBloque -replace '^#{1,6}\s+', '' }
+function Get-BlockUnits {
+    # Las frases de un bloque, en orden, cada una con su idioma: @{ Lang; Text }.
+    param([hashtable]$Plan, $Block)
 
-        $delBloque = New-Object System.Collections.Generic.List[object]
-        $segments = Split-IntoLanguageSegments -Text $textoBloque -DocumentLang $docLang -Requested $Requested
+    $texto = $Block.Text
+    if ($Block.Kind -eq 'titulo') { $texto = $texto -replace '^#{1,6}\s+', '' }
 
-        foreach ($segment in $segments) {
-            $frases = @($segment.Sentences)
-            if ($frases.Count -eq 0) { $frases = @($segment.Text) }
-
-            foreach ($unidad in (Split-SentencesIntoUnits -Sentences $frases -MinChars $MinChunkChars)) {
-                # Una frase mas larga que el tope del lugar que le toca se parte
-                # donde se haria una pausa; cada trozo es un fragmento aparte,
-                # con su texto para la voz y el original para mostrar.
-                $siguiente = $plan.Count + $delBloque.Count
-                $limites = @(
-                    (Get-ChunkLimit -Index $siguiente -First $FirstChunkChars -Max $MaxChunkChars)
-                    (Get-ChunkLimit -Index ($siguiente + 1) -First $FirstChunkChars -Max $MaxChunkChars)
-                    (Get-ChunkLimit -Index ($siguiente + 2) -First $FirstChunkChars -Max $MaxChunkChars)
-                )
-
-                foreach ($pieza in @(Split-LongText -Text $unidad -Limits $limites)) {
-                    $motor = 'piper'
-                    if ($null -ne $Engines -and $Engines.ContainsKey([string]$segment.Lang)) { $motor = [string]$Engines[[string]$segment.Lang] }
-                    elseif ($segment.Lang -eq 'en') { $motor = $EngineEn }
-                    elseif ($segment.Lang -eq 'es') { $motor = $Engine }
-                    $normalized = Normalize-ForSpeech -Text $pieza -Lang $segment.Lang -MlMode $MlMode -Engine $motor
-                    $prepared = (Prepare-TextForPiper -Text $normalized).Trim()
-                    if ($prepared -eq '') { continue }
-
-                    [void]$delBloque.Add(@{
-                        Lang       = $segment.Lang
-                        Text       = $prepared
-                        Display    = (Format-DisplayText -Text $pieza -Kind $block.Kind)
-                        Block      = $numeroBloque
-                        Kind       = $block.Kind
-                        PauseAfter = 0.0
-                    })
-                }
-            }
-        }
-
-        if ($delBloque.Count -gt 0) {
-            # La pausa va despues del ultimo fragmento del bloque.
-            $delBloque[$delBloque.Count - 1].PauseAfter = [double]$block.PauseAfter
-            foreach ($c in $delBloque) { [void]$plan.Add($c) }
-        }
-
-        $numeroBloque++
+    $segments = $null
+    if (!$Plan.Languages.TryGetValue($texto, [ref]$segments)) {
+        $segments = Split-IntoLanguageSegments -Text $texto -DocumentLang $Plan.DocumentLang -Requested $Plan.Options.Requested
+        if ($Plan.Languages.Count -lt 128 -and $texto.Length -le 1024) { $Plan.Languages[$texto] = $segments }
     }
 
-    return @{ DocumentLang = $docLang; Chunks = $plan }
+    $unidades = New-Object System.Collections.Generic.Queue[object]
+    foreach ($segment in $segments) {
+        $frases = @($segment.Sentences)
+        if ($frases.Count -eq 0) { $frases = @($segment.Text) }
+        foreach ($u in (Split-SentencesIntoUnits -Sentences $frases -MinChars $Plan.Options.MinChunkChars)) {
+            $unidades.Enqueue(@{ Lang = $segment.Lang; Text = $u })
+        }
+    }
+    return ,$unidades
+}
+
+function Add-UnitChunks {
+    # Los fragmentos de una frase. Una mas larga que el tope del lugar que le
+    # toca se parte donde se haria una pausa; cada trozo es un fragmento
+    # aparte, con su texto para la voz y el original para mostrar.
+    param([hashtable]$Plan, $Block, $Unit)
+
+    $o = $Plan.Options
+    $siguiente = $Plan.Chunks.Count + [int]($null -ne $Plan.Held)
+    $limites = @(
+        (Get-ChunkLimit -Index $siguiente -First $o.First -Max $o.Max)
+        (Get-ChunkLimit -Index ($siguiente + 1) -First $o.First -Max $o.Max)
+        (Get-ChunkLimit -Index ($siguiente + 2) -First $o.First -Max $o.Max)
+    )
+    $motor = 'piper'
+    if ($null -ne $o.Engines -and $o.Engines.ContainsKey([string]$Unit.Lang)) { $motor = [string]$o.Engines[[string]$Unit.Lang] }
+    elseif ($Unit.Lang -eq 'en') { $motor = $o.EngineEn }
+    elseif ($Unit.Lang -eq 'es') { $motor = $o.Engine }
+
+    $piezas = @(Split-LongText -Text $Unit.Text -Limits $limites)
+    for ($p = 0; $p -lt $piezas.Count; $p++) {
+        $pieza = $piezas[$p]
+        $key = $motor + '|' + $Unit.Lang + '|' + $pieza
+        $normalized = $null
+        if (!$Plan.Pieces.TryGetValue($key, [ref]$normalized)) {
+            $normalized = Normalize-ForSpeech -Text $pieza -Lang $Unit.Lang -MlMode $o.MlMode -Engine $motor
+            if ($Plan.Pieces.Count -lt 256 -and $pieza.Length -le 512) { $Plan.Pieces[$key] = $normalized }
+        }
+        # Un limite tecnico no termina la oracion, incluso si
+        # el motor envia cada pieza en un bloque distinto.
+        $continua = $p -lt ($piezas.Count - 1)
+        $prepared = (Prepare-TextForPiper -Text $normalized -Continues:$continua).Trim()
+        if ($prepared -eq '') { continue }
+
+        if ($null -ne $Plan.Held) { $Plan.Chunks.Add($Plan.Held) }
+        $Plan.Held = @{
+            Lang       = $Unit.Lang
+            Text       = $prepared
+            Display    = (Format-DisplayText -Text $pieza -Kind $Block.Kind)
+            Block      = $Plan.Block
+            Kind       = $Block.Kind
+            PauseAfter = 0.0
+        }
+    }
+}
+
+function Step-SpeechPlan {
+    # Sigue el plan frase a frase hasta tener $MinChunks fragmentos y haber
+    # gastado $Milliseconds, o hasta el final. Da igual en cuantos pasos se
+    # haga: los fragmentos son los mismos y no cambian despues de salir.
+    param([hashtable]$Plan, [int]$MinChunks = 0, [int]$Milliseconds = 0, [switch]$ToEnd)
+
+    $reloj = [Diagnostics.Stopwatch]::StartNew()
+    while (-not $Plan.Done) {
+        if ($Plan.Block -ge $Plan.Blocks.Count) {
+            $Plan.Done = $true
+            $Plan.CharsDone = $Plan.Chars
+            return
+        }
+        $block = $Plan.Blocks[$Plan.Block]
+        if ($null -eq $Plan.Units) { $Plan.Units = Get-BlockUnits -Plan $Plan -Block $block }
+        if ($Plan.Units.Count -gt 0) {
+            $unidad = $Plan.Units.Dequeue()
+            Add-UnitChunks -Plan $Plan -Block $block -Unit $unidad
+            $Plan.CharsDone = [Math]::Min($Plan.Chars, $Plan.CharsDone + $unidad.Text.Length)
+        }
+        if ($Plan.Units.Count -eq 0) {
+            if ($null -ne $Plan.Held) {
+                # La pausa va despues del ultimo fragmento del bloque.
+                $Plan.Held.PauseAfter = [double]$block.PauseAfter
+                $Plan.Chunks.Add($Plan.Held)
+                $Plan.Held = $null
+            }
+            $Plan.Units = $null
+            $Plan.Block++
+        }
+        if (-not $ToEnd -and $Plan.Block -lt $Plan.Blocks.Count -and
+            $Plan.Chunks.Count -ge $MinChunks -and $reloj.ElapsedMilliseconds -ge $Milliseconds) { return }
+    }
+}
+
+function Build-SpeechPlan {
+    # El plan entero de una vez: texto crudo -> lista de fragmentos listos para
+    # sintetizar. Los parametros son los de New-SpeechPlan.
+    param(
+        [string]$Text,
+        [string]$Requested = 'Auto',
+        [string]$MlMode = 'MachineLearning',
+        [int]$MinChunkChars = 25,
+        [string]$Fallback = 'es',
+        [hashtable]$Pauses = $null,
+        [int]$FirstChunkChars = 70,
+        [int]$MaxChunkChars = 180,
+        [string]$Engine = 'piper',
+        [string]$EngineEn = '',
+        [hashtable]$Engines = $null
+    )
+
+    $plan = New-SpeechPlan @PSBoundParameters
+    Step-SpeechPlan -Plan $plan -ToEnd
+    return @{ DocumentLang = $plan.DocumentLang; Chunks = $plan.Chunks }
 }

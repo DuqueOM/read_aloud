@@ -68,8 +68,14 @@ function Get-TranslationCacheKey {
         [string]$Text,
         [string]$Source,
         [string]$Target,
-        [string]$Model
+        [string]$Model,
+        [string[]]$Glossary = @()
     )
+    if ($Glossary.Count) {
+        # Los terminos ya estan normalizados y no admiten saltos de linea.
+        $signature = Get-TextHash -Text ($Glossary -join "`n")
+        return Get-TextHash -Text (@('traduccion', 'v2', $Source, $Target, $Model, $signature, $Text) -join "`n")
+    }
     return Get-TextHash -Text ((@('traduccion', 'v1', $Source, $Target, $Model, $Text)) -join "`n")
 }
 
@@ -135,11 +141,15 @@ function Save-AudioToCache {
         $destino = Get-AudioCachePath -CacheDir $CacheDir -Key $Key
         # Se copia con otro nombre y se renombra: quien lo lea a la vez nunca
         # ve un WAV a medias.
-        $parcial = $destino + '.part'
+        $parcial = $destino + '.' + [Guid]::NewGuid().ToString('N') + '.part'
         [IO.File]::Copy($Wav, $parcial, $true)
         [IO.File]::SetLastWriteTime($parcial, $Now)
-        if ([IO.File]::Exists($destino)) { [IO.File]::Delete($destino) }
-        [IO.File]::Move($parcial, $destino)
+        # Nunca eliminar la copia buena antes de publicar la nueva.
+        if ([IO.File]::Exists($destino)) {
+            [IO.File]::Replace($parcial, $destino, [NullString]::Value)
+        } else {
+            [IO.File]::Move($parcial, $destino)
+        }
         return $true
     } catch {
         if ($parcial) { try { [IO.File]::Delete($parcial) } catch { } }
@@ -149,7 +159,9 @@ function Save-AudioToCache {
 
 function Copy-AudioFromCache {
     # Si la frase tiene audio guardado y vigente, lo copia a Destination y
-    # renueva su plazo. Devuelve $true si lo copio.
+    # renueva su plazo. Devuelve $true si lo copio. Un WAV incompleto (la
+    # 1.10.3 podia guardarlos asi) cuenta como si no estuviera: ni se copia ni
+    # se renueva, y lo reemplaza el que se genere.
     param(
         [string]$CacheDir,
         [string]$Key,
@@ -163,12 +175,49 @@ function Copy-AudioFromCache {
     try {
         if (-not [IO.File]::Exists($origen)) { return $false }
         if (-not (Test-CacheFresh -LastUsed ([IO.File]::GetLastWriteTime($origen)) -Now $Now -Minutes $Minutes)) { return $false }
+        if ((Get-WavDuration -Path $origen) -le 0) { return $false }
         [IO.File]::Copy($origen, $Destination, $true)
         [IO.File]::SetLastWriteTime($origen, $Now)
         return $true
     } catch {
         return $false
     }
+}
+
+function Get-QwenVoiceRevision {
+    # Metadatos locales, sin leer pesos en el hilo de interfaz. Ante una
+    # carpeta incompleta, remota o inaccesible, omitir la cache de audio.
+    param([string]$Directory)
+    if ($Directory -notmatch '^[A-Za-z]:[\\/]') { return '' }
+    try {
+        $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Directory))
+        if ($drive.DriveType -ne [IO.DriveType]::Fixed) { return '' }
+        $revision = 'v1'
+        foreach ($file in 'ajuste.json','voz.safetensors','lora.safetensors') {
+            $info = [IO.FileInfo]::new([IO.Path]::Combine($Directory,$file))
+            if (!$info.Exists) {
+                if ($file -eq 'lora.safetensors') { break }
+                return ''
+            }
+            if ($info.Length -le 0) { return '' }
+            $revision += "|$($info.Length)-$($info.LastWriteTimeUtc.Ticks)"
+        }
+        return $revision
+    } catch { return '' }
+}
+
+function Test-QwenCacheAdmission {
+    # El servidor informa las sustituciones relativas al lote de este intento.
+    # Si no confirma la voz, permitir escuchar pero no guardar el resultado.
+    param($Metrics, [int]$Position, [string]$SentVoice, [string]$CurrentVoice)
+    if ($null -eq $Metrics -or $Position -lt 0 -or $Metrics.error -or $Metrics.cancelado -or
+        $SentVoice -ne $CurrentVoice -or $Metrics.voz_sustituida -isnot [array]) { return $false }
+    foreach ($index in $Metrics.voz_sustituida) {
+        if (($index -isnot [int] -and $index -isnot [long]) -or $index -lt 0 -or $index -eq $Position) {
+            return $false
+        }
+    }
+    return $true
 }
 
 function Get-SynthAudioEngine {
@@ -190,19 +239,34 @@ function Get-SynthAudioKey {
         [hashtable]$Config,
         [string]$Engine,
         [string]$Lang,
-        [string]$Text
+        [string]$Text,
+        [string]$SentVoice
     )
 
     if ($Engine -eq 'qwen') {
         $voz = [string]$Config.Qwen.VoiceDir
         if ($null -ne $Config.Qwen.Dirs -and [string]$Config.Qwen.Dirs[$Lang]) { $voz = [string]$Config.Qwen.Dirs[$Lang] }
         $sonido = @{ SentenceSilence = [string]$Config.SentenceSilence }
+        if ($PSBoundParameters.ContainsKey('SentVoice') -and $voz -ne $SentVoice) { return '' }
+        if ($null -ne $Config.Qwen.Revisions) {
+            $initial = $Config.Qwen.Revisions[$voz]
+            if (!$initial -or $initial -cne (Get-QwenVoiceRevision $voz)) { return '' }
+            $sonido.RevisionVoz = $initial
+        }
         if ($Config.Qwen.Blocks) { $sonido.Bloques = '1' }
         # Cambia al revisar para_decir. No reutilizar numeros pronunciados con la receta anterior.
         if ($Text -match '[0-9]' -and $Lang -in 'es','en') {
             $sonido.Numeros = '2'
             if ($Lang -eq 'es' -and $Text -match '\d[.,]\d{3}[.,]\d{2}\s+(euros|pesos)\b') {
                 $sonido.Numeros = '3'
+            }
+            if ($Text -match '%(?:\w|[ \u00a0\u202f]*[+/\-\u2212\u2010-\u2014])') {
+                $sonido.Numeros = '4'
+            }
+            if ($Text -match '\d\s\d{3}\s*[-\u2010-\u2014]\s*\d{1,3}\s\d{3}\s+(pesos|euros|d\u00f3lares|dollars|pounds|USD|MXN|EUR|metros|meters|km|kg)\b' -or
+                $Text -match '\d\s\d{3}\s+(kil\u00f3metros|kilometers|kilogramos|kilograms|cent\u00edmetros|centimeters)\b' -or
+                ($Lang -eq 'es' -and $Text -match '\d[.,]\d{3}[.,]\d{2}\s+(euros|pesos)\s*[-\u2010-\u2014]\s*\d')) {
+                $sonido.Numeros = '5'
             }
         }
     } elseif ($Engine -eq 'kokoro') {

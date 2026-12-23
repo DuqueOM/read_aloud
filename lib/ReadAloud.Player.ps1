@@ -80,13 +80,23 @@ function Update-ChunkEstimates {
 }
 
 function Update-ChunkOffsets {
-    # Donde empieza cada fragmento en la linea de tiempo. Devuelve el total.
-    param($Chunks)
+    # La primera pieza pendiente limita la barra aunque haya audio posterior.
+    # Aprovechar el recorrido de offsets cuando cambian las duraciones.
+    param($Chunks, [ref]$ReadyDuration)
 
     $offset = 0.0
+    $pending = $null
+    $measure = $null -ne $ReadyDuration
     foreach ($c in $Chunks) {
         $c.Offset = $offset
+        if ($measure -and !$c.Ready) {
+            $pending = $offset
+            $measure = $false
+        }
         $offset += $c.Duration
+    }
+    if ($null -ne $ReadyDuration) {
+        $ReadyDuration.Value = if ($null -eq $pending) { $offset } else { $pending }
     }
     return $offset
 }
@@ -158,6 +168,90 @@ function Get-JobOrder {
     $desde = @($orden | Where-Object { $_ -ge $Priority })
     $antes = @($orden | Where-Object { $_ -lt $Priority })
     return @($desde) + @($antes)
+}
+
+function Read-EngineLine {
+    # La siguiente linea de un motor de voz, sin esperarla para siempre.
+    # Progress devuelve una cuenta que solo crece mientras el motor trabaja (su
+    # procesador, en ms, o la hora de su latido): uno lento pero sano no se
+    # toma por colgado. Se rinde tras Seconds sin avanzar, tras MaxSeconds
+    # aunque avance, o antes si Abandoned (ya nadie espera ese audio) o Closing
+    # (el lector se cierra). Cuenta tramos y no reloj: con el equipo suspendido
+    # no pasa el tiempo.
+    param([IO.TextReader]$Reader, [double]$Seconds, [double]$MaxSeconds = 600, [scriptblock]$Progress = $null,
+          [scriptblock]$Abandoned = { $false }, [double]$AbandonedSeconds = 3, [scriptblock]$Closing = { $false })
+    $linea = $Reader.ReadLineAsync()
+    $tramo = 250
+    $total = 0
+    $quieto = 0
+    $antes = $(if ($Progress) { [long](& $Progress) } else { 0 })
+    while (-not $linea.Wait($tramo)) {
+        $total += $tramo
+        $quieto += $tramo
+        if (& $Closing) { throw 'El lector se cierra.' }
+        if ($Progress -and $total % 1000 -eq 0) {
+            $ahora = [long](& $Progress)
+            # Menos de 50 ms de trabajo en un segundo es estar parado.
+            if ($ahora - $antes -ge 50) { $quieto = 0 }
+            $antes = $ahora
+        }
+        if ($quieto -ge 1000 * $Seconds -or $total -ge 1000 * $MaxSeconds) { throw 'El motor de voz no responde.' }
+        if (($quieto -ge 1000 * $AbandonedSeconds -or $total -ge 10000 * $AbandonedSeconds) -and (& $Abandoned)) { throw 'El motor de voz no responde.' }
+    }
+    return $linea.Result
+}
+
+# --------------------------------------------------------------------------
+# El disco. El hilo de voz mira el espacio antes de cada grupo y el
+# reproductor, antes de copiar audio guardado (docs\adr\0023).
+# --------------------------------------------------------------------------
+# MB que quedan libres siempre: con lo que se prepara por adelantado, y con las
+# frases que tocan ya. Por debajo del segundo no se escribe nada.
+$script:RA_DiskAheadMiB = 512
+$script:RA_DiskMinimumMiB = 256
+
+function Get-FreeMiB {
+    # Espacio libre del disco de esa carpeta, o -1 si no se sabe.
+    param([string]$Path)
+    try { return [double]((New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Path))).AvailableFreeSpace / 1MB) } catch { return -1.0 }
+}
+
+function Get-AudioNeedMiB {
+    # Lo que ocupan esos segundos de audio. Las voces escriben 16 bits mono: a
+    # 24 kHz la propia y Kokoro (48000 bytes por segundo), a 22 kHz Piper. Cada
+    # frase tiene ademas su copia en el audio guardado, hasta CacheMiB (0, no se
+    # guarda; negativo, sin tope).
+    param([double]$Seconds, [double]$CacheMiB = 0)
+    $audio = [Math]::Max(0.0, $Seconds) * 48000 / 1MB
+    if ($CacheMiB -lt 0) { return 2 * $audio }
+    return $audio + [Math]::Min($audio, $CacheMiB)
+}
+
+function Test-AudioRoom {
+    # Si cabe lo que se va a escribir. Near: hace falta para seguir oyendo. Sin
+    # saber el espacio (-1) no se restringe.
+    param([double]$FreeMiB, [double]$NeedMiB, [bool]$Near)
+    if ($FreeMiB -lt 0) { return $true }
+    return ($FreeMiB - $NeedMiB) -ge $(if ($Near) { $script:RA_DiskMinimumMiB } else { $script:RA_DiskAheadMiB })
+}
+
+function Test-JobTooFar {
+    # Si un fragmento de la lectura en curso aun no toca: esta mas alla de lo
+    # que se prepara por delante (ReadAhead) o quedo atras tras un salto.
+    param($Job, [int]$Generation, [int]$Floor, [int]$Limit)
+    return $Job.Generation -eq $Generation -and $Job.Index -ge 0 -and ($Job.Index -gt $Limit -or $Job.Index -lt $Floor)
+}
+
+function Get-NextAllowedJob {
+    # El primer fragmento de la cola que si toca, o -1. Lo que quedo sin
+    # generar detras de un salto no detiene lo que falta por delante.
+    param($Jobs, [int]$Generation, [int]$Floor, [int]$Limit)
+    $mejor = -1
+    foreach ($j in $Jobs) {
+        if ($j.Generation -ne $Generation -or $j.Index -lt $Floor -or $j.Index -gt $Limit) { continue }
+        if ($mejor -lt 0 -or $j.Index -lt $mejor) { $mejor = [int]$j.Index }
+    }
+    return $mejor
 }
 
 function Test-BatchFits {

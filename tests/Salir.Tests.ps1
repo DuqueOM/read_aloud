@@ -35,43 +35,58 @@ BeforeAll {
     }
 }
 
-Describe 'Send-PipeWakeUp y Stop-BackgroundRunspace' {
-    It 'el hilo de la tuberia del proceso residente sale al despertarlo y se cierra enseguida' {
-        $script:pipeScript | Should -Match 'WaitForConnection\(\)'
+Describe 'Salida de la tuberia y Stop-BackgroundRunspace' {
+    It 'cierra la tuberia ante <caso>' -TestCases @(
+        @{ caso='espera sin cliente' }
+        @{ caso='cliente conectado sin salto de linea' }
+        @{ caso='varias ordenes' }
+    ) {
+        param($caso)
         $sync = [hashtable]::Synchronized(@{
             Stopping = $false
             Requests = New-Object 'Collections.Concurrent.ConcurrentQueue[string]'
             Dispatcher = $null
+            PipeStop = New-Object Threading.ManualResetEvent($false)
         })
-        $nombre = 'read_aloud_prueba_' + [guid]::NewGuid().ToString('N')
+        # En Windows aislado, el cliente de 5.1 requiere el prefijo LOCAL.
+        $nombre = 'LOCAL\read_aloud_prueba_' + [guid]::NewGuid().ToString('N')
         $hilo = Start-HiloDePrueba -Nombre 'tuberia' -Script $script:pipeScript -Variables @{ sync = $sync; pipeName = $nombre }
+        $client = $null
         try {
-            # La tuberia ya escucha: una orden llega a la cola.
-            Send-ReadAloudCommand -PipeName $nombre -Command @{ cmd = 'ping' } -TimeoutMs 5000 | Should -Be 'ok'
-            $limite = (Get-Date).AddSeconds(5)
-            while ($sync.Requests.Count -lt 1 -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 20 }
-            $sync.Requests.Count | Should -Be 1
-
-            # Con Stopping y sin cliente, el hilo sigue esperando: es lo que
-            # dejaba colgado el cierre.
-            Start-Sleep -Milliseconds 300
+            if ($caso -eq 'espera sin cliente') {
+                $hilo.Handle.AsyncWaitHandle.WaitOne(300) | Should -BeFalse
+            } else {
+                $client = New-Object IO.Pipes.NamedPipeClientStream('.', $nombre, [IO.Pipes.PipeDirection]::Out)
+                $client.Connect(3000)
+                $data = [Text.Encoding]::UTF8.GetBytes("uno`ndos`n")
+                $client.Write($data,0,$data.Length)
+                $limite = (Get-Date).AddSeconds(3)
+                while ($sync.Requests.Count -lt 2 -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 20 }
+                $sync.Requests.ToArray() | Should -Be @('uno','dos')
+                if ($caso -eq 'varias ordenes') {
+                    $client.Dispose()
+                    Send-ReadAloudCommand -PipeName $nombre -Command @{ cmd='ping' } -TimeoutMs 3000 | Should -Be 'ok'
+                    $limite = (Get-Date).AddSeconds(3)
+                    while ($sync.Requests.Count -lt 3 -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 20 }
+                    $sync.Requests.Count | Should -Be 3
+                } else {
+                    $client.WriteByte(65)
+                }
+            }
             $sync.Stopping = $true
-            $hilo.Handle.AsyncWaitHandle.WaitOne(500) | Should -BeFalse
-
-            $reloj = [Diagnostics.Stopwatch]::StartNew()
-            Send-PipeWakeUp -PipeName $nombre -TimeoutMs 2000 | Should -BeTrue
-            $siguen = @(Stop-BackgroundRunspace -Entries @($hilo) -TimeoutMs 5000)
-            $reloj.Elapsed.TotalSeconds | Should -BeLessThan 3
-            $siguen.Count | Should -Be 0
-            $hilo.Handle.IsCompleted | Should -BeTrue
+            [void]$sync.PipeStop.Set()
+            $hilo.Handle.AsyncWaitHandle.WaitOne(2000) | Should -BeTrue
+            $hilo.PowerShell.Streams.Error.Count | Should -Be 0
+            @(Stop-BackgroundRunspace -Entries @($hilo) -TimeoutMs 1000).Count | Should -Be 0
             [string]$hilo.Runspace.RunspaceStateInfo.State | Should -Be 'Closed'
         } finally {
-            # Si fallo, que el hilo no deje viva la sesion de Pester.
             $sync.Stopping = $true
-            if (-not $hilo.Handle.IsCompleted) {
-                [void](Send-PipeWakeUp -PipeName $nombre -TimeoutMs 2000)
-                [void]$hilo.Handle.AsyncWaitHandle.WaitOne(3000)
-                try { $hilo.PowerShell.Dispose(); $hilo.Runspace.Dispose() } catch { }
+            [void]$sync.PipeStop.Set()
+            if ($client) { $client.Dispose() }
+            if ($hilo.Handle.IsCompleted -or $hilo.Handle.AsyncWaitHandle.WaitOne(2000)) {
+                $hilo.PowerShell.Dispose()
+                $hilo.Runspace.Dispose()
+                $sync.PipeStop.Dispose()
             }
         }
     }
@@ -115,7 +130,7 @@ Describe 'El cierre de read_aloud_daemon.ps1' {
     }
 
     It 'despierta la tuberia antes de cerrar los hilos' {
-        $despertar = $script:cierre.IndexOf('Send-PipeWakeUp -PipeName $paths.PipeName')
+        $despertar = $script:cierre.IndexOf('$sync.PipeStop.Set()')
         $cerrar = $script:cierre.IndexOf('Stop-BackgroundRunspace -Entries')
         $despertar | Should -BeGreaterThan 0
         $cerrar | Should -BeGreaterThan $despertar

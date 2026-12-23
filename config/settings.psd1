@@ -24,6 +24,10 @@
     # El espanol siempre. Se cambian en Ajustes, Idiomas (o con setup.ps1
     # -AddLanguage y -RemoveLanguage), que tambien baja lo que hace falta.
     Languages = @('es', 'en')
+    # Leer con un solo flujo de audio, sin abrir un archivo por frase. Si el
+    # dispositivo falla, sigue con el reproductor de archivos. $false usa
+    # siempre el reproductor de archivos.
+    ContinuousAudio = $true
 
     # Idioma principal: al que se traduce y en el que el diccionario da la
     # traduccion. 'auto' es el de la aplicacion (Language, abajo); puede ser
@@ -88,6 +92,22 @@
     QwenReopen = $true
     QwenReopenFreeGB = 6
 
+    # La RAM libre que hace falta para empezar a cargar Qwen (MB). Con menos se
+    # lee con la voz basica y se carga sola cuando la haya. 0 = sin limite.
+    QwenMinFreeRamMB = 2400
+
+    # Cuanto del equipo puede usar Read Aloud: 'auto' (decide por el equipo y
+    # respeta los ajustes de abajo), 'limited' (sin tarjeta grafica y con lo mas
+    # ligero), 'balanced' (un solo modelo pesado en la tarjeta) o 'maximum' (lo
+    # mejor instalado, aunque ocupe mas). Ver docs/configuracion.md.
+    DeviceProfile = 'auto'
+
+    # Cuanto audio se prepara por delante de lo que suena: 'auto' (todo, salvo
+    # con bateria, en un equipo limitado o con poco disco), 'full' (todo),
+    # 'balanced' (unos 15 minutos), 'limited' (unos 3) o 'demand' (unos 30
+    # segundos). Ver docs/configuracion.md.
+    ReadAhead = 'auto'
+
     # Rendimiento de la voz propia. 'rapido' la deja cargada: cada lectura
     # empieza en 1 o 2 s. 'ahorro' la carga con la primera lectura (unos 20 s)
     # y la libera tras SaverIdleMinutes sin leer. Tambien se cambia desde el
@@ -138,7 +158,7 @@
 
     # Avisar cuando haya una version nueva: una consulta a GitHub al dia (y al
     # abrir Read Aloud), que solo muestra un aviso en la bandeja; no instala nada
-    # sin que lo confirmes. No envia ningun dato tuyo. $false lo apaga.
+    # sin que lo confirmes. La consulta no incluye texto ni audio de lectura. $false lo apaga.
     UpdateCheck = $true
     # Actualizar solo: al abrir Read Aloud (y una vez al dia) busca una
     # version nueva; si la hay, la baja, comprueba su SHA-256 y la instala
@@ -209,6 +229,13 @@
     # Calidad: 'auto' (la mejor que el equipo puede usar), 'basic' (Bergamot)
     # o 'high' (un modelo de lenguaje).
     TranslateQuality = 'auto'
+
+    # A2: mejor opcion admisible; A1: original; B: preguntar.
+    TranslateReview = 'A2'
+    TranslateReviewSound = $false
+    # Nombres literales que deben conservarse, incluidas las mayusculas.
+    # Ejemplo: @('Read Aloud', 'Qwen3-TTS'). Hasta 32 de 100 caracteres.
+    TranslateGlossary = @()
     # Prioridad de la tarjeta grafica, cuando la voz propia y el mejor
     # traductor no caben juntos: 'auto', 'voice' (la voz propia se queda) o
     # 'translation' (la voz propia cede la tarjeta y se lee con Piper).

@@ -8,8 +8,12 @@ habla, donde estan las grabaciones, los nombres propios que guian a los
 transcriptores y los videos repetidos.
 """
 
+import os
 import tomllib
 from pathlib import Path
+
+# ONNX Runtime (lo importa qwen_tts) puede traer su telemetria encendida.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
 RAIZ = Path(__file__).resolve().parent.parent
 _ARCHIVO = RAIZ / "voz.toml"

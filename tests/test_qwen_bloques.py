@@ -3,6 +3,7 @@
 python -m unittest discover -s tests
 """
 
+from itertools import product
 import sys
 import tempfile
 import unittest
@@ -26,6 +27,73 @@ def callado(segundos: float) -> np.ndarray:
 
 
 class ParaDecir(unittest.TestCase):
+    def test_intervalos_de_porcentajes(self):
+        # Al combinar dos porcentajes, ninguna cifra ni signo se pierde.
+        for lang, left, right, sep, space in product(
+            ("es", "en"),
+            ("0%", "-2%", "+3.15%", "10%", "99,05%", "100%"),
+            ("1%", "-1%", "+1%", "0,05%", "100%"),
+            ("-", "‐", "‑", "–", "—", "+", "−"),
+            ("", " ", "\u00a0", "\u202f"),
+        ):
+            enlace = {"+": ("más", "plus"), "−": ("menos", "minus")}.get(sep, ("a", "to"))
+            texto = left.replace("%", space + "%") + space + sep + space + right.replace("%", space + "%")
+            with self.subTest(texto=texto, idioma=lang):
+                esperado = " ".join((qb.para_decir(left, lang), enlace[lang == "en"], qb.para_decir(right, lang)))
+                self.assertEqual(qb.para_decir(texto, lang), esperado)
+
+    def test_signos_y_limites_de_porcentajes(self):
+        for texto, es, en in (
+            ("5%-10%", "cinco por ciento a diez por ciento", "five percent to ten percent"),
+            ("5%+10%", "cinco por ciento más diez por ciento", "five percent plus ten percent"),
+            ("5%−10%", "cinco por ciento menos diez por ciento", "five percent minus ten percent"),
+            ("-5%--2%", "menos cinco por ciento a menos dos por ciento", "minus five percent to minus two percent"),
+            ("-5%–+2%", "menos cinco por ciento a más dos por ciento", "minus five percent to plus two percent"),
+            ("0,5%-1.25%", "cero coma cinco por ciento a uno coma dos cinco por ciento",
+             "zero point five percent to one point two five percent"),
+            ("5% y 10%", "cinco por ciento y diez por ciento", "five percent y ten percent"),
+            ("-10%", "menos diez por ciento", "minus ten percent"),
+            ("5% (-10%)", "cinco por ciento (menos diez por ciento)", "five percent (minus ten percent)"),
+            ("5% -10%", "cinco por ciento menos diez por ciento", "five percent minus ten percent"),
+        ):
+            for lang, expected in (("es", es), ("en", en)):
+                with self.subTest(texto=texto, lang=lang):
+                    self.assertEqual(qb.para_decir(f"({texto}).", lang), f"({expected}).")
+            self.assertEqual(qb.para_decir(texto, "fr"), texto)
+
+    def test_no_adivinar_porcentajes_ambiguos(self):
+        for texto in ("10-20%", "5%10%", "5%2", "5%abc", "5%20archivo", "1.234%-2%", "5%-1,234%", "5%2F10%", "5%/10%", "5%-10%-15%", "5% – 10% – 15%"):
+            for lang in ("es", "en"):
+                with self.subTest(texto=texto, lang=lang):
+                    self.assertEqual(qb.para_decir(texto, lang), texto)
+
+    def test_intervalos_monetarios(self):
+        for raya in ("-", "–", "—", "‑", " - "):
+            for espacio in (" ", "\u00a0", "\u202f"):
+                numeros = f"10{espacio}000{raya}20{espacio}000"
+                self.assertEqual(qb.para_decir(numeros + " pesos", "es"), "diez mil a veinte mil pesos")
+                self.assertEqual(qb.para_decir(numeros + " dollars", "en"), "ten thousand to twenty thousand dollars")
+            t = f"1.500,20 euros{raya}2.500,30 euros"
+            self.assertEqual(
+                qb.para_decir(t, "es"),
+                "mil quinientos euros y veinte céntimos a dos mil quinientos euros y treinta céntimos",
+            )
+            self.assertEqual(qb.para_decir(t, "en"), t)
+        self.assertEqual(qb.para_decir("21 000-31 000 pesos", "es"), "veintiún mil a treinta y un mil pesos")
+        self.assertEqual(qb.para_decir("10 001-20 001 pesos", "es"), "diez mil uno a veinte mil un pesos")
+
+    def test_rangos_con_unidades_expandidas(self):
+        for unidad in ("metros", "kilómetros", "kilogramos", "centímetros", "km", "kg"):
+            self.assertEqual(qb.para_decir(f"10 000-20 000 {unidad}", "es"), f"diez mil a veinte mil {unidad}")
+        self.assertEqual(qb.para_decir("10 000-20 000 meters", "en"), "ten thousand to twenty thousand meters")
+
+    def test_no_convertir_operaciones_en_intervalos_monetarios(self):
+        for texto in ("10 000-20 000", "10 000 - 20 000 = -10 000", "2026-12-19", "1.10.2-1.10.3", "12:45-13:00"):
+            for idioma in ("es", "en"):
+                self.assertEqual(qb.para_decir(texto, idioma), texto)
+        for texto in ("1.500,20 euros-2.500,30 pesos", "10 000−20 000 pesos", "10 000-20 000-30 000 pesos"):
+            self.assertNotIn(" a ", qb.para_decir(texto, "es"))
+
     def test_cantidades_con_unidad(self):
         for espacio in (" ", "\u00a0", "\u202f"):
             self.assertEqual(qb.para_decir(f"21{espacio}000 pesos.", "es"), "veintiún mil pesos.")

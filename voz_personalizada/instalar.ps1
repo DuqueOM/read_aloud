@@ -157,6 +157,10 @@ Write-Step 'Scripts del proceso en scripts\'
 # respeta. Para traer una version nueva, borralo de ahi y vuelve a correr esto.
 $scripts = Join-Path $Trabajo 'scripts'
 New-Item -ItemType Directory -Path $scripts -Force | Out-Null
+$reserva = Join-Path $scripts 'reserva_gpu.py'
+if (-not (Test-Path -LiteralPath $reserva)) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\lib\reserva_gpu.py') -Destination $reserva
+}
 $copiados = 0
 foreach ($archivo in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'proceso_qwen') -File) {
     $destino = Join-Path $scripts $archivo.Name

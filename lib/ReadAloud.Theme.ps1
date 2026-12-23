@@ -15,10 +15,10 @@ $script:RA_Accents = [ordered]@{
     blue   = @{ Label = 'Azul';     Text = '#93C5FD'; TextLight = '#1D4ED8'; Base = '#60A5FA'; BaseLight = '#2563EB'; Soft = '#DBEAFE'; SoftLight = '#1E3A8A' }
     purple = @{ Label = 'Violeta';  Text = '#D8B4FE'; TextLight = '#7E22CE'; Base = '#A855F7'; BaseLight = '#9333EA'; Soft = '#F3E8FF'; SoftLight = '#581C87' }
     pink   = @{ Label = 'Rosa';     Text = '#F9A8D4'; TextLight = '#BE185D'; Base = '#EC4899'; BaseLight = '#DB2777'; Soft = '#FCE7F3'; SoftLight = '#831843' }
-    orange = @{ Label = 'Naranja';  Text = '#FDBA74'; TextLight = '#C2410C'; Base = '#F97316'; BaseLight = '#EA580C'; Soft = '#FFEDD5'; SoftLight = '#7C2D12' }
+    orange = @{ Label = 'Naranja';  Text = '#FDBA74'; TextLight = '#B83C0A'; Base = '#F97316'; BaseLight = '#EA580C'; Soft = '#FFEDD5'; SoftLight = '#7C2D12' }
     red    = @{ Label = 'Rojo';     Text = '#FCA5A5'; TextLight = '#B91C1C'; Base = '#EF4444'; BaseLight = '#DC2626'; Soft = '#FEE2E2'; SoftLight = '#7F1D1D' }
     teal   = @{ Label = 'Turquesa'; Text = '#5EEAD4'; TextLight = '#0F766E'; Base = '#14B8A6'; BaseLight = '#0D9488'; Soft = '#CCFBF1'; SoftLight = '#134E4A' }
-    yellow = @{ Label = 'Amarillo'; Text = '#FDE68A'; TextLight = '#A16207'; Base = '#EAB308'; BaseLight = '#CA8A04'; Soft = '#FEF9C3'; SoftLight = '#713F12' }
+    yellow = @{ Label = 'Amarillo'; Text = '#FDE68A'; TextLight = '#945806'; Base = '#EAB308'; BaseLight = '#CA8A04'; Soft = '#FEF9C3'; SoftLight = '#713F12' }
 }
 
 function Get-ThemeAccents {
@@ -60,7 +60,7 @@ function Get-ThemePalette {
             Mode = 'light'
             PanelBg = '#F2F6F6F8'; PopupBg = '#F8F6F6F8'; SettingsBg = '#F7F6F6F8'; TextPanelBg = '#FFFFFFFF'
             Text1 = '#1F1F24'; Text2 = '#2A2A30'; Text3 = '#33333A'; Text4 = '#4A4A52'
-            TextDim = '#8A8A94'; TextNote = '#6B6B75'; TextCurrent = '#000000'; TextOnButton = '#1F1F24'
+            TextDim = '#6E6E78'; TextNote = '#5C5C66'; TextCurrent = '#000000'; TextOnButton = '#1F1F24'
             Overlay = '000000'
             AccentText = $a.TextLight; AccentBase = $a.BaseLight; AccentSoft = $a.SoftLight
             Warning = '#B45309'
@@ -70,7 +70,7 @@ function Get-ThemePalette {
         Mode = 'dark'
         PanelBg = '#F21B1B1F'; PopupBg = '#F81B1B1F'; SettingsBg = '#F71B1B1F'; TextPanelBg = '#FF26262B'
         Text1 = '#E6E6EA'; Text2 = '#D8D8DC'; Text3 = '#D0D0D6'; Text4 = '#C8C8CC'
-        TextDim = '#7C7C84'; TextNote = '#8A8A94'; TextCurrent = '#FFFFFF'; TextOnButton = 'White'
+        TextDim = '#8E8E97'; TextNote = '#9C9CA6'; TextCurrent = '#FFFFFF'; TextOnButton = 'White'
         Overlay = 'FFFFFF'
         AccentText = $a.Text; AccentBase = $a.Base; AccentSoft = $a.Soft
         Warning = '#F6C177'
@@ -92,6 +92,7 @@ function Get-ThemeColorMap {
     $m['#C8C8CC'] = $Palette.Text4
     $m['#7C7C84'] = $Palette.TextDim
     $m['#8A8A94'] = $Palette.TextNote
+    $m['#B8B8BF'] = $(if ($Palette.Mode -eq 'light') { '#484852' } else { '#B8B8BF' })
     $m['#FFFFFF'] = $Palette.TextCurrent
     $m['#F6C177'] = $Palette.Warning
     $m['#9AE6B4'] = $Palette.AccentText
@@ -246,4 +247,30 @@ function Save-AppIconFile {
     $dir = Split-Path -Parent $Path
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     [IO.File]::WriteAllBytes($Path, $out.ToArray())
+}
+
+# --------------------------------------------------------------------------
+# Lectores de pantalla. LiveSetting solo marca un texto: Narrador no lo dice si
+# ademas no se le avisa de que cambio, y WPF no lo hace por su cuenta.
+# --------------------------------------------------------------------------
+
+function Send-LiveRegion {
+    # Avisa de que cambio un texto que esta a la vista. Sin un lector de
+    # pantalla escuchando no hace nada.
+    param($Element)
+    if (-not $Element.IsVisible -or -not $Element.Text) { return }
+    if (-not [Windows.Automation.Peers.AutomationPeer]::ListenerExists('LiveRegionChanged')) { return }
+    $par = [Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($Element)
+    if ($null -ne $par) { $par.RaiseAutomationEvent('LiveRegionChanged') }
+}
+
+function Enable-LiveRegion {
+    # Esos textos se anuncian al cambiar y al aparecer, sin mover el foco.
+    param([object[]]$Element)
+    $texto = [ComponentModel.DependencyPropertyDescriptor]::FromProperty([Windows.Controls.TextBlock]::TextProperty, [Windows.Controls.TextBlock])
+    foreach ($e in $Element) {
+        [Windows.Automation.AutomationProperties]::SetLiveSetting($e, 'Polite')
+        $texto.AddValueChanged($e, { param($origen) Send-LiveRegion $origen })
+        $e.Add_IsVisibleChanged({ param($origen) Send-LiveRegion $origen })
+    }
 }

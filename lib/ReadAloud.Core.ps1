@@ -108,6 +108,7 @@ function Get-ReadAloudSettings {
         PlayerAutoCloseTranslation = $false
         PlayerOpacity       = 0.8
         Language            = 'auto'
+        ContinuousAudio     = $true
         UpdateCheck         = $true
         Theme               = 'system'
         Accent              = 'green'
@@ -137,6 +138,9 @@ function Get-ReadAloudSettings {
         QwenMinVramGB       = 7
         QwenReopen          = $true
         QwenReopenFreeGB    = 6
+        QwenMinFreeRamMB    = 2400
+        DeviceProfile       = 'auto'
+        ReadAhead           = 'auto'
         Performance         = 'rapido'
         SaverIdleMinutes    = 5
         PlayerScale         = 1.0
@@ -144,6 +148,9 @@ function Get-ReadAloudSettings {
         AudioCacheMB        = 300
         Translate           = $true
         TranslateQuality    = 'auto'
+        TranslateReview     = 'A2'
+        TranslateReviewSound = $false
+        TranslateGlossary = @()
         TranslatePriority   = 'auto'
         TranslateAutoReturn = $true
         TranslateReturnMinutes = 15
@@ -212,6 +219,10 @@ function Get-ReadAloudSettings {
         foreach ($linea in $cambiados) { [void]$Migrados.Add($linea) }
     }
 
+    if ($defaults.TranslateReview -isnot [string] -or $defaults.TranslateReview -notin 'A1','A2','B') {
+        $defaults.TranslateReview = 'A2'
+    }
+    if ($defaults.TranslateReviewSound -isnot [bool]) { $defaults.TranslateReviewSound = $false }
     $defaults.Voices = $voces
     $defaults.VoiceEs = [string]$voces['es']
     $defaults.VoiceEn = [string]$voces['en']
@@ -559,7 +570,7 @@ function Get-QwenVoice {
         Log     = Join-Path $Paths.RuntimeDir 'qwen.log'
         # Los pasos pesados de la carpeta de trabajo dejan aqui su numero de
         # proceso mientras usan la tarjeta grafica (scripts\gpu.py); mientras
-        # tanto se lee con Piper (Test-GpuBusy, en read_aloud_daemon.ps1).
+        # tanto se lee con Piper (Test-GpuBusyFile).
         BusyFile= ''
         Ready   = $false
     }
@@ -584,20 +595,114 @@ function Get-QwenVoice {
     return $voice
 }
 
-function Get-NvidiaVramGB {
-    # Memoria de la tarjeta NVIDIA mas grande del equipo, en GB, o 0 si no hay
-    # ninguna. nvidia-smi viene con el controlador de NVIDIA; sin el, no hay
-    # tarjeta que pueda mover Qwen3-TTS.
-    $smi = Get-Command 'nvidia-smi' -ErrorAction SilentlyContinue
-    if (-not $smi) { return 0.0 }
+function Get-RamAvailableMiB {
+    # La RAM disponible, la misma cifra que el contador \Memory\Available
+    # MBytes (GlobalMemoryStatusEx); si falla, la de WMI. 0 si no se puede leer.
     try {
-        $mib = & $smi.Source '--query-gpu=memory.total' '--format=csv,noheader,nounits' 2>$null |
-            ForEach-Object { [double]($_.Trim()) } | Measure-Object -Maximum
-        if ($mib.Count -eq 0) { return 0.0 }
-        return $mib.Maximum / 1024.0
+        Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction Stop
+        $mib = [double]((New-Object Microsoft.VisualBasic.Devices.ComputerInfo).AvailablePhysicalMemory / 1MB)
+        if ($mib -gt 0) { return $mib }
+    } catch { $mib = 0.0 }
+    try {
+        return [double]((Get-CimInstance -ClassName Win32_OperatingSystem -OperationTimeoutSec 3 -ErrorAction Stop).FreePhysicalMemory / 1KB)
     } catch {
         return 0.0
     }
+}
+
+function Test-RamForVoice {
+    # Si la voz propia se puede cargar sin dejar el equipo sin RAM. Cargarla se
+    # lleva hasta 1,4 GB durante unos segundos, y Windows necesita 1 GB para
+    # los demas programas. Una vez que no cabe, hace falta bastante mas para
+    # intentarlo: con la RAM justo en el limite no se abre y se cierra sin parar.
+    # NeedMiB 0: sin limite. FreeMiB 0: no se pudo leer de ninguna forma; no se
+    # sabe si cabe, y no se carga.
+    param([double]$FreeMiB, [double]$NeedMiB, [bool]$Blocked)
+    if ($NeedMiB -le 0) { return $true }
+    if ($FreeMiB -le 0) { return $false }
+    return $FreeMiB -ge ($NeedMiB + $(if ($Blocked) { 400 } else { 0 }))
+}
+
+function Test-ReadyMark {
+    # Si el aviso de "voz cargada" es del servidor que arranco con esa clave.
+    # Uno de otro arranque (que se cerro a la fuerza, o que aun cargaba cuando
+    # se abrio el siguiente) no cuenta.
+    param([string]$Path, [string]$Key)
+
+    if (-not $Key -or -not $Path -or -not [IO.File]::Exists($Path)) { return $false }
+    try { return [IO.File]::ReadAllText($Path).Trim() -ceq $Key } catch { return $false }
+}
+
+function Select-NvidiaGpu {
+    # La tarjeta que usa Read Aloud, una sola, con las lineas de "nvidia-smi
+    # --query-gpu=index,uuid,name,memory.total --format=csv,noheader,nounits":
+    # la de mas memoria total y, si empatan, la primera. La memoria libre no
+    # cuenta: cambiaria de tarjeta segun lo que hubiera abierto. Visible es
+    # CUDA_VISIBLE_DEVICES: si la persona ya eligio, manda, y si no se reconoce
+    # cual es, no se usa ninguna. Devuelve Uuid, Name, TotalMiB y Count, o $null.
+    param([string[]]$Lines, [string]$Visible = '')
+
+    $todas = @(foreach ($l in @($Lines)) {
+        $m = [regex]::Match([string]$l, '^\s*(\d+)\s*,\s*(GPU-[^,\s]+)\s*,\s*(.+?)\s*,\s*(\d+)\s*$')
+        if ($m.Success) { @{ Index = [int]$m.Groups[1].Value; Uuid = $m.Groups[2].Value; Name = $m.Groups[3].Value; TotalMiB = [double]$m.Groups[4].Value } }
+    })
+    $una = $null
+    $primera = ($Visible -split ',')[0].Trim()
+    if ($primera) {
+        $una = @($todas | Where-Object { $primera -eq [string]$_.Index -or ($primera.Length -gt 6 -and $_.Uuid.StartsWith($primera, [StringComparison]::OrdinalIgnoreCase)) })
+        $una = $(if ($una.Count -eq 1) { $una[0] })
+    } else {
+        foreach ($g in $todas) { if ($null -eq $una -or $g.TotalMiB -gt $una.TotalMiB) { $una = $g } }
+    }
+    if ($null -eq $una) { return $null }
+    return @{ Uuid = $una.Uuid; Name = $una.Name; TotalMiB = $una.TotalMiB; Count = $todas.Count }
+}
+
+$script:gpuElegida = @{}
+function Get-SelectedGpu {
+    # Select-NvidiaGpu con las tarjetas de este equipo. Se guarda: la
+    # tarjeta no cambia mientras Read Aloud esta abierto. Una lectura fallida, no.
+    param([string]$Smi)
+
+    if (-not $Smi) { return $null }
+    if ($null -eq $script:gpuElegida[$Smi]) {
+        try {
+            $lineas = @(& $Smi '--query-gpu=index,uuid,name,memory.total' '--format=csv,noheader,nounits' 2>$null)
+            $script:gpuElegida[$Smi] = Select-NvidiaGpu -Lines $lineas -Visible ([string]$env:CUDA_VISIBLE_DEVICES)
+        } catch { return $null }
+    }
+    return $script:gpuElegida[$Smi]
+}
+
+function Get-NvidiaVramGB {
+    # Memoria de la tarjeta NVIDIA elegida, en GB, o 0 si no hay ninguna.
+    # nvidia-smi viene con el controlador de NVIDIA; sin el, no hay tarjeta que
+    # pueda mover Qwen3-TTS.
+    $gpu = Get-SelectedGpu -Smi ([string](Get-Command 'nvidia-smi' -ErrorAction SilentlyContinue).Source)
+    if ($null -eq $gpu) { return 0.0 }
+    return $gpu.TotalMiB / 1024.0
+}
+
+function Test-GpuBusyFile {
+    # La marca gpu_ocupada (docs\contrato-tarjeta.md): un paso pesado usa la
+    # tarjeta mientras viva el proceso que la dejo. La de uno que ya termino no
+    # cuenta, ni la de un numero que Windows le dio despues a otro programa. Una
+    # marca que se esta escribiendo si cuenta: ante la duda, no se carga nada.
+    param([string]$BusyFile)
+
+    if (-not $BusyFile -or -not [IO.File]::Exists($BusyFile)) { return $false }
+    try {
+        $f = New-Object IO.FileStream($BusyFile, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+        try { $texto = (New-Object IO.StreamReader($f)).ReadToEnd().Trim() } finally { $f.Dispose() }
+        $escrita = [IO.File]::GetLastWriteTimeUtc($BusyFile)
+    } catch { return [IO.File]::Exists($BusyFile) }
+    if ($texto -eq '') { return ([DateTime]::UtcNow - $escrita).TotalSeconds -lt 10 }
+    $dueno = 0
+    if (-not [int]::TryParse($texto, [ref]$dueno)) { return $false }
+    $p = Get-Process -Id $dueno -ErrorAction SilentlyContinue
+    if ($null -eq $p) { return $false }
+    # Un minuto de margen, por si el reloj se corrigio entre medias.
+    try { return $p.StartTime.ToUniversalTime() -le $escrita.AddMinutes(1) } catch { return $true }
 }
 
 function Resolve-VoiceEngine {
@@ -663,7 +768,7 @@ function Get-WavDuration {
         $reader = New-Object IO.BinaryReader($stream)
 
         if ([Text.Encoding]::ASCII.GetString($reader.ReadBytes(4)) -ne 'RIFF') { return 0.0 }
-        [void]$reader.ReadUInt32()
+        if ($reader.ReadUInt32() -ne ($stream.Length - 8)) { return 0.0 }
         if ([Text.Encoding]::ASCII.GetString($reader.ReadBytes(4)) -ne 'WAVE') { return 0.0 }
 
         $byteRate = 0
@@ -672,31 +777,77 @@ function Get-WavDuration {
         while ($stream.Position -lt ($stream.Length - 8)) {
             $chunkId = [Text.Encoding]::ASCII.GetString($reader.ReadBytes(4))
             $chunkSize = $reader.ReadUInt32()
+            if ($chunkSize -gt ($stream.Length - $stream.Position)) { return 0.0 }
 
             if ($chunkId -eq 'fmt ') {
-                [void]$reader.ReadUInt16()   # formato
-                [void]$reader.ReadUInt16()   # canales
-                [void]$reader.ReadUInt32()   # frecuencia de muestreo
+                if ($chunkSize -lt 16) { return 0.0 }
+                $format = $reader.ReadUInt16()
+                $channels = $reader.ReadUInt16()
+                $rate = $reader.ReadUInt32()
                 $byteRate = $reader.ReadUInt32()
-                $remaining = $chunkSize - 12
-                if ($remaining -gt 0) { [void]$reader.ReadBytes($remaining) }
+                $frame = $reader.ReadUInt16()
+                $bits = $reader.ReadUInt16()
+                if ($channels -lt 1 -or $rate -lt 1 -or $frame -lt 1) { return 0.0 }
+                if ($format -in 1,3,65534) {
+                    if ($bits -lt 1 -or ($frame -ne ($channels * [Math]::Ceiling($bits / 8.0))) -or
+                        ($byteRate -ne ([long]$rate * $frame))) { return 0.0 }
+                }
+                $remaining = $chunkSize - 16
+                if ($remaining -gt 0) { $stream.Position += $remaining }
             } elseif ($chunkId -eq 'data') {
                 $dataSize = $chunkSize
                 break
             } else {
-                [void]$reader.ReadBytes($chunkSize)
+                $stream.Position += $chunkSize
             }
 
             if ($chunkSize % 2 -eq 1) { [void]$reader.ReadBytes(1) }
         }
 
-        if ($byteRate -le 0) { return 0.0 }
+        if ($byteRate -le 0 -or ($dataSize % $frame) -ne 0) { return 0.0 }
         return [double]$dataSize / [double]$byteRate
     } catch {
         return 0.0
     } finally {
         $stream.Dispose()
     }
+}
+
+function Test-WavPending {
+    # $true si al archivo le falta parte de lo que anuncia su cabecera.
+    param([string]$Path)
+
+    $stream = $null
+    try {
+        $stream = [IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite')
+        if ($stream.Length -lt 44) { return $true }
+        $reader = New-Object IO.BinaryReader($stream)
+        if ([Text.Encoding]::ASCII.GetString($reader.ReadBytes(4)) -ne 'RIFF') { return $false }
+        return (([long]$reader.ReadUInt32() + 8) -gt $stream.Length)
+    } catch [IO.IOException] {
+        # Abierto en exclusiva por otro proceso: se suelta en un momento.
+        return (($_.Exception.GetBaseException().HResult -band 0xffff) -in 32, 33)
+    } catch {
+        return $false
+    } finally {
+        if ($stream) { $stream.Dispose() }
+    }
+}
+
+function Wait-WavDuration {
+    # Piper avisa que termino antes de cerrar el archivo: con el equipo muy
+    # cargado, el ultimo trozo llega despues del aviso (hasta 2 s medidos).
+    # Se espera solo si al archivo le falta contenido; uno completo o danado
+    # responde enseguida. Cancel: si devuelve $true (ya se pidio otra lectura)
+    # no se espera mas, para no retrasar la siguiente.
+    param([string]$Path, [int]$TimeoutMs = 4000, [scriptblock]$Cancel)
+
+    $reloj = [Diagnostics.Stopwatch]::StartNew()
+    while ((Test-WavPending -Path $Path) -and $reloj.ElapsedMilliseconds -lt $TimeoutMs) {
+        if ($Cancel -and (& $Cancel)) { return 0.0 }
+        Start-Sleep -Milliseconds 10
+    }
+    return (Get-WavDuration -Path $Path)
 }
 
 function Add-WavSilence {
@@ -726,7 +877,7 @@ function Add-WavSilence {
         $lector = New-Object IO.BinaryReader($stream)
 
         if ([Text.Encoding]::ASCII.GetString($lector.ReadBytes(4)) -ne 'RIFF') { return 0.0 }
-        [void]$lector.ReadUInt32()
+        if ($lector.ReadUInt32() -ne ($stream.Length - 8)) { return 0.0 }
         if ([Text.Encoding]::ASCII.GetString($lector.ReadBytes(4)) -ne 'WAVE') { return 0.0 }
 
         $byteRate = 0
@@ -738,21 +889,23 @@ function Add-WavSilence {
             $id = [Text.Encoding]::ASCII.GetString($lector.ReadBytes(4))
             $posTamano = $stream.Position
             $tamano = $lector.ReadUInt32()
+            if ($tamano -gt ($stream.Length - $stream.Position)) { return 0.0 }
 
             if ($id -eq 'fmt ') {
+                if ($tamano -lt 16) { return 0.0 }
                 [void]$lector.ReadUInt16()
                 [void]$lector.ReadUInt16()
                 [void]$lector.ReadUInt32()
                 $byteRate = $lector.ReadUInt32()
                 $alineacion = $lector.ReadUInt16()
                 $resto = $tamano - 14
-                if ($resto -gt 0) { [void]$lector.ReadBytes($resto) }
+                if ($resto -gt 0) { $stream.Position += $resto }
             } elseif ($id -eq 'data') {
                 $posTamanoDatos = $posTamano
                 $tamanoDatos = $tamano
                 break
             } else {
-                [void]$lector.ReadBytes($tamano)
+                $stream.Position += $tamano
             }
 
             if ($tamano % 2 -eq 1) { [void]$lector.ReadBytes(1) }
@@ -764,7 +917,7 @@ function Add-WavSilence {
         # cualquier otra cosa detras, anadir al final lo corromperia.
         if (($stream.Position + $tamanoDatos) -ne $stream.Length) { return 0.0 }
 
-        if ($alineacion -lt 1) { $alineacion = 2 }
+        if ($alineacion -lt 1 -or $tamanoDatos -le 0 -or ($tamanoDatos % $alineacion) -ne 0) { return 0.0 }
         $aAnadir = [int]([Math]::Round($Seconds * $byteRate))
         $aAnadir = $aAnadir - ($aAnadir % $alineacion)
         if ($aAnadir -lt $alineacion) { return 0.0 }
@@ -836,7 +989,7 @@ function Send-ReadAloudCommand {
 
 function Test-DaemonRunning {
     param([string]$PipeName)
-    return ((Send-ReadAloudCommand -PipeName $PipeName -Command @{ cmd = 'ping' } -TimeoutMs 300) -ne $null)
+    return ($null -ne (Send-ReadAloudCommand -PipeName $PipeName -Command @{ cmd = 'ping' } -TimeoutMs 300))
 }
 
 function Send-PipeWakeUp {
@@ -914,6 +1067,69 @@ function Stop-BackgroundRunspace {
         }
     }
     return $siguen.ToArray()
+}
+
+function Request-ReaderSettings {
+    param([hashtable]$Paths, [int]$TimeoutMs = 25000, [switch]$Silent)
+    $id = [guid]::NewGuid().ToString('N')
+    $evento = [Threading.EventWaitHandle]::new($false, 'ManualReset', "Local\ReadAloudSettings_$id")
+    $reloj = [Diagnostics.Stopwatch]::StartNew()
+    $aviso = $null
+    $proceso = $null
+    $intentos = 0
+    $proximo = 0
+    try {
+        while ($reloj.ElapsedMilliseconds -lt $TimeoutMs) {
+            if ($evento.WaitOne(0)) { return $true }
+            if ($aviso) { [Windows.Forms.Application]::DoEvents() }
+            if ($reloj.ElapsedMilliseconds -ge $proximo) {
+                $enviado = Send-ReadAloudCommand -PipeName $Paths.PipeName -Command @{cmd='settings'; confirm=$id} -TimeoutMs 100
+                if ($enviado) {
+                    $proximo = $reloj.ElapsedMilliseconds + 3000
+                } else {
+                    $proximo = $reloj.ElapsedMilliseconds + 200
+                    if ($intentos -lt 2 -and (!$proceso -or ($proceso.HasExited -and $reloj.ElapsedMilliseconds -gt 4500))) {
+                        $argsInicio = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Paths.DaemonScript + '"'
+                        $proceso = Start-Process powershell.exe -ArgumentList $argsInicio -WindowStyle Hidden -PassThru
+                        $intentos++
+                    }
+                }
+            }
+            if (!$Silent -and !$aviso -and $reloj.ElapsedMilliseconds -ge 120) {
+                Add-Type -AssemblyName System.Windows.Forms
+                if ($evento.WaitOne(0)) { return $true }
+                $aviso = New-Object Windows.Forms.Form
+                $aviso.StartPosition = 'CenterScreen'
+                $aviso.FormBorderStyle = 'FixedToolWindow'
+                $aviso.ControlBox = $false
+                $aviso.ShowInTaskbar = $false
+                $aviso.Text = 'Read Aloud'
+                $aviso.ClientSize = [Drawing.Size]::new(260,55)
+                $etiqueta = New-Object Windows.Forms.Label
+                $etiqueta.Text = $(if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'es') {'Abriendo Ajustes...'} else {'Opening settings...'})
+                $etiqueta.Dock = 'Fill'
+                $etiqueta.TextAlign = 'MiddleCenter'
+                $aviso.Controls.Add($etiqueta)
+                $aviso.Show()
+            }
+            if ($evento.WaitOne(40)) { return $true }
+        }
+        return $false
+    } catch { Write-Verbose $_.Exception.Message; return $false }
+    finally {
+        if ($aviso) { $aviso.Dispose() }
+        if ($proceso) { $proceso.Dispose() }
+        $evento.Dispose()
+    }
+}
+
+function Confirm-ReaderSettings {
+    param([string]$Id)
+    if ($Id -cnotmatch '^[0-9a-f]{32}$') { return }
+    try {
+        $evento = [Threading.EventWaitHandle]::OpenExisting("Local\ReadAloudSettings_$Id")
+        try { [void]$evento.Set() } finally { $evento.Dispose() }
+    } catch { Write-Verbose $_.Exception.Message }
 }
 
 function Start-ReadAloudDaemon {

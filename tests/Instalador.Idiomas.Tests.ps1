@@ -37,6 +37,13 @@ Describe 'Las casillas de idiomas del asistente' {
         $linea | Should -Match ("diccionario {0} MB" -f [int][Math]::Round($dicc / 1e6))
     }
 
+    It 'el tipo de instalacion del resumen sale en el idioma del asistente' {
+        $iss = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\instalador\read_aloud.iss'), [Text.Encoding]::UTF8)
+        $iss | Should -Match 'Description: "\{cm:TipoElegido\}"; Flags: iscustom'
+        $iss | Should -Match '(?m)^es\.TipoElegido=Personalizada'
+        $iss | Should -Match '(?m)^en\.TipoElegido=Custom'
+    }
+
     It 'el espanol es fijo, el ingles viene marcado y los demo no' {
         $script:iss | Should -Match '(?m)^Name: "lang_es";.*Flags: fixed'
         $script:iss | Should -Match '(?m)^Name: "lang_en";.*Types: custom'
@@ -166,6 +173,9 @@ Describe 'Lo que dice setup.ps1 al crear una voz de Qwen3-TTS' {
             . ([scriptblock]::Create($f.Extent.Text))
         }
         $script:paths = @{ LibDir = [string]$TestDrive }
+        $script:settings = @{ QwenMinFreeRamMB = 2400 }
+        $script:ramLibre = 8000
+        function Get-RamAvailableMiB { $script:ramLibre }
         # Un Python de mentira: avisos por la salida de error (uno vacio) y la linea del guion.
         foreach ($codigo in 0, 1) {
             $lineas = '@echo off', 'echo SoX could not be found! 1>&2', 'echo. 1>&2', 'echo Voz creada en alta-fr', "exit /b $codigo"
@@ -188,6 +198,32 @@ Describe 'Lo que dice setup.ps1 al crear una voz de Qwen3-TTS' {
             Should -Throw '*No se pudo crear la voz (codigo 1)*'
         ($dicho -join "`n") | Should -Match 'SoX could not be found'
         ($dicho -join "`n") | Should -Not -Match 'RemoteException'
+    }
+
+    It 'con <libre> MB libres no abre el modelo, y lo dice' -ForEach @(@{ libre = 2399; dice = 'Falta memoria*2*400*' }, @{ libre = 0; dice = 'memoria hay libre' }) {
+        $testigo = Join-Path $TestDrive 'abierto.txt'
+        [IO.File]::WriteAllLines((Join-Path $TestDrive 'python_testigo.cmd'), [string[]]@('@echo off', "echo x> `"$testigo`"", 'exit /b 0'))
+        $qwen = @{ Python = (Join-Path $TestDrive 'python_testigo.cmd'); HfHome = 'x'; BusyFile = '' }
+        $script:ramLibre = $libre
+        try {
+            { Invoke-SetupQwenVoiceScript -Qwen $qwen -Arguments @('--salida', 'y') 6>&1 | Out-Null } | Should -Throw "*$dice*"
+            (Invoke-SetupVoicePython -Qwen $qwen -Script 'servidor_qwen.py' -Arguments @()).Code | Should -Be 1
+            Test-Path -LiteralPath $testigo | Should -BeFalse
+            $script:ramLibre = 2400
+            (Invoke-SetupVoicePython -Qwen $qwen -Script 'servidor_qwen.py' -Arguments @()).Code | Should -Be 0
+            Test-Path -LiteralPath $testigo | Should -BeTrue
+        } finally { $script:ramLibre = 8000; Remove-Item -LiteralPath $testigo -ErrorAction SilentlyContinue }
+    }
+}
+
+Describe 'La pagina de avance del instalador' {
+    # setup.ps1 reescribe el archivo de avance mientras el asistente lo lee.
+    It 'si no puede leer el avance, deja en pantalla lo ultimo que leyo' {
+        $iss = [IO.File]::ReadAllText((Join-Path $raiz 'instalador\read_aloud.iss')) -replace "`r", ''
+        $bucle = [regex]::Match($iss, '(?s)while not FileExists\(ArchivoCodigo\) do\n    begin\n(.*?)\n    end;').Groups[1].Value
+        $bucle | Should -Not -BeNullOrEmpty
+        $antes = ($bucle -split 'if LoadStringsFromFile')[0]
+        $antes | Should -Not -Match ':='
     }
 }
 

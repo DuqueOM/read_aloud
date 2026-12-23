@@ -16,12 +16,14 @@ lee con el modelo base, como las demas: los dos modelos no caben a la vez.
 """
 
 import argparse
-import atexit
+import reserva_gpu
 import ctypes
 import json
 import os
 import sys
 from pathlib import Path
+
+from memoria_voz import SinRetenerRam
 
 MODELO_BASE = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
 MODELO_HABLANTES = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
@@ -42,17 +44,7 @@ def marcar_tarjeta(archivo: str) -> bool:
     """Mientras exista, Read Aloud lee con Piper y la voz le deja la tarjeta
     grafica a este paso (lib\\servidor_qwen.py, --marca). False si otro paso
     vivo ya la tiene marcada."""
-    if not archivo:
-        return True
-    marca = Path(archivo)
-    try:
-        if proceso_vivo(int(marca.read_text(encoding="ascii").strip())):
-            return False
-    except (OSError, ValueError):
-        pass
-    marca.write_text(str(os.getpid()), encoding="ascii")
-    atexit.register(lambda: marca.unlink(missing_ok=True))
-    return True
+    return reserva_gpu.reservar(Path(archivo) if archivo else None, proceso_vivo)
 
 
 def main() -> int:
@@ -70,6 +62,9 @@ def main() -> int:
     argumentos.add_argument("--espera", type=float, default=12.0, help="segundos para que la voz abierta la suelte")
     opciones = argumentos.parse_args()
 
+    # Antes de que nada importe numpy: OpenBLAS aparta memoria por cada hilo del
+    # procesador, y aqui el trabajo va en la tarjeta.
+    os.environ["OPENBLAS_NUM_THREADS"] = "1"
     salida = Path(opciones.salida)
     if opciones.referencia:
         referencia = Path(opciones.referencia)
@@ -94,6 +89,7 @@ def main() -> int:
             return 1
     os.environ["HF_HOME"] = opciones.hf_home
     os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
     if not marcar_tarjeta(opciones.marca):
         print("La tarjeta grafica esta ocupada por otro paso.", file=sys.stderr)
@@ -113,9 +109,10 @@ def main() -> int:
 
     def cargar(modelo: str):
         carpeta = modelo if Path(modelo).is_dir() else snapshot_download(modelo, local_files_only=True)
-        return Qwen3TTSModel.from_pretrained(
-            carpeta, device_map="cuda:0", dtype=torch.bfloat16, attn_implementation="sdpa"
-        )
+        with SinRetenerRam():
+            return Qwen3TTSModel.from_pretrained(
+                carpeta, device_map="cuda:0", dtype=torch.bfloat16, attn_implementation="sdpa"
+            )
 
     salida.mkdir(parents=True, exist_ok=True)
     if opciones.hablante:
@@ -133,7 +130,9 @@ def main() -> int:
         torch.cuda.empty_cache()
 
     qwen = cargar(opciones.modelo)
-    huella = qwen.create_voice_clone_prompt(ref_audio=str(referencia), x_vector_only_mode=True)[0].ref_spk_embedding
+    # Leer la referencia gasta mas RAM que cargar el modelo.
+    with SinRetenerRam():
+        huella = qwen.create_voice_clone_prompt(ref_audio=str(referencia), x_vector_only_mode=True)[0].ref_spk_embedding
 
     save_file({"voz": huella.detach().float().to("cpu").reshape(1, -1).contiguous()}, salida / "voz.safetensors")
     # Al final: una carpeta sin ajuste.json no cuenta como voz.

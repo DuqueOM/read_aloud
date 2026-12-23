@@ -332,8 +332,10 @@ en un release de este repositorio. Todo queda en `read_aloud_piper\diccionario`
 
 translateLocally guarda cuántos hilos usar en
 `HKCU\Software\translateLocally` (Read Aloud le pone 4, para no frenar la voz)
-y deja una carpeta vacía en `%APPDATA%\translateLocally`. Al desinstalar se
-borran la carpeta `traduccion`, esa clave y esa carpeta.
+y deja una carpeta vacía en `%APPDATA%\translateLocally`. Al desinstalar no se
+tocan, porque también los usa translateLocally si lo tienes aparte. De la carpeta
+`traduccion` se borra lo que bajó `setup.ps1`; un modelo que hayas puesto a mano
+se queda.
 
 ## Otros modelos, a mano (para desarrolladores)
 
