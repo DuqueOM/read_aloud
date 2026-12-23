@@ -8287,9 +8287,13 @@ function Set-AppTheme {
 }
 
 function New-TrayIcon {
-    # Del tamano que pide la barra de tareas con la escala de esta pantalla.
+    # Del tamano que pide la barra de tareas con la escala de esta pantalla. No
+    # sirve SystemInformation: a un proceso que no declara la escala siempre le
+    # dice 16, y Windows lo estiraria.
+    $escala = (Get-ItemProperty -LiteralPath 'HKCU:\Control Panel\Desktop\WindowMetrics' -Name AppliedDPI -ErrorAction SilentlyContinue).AppliedDPI
+    $lado = $(if ($escala) { [int](16 * $escala / 96) } else { 16 })
     $ruta = Join-Path $paths.Root 'iconos\yomika-voice.ico'
-    try { return (New-Object Drawing.Icon($ruta, [Windows.Forms.SystemInformation]::SmallIconSize)) }
+    try { return (New-Object Drawing.Icon($ruta, $lado, $lado)) }
     catch {
         Write-DaemonLog ('No se pudo abrir el icono: {0}' -f $_.Exception.Message)
         return [Drawing.SystemIcons]::Application.Clone()
