@@ -56,6 +56,7 @@ lectura a propósito y hay que actualizar la prueba.
 | `Actualizar.Tests.ps1` | «Actualizar solo»: cómo se actualiza cada copia (con el instalador o con git, en repositorios de verdad), cuándo se aplica y el ajuste en el panel. |
 | `CheckTerms.Tests.ps1` | Que `tools/check_terms.ps1 -Historial` mire solo lo que falta por subir, encuentre un término en un commit o en su mensaje, use la lista de la copia principal desde una carpeta de trabajo y avise si no hay lista. |
 | `Apertura.Tests.ps1` | El acceso directo de Ajustes manda la orden a la tubería de su propia copia, sin esperar a PowerShell, y después pide la confirmación. |
+| `ImportarVoz.Tests.ps1` | Que una voz agregada desde un archivo llegue al catálogo entera y probada, sin dejar restos, y que el estado de las actualizaciones se recupere de su respaldo. |
 | `Codificacion.Tests.ps1` | Que cada archivo de PowerShell tenga BOM o sea ASCII: Windows PowerShell 5.1 lee como ANSI los que no tienen BOM, y una tilde escrita tal cual llega cambiada al código. |
 | `MemoriaBergamot.Tests.ps1` | Reinicio del traductor entre solicitudes al superar su presupuesto de memoria. |
 | `AudioContinuo.Tests.ps1` | Motor de audio continuo y su respaldo con archivos, sin dispositivo de audio: ejecuta las comprobaciones de `docs/auditoria/S3`. |

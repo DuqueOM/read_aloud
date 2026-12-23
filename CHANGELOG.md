@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - With the interface in English, the guide button opens the English guide. It used to open the Spanish one.
+- Adding a Piper voice from a file copies and tests it in a separate folder first. If the copy fails or the computer shuts down halfway, no half-installed voice is left in the list.
+- Automatic updates recover when their status file is damaged and its backup is fine. They used to stay off until the file was deleted by hand.
 - Correct translations were rejected, and read in the original language, when a number was written in another way: "1,200" as "1.200", "8 billion" as "8 mil millones", "€650" as "650 €", "1990s" as "años noventa", "21st century" as "siglo XXI" or "5-minute" as "5 minutos". In a test with 121 everyday sentences, 14 were affected; now none is, and altered numbers are still rejected.
 
 ## [1.12.0] - 2026-12-23

@@ -723,6 +723,15 @@ function Get-SetupVoiceName {
     return Get-LanguageVoiceName -Settings $settings -Lang $Lang -Default (Get-LanguageDefaultVoice -Catalog $languageCatalog -Lang $Lang)
 }
 
+function Clear-VoiceStaging {
+    # Lo que dejo una importacion cortada a medias (se fue la luz, se cerro la
+    # ventana): solo las carpetas que crea esta instalacion, con mas de un dia.
+    param([string]$Parent)
+    Get-ChildItem -LiteralPath $Parent -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^prueba_[0-9a-f]{32}$' -and $_.LastWriteTimeUtc -lt [datetime]::UtcNow.AddDays(-1) } |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 function Add-SetupImportedVoice {
     # La voz que la persona eligio: se comprueba (Get-VoiceImport), se copia y,
     # si es de Piper, dice una frase; si no suena, se borra.
@@ -746,9 +755,15 @@ function Add-SetupImportedVoice {
         $idPrueba = [guid]::NewGuid().ToString('N')
         $destino = Join-Path (Split-Path -Parent $carpetaVoces) ("prueba_$idPrueba")
         [void][IO.Directory]::CreateDirectory($carpetaVoces)
+        Clear-VoiceStaging (Split-Path -Parent $carpetaVoces)
         New-Item -ItemType Directory -Path $destino -Force | Out-Null
         # ajuste.json al final: sin el, la carpeta no cuenta como voz.
-        foreach ($a in @($voz.Files | Sort-Object { $_.To -eq 'ajuste.json' })) { Copy-Item -LiteralPath $a.From -Destination (Join-Path $destino $a.To) -Force }
+        try {
+            foreach ($a in @($voz.Files | Sort-Object { $_.To -eq 'ajuste.json' })) { Copy-Item -LiteralPath $a.From -Destination (Join-Path $destino $a.To) -Force -ErrorAction Stop }
+        } catch {
+            Remove-Item -LiteralPath $destino -Recurse -Force -ErrorAction SilentlyContinue
+            throw ('Esa voz no se agrego: no se pudo copiar. {0}' -f $_.Exception.Message)
+        }
         # Como con Piper: si no lee una frase, no se agrega.
         Write-Host '    probando la voz con la tarjeta grafica (cerca de un minuto)' -ForegroundColor Gray
         if (-not (Test-Path -LiteralPath $paths.TmpDir)) { New-Item -ItemType Directory -Path $paths.TmpDir -Force | Out-Null }
@@ -770,21 +785,31 @@ function Add-SetupImportedVoice {
 
     if (-not (Test-Path -LiteralPath $paths.PiperExe)) { throw 'Falta Piper: instala primero Yomika-Voice.' }
     foreach ($d in @($paths.VoicesDir, $paths.TmpDir)) { if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null } }
-    foreach ($a in $voz.Files) { Copy-Item -LiteralPath $a.From -Destination (Join-Path $paths.VoicesDir $a.To) -Force }
-    $modelo = Join-Path $paths.VoicesDir ($voz.Id + '.onnx')
+    # Se copia y se prueba en una carpeta aparte, en el mismo disco: a la de las
+    # voces solo pasa entera y ya probada.
+    $aparte = Split-Path -Parent $paths.VoicesDir
+    Clear-VoiceStaging $aparte
+    $destino = Join-Path $aparte ('prueba_' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $destino -Force | Out-Null
+    $modelo = Join-Path $destino ($voz.Id + '.onnx')
     $prueba = Join-Path $paths.TmpDir 'prueba_voz.wav'
     try {
+        foreach ($a in $voz.Files) { Copy-Item -LiteralPath $a.From -Destination (Join-Path $destino $a.To) -Force -ErrorAction Stop }
         $texto = [string]$languageCatalog.Idiomas[$voz.Lang].Datos.Referencia
         if (-not $texto) { $texto = '1, 2, 3.' }
         Save-PiperSample -PiperExe $paths.PiperExe -EspeakData $paths.EspeakData -Model $modelo -Text (($texto -split '(?<=\.)\s')[0]) -OutFile $prueba -TimeoutSeconds 90
+        # El .onnx al final: sin el no hay voz. La marca .agregada hace que se
+        # muestre siempre en Ajustes.
+        [IO.File]::WriteAllText((Join-Path $paths.VoicesDir ($voz.Id + '.agregada')), '')
+        foreach ($a in @($voz.Files | Sort-Object { $_.To -like '*.onnx' })) { Move-Item -LiteralPath (Join-Path $destino $a.To) -Destination (Join-Path $paths.VoicesDir $a.To) -ErrorAction Stop }
     } catch {
-        Remove-Item -LiteralPath $modelo, "$modelo.json" -Force -ErrorAction SilentlyContinue
-        throw ('Esa voz no genero audio y no se agrego: {0}' -f $_.Exception.Message)
+        foreach ($a in $voz.Files) { Remove-Item -LiteralPath (Join-Path $paths.VoicesDir $a.To) -Force -ErrorAction SilentlyContinue }
+        Remove-Item -LiteralPath (Join-Path $paths.VoicesDir ($voz.Id + '.agregada')) -Force -ErrorAction SilentlyContinue
+        throw ('Esa voz no se agrego: {0}' -f $_.Exception.Message)
     } finally {
+        Remove-Item -LiteralPath $destino -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $prueba -Force -ErrorAction SilentlyContinue
     }
-    # La marca de una voz agregada: se muestra siempre en Ajustes.
-    [IO.File]::WriteAllText((Join-Path $paths.VoicesDir ($voz.Id + '.agregada')), '')
     Write-Host ('    agregada la voz {0}' -f $voz.Id) -ForegroundColor Gray
 }
 
