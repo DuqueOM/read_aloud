@@ -1,5 +1,7 @@
 # Traducción rápida
 
+[English](translation.md) · [Guía de uso](guia.md)
+
 Selecciona un texto en inglés o en español y pulsa **Ctrl+Alt+T**: Yomika-Voice
 lo traduce al otro idioma, abre el panel con la traducción en grande y el
 original en pequeño debajo, párrafo por párrafo, y lo lee con la voz del idioma
@@ -101,6 +103,59 @@ automáticos: en francés, el sentido más flojo fue de español a francés
 (Bergamot 2,51; 1.8B 3,22; 7B 4,43); la media de alemán, portugués e italiano,
 con frases más fáciles, fue 3,88, 4,26 y 4,74. Ningún hablante de esos idiomas
 las ha revisado.
+
+## Cuando una traducción es dudosa
+
+Antes de leer una traducción, Yomika-Voice la compara con el original. Mira los
+valores, no cómo están escritos: «1,200» y «1.200», «8 billion» y «8 mil
+millones», o «21st century» y «siglo XXI» son lo mismo.
+
+| Qué encuentra | Qué pasa |
+|---|---|
+| Una cifra, unidad o nombre que cambió, una negación perdida, una parte que falta o texto sin traducir | No se lee. El traductor Alto lo intenta otra vez, frase por frase; si sigue mal, se lee el original, con un aviso |
+| Las mismas cifras en otro orden, o un término tuyo sin usar | Depende de «Si la traducción es dudosa», abajo |
+| Un signo que falta, como el «¿» del principio | Se lee, con un aviso |
+
+**Ajustes, Traducción, Si la traducción es dudosa:**
+
+- **Mejor traducción con aviso** (de fábrica): lee la traducción y te dice que
+  revises esa frase.
+- **Original con aviso:** lee el original de esa parte.
+- **Pausar y preguntar:** se detiene y eliges tú, también cuando la traducción no
+  se leería.
+
+En el modo subtítulos lo que se oye es el original, así que un subtítulo dudoso
+se esconde.
+
+**Aviso sonoro de traducción dudosa** añade un sonido corto al aviso. Viene
+apagado.
+
+Esto detecta descuidos que se pueden comparar, no cualquier error. Una frase
+fluida con el sentido cambiado puede pasar. Cuando importe, mira el original,
+justo debajo.
+
+## Nombres y correcciones
+
+En **Ajustes, Traducción, Nombres y correcciones** se escribe uno por línea,
+hasta 32 líneas de 100 caracteres:
+
+```
+Yomika-Voice
+pull request = solicitud de cambios
+```
+
+- Un **nombre** solo no se traduce. Cuentan las mayúsculas.
+- **Término = traducción** hace que el traductor use tu forma de decirlo. La
+  traducción va en tu idioma principal. Sirve en las dos direcciones entre tu
+  idioma principal y el otro.
+
+Pulsa **Guardar**. Vale desde la próxima lectura. Para deshacer una corrección,
+quita su línea y guarda, o pulsa **Deshacer** para volver a la lista anterior. La
+lista se queda en este equipo.
+
+La calidad Alta recibe los términos con el texto y los ajusta a la frase. La
+Básica los pone en lugar de su palabra, así que lo que los rodea no siempre
+concuerda.
 
 ## La voz propia y la tarjeta gráfica
 
@@ -373,6 +428,9 @@ calidad. Para añadir otra familia hace falta su plantilla en
 |---|---|---|
 | `Translate` | `$true` | Traducción activada |
 | `TranslateQuality` | `'auto'` | `'auto'`, `'basic'` (Bergamot) o `'high'` (un modelo de lenguaje) |
+| `TranslateReview` | `'A2'` | Si la traducción es dudosa: `'A2'` la lee con un aviso, `'A1'` lee el original, `'B'` pregunta |
+| `TranslateReviewSound` | `$false` | Un sonido con ese aviso |
+| `TranslateGlossary` | `@()` | Nombres y correcciones, como `@('Yomika-Voice', 'pull request = solicitud de cambios')` |
 | `TranslatePriority` | `'auto'` | `'auto'`, `'voice'` o `'translation'`, cuando la voz propia y el mejor traductor no caben juntos |
 | `TranslateAutoReturn` | `$true` | Volver sola a la voz propia |
 | `TranslateReturnMinutes` | `15` | Minutos sin traducir antes de volver |
@@ -396,3 +454,6 @@ residente, para no traducir dos veces lo mismo; no se escriben en el disco. Ver
   funcionando; abre una incidencia para que se actualice el sha256.
 - **Traduce con la básica aunque pediste la alta:** el modelo no cupo en la
   memoria en ese momento. `daemon.log` dice cuánto necesitaba y cuánto había.
+- **Lee el original en vez de la traducción:** ver
+  [Cuando una traducción es dudosa](#cuando-una-traducción-es-dudosa).
+  `daemon.log` cuenta cuántas partes fueron dudosas y por qué, sin su texto.

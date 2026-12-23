@@ -1,5 +1,7 @@
 # Si algo falla
 
+[English](troubleshooting.md) · [Guía de uso](guia.md)
+
 Antes que nada:
 
 ```powershell
@@ -56,8 +58,8 @@ Si no es ninguna, abre una incidencia con las líneas de `setup.log` que dicen
 
 ## Después de actualizar se ve como antes, o falta la traducción
 
-1. Reinicia Yomika-Voice: menú del icono de la bandeja, «Reiniciar Read
-   Aloud» (o Ajustes, Acerca de). Si el icono no tiene esa opción, es la
+1. Reinicia Yomika-Voice: menú del icono de la bandeja, «Reiniciar
+   Yomika-Voice» (o Ajustes, Acerca de). Si el icono no tiene esa opción, es la
    versión anterior la que sigue abierta: «Salir de Yomika-Voice» y ábrelo
    desde el menú Inicio.
 2. En Ajustes, Acerca de, mira la versión.
@@ -151,8 +153,14 @@ Modelos y equipo, **Descargas y reparación**: ahí se baja (22 MB). En la
 consola, `.\setup.ps1 -Component dictionary`.
 
 **No encuentra la palabra.** En los idiomas demo, uno de cada cinco o seis
-términos no está (más del español hacia ellos). Las definiciones son siempre
-de la palabra en inglés: no hay todavía un diccionario de español a español.
+términos no está (más del español hacia ellos), y sus definiciones son las de
+la palabra en inglés. El español y el inglés tienen las suyas.
+
+## Lee el original en vez de la traducción
+
+La traducción cambió una cifra, perdió una negación o dejó algo fuera, y por
+eso no se leyó. Qué se comprueba y cómo cambiarlo, en
+[traduccion.md](traduccion.md#cuando-una-traducción-es-dudosa).
 
 ## Un término técnico suena mal
 

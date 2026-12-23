@@ -1,5 +1,7 @@
 # Configuración
 
+[English](settings.md) · [Guía de uso](guia.md)
+
 Todo lo ajustable vive en `config/settings.psd1`. Si borras el archivo, el
 programa sigue funcionando con estos mismos valores.
 
@@ -286,7 +288,7 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | `TextFontSize` | `13` | Tamaño de la letra del panel de texto, de `10` a `22` |
 | `PanelOnShow` | `'recordar'` | Panel de texto al aparecer: `'recordar'` (como lo dejaste), `'abierto'` o `'cerrado'` |
 | `TranslateMarkOther` | `'always'` | Qué se marca, con el color de acento, en el texto pequeño de una traducción (el original, o la traducción en el modo subtítulos) mientras suena su frase, para distinguir los idiomas de un vistazo: `'always'` (de fábrica desde la 1.5.4) las frases cortas enteras y, en las largas, la parte que corresponde a lo que suena (desde la 1.6.0, con la traducción básica instalada; sin ella, por proporción); `'auto'` solo las frases largas y los trozos que no se pudieron separar; `'never'` nada |
-| `ReadTables` | `$false` | Lee también las tablas, los árboles y los diagramas de lo seleccionado. Apagado, se saltan, salvo que casi todo lo seleccionado sea la tabla. De un diagrama copiado de una página se leen sus etiquetas, una por una; su código de estilos no se lee nunca |
+| `ReadTables` | `$false` | Lee también las tablas, los árboles y los diagramas de lo seleccionado. Apagado, se saltan, salvo que casi todo lo seleccionado sea la tabla. De un diagrama copiado de una página se leen sus etiquetas en el sentido de sus flechas, con el texto de cada una y dónde se bifurca o vuelve atrás: «Funciona (Sí: Publicar o No: Corregir)»; si algún texto no se puede ubicar, se lee como se copió, y su código de estilos no se lee nunca. En una tabla, la celda que ocupa varias filas se repite en cada una |
 | `HighlightWord` | `$true` | Resalta en el panel, dentro de la frase que suena, la palabra que se está diciendo. Piper y la voz propia no dicen cuándo suena cada palabra: se estima por lo que dura el audio, así que puede ir una palabra por delante o por detrás |
 
 Con `PlayerAutoClose = $false` la barra se queda visible al terminar, y el
@@ -379,7 +381,7 @@ cerrándola.
 | Idiomas y voces | Nombre de cada voz, idioma principal y segundo idioma | Al momento |
 | Lectura | Salto de los botones, cerrar al terminar una lectura, idioma de los textos ambiguos, pausa entre párrafos | Al momento o en la próxima lectura |
 | Lectura | Pausa entre frases | En unos segundos (se recargan las voces) |
-| Traducción | Activarla, calidad, modo subtítulos, marcar en la otra versión, cerrar al terminar una traducción | Al momento o en la próxima traducción |
+| Traducción | Activarla, calidad, qué hacer si es dudosa y su aviso sonoro, nombres y correcciones, modo subtítulos, marcar en la otra versión, cerrar al terminar una traducción | Al momento o en la próxima traducción |
 | Diccionario y Anki | Diccionario en el panel, archivo para Anki | Al momento |
 | Pronunciación | Tu diccionario, por idioma y por voz | En la próxima lectura |
 | Atajos de teclado | Cada atajo, con "Restablecer atajos" | Al momento |
@@ -552,6 +554,7 @@ residente: el texto no se escribe en el disco.
 ## Traducción
 
 Los ajustes de la traducción rápida (`Translate`, `TranslateQuality`,
+`TranslateReview`, `TranslateReviewSound`, `TranslateGlossary`,
 `TranslatePriority`, `TranslateAutoReturn`, `TranslateReturnMinutes`,
 `TranslateSubtitles`, `TranslateModel`, `TranslateDevice`,
 `TranslateIdleMinutes`) están en [traduccion.md](traduccion.md#ajustes). Se

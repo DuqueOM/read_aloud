@@ -58,6 +58,8 @@ Select Spanish or English text and press **Ctrl+Alt+T**. You can also use the tr
 
 - **Translation** reads the translation aloud and shows the original underneath. Use the copy button to copy the translation.
 - **Subtitles mode** reads the original aloud and shows the translation underneath. Switch modes with the subtitles button to continue at the current sentence.
+- **Uncertain translations.** If a figure changes, a negation is lost or something is missing, Yomika-Voice reads the original and tells you. For smaller doubts, choose what to do under **If the translation is uncertain**.
+- **Names and corrections.** Write a name that should not be translated, or your own wording, such as `pull request = solicitud de cambios`. [How it works](translation.md#names-and-corrections).
 
 Under **Translation quality**, Basic uses a lightweight local translator. High needs more memory. Automatic chooses among installed options that fit. When additional languages are installed, choose your primary and secondary languages in **Languages and voices**. French, German, Portuguese and Italian are demos that have not been reviewed by speakers of those languages.
 
@@ -112,4 +114,4 @@ Start with the installed voices under **Languages and voices**. Piper is the lig
 
 The optional high-quality Qwen voices and custom Qwen workflow require an NVIDIA GPU with at least 8 GB of VRAM. You can import a compatible voice, create a voice from a 10–30 second recording, or train a voice from a larger collection using the command line. A short sample mainly captures timbre. Only use your own recordings or a voice you have permission to use.
 
-More detail in Spanish is available for [languages and voices](idiomas.md), [training a voice](voz-personalizada.md), [translation](traduccion.md), [settings](configuracion.md) and [troubleshooting](problemas.md).
+More detail: [languages and voices](languages.md), [translation](translation.md), [settings](settings.md) and [troubleshooting](troubleshooting.md). [Training a voice](voz-personalizada.md) is only in Spanish.

@@ -86,11 +86,11 @@ rights), downloads the voices (about 200 MB, once) and, if you leave the box
 checked, starts Yomika-Voice when you sign in. Then select any text and press
 `Ctrl+Alt+V`.
 
-[Installer verification and Windows warnings](guide.md#1-install-read-aloud)
+[Installer verification and Windows warnings](guide.md#1-install-yomika-voice)
 
 The installer can put a shortcut on the desktop that opens the settings (no
-reading needed), and the Start menu gets "Yomika-Voice settings", "Close Read
-Aloud", "Install or repair the voices" and "Uninstall Yomika-Voice" (also in
+reading needed), and the Start menu gets "Yomika-Voice settings", "Close
+Yomika-Voice", "Install or repair the voices" and "Uninstall Yomika-Voice" (also in
 "Apps" in Windows Settings; it asks whether to keep your settings and
 dictionary).
 
@@ -215,7 +215,7 @@ becomes `caché`, `pull request` becomes `pul rikuést`.
 
 That dictionary is a text file you can edit:
 [config/terms_es.tsv](../config/terms_es.tsv). It has 250 programming and work
-terms. More in [docs/idiomas.md](idiomas.md).
+terms. More in [docs/languages.md](languages.md).
 
 **French, German, Portuguese and Italian (demo)** can be added in the installer
 or later in Settings > Languages and voices: a voice, language detection,
@@ -241,14 +241,14 @@ next reading starts it again:
 Send-ReadAloudCommand -PipeName 'read_aloud_pipe' -Command @{ cmd = 'quit' }
 ```
 
-Every value is described in [docs/configuracion.md](configuracion.md).
+Every value is described in [docs/settings.md](settings.md).
 
 ## Troubleshooting
 
 Always start with `.\read_aloud.ps1 -Diagnose`. The resident process log is
 in `read_aloud_piper\runtime\daemon.log`.
 
-Common problems and their fixes are in [docs/problemas.md](problemas.md).
+Common problems and their fixes are in [docs/troubleshooting.md](troubleshooting.md).
 
 ## Custom voice
 
@@ -259,14 +259,14 @@ trained on your recordings. All of them need an 8 GB NVIDIA card and their own
 installation (about 9 GB). Choose them in Settings > Languages and voices; if the
 card or the voice is missing, Piper reads as usual.
 
-- [docs/idiomas.md](idiomas.md#las-voces-de-cada-idioma) explains the three
+- [docs/languages.md](languages.md#the-voices-of-each-language) explains the three
   kinds of voice and how to add one from a file or a recording.
 
 - [docs/voz-personalizada.md](voz-personalizada.md) explains, step by
   step, how to extract a voice from recordings where it speaks alongside
   others, train it and use it in Yomika-Voice. The code is in
   `voz_personalizada/`.
-- [docs/configuracion.md](configuracion.md#voz-propia-con-qwen3-tts) has
+- [docs/settings.md](settings.md#your-own-voice-with-qwen3-tts) has
   the custom voice settings.
 - [docs/adr/](adr/README.md) collects the important decisions of the
   process and why they were made.
@@ -324,7 +324,7 @@ lib/crear_voz_qwen.py       Prepares a voice from a sample or a recording
 lib/qwen_rapido.py          Real-time Qwen3-TTS generation
 lib/qwen_bloques.py         Several sentences in one go, split afterwards
 instalador/                 Windows installer (Inno Setup)
-docs/                       Documentation (Spanish)
+docs/                       Documentation (English and Spanish)
 docs/adr/                   Decision records
 voz_personalizada/          Pipeline to create a custom voice
 tests/                      Pester and Python tests

@@ -97,6 +97,31 @@ Describe 'Las guias y Reiniciar' {
         Get-DocUrl -Name 'guia.md' | Should -BeExactly 'https://github.com/DuqueOM/yomika-voice/blob/main/docs/guia.md'
     }
 
+    It 'Get-DocUrl da la guia inglesa con la interfaz en ingles' {
+        $lib = Join-Path (Split-Path -Parent $PSScriptRoot) 'lib'
+        . (Join-Path $lib 'ReadAloud.Update.ps1')
+        . (Join-Path $lib 'ReadAloud.Strings.ps1')
+        try {
+            Set-UiLanguage 'en'
+            Get-DocUrl -Name 'guia.md' | Should -BeLike '*/docs/guide.md'
+            Get-DocUrl -Name 'voz-personalizada.md' | Should -BeLike '*/docs/voz-personalizada.md'
+        } finally { Set-UiLanguage 'es' }
+        Get-DocUrl -Name 'guia.md' | Should -BeLike '*/docs/guia.md'
+    }
+
+    It 'cada guia tiene su version en ingles y sus enlaces existen' {
+        $docs = Join-Path (Split-Path -Parent $PSScriptRoot) 'docs'
+        $pares = @{ guia = 'guide'; referencia = 'reference'; configuracion = 'settings'; idiomas = 'languages'; traduccion = 'translation'; problemas = 'troubleshooting'; privacidad = 'privacy' }
+        foreach ($es in $pares.Keys) {
+            foreach ($nombre in $es, $pares[$es]) {
+                $texto = [IO.File]::ReadAllText((Join-Path $docs "$nombre.md"), [Text.Encoding]::UTF8)
+                foreach ($m in [regex]::Matches($texto, '\]\(((?!https?:|mailto:)[^)#\s]+)(#[^)]*)?\)')) {
+                    Test-Path -LiteralPath (Join-Path $docs $m.Groups[1].Value) | Should -BeTrue -Because "$nombre.md enlaza $($m.Groups[1].Value)"
+                }
+            }
+        }
+    }
+
     It 'las dos guias existen, y la guia de uso enlaza solo a lo que hay' {
         $docs = Join-Path (Split-Path -Parent $PSScriptRoot) 'docs'
         Test-Path -LiteralPath (Join-Path $docs 'guia.md') | Should -BeTrue

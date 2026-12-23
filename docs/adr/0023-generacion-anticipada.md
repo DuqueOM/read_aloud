@@ -1,6 +1,6 @@
 # 0023. Generación anticipada: cuánto audio se prepara por delante
 
-**Estado:** propuesta. **Fecha:** 22 de diciembre de 2026.
+**Estado:** aceptada. **Fecha:** 22 de diciembre de 2026 (1.11.0).
 
 ## Problema
 

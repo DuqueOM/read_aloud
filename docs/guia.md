@@ -119,6 +119,12 @@ para él. Con **Automática** (Ajustes, Traducción, «Calidad de la
 traducción»), Yomika-Voice elige la mejor que cabe en cada momento. Más detalle
 en [traduccion.md](traduccion.md).
 
+Si en la traducción cambia una cifra, se pierde una negación o falta algo,
+Yomika-Voice lee el original y te avisa. Para dudas menores, elige qué hacer en
+**Si la traducción es dudosa**. En **Nombres y correcciones** puedes escribir un
+nombre que no se debe traducir o cómo prefieres un término, como `pull request =
+solicitud de cambios` ([cómo funciona](traduccion.md#nombres-y-correcciones)).
+
 ## 6. El diccionario
 
 En el panel de texto, **Ctrl+clic en una palabra** (o clic derecho y
@@ -165,7 +171,7 @@ A la izquierda están las categorías y un buscador: escribe una palabra («tema
 | Apariencia | Idioma de la aplicación, tema y color, tamaño y opacidad del reproductor, el panel de texto, la letra y la palabra resaltada |
 | Idiomas y voces | Agregar un idioma; en la página de cada uno, su voz (básica, de alta calidad o tuya), el nombre de la voz y quitarlo; agregar una voz desde un archivo o crearla desde una grabación; el idioma principal y el segundo |
 | Lectura | Las pausas, el salto de los botones, cerrar al terminar y el idioma de los textos cortos |
-| Traducción | Activarla, la calidad, el modo subtítulos, lo que se marca en la otra versión y cerrar al terminar |
+| Traducción | Activarla, la calidad, qué hacer si es dudosa, tus nombres y correcciones, el modo subtítulos, lo que se marca en la otra versión y cerrar al terminar |
 | Diccionario y Anki | El diccionario del panel y el archivo para Anki |
 | Pronunciación | Cómo se dice cada palabra: busca una, cámbiala, pruébala y guárdala |
 | Atajos de teclado | Cambiar cada atajo |

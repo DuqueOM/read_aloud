@@ -381,8 +381,10 @@ function Find-OtherReaderRoot {
 
 function Get-DocUrl {
     # Una guia de docs\ en GitHub, donde se ve con sus imagenes (1.5.2): la
-    # de uso (guia.md) y la de la voz propia (voz-personalizada.md).
+    # de uso (guia.md) y la de la voz propia (voz-personalizada.md). Con la
+    # interfaz en ingles, la de uso es la inglesa; la otra solo esta en espanol.
     param([string]$Name)
+    if ($Name -eq 'guia.md' -and (Get-Command Get-UiLanguage -ErrorAction SilentlyContinue) -and (Get-UiLanguage) -eq 'en') { $Name = 'guide.md' }
     return (Get-RepoUrl) + '/blob/main/docs/' + $Name
 }
 

@@ -1,5 +1,7 @@
 # Idiomas y pronunciación
 
+[English](languages.md) · [Guía de uso](guia.md)
+
 ## Más idiomas (demo)
 
 Yomika-Voice trae español e inglés. Desde la 1.6.0 se pueden agregar cuatro más,

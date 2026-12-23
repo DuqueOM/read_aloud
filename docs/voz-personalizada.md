@@ -178,7 +178,7 @@ Windows pasa memoria a la RAM y todo va mucho más lento.
 - **Tiempo:** unos 6 minutos por grabación; 70 grabaciones, unas 8 horas.
 
 Mientras corre, Yomika-Voice lee con Piper (ver
-[Yomika-Voice y la tarjeta](#read-aloud-y-la-tarjeta)).
+[Yomika-Voice y la tarjeta](#yomika-voice-y-la-tarjeta)).
 
 ## 4. La primera revisión
 

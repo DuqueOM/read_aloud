@@ -93,8 +93,8 @@ ajustes (sin leer nada), y el menú Inicio trae "Ajustes de Yomika-Voice",
 conservar tus ajustes y tu diccionario).
 
 El instalador descarga el motor de voz y las voces (unos 200 MB). Si falla
-(sin internet, un firewall o un antivirus de por medio), te lo dice, y Read
-Aloud ofrece descargarlos la primera vez que lo abras; también puedes usar
+(sin internet, un firewall o un antivirus de por medio), te lo dice, y
+Yomika-Voice ofrece descargarlos la primera vez que lo abras; también puedes usar
 "Instalar o reparar las voces" del menú Inicio. Lo que pasó queda en
 `read_aloud_piper\runtime\setup.log` (lo primero que hay que mandar si pides
 ayuda).

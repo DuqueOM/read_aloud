@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Your own corrections for translations, in Settings, Translation, Names and corrections: a line such as `pull request = solicitud de cambios` makes the translator use your wording, in both directions between your main language and the other one. Undo brings back the previous list.
-
 - Diagrams copied from a page: left-to-right, right-to-left and bottom-to-top flows are read in their own order, and the text on the arrows is read with them ("Works (Yes: Publish or No: Fix)").
 - Tables: a cell that spans several rows is repeated in each of them, so every row makes sense when you hear it.
+- English versions of the guides that were only in Spanish: settings, languages and voices, translation, and troubleshooting.
 
 ### Changed
 
@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With the interface in English, the guide button opens the English guide. It used to open the Spanish one.
 - Correct translations were rejected, and read in the original language, when a number was written in another way: "1,200" as "1.200", "8 billion" as "8 mil millones", "€650" as "650 €", "1990s" as "años noventa", "21st century" as "siglo XXI" or "5-minute" as "5 minutos". In a test with 121 everyday sentences, 14 were affected; now none is, and altered numbers are still rejected.
 
 ## [1.12.0] - 2026-12-23

@@ -54,7 +54,7 @@ Click a sentence to jump to it. Word highlighting follows estimated timing and c
 
 ## Common questions
 
-**Why does Windows warn me?** The installer is unsigned. Check the source and compare the file with the matching SHA-256 checksum in the release. [Installation details](docs/guide.md#1-install-read-aloud).
+**Why does Windows warn me?** The installer is unsigned. Check the source and compare the file with the matching SHA-256 checksum in the release. [Installation details](docs/guide.md#1-install-yomika-voice).
 
 **Do I need a graphics card?** Piper runs on the CPU. Kokoro is another CPU option on supported machines. High-quality and custom Qwen voices require an NVIDIA GPU with at least 8 GB of VRAM.
 
