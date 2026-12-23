@@ -370,13 +370,57 @@ function Unregister-ReadAloudHotkeys {
     }
 }
 
+function Get-VisibleText {
+    # El texto de un elemento sin lo que el navegador no copia (los titulos
+    # accesibles y los estilos de un SVG).
+    param($Node)
+    $parts = foreach ($t in $Node.SelectNodes(".//text()[not(ancestor::*[local-name()='title' or local-name()='desc' or local-name()='style' or local-name()='metadata' or local-name()='defs'])]")) { $t.Value }
+    return ((@($parts) -join '') -replace '\s+', ' ').Trim()
+}
+
+function Get-TableRows {
+    # Las filas de una tabla. Una celda que ocupa varias filas se repite en
+    # cada una: sin ella, la segunda fila no se entiende al oirla.
+    param($Table, [Collections.Generic.List[string]]$Labels)
+    $held = @{}
+    foreach ($row in $Table.SelectNodes(".//*[local-name()='tr']")) {
+        $cells = [Collections.Generic.List[string]]::new()
+        $own = 0
+        $column = 0
+        $pending = @($row.SelectNodes("./*[local-name()='td' or local-name()='th']"))
+        $k = 0
+        while ($k -lt $pending.Count -or @($held.Keys | Where-Object { $_ -ge $column }).Count) {
+            if ($held.ContainsKey($column)) {
+                $cells.Add($held[$column].Text)
+                if (--$held[$column].Rows -le 0) { $held.Remove($column) }
+                $column++
+                continue
+            }
+            if ($k -ge $pending.Count) { $column++; continue }
+            $cell = $pending[$k++]
+            $name = ($cell.InnerText -replace '\s+', ' ').Trim()
+            if ($name) { $Labels.Add($name); $cells.Add($name); $own++ }
+            $wide = $tall = 1
+            if ($cell.GetAttribute('colspan') -match '^\d{1,2}$') { $wide = [Math]::Max(1, [int]$Matches[0]) }
+            if ($cell.GetAttribute('rowspan') -match '^\d{1,3}$') { $tall = [Math]::Max(1, [int]$Matches[0]) }
+            for ($c = 0; $c -lt $wide; $c++) {
+                if ($tall -gt 1) { $held[$column + $c] = @{ Text = $(if ($c) { '' } else { $name }); Rows = $tall - 1 } }
+            }
+            $column += $wide
+        }
+        if ($own) { @($cells | Where-Object { $_ }) -join "`t" }
+    }
+}
+
 function Get-SelectionRows {
     param([string]$Markup, [bool]$English)
     $settings = [Xml.XmlReaderSettings]::new()
     $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
     $settings.XmlResolver = $null
     $settings.MaxCharactersInDocument = 131072
-    $inputText = [IO.StringReader]::new(($Markup -replace '&nbsp;', ' ' -replace '<br\s*/?>',' '))
+    # Las etiquetas de HTML que no se cierran no son XML.
+    $clean = $Markup -replace '&nbsp;', ' ' -replace '(?i)<(?:br|wbr)\b[^>]*>', ' ' -replace '(?i)<(?:col|img|hr)\b[^>]*>', ''
+    $inputText = [IO.StringReader]::new($clean)
     $reader = [Xml.XmlReader]::Create($inputText, $settings)
     $doc = [Xml.XmlDocument]::new()
     $doc.XmlResolver = $null
@@ -384,7 +428,7 @@ function Get-SelectionRows {
         while ($reader.Read()) { if ($reader.Depth -gt 32) { return } }
         $reader.Dispose()
         $inputText.Dispose()
-        $inputText = [IO.StringReader]::new(($Markup -replace '&nbsp;', ' ' -replace '<br\s*/?>',' '))
+        $inputText = [IO.StringReader]::new($clean)
         $reader = [Xml.XmlReader]::Create($inputText, $settings)
         $doc.Load($reader)
     } finally { $reader.Dispose(); $inputText.Dispose() }
@@ -394,22 +438,16 @@ function Get-SelectionRows {
     $labels = [Collections.Generic.List[string]]::new()
     $rows = [Collections.Generic.List[string]]::new()
     if ($root.LocalName -eq 'table') {
-        foreach ($row in $root.SelectNodes(".//*[local-name()='tr']")) {
-            $cells = @(
-                foreach ($cell in $row.SelectNodes("./*[local-name()='td' or local-name()='th']")) {
-                    $name = ($cell.InnerText -replace '\s+', ' ').Trim()
-                    if ($name) { $labels.Add($name); $name }
-                }
-            )
-            if ($cells.Count) { $rows.Add(($cells -join "`t")) }
-        }
+        foreach ($line in (Get-TableRows $root $labels)) { $rows.Add($line) }
+        $key = $labels -join ''
     } else {
+        $class = "contains(concat(' ',normalize-space(@class),' '),' {0} ')"
         $nodes = @()
         $ids = @{}
         $positioned = $true
-        foreach ($g in $root.SelectNodes(".//*[local-name()='g' and contains(concat(' ',normalize-space(@class),' '),' node ')]")) {
+        foreach ($g in $root.SelectNodes(".//*[local-name()='g' and $($class -f 'node')]")) {
             if ($nodes.Count -ge 64) { return }
-            $name = ($g.InnerText -replace '\s+', ' ').Trim()
+            $name = Get-VisibleText $g
             if (!$name) { return }
             $labels.Add($name)
             $x = $y = 0
@@ -418,56 +456,113 @@ function Get-SelectionRows {
                 $y = [double]$Matches[2]
             } else { $positioned = $false }
             if ($nodes.Count -and !$g.ParentNode.Equals($nodes[0].Parent)) { $positioned = $false }
-            $id = $g.GetAttribute('id') -creplace '^flowchart-(.+)-\d+$','$1'
-            $node = @{ Name=$name; X=$x; Y=$y; Parent=$g.ParentNode; Targets=@(); Index=$nodes.Count }
+            $id = $g.GetAttribute('id') -creplace '^(?:.*-)?flowchart-(.+)-\d+$','$1'
+            $node = @{ Name=$name; X=$x; Y=$y; Parent=$g.ParentNode; Targets=@(); Labels=@{}; Index=$nodes.Count }
             if ($id) {
                 if ($ids.ContainsKey($id)) { return }
                 $ids[$id] = $node
             }
             $nodes += $node
         }
-        if ($positioned) { $nodes = @($nodes | Sort-Object { $_.Y }, { $_.X }, { $_.Index }) }
-        for ($i=0; $i -lt $nodes.Count; $i++) { $nodes[$i].Index = $i }
-        foreach ($edge in $root.SelectNodes(".//*[local-name()='path']")) {
-            $src = $edge.GetAttribute('data-source')
-            $dst = $edge.GetAttribute('data-target')
-            if (!$src -and $edge.GetAttribute('id') -cmatch '^L_([^_]+)_([^_]+)_\d+$') {
-                $src = $Matches[1]; $dst = $Matches[2]
+        # Los rotulos de las flechas y los titulos de los grupos tambien se
+        # copian. Si hay otro texto, no se sabe donde va: no reordenar.
+        $edgeText = @($root.SelectNodes(".//*[local-name()='g' and $($class -f 'edgeLabel')]"))
+        $groups = @(foreach ($g in $root.SelectNodes(".//*[local-name()='g' and $($class -f 'cluster')]")) { $t = Get-VisibleText $g; if ($t) { $t } })
+        $key = Get-VisibleText $root
+        $known = (@($labels) + $groups + @($edgeText | ForEach-Object { Get-VisibleText $_ })) -join ''
+        if (($known -replace '\s', '').Length -ne ($key -replace '\s', '').Length) { return }
+
+        $edges = @(
+            foreach ($edge in $root.SelectNodes(".//*[local-name()='path']")) {
+                $src = $edge.GetAttribute('data-source')
+                $dst = $edge.GetAttribute('data-target')
+                $id = $edge.GetAttribute('id') -creplace '^.*-(?=L_)', ''
+                if (!$src -and $id -cmatch '^L_(.+)_\d+$') {
+                    # Los nombres pueden llevar guion bajo: vale el corte que
+                    # da dos nodos conocidos.
+                    $pieces = $Matches[1].Split('_')
+                    for ($i = 1; $i -lt $pieces.Count; $i++) {
+                        $one = $pieces[0..($i - 1)] -join '_'
+                        $two = $pieces[$i..($pieces.Count - 1)] -join '_'
+                        if ($ids.ContainsKey($one) -and $ids.ContainsKey($two)) { $src = $one; $dst = $two; break }
+                    }
+                }
+                if ($src -and $ids.ContainsKey($src) -and $ids.ContainsKey($dst)) { @{ Id = $id; From = $ids[$src]; To = $ids[$dst]; Text = '' } }
             }
-            if ($ids.ContainsKey($src) -and $ids.ContainsKey($dst) -and $ids[$src].Targets -notcontains $ids[$dst].Index) {
-                $ids[$src].Targets += $ids[$dst].Index
-                if ($ids[$src].Targets.Count -gt 16) { return }
+        )
+        $byOrder = $edgeText.Count -eq $edges.Count
+        for ($i = 0; $i -lt $edgeText.Count; $i++) {
+            $text = Get-VisibleText $edgeText[$i]
+            if (!$text) { continue }
+            $mark = $edgeText[$i].SelectSingleNode('descendant-or-self::*[@data-id]')
+            $edge = $null
+            if ($mark) { $want = $mark.GetAttribute('data-id') -creplace '^.*-(?=L_)', ''; $edge = $edges | Where-Object { $_.Id -ceq $want } | Select-Object -First 1 }
+            elseif ($byOrder) { $edge = $edges[$i] }
+            # Un rotulo sin su flecha se perderia.
+            if (!$edge) { return }
+            $edge.Text = $text
+        }
+
+        if ($positioned) {
+            # El sentido del diagrama es el de la mayoria de sus flechas: de
+            # arriba abajo, de izquierda a derecha o al reves.
+            $down = $up = $right = $left = 0
+            foreach ($edge in $edges) {
+                $dx = $edge.To.X - $edge.From.X
+                $dy = $edge.To.Y - $edge.From.Y
+                if ([Math]::Abs($dx) -gt [Math]::Abs($dy)) { if ($dx -gt 0) { $right++ } else { $left++ } }
+                elseif ($dy) { if ($dy -gt 0) { $down++ } else { $up++ } }
+            }
+            $most = [Math]::Max([Math]::Max($down, $up), [Math]::Max($right, $left))
+            if ($most -eq 0 -or $down -eq $most) { $nodes = @($nodes | Sort-Object { $_.Y }, { $_.X }, { $_.Index }) }
+            elseif ($right -eq $most) { $nodes = @($nodes | Sort-Object { $_.X }, { $_.Y }, { $_.Index }) }
+            elseif ($up -eq $most) { $nodes = @($nodes | Sort-Object { -$_.Y }, { $_.X }, { $_.Index }) }
+            else { $nodes = @($nodes | Sort-Object { -$_.X }, { $_.Y }, { $_.Index }) }
+        }
+        for ($i=0; $i -lt $nodes.Count; $i++) { $nodes[$i].Index = $i }
+        foreach ($edge in $edges) {
+            $to = $edge.To.Index
+            if ($edge.From.Targets -notcontains $to) {
+                $edge.From.Targets += $to
+                if ($edge.From.Targets.Count -gt 16) { return }
+            }
+            if ($edge.Text) {
+                $old = $edge.From.Labels[$to]
+                $edge.From.Labels[$to] = $(if ($old) { $old + ', ' + $edge.Text } else { $edge.Text })
             }
         }
+        foreach ($name in $groups) { $rows.Add('- ' + $name) }
         foreach ($node in $nodes) {
             $line = '- ' + $node.Name
             $forward = @($node.Targets | Where-Object { $_ -gt $node.Index } | Sort-Object -Unique)
-            if ($forward.Count -gt 1) {
+            if ($forward.Count -gt 1 -or ($forward.Count -and $node.Labels[$forward[0]])) {
                 $joiner = if ($English) { ' or ' } else { ' o ' }
-                $line += ' (' + (($forward | ForEach-Object { $nodes[$_].Name }) -join $joiner) + ')'
+                $line += ' (' + (($forward | ForEach-Object { $(if ($node.Labels[$_]) { $node.Labels[$_] + ': ' } else { '' }) + $nodes[$_].Name }) -join $joiner) + ')'
             }
             foreach ($back in $node.Targets) {
                 if ($back -gt $node.Index) { continue }
+                $note = if ($node.Labels[$back]) { $node.Labels[$back] + ': ' } else { '' }
                 $pending = [Collections.Generic.Queue[int]]::new()
                 $pending.Enqueue($back)
                 $seen = @{}
+                $loop = $false
                 while ($pending.Count) {
                     $next = $pending.Dequeue()
-                    if ($next -eq $node.Index) {
-                        $verb = if ($English) { ', returns to ' } else { ', vuelve a ' }
-                        $line += $verb + $nodes[$back].Name
-                        break
-                    }
+                    if ($next -eq $node.Index) { $loop = $true; break }
                     if ($seen[$next]) { continue }
                     $seen[$next] = $true
                     foreach ($target in $nodes[$next].Targets) { $pending.Enqueue($target) }
                 }
+                if ($loop) {
+                    $verb = if ($English) { 'returns to ' } else { 'vuelve a ' }
+                    $line += ', ' + $note + $verb + $nodes[$back].Name
+                } elseif ($note) { $line += ' (' + $note + $nodes[$back].Name + ')' }
             }
             $rows.Add($line)
         }
     }
     if ($labels.Count -ge 2 -and $labels.Count -le 512) {
-        return @{ Key=(($labels -join '') -replace '\s',''); Rows=($rows -join "`n") }
+        return @{ Key=($key -replace '\s',''); Rows=($rows -join "`n") }
     }
 }
 

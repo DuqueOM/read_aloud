@@ -35,6 +35,35 @@ Describe 'Seleccion estructurada' {
         $out | Should -Not -Match 'stroke|mermaid'
         $out | Should -Match '(?s)Uno.*Dos.*Tres'
     }
+    It 'lee de izquierda a derecha un diagrama horizontal' {
+        $h = '<svg><path id="L_A_B_0"/><path id="L_B_C_0"/><g class="node" id="flowchart-C-2" transform="translate(300,10)">Fin</g><g class="node" id="flowchart-A-0" transform="translate(10,50)">Inicio</g><g class="node" id="flowchart-B-1" transform="translate(150,30)">Medio</g></svg>'
+        (ConvertFrom-StructuredSelection 'FinInicioMedio' $h).Trim() | Should -Be "- Inicio`n- Medio`n- Fin"
+        $alReves = $h.Replace('L_A_B','L_B_A').Replace('L_B_C','L_C_B')
+        (ConvertFrom-StructuredSelection 'FinInicioMedio' $alReves).Trim() | Should -Be "- Fin`n- Medio`n- Inicio"
+    }
+    It 'dice el rotulo de cada flecha' {
+        $h = '<svg><g class="edgePaths"><path id="m1-L_q_1_ok_0"/><path id="m1-L_q_1_mal_0"/><path id="m1-L_mal_q_1_0"/></g>' +
+            '<g class="edgeLabels"><g class="edgeLabel"><g class="label" data-id="L_q_1_ok_0">Si</g></g><g class="edgeLabel"><g class="label" data-id="L_q_1_mal_0">No</g></g><g class="edgeLabel"><g class="label" data-id="L_mal_q_1_0"/></g></g>' +
+            '<g class="node" id="m1-flowchart-q_1-0" transform="translate(50,0)">Funciona</g><g class="node" id="m1-flowchart-ok-1" transform="translate(0,90)">Publicar</g><g class="node" id="m1-flowchart-mal-2" transform="translate(90,90)">Corregir</g></svg>'
+        (ConvertFrom-StructuredSelection 'Si No FuncionaPublicarCorregir' $h).Trim() | Should -Be "- Funciona (Si: Publicar o No: Corregir)`n- Publicar`n- Corregir, vuelve a Funciona"
+        # Sin data-id vale el orden, si hay tantos rotulos como flechas.
+        (ConvertFrom-StructuredSelection 'Si No FuncionaPublicarCorregir' ($h -replace ' data-id="[^"]+"','')).Trim() | Should -Match 'Si: Publicar o No: Corregir'
+    }
+    It 'conserva el texto de siempre si un rotulo no tiene flecha o hay texto suelto' {
+        $h = $svg.Replace('</svg>','<g class="edgeLabel">Quiza</g></svg>')
+        ConvertFrom-StructuredSelection 'DosUnoTresQuiza' $h | Should -BeExactly 'DosUnoTresQuiza'
+        $h = $svg.Replace('</svg>','<text>Nota</text></svg>')
+        ConvertFrom-StructuredSelection 'DosUnoTresNota' $h | Should -BeExactly 'DosUnoTresNota'
+    }
+    It 'no cuenta los titulos accesibles, que no se copian, y conserva los de los grupos' {
+        $h = $svg.Replace('<svg xmlns="http://www.w3.org/2000/svg">','<svg xmlns="http://www.w3.org/2000/svg"><title>Flujo</title><desc>Tres pasos</desc><g class="cluster"><g class="cluster-label">Zona</g></g>').Replace('<text>Dos</text>','<title>nodo B</title><text>Dos</text>')
+        (ConvertFrom-StructuredSelection 'ZonaDosUnoTres' $h).Trim() | Should -Be "- Zona`n- Uno`n- Dos`n- Tres"
+    }
+    It 'repite en cada fila la celda que ocupa varias' {
+        $h = '<table><colgroup><col width="10"><col></colgroup><tr><th>Motor</th><th>Idioma</th><th>Voz</th></tr><tr><td rowspan="2">Piper</td><td>Ingles</td><td>Amy</td></tr><tr><td>Frances</td><td>Siwis</td></tr><tr><td colspan="2">Total</td><td>2</td></tr></table>'
+        (ConvertFrom-StructuredSelection 'Motor Idioma Voz Piper Ingles Amy Frances Siwis Total 2' $h $true).Trim() |
+            Should -Be "Motor`tIdioma`tVoz`nPiper`tIngles`tAmy`nPiper`tFrances`tSiwis`nTotal`t2"
+    }
     It 'usa solo la parte seleccionada' {
         $h = $svg + '<!--StartFragment-->' + $table + '<!--EndFragment-->'
         $t = ConvertFrom-StructuredSelection 'DosUnoTres Motor Uso Piper CPU Total' $h $true
