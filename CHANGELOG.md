@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Opening the settings from the desktop or Start menu shortcut is faster when the reader is already running: the window appears in about 0.35 s instead of 0.7 s.
 - When the translation of a sentence keeps every number but in another order, or does not use one of your terms, it is read with a notice instead of going back to the original.
 - A translation that loses a negation, a good part of the text, or that comes out untranslated is no longer read: the original is kept, with a notice.
 - The second attempt of the High quality translator is now different from the first one: another seed, and sentence by sentence. Before, it repeated the same request and got the same mistake.
