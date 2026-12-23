@@ -168,7 +168,7 @@
     # $false queda el aviso de arriba (UpdateCheck).
     UpdateAuto = $true
     Theme = 'system'
-    Accent = 'green'
+    Accent = 'yomika'
     SkipSeconds = 10
 
     # Atajos de teclado globales. Formato: modificadores y tecla unidos con +,

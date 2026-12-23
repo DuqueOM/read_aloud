@@ -280,7 +280,7 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | `PlayerOpacity` | `0.75` | Opacidad en reposo, de `0.3` a `1.0` |
 | `Language` | `'auto'` | Idioma de la interfaz: `'auto'` (el de Windows), `'es'` o `'en'`. Al cambiarlo desde los ajustes el lector se reinicia solo |
 | `Theme` | `'system'` | Tema de color del reproductor y de los ajustes: `'system'` (el de Windows), `'dark'` o `'light'`. Se aplica al instante |
-| `Accent` | `'green'` | Color de acento: `green`, `blue`, `purple`, `pink`, `orange`, `red`, `teal` o `yellow`. Se aplica al instante |
+| `Accent` | `'yomika'` | Color de acento: `yomika` (los colores del icono, también en los fondos), `green`, `blue`, `purple`, `pink`, `orange`, `red`, `teal` o `yellow`. Se aplica al instante |
 | `SkipSeconds` | `10` | Segundos que saltan los botones y los atajos |
 | `PlayerScale` | `1.0` | Tamaño de todo el reproductor, de `0.8` a `1.6` |
 | `TextFontSize` | `13` | Tamaño de la letra del panel de texto, de `10` a `22` |
@@ -345,7 +345,7 @@ que se pronuncia: verás `deploy`, aunque la voz diga `diplói`.
 
 ### Velocidad de reproducción
 
-El botón verde junto a `+10` muestra la velocidad actual. Un clic despliega
+El botón de color junto a `+10` muestra la velocidad actual. Un clic despliega
 encima, en fila, todas las velocidades: 0.5x, 0.75x, 0.9x, 1x, 1.1x, 1.25x,
 1.5x, 1.75x y 2x, con la actual marcada; un clic en una la elige y cierra la
 fila. La rueda del ratón sobre el botón la sube o la baja un paso, igual que

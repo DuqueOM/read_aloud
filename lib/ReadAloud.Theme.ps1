@@ -10,7 +10,12 @@
 
 # Acentos: Text se ve sobre fondo oscuro, TextLight sobre claro, Base es el
 # color pleno (relleno de pastillas, fader) y Soft el texto sobre el relleno.
+# yomika es el de fabrica: los colores del icono. Es el unico que cambia tambien
+# los fondos (Fondos) y las marcas de lectura (Frase y Palabra).
 $script:RA_Accents = [ordered]@{
+    yomika = @{ Label = 'Yomika';   Text = '#38BDF8'; TextLight = '#0369A1'; Base = '#818CF8'; BaseLight = '#6366F1'; Soft = '#E0E7FF'; SoftLight = '#312E81'
+        Frase = '#66818CF8'; Palabra = '#B3DB2777'
+        Fondos = @{ dark = @{ Panel = '131730'; Text = '1C2140'; Velo = 'A5B4FC' }; light = @{ Panel = 'F5F6FD'; Text = 'FFFFFF'; Velo = '1E1B4B' } } }
     green  = @{ Label = 'Verde';    Text = '#9AE6B4'; TextLight = '#1E7A4D'; Base = '#4ADE80'; BaseLight = '#16A34A'; Soft = '#C6F6D5'; SoftLight = '#14532D' }
     blue   = @{ Label = 'Azul';     Text = '#93C5FD'; TextLight = '#1D4ED8'; Base = '#60A5FA'; BaseLight = '#2563EB'; Soft = '#DBEAFE'; SoftLight = '#1E3A8A' }
     purple = @{ Label = 'Violeta';  Text = '#D8B4FE'; TextLight = '#7E22CE'; Base = '#A855F7'; BaseLight = '#9333EA'; Soft = '#F3E8FF'; SoftLight = '#581C87' }
@@ -47,32 +52,37 @@ function Test-SystemLightTheme {
 }
 
 function Get-ThemePalette {
-    # Los colores del tema en una tabla. Con modo oscuro y acento verde (lo de
-    # fabrica) son exactamente los de siempre.
-    param([string]$Mode = 'dark', [string]$Accent = 'green')
+    # Los colores del tema en una tabla. Con modo oscuro y acento verde son
+    # exactamente los que estan escritos en el XAML.
+    param([string]$Mode = 'dark', [string]$Accent = 'yomika')
 
     $a = $script:RA_Accents[$Accent.Trim().ToLowerInvariant()]
-    if ($null -eq $a) { $a = $script:RA_Accents['green'] }
+    if ($null -eq $a) { $a = $script:RA_Accents['yomika'] }
     $light = ($Mode -eq 'light')
+    $fondo = $(if ($light) { @{ Panel = 'F6F6F8'; Text = 'FFFFFF'; Velo = '000000' } } else { @{ Panel = '1B1B1F'; Text = '26262B'; Velo = 'FFFFFF' } })
+    if ($a.Fondos) { $fondo = $a.Fondos[$(if ($light) { 'light' } else { 'dark' })] }
+    $frase = $(if ($a.Frase) { $a.Frase } else { '#663B82F6' })
+    # La palabra que se lee, dentro de la frase: el mismo azul, mas fuerte (1.5.1).
+    $palabra = $(if ($a.Palabra) { $a.Palabra } else { '#B33B82F6' })
 
     if ($light) {
         return @{
             Mode = 'light'
-            PanelBg = '#F2F6F6F8'; PopupBg = '#F8F6F6F8'; SettingsBg = '#F7F6F6F8'; TextPanelBg = '#FFFFFFFF'
+            PanelBg = "#F2$($fondo.Panel)"; PopupBg = "#F8$($fondo.Panel)"; SettingsBg = "#F7$($fondo.Panel)"; TextPanelBg = "#FF$($fondo.Text)"
             Text1 = '#1F1F24'; Text2 = '#2A2A30'; Text3 = '#33333A'; Text4 = '#4A4A52'
             TextDim = '#6E6E78'; TextNote = '#5C5C66'; TextCurrent = '#000000'; TextOnButton = '#1F1F24'
-            Overlay = '000000'
-            AccentText = $a.TextLight; AccentBase = $a.BaseLight; AccentSoft = $a.SoftLight
+            Overlay = $fondo.Velo
+            AccentText = $a.TextLight; AccentBase = $a.BaseLight; AccentSoft = $a.SoftLight; Frase = $frase; Palabra = $palabra
             Warning = '#B45309'
         }
     }
     return @{
         Mode = 'dark'
-        PanelBg = '#F21B1B1F'; PopupBg = '#F81B1B1F'; SettingsBg = '#F71B1B1F'; TextPanelBg = '#FF26262B'
+        PanelBg = "#F2$($fondo.Panel)"; PopupBg = "#F8$($fondo.Panel)"; SettingsBg = "#F7$($fondo.Panel)"; TextPanelBg = "#FF$($fondo.Text)"
         Text1 = '#E6E6EA'; Text2 = '#D8D8DC'; Text3 = '#D0D0D6'; Text4 = '#C8C8CC'
         TextDim = '#8E8E97'; TextNote = '#9C9CA6'; TextCurrent = '#FFFFFF'; TextOnButton = 'White'
-        Overlay = 'FFFFFF'
-        AccentText = $a.Text; AccentBase = $a.Base; AccentSoft = $a.Soft
+        Overlay = $fondo.Velo
+        AccentText = $a.Text; AccentBase = $a.Base; AccentSoft = $a.Soft; Frase = $frase; Palabra = $palabra
         Warning = '#F6C177'
     }
 }
@@ -133,20 +143,16 @@ function Get-RuntimeColors {
     # Los colores que el programa pone por codigo (texto leido, por leer...).
     param($Palette)
 
-    $light = ($Palette.Mode -eq 'light')
-    $elegido = $(if ($light) { '#2E000000' } else { '#2EFFFFFF' })
     return @{
         Pendiente = $Palette.Text3
         Leido     = $Palette.TextDim
         Actual    = $Palette.TextCurrent
-        Fondo     = '#663B82F6'
-        # La palabra que se lee, dentro de la frase actual (1.5.1): el
-        # mismo azul, mas fuerte.
-        Palabra   = '#B33B82F6'
+        Fondo     = $Palette.Frase
+        Palabra   = $Palette.Palabra
         Encendido = $Palette.AccentText
         Apagado   = $Palette.Text4
         Texto     = $Palette.Text2
-        Elegido   = $elegido
+        Elegido   = '#2E' + $Palette.Overlay
     }
 }
 

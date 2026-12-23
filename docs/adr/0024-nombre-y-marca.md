@@ -37,3 +37,5 @@ escribieron.
 dibujo con trazos más gruesos y sin borde, porque a 16 px el original se emborrona.
 `read_aloud_piper/read_aloud.ico` es una copia, para los accesos creados antes de la 1.12 en una
 copia de git.
+
+El acento de fábrica es `yomika`: fondos azul marino, cian en textos y controles, violeta tenue en lo elegido y rosa en la palabra que se lee. Es el único acento que cambia también los fondos; los demás quedan como estaban. Yomika-Studio usa los mismos colores ya mezclados sobre su fondo.

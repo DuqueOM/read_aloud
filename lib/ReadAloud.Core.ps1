@@ -111,7 +111,7 @@ function Get-ReadAloudSettings {
         ContinuousAudio     = $true
         UpdateCheck         = $true
         Theme               = 'system'
-        Accent              = 'green'
+        Accent              = 'yomika'
         SkipSeconds         = 10
         HotkeyRead          = 'Ctrl+Alt+V'
         HotkeyStop          = 'Ctrl+Alt+X'

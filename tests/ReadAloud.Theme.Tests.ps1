@@ -52,8 +52,8 @@ Describe 'Convert-XamlTheme' {
 }
 
 Describe 'Acentos y colores en codigo' {
-    It 'un acento desconocido cae en verde' {
-        (Get-ThemePalette -Mode 'dark' -Accent 'nada').AccentText | Should -BeExactly '#9AE6B4'
+    It 'un acento desconocido cae en el de fabrica' {
+        (Get-ThemePalette -Mode 'dark' -Accent 'nada').AccentText | Should -BeExactly '#38BDF8'
     }
 
     It 'los textos se leen: contraste de 4,5 o mas sobre la barra y el panel (<_>)' -ForEach 'dark', 'light' {
@@ -73,8 +73,8 @@ Describe 'Acentos y colores en codigo' {
         }
     }
 
-    It 'los ocho acentos tienen todos sus colores' {
-        (Get-ThemeAccents).Count | Should -Be 8
+    It 'los nueve acentos tienen todos sus colores' {
+        (Get-ThemeAccents).Count | Should -Be 9
         foreach ($k in (Get-ThemeAccents).Keys) {
             foreach ($campo in 'Text', 'TextLight', 'Base', 'BaseLight', 'Soft', 'SoftLight') {
                 (Get-ThemeAccents)[$k][$campo] | Should -Match '^#[0-9A-F]{6}$'
@@ -85,9 +85,29 @@ Describe 'Acentos y colores en codigo' {
     It 'los colores de ejecucion siguen al tema' {
         (Get-RuntimeColors (Get-ThemePalette -Mode 'dark')).Actual | Should -BeExactly '#FFFFFF'
         (Get-RuntimeColors (Get-ThemePalette -Mode 'light')).Actual | Should -BeExactly '#000000'
-        (Get-RuntimeColors (Get-ThemePalette -Mode 'light')).Elegido | Should -BeExactly '#2E000000'
-        # La palabra que se lee: el azul de la frase, mas fuerte (1.5.1).
-        (Get-RuntimeColors (Get-ThemePalette -Mode 'dark')).Palabra | Should -BeExactly '#B33B82F6'
+        (Get-RuntimeColors (Get-ThemePalette -Mode 'light' -Accent 'green')).Elegido | Should -BeExactly '#2E000000'
+        # La palabra que se lee: el azul de la frase, mas fuerte (1.5.1); con los
+        # colores del icono, rosa sobre violeta.
+        (Get-RuntimeColors (Get-ThemePalette -Mode 'dark' -Accent 'green')).Palabra | Should -BeExactly '#B33B82F6'
+        (Get-RuntimeColors (Get-ThemePalette -Mode 'dark')).Palabra | Should -BeExactly '#B3DB2777'
+    }
+
+    It 'de fabrica van los colores del icono, y solo ese acento cambia los fondos' {
+        (Import-PowerShellDataFile (Join-Path $PSScriptRoot '..\config\settings.psd1')).Accent | Should -BeExactly 'yomika'
+        (Get-ThemePalette -Mode 'dark').PanelBg | Should -BeExactly '#F2131730'
+        foreach ($k in @((Get-ThemeAccents).Keys | Where-Object { $_ -ne 'yomika' })) { (Get-ThemePalette -Mode 'dark' -Accent $k).PanelBg | Should -BeExactly '#F21B1B1F' }
+    }
+
+    It 'la palabra que se lee se distingue y se lee sobre su marca (<_>)' -ForEach 'dark', 'light' {
+        function Get-Canales([string]$Hex) { $h = $Hex.Substring($Hex.Length - 6); foreach ($i in 0, 2, 4) { [Convert]::ToInt32($h.Substring($i, 2), 16) } }
+        function Get-Mezcla($Encima, $Debajo) { $a = [Convert]::ToInt32($Encima.Substring(1, 2), 16) / 255; $e = Get-Canales $Encima; foreach ($i in 0..2) { $e[$i] * $a + $Debajo[$i] * (1 - $a) } }
+        function Get-Luz($C) { $v = foreach ($x in $C) { $x /= 255; if ($x -le 0.03928) { $x / 12.92 } else { [Math]::Pow(($x + 0.055) / 1.055, 2.4) } }; 0.2126 * $v[0] + 0.7152 * $v[1] + 0.0722 * $v[2] }
+        $p = Get-ThemePalette -Mode $_
+        $frase = Get-Mezcla $p.Frase (Get-Canales $p.TextPanelBg)
+        foreach ($fondo in @(, $frase), @(, (Get-Mezcla $p.Palabra $frase))) {
+            $l = @((Get-Luz $fondo[0]), (Get-Luz (Get-Canales $p.TextCurrent))) | Sort-Object -Descending
+            (($l[0] + 0.05) / ($l[1] + 0.05)) | Should -BeGreaterOrEqual 4.5
+        }
     }
 }
 
