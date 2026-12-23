@@ -111,7 +111,7 @@ Describe 'Cobertura de la traduccion' {
         $fuentes = @('read_aloud_daemon.ps1', 'lib\ReadAloud.Settings.ps1', 'lib\ReadAloud.Hotkeys.ps1')
         $script:textos = New-Object System.Collections.Generic.List[string]
         # Estos no se traducen: nombres propios, numeros y los nombres de idioma.
-        $iguales = @('Yomika-Voice', 'Yomika', 'by DuqueOM', 'Piper', 'No', 'ES', 'English (EN)')
+        $iguales = @('Yomika-Voice', 'by DuqueOM', 'Piper', 'No', 'ES', 'English (EN)')
         foreach ($f in $fuentes) {
             $t = [IO.File]::ReadAllText((Join-Path $script:raiz $f), [Text.Encoding]::UTF8)
             foreach ($m in [regex]::Matches($t, '\b(?:Text|Content|ToolTip|Header|Title|AutomationProperties\.Name|AutomationProperties\.HelpText)="([^"{][^"]*)"')) {

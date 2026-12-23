@@ -280,7 +280,7 @@ Si trabajas más en inglés que en español, cámbialo a `'en'`.
 | `PlayerOpacity` | `0.75` | Opacidad en reposo, de `0.3` a `1.0` |
 | `Language` | `'auto'` | Idioma de la interfaz: `'auto'` (el de Windows), `'es'` o `'en'`. Al cambiarlo desde los ajustes el lector se reinicia solo |
 | `Theme` | `'system'` | Tema de color del reproductor y de los ajustes: `'system'` (el de Windows), `'dark'` o `'light'`. Se aplica al instante |
-| `Accent` | `'yomika'` | Color de acento: `yomika` (los colores del icono, también en los fondos), `green`, `blue`, `purple`, `pink`, `orange`, `red`, `teal` o `yellow`. Se aplica al instante |
+| `Accent` | `'purple'` | Color de acento: `green`, `blue`, `purple`, `pink`, `orange`, `red`, `teal` o `yellow`. Se aplica al instante |
 | `SkipSeconds` | `10` | Segundos que saltan los botones y los atajos |
 | `PlayerScale` | `1.0` | Tamaño de todo el reproductor, de `0.8` a `1.6` |
 | `TextFontSize` | `13` | Tamaño de la letra del panel de texto, de `10` a `22` |

@@ -516,7 +516,6 @@ $xamlAjustes = @'
               </HeaderedContentControl>
               <HeaderedContentControl Style="{StaticResource Fila}" Header="Color de acento">
                 <ComboBox Tag="Acento">
-                  <ComboBoxItem Tag="yomika" Content="Yomika"/>
                   <ComboBoxItem Tag="green" Content="Verde"/>
                   <ComboBoxItem Tag="blue" Content="Azul"/>
                   <ComboBoxItem Tag="purple" Content="Violeta"/>

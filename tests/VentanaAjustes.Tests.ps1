@@ -11,7 +11,7 @@ BeforeDiscovery {
     $script:grupos161 = @(
         @{ Grupo = 'IdiomaUI'; Clave = 'Language'; Valores = @('auto', 'es', 'en'); Aplica = 'Restart-Lector' }
         @{ Grupo = 'Tema'; Clave = 'Theme'; Valores = @('system', 'dark', 'light'); Aplica = 'Set-AppTheme' }
-        @{ Grupo = 'Acento'; Clave = 'Accent'; Valores = @('yomika', 'green', 'blue', 'purple', 'pink', 'orange', 'red', 'teal', 'yellow'); Aplica = 'Set-AppTheme' }
+        @{ Grupo = 'Acento'; Clave = 'Accent'; Valores = @('green', 'blue', 'purple', 'pink', 'orange', 'red', 'teal', 'yellow'); Aplica = 'Set-AppTheme' }
         @{ Grupo = 'Escala'; Clave = 'PlayerScale'; Valores = @(0.9, 1.0, 1.15, 1.3, 1.5); Aplica = 'Set-PlayerScale' }
         @{ Grupo = 'Panel'; Clave = 'PanelOnShow'; Valores = @('recordar', 'abierto', 'cerrado') }
         @{ Grupo = 'Palabra'; Clave = 'HighlightWord'; Valores = @($true, $false); Aplica = 'Clear-WordHighlight' }
