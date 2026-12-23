@@ -11,7 +11,8 @@ pruebas: `tests/README.md`.
 - Al fusionar (merge commit), en el mismo paso: entrada en `CHANGELOG.md` en `main`
   (en inglés, Keep a Changelog), `git tag -a vX.Y.Z`, push de la etiqueta y
   `gh release create --latest` con notas. Las etiquetas publicadas no se mueven.
-- Commits y documentación en español; `CHANGELOG.md` y las notas del release, en inglés.
+- Commits, ADR e informes internos en español. La documentación pública (README y guías) va en
+  inglés con su versión en español; `CHANGELOG.md` y las notas del release, en inglés.
 
 ## Nunca
 
